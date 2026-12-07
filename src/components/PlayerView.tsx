@@ -212,7 +212,7 @@ export function PlayerView() {
   // Ajudes de la pantalla de figures (`lib/render/figures.ts`): figuretes que el DM vol que tornin
   // (`figBack` del STATE), recol·locació del tracker (`FIG_PLACE`) i pols de moviment confirmat.
   const rFigBack        = useRef<string[]>([]);
-  const rFigPlace       = useRef<{ off: string[]; ok: string[]; at: number } | null>(null);
+  const rFigPlace       = useRef<{ off: string[]; ok: string[]; where: Record<string, { x: number; y: number }>; at: number } | null>(null);
   const rFigPulse       = useRef<Record<string, number>>({});
   const hiddenAtRef     = useRef(0);
   /** Última petició de fotos del tracker (`FIG_SNAP_WANT`): sense peticions recents no se'n fan. */
@@ -711,7 +711,7 @@ export function PlayerView() {
         if (isTableRef.current) snapWantRef.current = Date.now();
       } else if (msg.type === 'FIG_PLACE') {
         // Recol·locació (tracker): quines figuretes encara no són a sobre de la seva rodona.
-        if (isTableRef.current) rFigPlace.current = msg.off.length || msg.ok.length ? { off: msg.off, ok: msg.ok, at: Date.now() } : null;
+        if (isTableRef.current) rFigPlace.current = msg.off.length || msg.ok.length ? { off: msg.off, ok: msg.ok, where: msg.at ?? {}, at: Date.now() } : null;
       } else if ((msg as { type: string }).type === 'FIG_HIDE') {
         // Del tracker de figuretes (`/tracker`, només BroadcastChannel). Es renova cada segon: si
         // el tracker es tanca, als 3 s es tornen a veure tots (veure el tick).

@@ -538,12 +538,38 @@ Mixta» (`detectMode` `'color'` / `'shape'`; a la v5.51 es deia «Per forma»; s
   `W / widthCm × 2,54`); sense graella o sense amplada torna `null` i mana `cam`, com sempre.
 - **DM** (menú **Pantalles → Tauler de figuretes**, `BoardSection` a `TopBar`): interruptor, **amplada de la imatge**
   en cm (`rpg_board_cm`, es recorda al navegador), **«Centrar on mires»** (el centre passa a ser el de l'enquadrament
-  del DM; en encendre'l per primer cop també) i **«Obrir la pantalla del tauler»** (`openPlayerWindow(true)`). Diu
-  quantes caselles hi caben (`boardCells`). L'encès i el centre no es desen amb la partida.
+  del DM; en encendre'l per primer cop també) i **«Obrir la pantalla del tauler»** (`openPlayerWindow(true)`; si ja hi
+  ha amplada i graella, també encén el mode). Diu quantes caselles hi caben (`boardCells`). **L'encès es recorda al
+  navegador** (`rpg_board_on`, v5.56: qui juga amb figuretes el vol sempre); el centre no es desa amb la partida (si
+  falta o queda fora del mapa, `useBoardFollow` el posa al grup o al mig del mapa).
+- ⚠️ **Amb el tracker, sempre encès**: apagat, la pantalla de figures segueix el pan i el zoom del DM i cada moviment de
+  càmera desquadra les figuretes (el tracker ho avisa en color d'avís).
 - **Rectangle del tauler al mapa del DM** (`renderBoardOverlay`, `lib/render/board.ts`, cridat des de `useRafLoop`
   dins d'un `translate/scale` propi): discontinu i daurat, amb la mida de la pantalla que ha enviat `VIEWPORT` amb
   `tauler: true` (`rPlayerScreens`).
 - Viatja com a camp lleuger `board` del `STATE` i del `STRUCT` (`R.rBoard`, efecte a `DMView` com el del Fòsfor).
+
+### Seguir el grup (`hooks/useBoardFollow.ts`, `followCenter` a `lib/board.ts`, v5.56)
+- **Problema**: les figuretes no poden anar més enllà de la vora del monitor. Quan el grup hi arriba, el tauler ha de
+  lliscar, i cada lliscament obliga a moure totes les figuretes. Es vol que passi sol, poques vegades i sense que el DM
+  hi pensi (el DM mou la seva càmera lliurement: amb el mode tauler no afecta la taula).
+- **Interruptor «Seguir el grup»** (sota el del mode tauler, `rpg_board_follow`, encès per defecte) i botó **«Centrar al
+  grup»** (a més de «Centrar on mires»).
+- **Quan llisca sol** (cada 400 ms es mira; el grup = tokens de jugador visibles):
+  - **Fora de combat**: si algú té el centre a la casella de la vora, i el grup fa `CALM_MS` (2,5 s) que no es mou (ningú
+    no té la figureta a la mà), i han passat `COOLDOWN_MS` (6 s) de l'últim. Mode `edge`: **passar pàgina** — el grup
+    queda a la banda d'on ve (una casella o un 20 % de marge darrere) amb tot l'espai endavant, perquè el següent
+    trigui. Si el grup és massa ample per fer-ho, centrat. Mínim `FOLLOW_MIN_CELLS` (3) caselles: mai petits tocs.
+  - **En començar un combat**: si algú del combat (jugadors i enemics visibles de l'ordre de torn) és fora del tauler,
+    un sol lliscament per encabir-los (`fit`). **Durant el combat no llisca mai sol**, excepte si un token de jugador
+    queda fora del tauler (no es podria jugar); el DM té «Centrar al grup».
+  - Un token de jugador fora del tauler (el DM l'ha portat lluny, mapa nou) → el grup centrat (`fit`), sense mínim.
+- **Sempre caselles senceres** (`round(Δ / gs) · gs`): la graella no es mou de lloc al monitor i cada figureta es
+  desplaça un nombre exacte de caselles. Mai ensenya res de fora del mapa (si el mapa és més petit que el tauler,
+  centrat).
+- Lliscar = canviar el centre del tauler: la pantalla de figures hi va amb el LERP de càmera de sempre (es veu com el
+  mapa llisca), i el tracker veu un enquadrament nou i entra sol a **Recol·locar** (no mou cap token fins que cada
+  figureta és a la seva marca). La pantalla de figures pinta una **fletxa** de cada figureta a la seva marca.
 
 ### De la càmera al mapa (`lib/tracker/geometry.ts`)
 - **Calibratge**: el DM clica al vídeo les 4 cantonades de la imatge del monitor (en l'ordre de `CORNER_NAMES`, tal
@@ -577,7 +603,8 @@ Mixta» (`detectMode` `'color'` / `'shape'`; a la v5.51 es deia «Per forma»; s
 - **Mode recol·locació** (v5.40): quan l'enquadrament del tauler canvia des de l'última sincronització
   (`camMovedSince`: «Centrar on mires», o pan/zoom del DM sense mode tauler) el tracker hi entra sol; també amb el
   botó «Recol·locar les figuretes». Mentrestant **no mou cap token ni n'amaga cap**: compara cada figureta quieta
-  amb la casella del seu token (`samePlace`) i ho envia a la pantalla de figures (`FIG_PLACE`). Quan totes hi són
+  amb la casella del seu token (`samePlace`) i ho envia a la pantalla de figures (`FIG_PLACE`, amb `at`: on és ara
+  cada figureta quieta que no hi és, per a la fletxa «porta-la allà», v5.56). Quan totes hi són
   durant 1 s, s'acaba sol (o amb «Ja està»), i la posició de cada figureta torna a ser la referència.
 
 ### Moviments rebutjats: silueta al DM (`PhysPending`, `PhysPendingPanel`)

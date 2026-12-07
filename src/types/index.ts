@@ -602,7 +602,7 @@ export type BCMessage =
   // Només BroadcastChannel (mateix PC): una pantalla de jugador es tanca / el tracker amaga tokens a la de figures.
   | { type: 'SCREEN_BYE'; id: string }
   | { type: 'FIG_HIDE'; ids: string[] }
-  | { type: 'FIG_PLACE'; off: string[]; ok: string[] }
+  | { type: 'FIG_PLACE'; off: string[]; ok: string[]; at?: Record<string, { x: number; y: number }> }
   // Tracker sense polaritzador (v5.48, només BroadcastChannel): el tracker demana fotos de la
   // pantalla de figures (cada segon) i aquesta n'envia una quan el que mostra canvia.
   | { type: 'FIG_SNAP_WANT' }

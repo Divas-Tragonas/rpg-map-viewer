@@ -136,9 +136,13 @@ export function useTrackerSync(onResult: (id: string, result: MoveResult) => voi
     bcRef.current?.postMessage({ type: 'FIG_HIDE', ids });
   }, []);
   const isPending = useCallback((id: string) => !!pending.current[id], []);
-  /** Recol·locació: quines figuretes encara no són a sobre de la seva rodona (`off`) i quines sí (`ok`). */
-  const placeStatus = useCallback((off: string[], ok: string[]) => {
-    bcRef.current?.postMessage({ type: 'FIG_PLACE', off, ok });
+  /**
+   * Recol·locació: quines figuretes encara no són a sobre de la seva rodona (`off`) i quines sí
+   * (`ok`); `at`, on és ara (centre, coordenades de mapa) cada una de les `off` quietes, per a la
+   * fletxa «porta-la allà» de la pantalla de figures.
+   */
+  const placeStatus = useCallback((off: string[], ok: string[], at: Record<string, { x: number; y: number }>) => {
+    bcRef.current?.postMessage({ type: 'FIG_PLACE', off, ok, at });
   }, []);
 
   return { world, connected, players, screens, available, moveToken, hideTokens, isPending, placeStatus, snapRef };

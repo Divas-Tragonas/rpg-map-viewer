@@ -3,6 +3,15 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.56 — Figuretes: el tauler segueix el grup
+- El DM ja pot moure la seva càmera tant com vulgui: amb el mode tauler encès, la pantalla de figures no se'n mou i no cal recalibrar ni recapturar res. El mode tauler ara es recorda al navegador, i «Obrir la pantalla de figures» l'encén
+- Nou «Seguir el grup» (Pantalles → Tauler de figuretes, encès per defecte): fora de combat, quan el grup arriba a la vora del tauler i s'atura, la pantalla de figures llisca sola, a pàgines grans i caselles senceres, deixant el grup a la banda d'on ve i espai endavant
+- En començar un combat, si algú no hi cap, el tauler llisca un sol cop per encabir-los. Durant el combat no llisca mai sol
+- Quan el tauler llisca, cada figureta té una fletxa cap a on ha d'anar. Fins que no hi són totes, el tracker no mou cap token
+- Nou botó «Centrar al grup»
+- El tracker avisa en color quan el mode tauler està apagat
+- Cap canvi a la API
+
 ### v5.55 — Pantalla de figures sense rètol del torn
 - La pantalla de figures (`?tauler=1`) ja no mostra el rètol del torn amb els peus: en començar un combat, la càmera del tracker el veia aparèixer i canviar i es confonia
 - Les altres pantalles de jugador el continuen mostrant

@@ -15,7 +15,8 @@ import { renderMoveRange } from './grid';
  * - **Rang de moviment** del jugador que té el torn (mateixa regla que el drag de `/player` i
  *   que la validació del DM: peus que queden, estats, parets, terreny difícil).
  * - **«Torna-la aquí»**: el DM no ha permès el moviment d'una figureta (`figBack` del STATE).
- * - **«Posa-la aquí» / marca**: mode recol·locació del tracker (`FIG_PLACE`).
+ * - **«Posa-la aquí» / marca**: mode recol·locació del tracker (`FIG_PLACE`), amb una **fletxa** des
+ *   d'on és ara cada figureta (`where`, v5.56: després que el tauler llisqui, totes s'han de moure).
  * - **Pols** quan un moviment s'ha confirmat (`TOKEN_RELAY` a una posició nova).
  *
  * ⚠️ **Tot en blanc o gris**: la càmera classifica les bases per color saturat; res d'aquesta
@@ -33,7 +34,7 @@ export interface FigOverlay {
   difficult: readonly string[] | undefined;
   gs: number; gox: number; goy: number;
   back: readonly string[];
-  place: { off: readonly string[]; ok: readonly string[] } | null;
+  place: { off: readonly string[]; ok: readonly string[]; where?: Readonly<Record<string, { x: number; y: number }>> } | null;
   pulses: Record<string, number>;
   now: number;
   sc: number; mw: number; mh: number;
@@ -107,6 +108,30 @@ export function renderFigOverlay(ctx: CanvasRenderingContext2D, o: FigOverlay): 
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
     label(o.back.includes(sid) ? 'Torna-la aquí' : 'Posa-la aquí', c.x, c.y + r + 4 * px);
+  }
+
+  // Recol·locació: fletxa des d'on és la figureta fins a la seva marca (només si és prou lluny).
+  for (const sid of o.place?.off ?? []) {
+    const c = center(sid), f = o.place?.where?.[sid];
+    if (!c || !f) continue;
+    const dx = c.x - f.x, dy = c.y - f.y, d = Math.hypot(dx, dy);
+    const r0 = c.R * 1.1, r1 = c.R * 1.45;
+    if (d < r0 + r1 + 6 * px) continue;
+    const ux = dx / d, uy = dy / d;
+    const ax = f.x + ux * r0, ay = f.y + uy * r0, bx = c.x - ux * r1, by = c.y - uy * r1;
+    const head = Math.min(18 * px, c.R * 0.8);
+    ctx.globalAlpha = 0.55 + 0.35 * beat;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const [w, col] of [[9, 'rgba(0,0,0,0.7)'], [4, '#ffffff']] as const) {
+      ctx.strokeStyle = col; ctx.lineWidth = w * px;
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx - ux * head * 0.5, by - uy * head * 0.5); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(bx - ux * head - uy * head * 0.6, by - uy * head + ux * head * 0.6);
+      ctx.lineTo(bx, by);
+      ctx.lineTo(bx - ux * head + uy * head * 0.6, by - uy * head - ux * head * 0.6);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
   }
 
   // Ja és al seu lloc (recol·locació): marca de validació a dalt a la dreta.

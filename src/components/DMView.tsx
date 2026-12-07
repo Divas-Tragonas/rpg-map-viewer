@@ -65,6 +65,7 @@ import { movementLimit } from '@/lib/rules/conditions';
 import { terrainCost } from '@/lib/rules/terrain';
 import { useAutosave } from '@/hooks/useAutosave';
 import { useStoredFlag, useStoredString } from '@/hooks/useStoredFlag';
+import { useBoardFollow } from '@/hooks/useBoardFollow';
 import type { BoardView } from '@/types';
 import type { PhysPending } from '@/lib/board';
 import { PhysPendingPanel } from '@/components/dm/PhysPendingPanel';
@@ -142,7 +143,9 @@ export function DMView() {
   // recorda al navegador), si està encès i on és el centre del tauler al mapa.
   const [boardCmStr, setBoardCmStr] = useStoredString('rpg_board_cm', '');
   const boardCm = Number(boardCmStr) || 0;
-  const [boardOn, setBoardOn] = useState(false);
+  // Encès i «Seguir el grup» es recorden al navegador (v5.56): qui juga amb figuretes ho vol sempre.
+  const [boardOn, setBoardOn] = useStoredFlag('rpg_board_on', false);
+  const [boardFollow, setBoardFollow] = useStoredFlag('rpg_board_follow', true);
   const [boardCenter, setBoardCenter] = useState<{ x: number; y: number } | null>(null);
   // Moviments de figuretes que el DM ha rebutjat i esperen decisió (silueta + panell).
   const [physPending, setPhysPendingState] = useState<Record<string, PhysPending>>({});
@@ -422,7 +425,10 @@ export function DMView() {
   const toggleBoard = useCallback((on: boolean) => {
     if (on && !boardCenter) centerBoardHere();
     setBoardOn(on);
-  }, [boardCenter, centerBoardHere]);
+  }, [boardCenter, centerBoardHere, setBoardOn]);
+  // (Recordat com a encès d'una altra sessió, el centre encara no existeix: el posa `useBoardFollow`.)
+  const { centerOnParty } = useBoardFollow(R, { follow: boardOn && boardFollow, needCenter: boardOn && !boardCenter, setCenter: setBoardCenter, centerHere: centerBoardHere });
+  const centerBoardOnParty = useCallback(() => { if (!centerOnParty()) centerBoardHere(); }, [centerOnParty, centerBoardHere]);
   const setPhysPending = useCallback((fn: (p: Record<string, PhysPending>) => Record<string, PhysPending>) => {
     const next = fn(R.rPhysPending.current);
     R.rPhysPending.current = next;
@@ -1966,9 +1972,10 @@ export function DMView() {
         undoLabel={undoNext.undo} onUndo={undo} redoLabel={undoNext.redo} onRedo={redo}
         playerScreens={playerScreens} camAr={camAr} onOpenPlayer={openPlayerWindow}
         phosphor={phosphor} onTogglePhosphor={() => setPhosphor(!phosphor)}
-        board={{ on: boardOn, widthCm: boardCm, hasGrid: gridSize > 0 }} onToggleBoard={toggleBoard}
+        board={{ on: boardOn, widthCm: boardCm, hasGrid: gridSize > 0, follow: boardFollow }} onToggleBoard={toggleBoard}
         onBoardWidth={cm => setBoardCmStr(cm > 0 ? String(cm) : '')} onCenterBoard={centerBoardHere}
-        onOpenTable={() => openPlayerWindow(true)}
+        onToggleFollow={setBoardFollow} onCenterParty={centerBoardOnParty}
+        onOpenTable={() => { openPlayerWindow(true); if (boardCm > 0 && gridSize > 0) toggleBoard(true); }}
         onOpenBoard={() => { if (!openBoard()) notify("El navegador no ha deixat obrir el tauler de missions: permet les finestres emergents d'aquesta pàgina."); }}
         autosaveEnabled={autosaveEnabled} autosaveAt={autosaveAt} autosaveFailing={autosaveFailing}
         onToggleAutosave={toggleAutosave} onSaveNow={() => void autosaveNow()}

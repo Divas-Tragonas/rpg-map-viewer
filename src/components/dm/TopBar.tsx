@@ -22,7 +22,7 @@ const IDENTITY_W = 250;
 
 type MenuId = 'screens' | 'game' | 'more';
 
-interface BoardProps { on: boolean; widthCm: number; hasGrid: boolean }
+interface BoardProps { on: boolean; widthCm: number; hasGrid: boolean; follow: boolean }
 
 interface Props {
   /** Nom del fitxer del mapa; null = encara no n'hi ha cap de carregat. */
@@ -43,6 +43,10 @@ interface Props {
   onBoardWidth: (cm: number) => void;
   /** Centra el tauler on mira ara el DM. */
   onCenterBoard: () => void;
+  /** «Seguir el grup»: el tauler llisca sol quan el grup n'arriba a la vora (`useBoardFollow`). */
+  onToggleFollow: (on: boolean) => void;
+  /** Centra el tauler al grup. */
+  onCenterParty: () => void;
   /** Obre la pantalla de jugador del tauler (`/player?tauler=1`). */
   onOpenTable: () => void;
   /** Format (amplada/alçada) de l'enquadrament actual del DM; null si encara no n'hi ha. */
@@ -218,9 +222,10 @@ function CopyRow({ url }: { url: string }) {
  * fixa (1 casella = 1 polzada física) i no segueix el pan/zoom del DM, perquè les figuretes no
  * es desquadrin. El DM en diu l'amplada física i on es centra.
  */
-function BoardSection({ board, table, onToggleBoard, onBoardWidth, onCenterBoard, onOpenTable }: {
+function BoardSection({ board, table, onToggleBoard, onBoardWidth, onCenterBoard, onToggleFollow, onCenterParty, onOpenTable }: {
   board: BoardProps; table: { w: number; h: number } | null;
-  onToggleBoard: (on: boolean) => void; onBoardWidth: (cm: number) => void; onCenterBoard: () => void; onOpenTable: () => void;
+  onToggleBoard: (on: boolean) => void; onBoardWidth: (cm: number) => void; onCenterBoard: () => void;
+  onToggleFollow: (on: boolean) => void; onCenterParty: () => void; onOpenTable: () => void;
 }) {
   const cells = table && board.widthCm > 0 ? boardCells({ on: true, widthCm: board.widthCm, cx: 0, cy: 0 }, table.w, table.h) : null;
   const problem = !board.hasGrid ? 'Cal una graella al mapa (la mida de la casella és la polzada).'
@@ -246,7 +251,16 @@ function BoardSection({ board, table, onToggleBoard, onBoardWidth, onCenterBoard
       {board.on && !problem && cells && (
         <div style={{ fontSize: FS.xs, color: C.dim }}>Hi caben {cells.cols}×{cells.rows} caselles. El rectangle discontinu del mapa és el que s&apos;hi veu.</div>
       )}
-      <div style={{ display: 'flex', gap: 6 }}>
+      {board.on && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}
+          title="Fora de combat, quan el grup arriba a la vora del tauler i s'atura, la pantalla de figures llisca sola (a pàgines, caselles senceres) i cada figureta té una fletxa cap a on ha d'anar. En combat no llisca sola.">
+          <span style={{ flex: 1, fontSize: FS.sm, color: C.text }}>Seguir el grup</span>
+          <Switch on={board.follow} onChange={() => onToggleFollow(!board.follow)} label="Seguir el grup" />
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <Button size="sm" disabled={!board.on} onClick={onCenterParty}
+          title="El tauler passa a mostrar el grup al mig. Les figuretes s'han de recol·locar (la pantalla de figures diu on).">Centrar al grup</Button>
         <Button size="sm" disabled={!board.on} onClick={onCenterBoard}
           title="El tauler passa a mostrar on mires ara. Les figuretes s'han de recol·locar.">Centrar on mires</Button>
         <Button size="sm" onClick={onOpenTable} title="Obre /player?tauler=1: arrossega-la al monitor del tauler i posa-la a pantalla completa">Obrir la pantalla de figures</Button>
@@ -261,11 +275,11 @@ function BoardSection({ board, table, onToggleBoard, onBoardWidth, onCenterBoard
  * no veu menys que el DM, però una de format diferent en veu MÉS als costats: el menú diu
  * quantes n'hi ha i quant en veuen de més. Sense cap, el botó surt en color d'avís.
  */
-function ScreensMenu({ open, onToggle, onClose, playerScreens, camAr, onOpenPlayer, onOpenBoard, phosphor, onTogglePhosphor, board, onToggleBoard, onBoardWidth, onCenterBoard, onOpenTable }: {
+function ScreensMenu({ open, onToggle, onClose, playerScreens, camAr, onOpenPlayer, onOpenBoard, phosphor, onTogglePhosphor, board, onToggleBoard, onBoardWidth, onCenterBoard, onToggleFollow, onCenterParty, onOpenTable }: {
   open: boolean; onToggle: () => void; onClose: () => void;
   playerScreens: Props['playerScreens']; camAr: Props['camAr']; onOpenPlayer: () => void; onOpenBoard: () => void;
   phosphor: boolean; onTogglePhosphor: () => void;
-} & Pick<Props, 'board' | 'onToggleBoard' | 'onBoardWidth' | 'onCenterBoard' | 'onOpenTable'>) {
+} & Pick<Props, 'board' | 'onToggleBoard' | 'onBoardWidth' | 'onCenterBoard' | 'onToggleFollow' | 'onCenterParty' | 'onOpenTable'>) {
   const [urls, setUrls] = useState<string[]>([]);
   const ids = Object.keys(playerScreens);
   const rows = ids.map(id => {
@@ -317,6 +331,7 @@ function ScreensMenu({ open, onToggle, onClose, playerScreens, camAr, onOpenPlay
             </div>
             <BoardSection board={board} table={rows.find(r => r.s.tauler)?.s ?? null}
               onToggleBoard={onToggleBoard} onBoardWidth={onBoardWidth} onCenterBoard={onCenterBoard}
+              onToggleFollow={onToggleFollow} onCenterParty={onCenterParty}
               onOpenTable={() => { onOpenTable(); onClose(); }} />
             <Button variant="primary" block onClick={() => { onOpenPlayer(); onClose(); }} style={{ gap: 6 }}>
               <Maximize2 size={12} /> Obrir-ne una en aquest dispositiu
@@ -627,7 +642,8 @@ export function TopBar(p: Props) {
           playerScreens={p.playerScreens} camAr={p.camAr} onOpenPlayer={p.onOpenPlayer} onOpenBoard={p.onOpenBoard}
           phosphor={p.phosphor} onTogglePhosphor={p.onTogglePhosphor}
           board={p.board} onToggleBoard={p.onToggleBoard} onBoardWidth={p.onBoardWidth}
-          onCenterBoard={p.onCenterBoard} onOpenTable={p.onOpenTable} />
+          onCenterBoard={p.onCenterBoard} onToggleFollow={p.onToggleFollow} onCenterParty={p.onCenterParty}
+          onOpenTable={p.onOpenTable} />
         <GameMenu open={menu === 'game'} onToggle={toggle('game')} onClose={close} hasMap={hasMap}
           autosaveEnabled={p.autosaveEnabled} autosaveAt={p.autosaveAt} autosaveFailing={p.autosaveFailing}
           onToggleAutosave={p.onToggleAutosave} onSaveNow={p.onSaveNow}

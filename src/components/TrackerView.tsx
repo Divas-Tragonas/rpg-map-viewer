@@ -334,7 +334,7 @@ export function TrackerView() {
     recolRef.current = on;
     setRecolState(on);
     recolOkSinceRef.current = 0;
-    if (!on) { settledRef.current = []; placeStatus([], []); recolOffRef.current = []; setRecolOff([]); }
+    if (!on) { settledRef.current = []; placeStatus([], [], {}); recolOffRef.current = []; setRecolOff([]); }
   }, [placeStatus]);
   const screensRef = useRef(screens);
   useEffect(() => { screensRef.current = screens; }, [screens]);
@@ -691,6 +691,7 @@ export function TrackerView() {
       // ── Recol·locació: quines figuretes ja són a sobre de la seva rodona ──
       if (recolRef.current) {
         const off: string[] = [], ok: string[] = [];
+        const where: Record<string, { x: number; y: number }> = {};
         s.slots.forEach((sl, i) => {
           if (!sl.enabled || sl.playerId == null || !w.players.some(p => p.id === sl.playerId)) return;
           const id = `pl_${sl.playerId}`, at = w.pos[id];
@@ -698,11 +699,15 @@ export function TrackerView() {
           const R = w.tokenSize[id] ?? 22, tc = { x: at.x + R, y: at.y + R };
           const tr = tracks[i];
           let good = false;
-          if (toMap && tr.state === 'quieta' && tr.anchor) { const m = toMap(tr.anchor); good = m.inside && samePlace(m.map, tc, g, R); }
+          if (toMap && tr.state === 'quieta' && tr.anchor) {
+            const m = toMap(tr.anchor);
+            good = m.inside && samePlace(m.map, tc, g, R);
+            if (!good && m.inside) where[id] = m.map;
+          }
           (good ? ok : off).push(id);
         });
         recolOffRef.current = off;
-        if (tStart - recolSentRef.current > 400) { placeStatus(off, ok); recolSentRef.current = tStart; }
+        if (tStart - recolSentRef.current > 400) { placeStatus(off, ok, where); recolSentRef.current = tStart; }
         // Totes al seu lloc durant 1 s: s'ha acabat.
         if (off.length === 0 && ok.length > 0) {
           if (!recolOkSinceRef.current) recolOkSinceRef.current = tStart;
@@ -1306,8 +1311,9 @@ export function TrackerView() {
             </span>
           )}
           {connected && (
-            <span style={{ color: C.dim, fontSize: FS.xs }}>
-              {boardOn ? 'Tauler de figuretes encès: escala fixa d\'1 casella = 1 polzada.' : 'Tauler de figuretes apagat: la pantalla de figures segueix el pan i el zoom del DM.'}
+            <span style={{ color: boardOn ? C.dim : C.warn, fontSize: FS.xs }}>
+              {boardOn ? 'Tauler de figuretes encès: escala fixa d’1 casella = 1 polzada; el DM pot moure la seva càmera lliurement.'
+                : 'Tauler de figuretes apagat: cada pan o zoom del DM desquadra les figuretes. Encén-lo al DM (Pantalles → Tauler de figuretes).'}
             </span>
           )}
           <Row label="Amagar la rodona en moure-la">
