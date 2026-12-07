@@ -15,7 +15,8 @@ import {
   samePlace, screenToMap, tokenPosFor,
 } from '@/lib/tracker/geometry';
 import { type BoardRegion, ScreenModel, boardRegion, protectBaseLike, warpSnap } from '@/lib/tracker/screenModel';
-import { assignBlobs, shapeBlobs } from '@/lib/tracker/shape';
+import { assignBlobs, blendLook, describe, LOOK_MATURE, shapeBlobs } from '@/lib/tracker/shape';
+import type { Look } from '@/lib/tracker/shape';
 import type { Blob, Track } from '@/lib/tracker/detect';
 import type { TurnState } from '@/types';
 
@@ -100,6 +101,8 @@ interface Status {
   state: BlobState; area: number; extra: number; cx: number; cy: number;
   /** Hi ha una mà a sobre (activitat al voltant). */
   hand: boolean;
+  /** Detecció mixta: ja se'n coneix l'aspecte (per distingir-la de les altres). */
+  look: boolean;
   /** Es veu aquest fotograma (una figureta «quieta» pot no veure's uns instants). */
   seen: boolean;
 }
@@ -227,6 +230,12 @@ export function TrackerView() {
   const shapeLabelsRef = useRef<Uint8Array>(new Uint8Array(0));
   /** Taques de mida de base que no són de ningú (detecció per forma), per a la UI. */
   const strayRef = useRef(0);
+  /**
+   * Detecció mixta (v5.52): aspecte après de cada fitxa, per slot. Es buida si canvia el jugador
+   * del slot o la mida de la imatge processada (les àrees deixen de ser comparables).
+   */
+  const looksRef = useRef<{ pw: number; who: (number | null)[]; looks: (Look | null)[] }>({ pw: 0, who: [], looks: [] });
+  const frameNoRef = useRef(0);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
@@ -457,6 +466,11 @@ export function TrackerView() {
       }
       const minAnchor = baseArea * ANCHOR_FRAC;
       let res: { all: Blob[][]; extra: number[]; labels: Uint8Array };
+      // Taques i propietaris d'aquest fotograma (detecció mixta), per aprendre'n l'aspecte.
+      let shapeRes: { sb: ReturnType<typeof shapeBlobs>; owner: number[] } | null = null;
+      const LK = looksRef.current;
+      if (LK.pw !== pw) { LK.pw = pw; LK.who = []; LK.looks = []; }
+      s.slots.forEach((sl, i) => { if (LK.who[i] !== (sl.playerId ?? null)) { LK.who[i] = sl.playerId ?? null; LK.looks[i] = null; } });
       if (!shape) res = detect(img.data, pw, ph, eff, s.minArea, { fg: fgEff });
       else {
         const n = pw * ph;
@@ -488,7 +502,10 @@ export function TrackerView() {
             onToken, turn: turnSlots(w.turn, s.slots),
             color: s.slots.map(sl => ({ hue: sl.hue, sat: sl.satMin })),
             maxStep: Math.max(6, 1.2 * Math.sqrt(baseArea)),
+            looks: s.slots.map((_, i) => { const l = LK.looks[i]; return l && l.n >= LOOK_MATURE ? l : null; }),
+            look: j => describe(img.data, pw, sb.comp, j + 1, sb.blobs[j]),
           });
+          shapeRes = { sb, owner };
           res.all = all;
           strayRef.current = owner.filter(o => o < 0).length;
           for (let p = 0; p < n; p++) { const c = sb.comp[p]; if (c > 0 && owner[c - 1] >= 0) labels[p] = owner[c - 1] + 1; }
@@ -509,6 +526,17 @@ export function TrackerView() {
         if (f !== null && f > ACTIVITY_FRAC && (graceUntilRef.current[i] ?? 0) < tStart) activityUntilRef.current[i] = tStart + 700;
       });
       const active = s.slots.map((_, i) => (activityUntilRef.current[i] ?? 0) > tStart);
+      // Aspecte de cada fitxa (detecció mixta): s'aprèn de les quietes, sense mà a sobre i de mida
+      // de base (ni tapades a mitges ni enganxades a una altra), un de cada 3 fotogrames.
+      if (shapeRes && frameNoRef.current++ % 3 === 0) {
+        const { sb, owner } = shapeRes;
+        owner.forEach((i, j) => {
+          if (i < 0 || tracks[i]?.state !== 'quieta' || active[i]) return;
+          const b = sb.blobs[j];
+          if (b.area < baseArea * 0.6 || b.area > baseArea * 1.6) return;
+          LK.looks[i] = blendLook(LK.looks[i], describe(img.data, pw, sb.comp, j + 1, b));
+        });
+      }
 
       // ── El tauler buit s'adapta a poc a poc (llum, pantalla), menys on hi ha figuretes ──
       if (fg) {
@@ -756,7 +784,7 @@ export function TrackerView() {
           const nx = { ok: md.ready, err: Math.round(md.err * 10) / 10, changed: changedNow >= 0 ? changedNow : -1, snapAge: sn ? Math.round((Date.now() - sn.t) / 1000) : -1 };
           setModelInfo(p => (p.ok === nx.ok && p.err === nx.err && (nx.changed < 0 || p.changed === nx.changed) && p.snapAge === nx.snapAge ? p : { ...nx, changed: nx.changed >= 0 ? nx.changed : p.changed }));
         }
-        setStatus(chosen.map((b, i) => ({ state: states[i], area: b?.area ?? 0, extra: res.extra[i], cx: b?.cx ?? 0, cy: b?.cy ?? 0, hand: active[i], seen: !!b })));
+        setStatus(chosen.map((b, i) => ({ state: states[i], area: b?.area ?? 0, extra: res.extra[i], cx: b?.cx ?? 0, cy: b?.cy ?? 0, hand: active[i], seen: !!b, look: (looksRef.current.looks[i]?.n ?? 0) >= LOOK_MATURE })));
         if (sendOnRef.current && !camAtSyncRef.current && cam && scr) camAtSyncRef.current = cam;
         // El tauler ha canviat de lloc: les figuretes ja no són a sobre dels seus tokens → recol·locació.
         if (sendOnRef.current && !recolRef.current && camMovedSince(camAtSyncRef.current, cam)) { camAtSyncRef.current = cam; setRecol(true); }
@@ -861,6 +889,7 @@ export function TrackerView() {
       setBgState({ ready: false, capturing: false, progress: 0 });
       trackerRef.current = new FigureTracker();
       settledRef.current = [];
+      looksRef.current = { pw: 0, who: [], looks: [] };
     };
     setError('');
     try {
@@ -1310,16 +1339,17 @@ export function TrackerView() {
 
         <Section title={settings.detectMode === 'shape' ? 'Fitxes' : 'Colors de les bases'}>
           <Row label="Detecció">
-            <Seg value={settings.detectMode} options={[['color', 'Per color'], ['shape', 'Per forma']]}
-              onChange={v => { trackerRef.current = new FigureTracker(); prevTracksRef.current = []; settledRef.current = []; adaptRef.current = []; setSettings(p => ({ ...p, detectMode: v })); }} />
+            <Seg value={settings.detectMode} options={[['color', 'Per color'], ['shape', 'Mixta']]}
+              onChange={v => { trackerRef.current = new FigureTracker(); prevTracksRef.current = []; settledRef.current = []; adaptRef.current = []; looksRef.current = { pw: 0, who: [], looks: [] }; setSettings(p => ({ ...p, detectMode: v })); }} />
           </Row>
           {settings.detectMode === 'shape' ? (
             <>
               <span style={{ color: C.dim, fontSize: FS.xs }}>
                 Per a fitxes de paper o bases de colors apagats: qualsevol cosa nova de la mida d&apos;una base és una fitxa, del color
                 que sigui. De qui és: posa cada fitxa a sobre de la rodona del seu token (en començar o en recol·locar) i després
-                se la segueix. Si l&apos;aixeques i la deixes en un altre lloc, és la que ha desaparegut; en combat, la del torn.
-                Cada fila de sota és un jugador (el color no compta).
+                se la segueix. Mentre és quieta se n&apos;aprèn l&apos;aspecte (brillantor, tint, dibuix); si l&apos;aixeques i la deixes
+                en un altre lloc, es tria de qui és combinant l&apos;aspecte, on era, el color i, en combat, el torn. Així dues fitxes
+                aixecades alhora no s&apos;intercanvien. Cada fila de sota és un jugador.
               </span>
               {!bgState.ready && <span style={{ color: C.warn, fontSize: FS.xs }}>Cal capturar el tauler buit: per forma només es veu el que és nou.</span>}
               {strayRef.current > 0 && <span style={{ color: C.warn, fontSize: FS.xs }}>{strayRef.current} {strayRef.current > 1 ? 'fitxes' : 'fitxa'} sense jugador: posa-la sobre la rodona del seu token.</span>}
@@ -1347,6 +1377,12 @@ export function TrackerView() {
                     <span style={{ color: st.hand ? C.warn : STATE_COLOR[st.state], fontSize: FS.sm, whiteSpace: 'nowrap' }}
                       title={st.state === 'quieta' && !st.seen ? 'Ara no es veu, però no s\'ha mogut: es manté quieta' : undefined}>
                       ● {st.hand ? 'mà a sobre' : STATE_LABEL[st.state]}{st.state === 'quieta' && !st.seen ? ' (no es veu)' : ''}
+                    </span>
+                  )}
+                  {st && sl.enabled && settings.detectMode === 'shape' && (
+                    <span style={{ color: st.look ? C.ok : C.dim, fontSize: FS.xs, whiteSpace: 'nowrap' }}
+                      title={st.look ? 'Ja se’n coneix l’aspecte: es distingeix de les altres fitxes' : 'Encara n’aprèn l’aspecte (cal que estigui quieta uns segons)'}>
+                      {st.look ? '◆' : '◇'}
                     </span>
                   )}
                 </div>

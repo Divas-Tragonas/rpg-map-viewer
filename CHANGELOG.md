@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.52 — Figuretes: detecció mixta (aspecte de cada fitxa)
+- «Per forma» passa a dir-se «Mixta»: mentre una fitxa és quieta, el tracker n'aprèn l'aspecte (brillantor, tint, el dibuix en anells i la textura, i la mida), i quan reapareix tria de qui és combinant aspecte, distància a on era, color, la rodona del token i, en combat, el torn
+- Dues o tres fitxes aixecades alhora i deixades creuades ja no s'intercanvien
+- Una cosa nova que no s'assembla gens a la fitxa que falta (un got, una altra cosa) ja no se li assigna
+- A cada fila, ◆ vol dir que ja se'n coneix l'aspecte i ◇ que encara l'està aprenent
+- Cap canvi a la API
+
 ### v5.51 — Figuretes: detecció per forma (fitxes de paper)
 - Opció nova al tracker «Detecció: Per forma»: qualsevol cosa nova de la mida d'una base és una fitxa, del color que sigui (fitxes de paper o colors apagats, que el color no distingia del mapa)
 - De qui és cada fitxa: la que es posa sobre la rodona d'un token és d'aquell jugador, i després se la segueix; si se n'aixeca una i es deixa en un altre lloc, és la que falta, i en combat, la del jugador que té el torn
