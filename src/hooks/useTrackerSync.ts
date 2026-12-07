@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { BC_CHANNEL } from '@/constants';
 import type { BoardView, CamRect, Player, PosMap, TokenSizeMap } from '@/types';
+import type { ScreenSnap } from '@/lib/tracker/screenModel';
 
 /**
  * Connexió del tracker de figuretes (`/tracker`) amb el DM pel `BroadcastChannel`.
@@ -43,6 +44,8 @@ export function useTrackerSync(onResult: (id: string, result: MoveResult) => voi
   const bcRef = useRef<BroadcastChannel | null>(null);
   const screensRef = useRef<Record<string, ScreenInfo>>({});
   const pending = useRef<Record<string, { x: number; y: number; t: number }>>({});
+  /** Última foto de la pantalla de figures (`FIG_SNAP`), per refer el tauler buit quan el mapa canvia. */
+  const snapRef = useRef<ScreenSnap | null>(null);
   const onResultRef = useRef(onResult);
   useEffect(() => { onResultRef.current = onResult; }, [onResult]);
 
@@ -90,11 +93,14 @@ export function useTrackerSync(onResult: (id: string, result: MoveResult) => voi
       } else if (m.type === 'VIEWPORT' && typeof m.id === 'string' && Number(m.w) > 0 && Number(m.h) > 0) {
         screensRef.current[m.id] = { id: m.id, w: Number(m.w), h: Number(m.h), seen: Date.now(), tauler: m.tauler === true };
         publishScreens();
+      } else if (m.type === 'FIG_SNAP' && m.data instanceof Uint8ClampedArray && Number(m.w) > 0 && m.data.length === Number(m.w) * Number(m.h) * 4) {
+        snapRef.current = { w: Number(m.w), h: Number(m.h), data: m.data, t: Date.now(), seq: (snapRef.current?.seq ?? 0) + 1 };
       }
     };
 
     // Demanar l'estat fins que arribi (el DM pot obrir-se després del tracker).
     bc.postMessage({ type: 'PLAYER_READY' });
+    bc.postMessage({ type: 'FIG_SNAP_WANT' });
     const ask = setInterval(() => { if (!gotStruct) bc.postMessage({ type: 'PLAYER_READY' }); }, 3000);
     // Moviments sense resposta (DM tancat) i pantalles que ja no diuen res.
     const tick = setInterval(() => {
@@ -103,6 +109,8 @@ export function useTrackerSync(onResult: (id: string, result: MoveResult) => voi
         if (now - p.t > 2500) { delete pending.current[id]; onResultRef.current(id, 'sense resposta'); }
       }
       publishScreens();
+      // La pantalla de figures només fa fotos mentre algú les demana.
+      bc.postMessage({ type: 'FIG_SNAP_WANT' });
     }, 1000);
     return () => { clearInterval(ask); clearInterval(tick); bc.close(); bcRef.current = null; };
   }, []);
@@ -130,5 +138,5 @@ export function useTrackerSync(onResult: (id: string, result: MoveResult) => voi
     bcRef.current?.postMessage({ type: 'FIG_PLACE', off, ok });
   }, []);
 
-  return { world, connected, players, screens, available, moveToken, hideTokens, isPending, placeStatus };
+  return { world, connected, players, screens, available, moveToken, hideTokens, isPending, placeStatus, snapRef };
 }

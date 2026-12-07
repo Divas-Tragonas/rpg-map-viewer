@@ -603,6 +603,10 @@ export type BCMessage =
   | { type: 'SCREEN_BYE'; id: string }
   | { type: 'FIG_HIDE'; ids: string[] }
   | { type: 'FIG_PLACE'; off: string[]; ok: string[] }
+  // Tracker sense polaritzador (v5.48, només BroadcastChannel): el tracker demana fotos de la
+  // pantalla de figures (cada segon) i aquesta n'envia una quan el que mostra canvia.
+  | { type: 'FIG_SNAP_WANT' }
+  | { type: 'FIG_SNAP'; w: number; h: number; data: Uint8ClampedArray }
   | { type: 'TOKEN_MOVE'; id: number | string; x: number; y: number; src?: 'figureta' }
   | { type: 'TOKEN_RELAY'; id: number | string; x: number; y: number; /** Moviment forçat (v5.44): línia recta i ràpida. */ fast?: boolean }
   // Reset de la memòria d'explorat d'una sala: torna a ser negra del tot (fog of war).

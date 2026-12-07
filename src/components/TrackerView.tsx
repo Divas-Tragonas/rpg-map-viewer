@@ -14,6 +14,7 @@ import {
   CORNER_NAMES, SCREEN_CORNERS, type Homography, applyH, gridInfo, homography, mapToScreen,
   samePlace, screenToMap, tokenPosFor,
 } from '@/lib/tracker/geometry';
+import { type BoardRegion, ScreenModel, boardRegion, protectBaseLike, warpSnap } from '@/lib/tracker/screenModel';
 
 /**
  * `/tracker` — figuretes físiques amb càmera.
@@ -174,6 +175,20 @@ export function TrackerView() {
   const bgRef = useRef(new Background());
   const [bgState, setBgState] = useState<{ ready: boolean; capturing: boolean; progress: number }>({ ready: false, capturing: false, progress: 0 });
   const excludeRef = useRef<Uint8Array>(new Uint8Array(0));
+  /** Zona del tauler calibrat a la imatge processada (fora d'aquí no es busca res). */
+  const regionRef = useRef<BoardRegion | null>(null);
+  const regionHomRef = useRef<unknown>(null);
+  const fgEffRef = useRef<Uint8Array>(new Uint8Array(0));
+  /** Primer pla que en realitat és la pantalla (el model el prediu de la foto d'ara). */
+  const screenLikeRef = useRef<Uint8Array>(new Uint8Array(0));
+  const fgUpdRef = useRef<Uint8Array>(new Uint8Array(0));
+  /**
+   * Model pantalla → càmera (v5.48): amb la foto de la pantalla de figures (`FIG_SNAP`), el tauler
+   * buit es refà sol quan el mapa canvia. S'ajusta en capturar el tauler buit.
+   */
+  const modelRef = useRef(new ScreenModel());
+  const snapSeqRef = useRef(0);
+  const [modelInfo, setModelInfo] = useState<{ ok: boolean; err: number; changed: number; snapAge: number }>({ ok: false, err: 0, changed: 0, snapAge: -1 });
   /** Fins quan es considera que hi ha «una mà a sobre» de cada figureta (ms, `performance.now`). */
   const activityUntilRef = useRef<number[]>([]);
   /** Període de gràcia després de tornar a ensenyar una rodona: que la rodona que apareix no compti com a mà. */
@@ -230,7 +245,7 @@ export function TrackerView() {
       : { text: 'el DM no respon', color: C.warn });
   }, [flashSlot]);
 
-  const { world, connected, players, screens, available, moveToken, hideTokens, isPending, placeStatus } = useTrackerSync(onResult);
+  const { world, connected, players, screens, available, moveToken, hideTokens, isPending, placeStatus, snapRef } = useTrackerSync(onResult);
   /** Figuretes vistes almenys un cop des que es va engegar «Moure tokens» (una que no hi és mai no amaga res). */
   const seenRef = useRef<boolean[]>([]);
   const hideSentRef = useRef({ key: '', t: 0 });
@@ -298,16 +313,60 @@ export function TrackerView() {
       frameRef.current = img;
       // Llindars efectius: els del slot, ajustats a la llum d'ara si l'adaptació està encesa.
       const eff = s.slots.map((sl, i) => (s.adaptLight && adaptRef.current[i] ? { ...sl, ...adaptRef.current[i]! } : sl));
+      // Zona del tauler calibrat (es refà si canvia la calibració o la resolució de procés).
+      const hmNow = homRef.current;
+      if (!hmNow) { regionRef.current = null; regionHomRef.current = null; }
+      else if (regionHomRef.current !== hmNow || regionRef.current?.w !== pw || regionRef.current?.h !== ph) {
+        regionRef.current = boardRegion(hmNow.fwd, hmNow.inv, pw, ph, `${pw}x${ph}|${hmNow.fwd.join(',')}`);
+        regionHomRef.current = hmNow;
+        if (modelRef.current.regionKey && modelRef.current.regionKey !== regionRef.current.key) modelRef.current.clear();
+      }
+      const region = regionRef.current;
       // Tauler buit: mentre es captura, s'hi afegeix el fotograma; si ja n'hi ha, el primer pla.
       const bg = bgRef.current;
+      const snap = snapRef.current;
       if (bg.capturing && bg.feed(img.data, pw, ph, tStart)) {
         setBgState({ ready: true, capturing: false, progress: 1 });
         // El que s'havia seguit abans (potser coses del mapa) ja no val: es torna a començar.
         trackerRef.current = new FigureTracker();
         settledRef.current = [];
+        // Model pantalla → càmera amb la foto de la pantalla d'aquest moment (si n'hi ha de recent).
+        const model = modelRef.current;
+        model.clear();
+        if (region && snap && Date.now() - snap.t < 10_000 && bg.mean) {
+          model.fit(bg.mean, warpSnap(snap, region), region);
+          snapSeqRef.current = snap.seq;
+        }
+      }
+      // La pantalla mostra una altra cosa: el tauler buit es refà on ha canviat.
+      let changedNow = -1;
+      if (region && snap && bg.ready && !bg.capturing && modelRef.current.ready && snap.seq !== snapSeqRef.current) {
+        snapSeqRef.current = snap.seq;
+        changedNow = modelRef.current.apply(bg, warpSnap(snap, region), region);
+        // El mapa canvia sota les figuretes (pan, zoom): això també canvia píxels al voltant de
+        // cada base, però no és cap mà. Gràcia com quan torna a sortir una rodona.
+        if (changedNow > 0.003) s.slots.forEach((_, i) => { graceUntilRef.current[i] = Math.max(graceUntilRef.current[i] ?? 0, tStart + 1500); });
       }
       const fg = s.useBg && bg.ready && !bg.capturing ? bg.mask(img.data, pw, ph) : null;
-      const res = detect(img.data, pw, ph, eff, s.minArea, { fg });
+      // Primer pla que és la pantalla mateixa (fons endarrerit): ni compta ni es protegeix.
+      let screenLike: Uint8Array | null = null;
+      if (fg && region && modelRef.current.ready) {
+        if (screenLikeRef.current.length !== pw * ph) screenLikeRef.current = new Uint8Array(pw * ph);
+        screenLike = screenLikeRef.current;
+        modelRef.current.screenLike(img.data, fg, region, screenLike);
+      }
+      // Fora del tauler calibrat no hi pot haver cap base (la taula, la mà que espera…).
+      let fgEff = fg;
+      if (region) {
+        const n = pw * ph;
+        if (fgEffRef.current.length !== n) fgEffRef.current = new Uint8Array(n);
+        const out = fgEffRef.current, ins = region.inside;
+        if (fg && screenLike) for (let p = 0; p < n; p++) out[p] = fg[p] & ins[p] & (screenLike[p] ^ 1);
+        else if (fg) for (let p = 0; p < n; p++) out[p] = fg[p] & ins[p];
+        else out.set(ins);
+        fgEff = out;
+      }
+      const res = detect(img.data, pw, ph, eff, s.minArea, { fg: fgEff });
       const tracks = trackerRef.current.update(res.all, tStart);
       const chosen = tracks.map(t => t.blob);
       const states = tracks.map(t => t.state);
@@ -339,7 +398,18 @@ export function TrackerView() {
             for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(pw - 1, Math.ceil(cx + r)); x++)
               if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r) ex[y * pw + x] = 1;
         });
-        bg.update(img.data, pw, ph, fg, ex);
+        // El que és la pantalla mateixa s'aprèn de pressa (com si no fos primer pla), encara que
+        // un color s'hi hagi enganxat: si no, una taca del mapa presa per figureta no marxava mai.
+        let fgUpd = fg;
+        if (screenLike) {
+          if (fgUpdRef.current.length !== n) fgUpdRef.current = new Uint8Array(n);
+          fgUpd = fgUpdRef.current;
+          for (let p = 0; p < n; p++) { fgUpd[p] = fg[p] & (screenLike[p] ^ 1); if (screenLike[p]) ex[p] = 0; }
+        }
+        // I tampoc les taques noves que semblen una base, encara que no siguin de cap color
+        // configurat: si no, el fons se les menjava i ja no es podien detectar mai més.
+        if (region) protectBaseLike(fgUpd, img.data, region, s.minArea, ex);
+        bg.update(img.data, pw, ph, fgUpd, ex);
       }
 
       // ── Adaptació a la llum (v5.40) ──
@@ -522,6 +592,17 @@ export function TrackerView() {
       if (now - lastUi > 200) {
         lastUi = now;
         if (bg.capturing) setBgState({ ready: bg.ready, capturing: true, progress: bg.progress });
+        // Només en desenvolupament: quina part del tauler és primer pla (per a les proves automàtiques).
+        if (process.env.NODE_ENV !== 'production' && region && fgEff) {
+          let f = 0, t = 0;
+          for (let p = 0; p < fgEff.length; p++) if (region.inside[p]) { t++; f += fgEff[p]; }
+          (window as unknown as { __tracker?: unknown }).__tracker = { fgFrac: t ? f / t : 0, model: modelRef.current.ready, err: modelRef.current.err };
+        }
+        {
+          const md = modelRef.current, sn = snapRef.current;
+          const nx = { ok: md.ready, err: Math.round(md.err * 10) / 10, changed: changedNow >= 0 ? changedNow : -1, snapAge: sn ? Math.round((Date.now() - sn.t) / 1000) : -1 };
+          setModelInfo(p => (p.ok === nx.ok && p.err === nx.err && (nx.changed < 0 || p.changed === nx.changed) && p.snapAge === nx.snapAge ? p : { ...nx, changed: nx.changed >= 0 ? nx.changed : p.changed }));
+        }
         setStatus(chosen.map((b, i) => ({ state: states[i], area: b?.area ?? 0, extra: res.extra[i], cx: b?.cx ?? 0, cy: b?.cy ?? 0, hand: active[i], seen: !!b })));
         if (sendOnRef.current && !camAtSyncRef.current && cam && scr) camAtSyncRef.current = cam;
         // El tauler ha canviat de lloc: les figuretes ja no són a sobre dels seus tokens → recol·locació.
@@ -540,7 +621,7 @@ export function TrackerView() {
     };
     stopTickRef.current();
     stopTickRef.current = startTicker(step, 30);
-  }, [world, moveToken, hideTokens, isPending, placeStatus, setRecol]);
+  }, [world, moveToken, hideTokens, isPending, placeStatus, setRecol, snapRef]);
 
   const start = useCallback(async () => {
     setError('');
@@ -713,7 +794,7 @@ export function TrackerView() {
     const want = s.slots.filter(sl => sl.enabled).length || s.slots.length;
     const inside = hm ? (x: number, y: number) => { const q = applyH(hm.fwd, { x: x / img.width, y: y / img.height }); return q.x >= 0 && q.x <= 1 && q.y >= 0 && q.y <= 1; } : undefined;
     const found = autoColors(img.data, img.width, img.height, want, Math.max(8, s.minArea * 0.6), inside);
-    if (found.length === 0) { setAutoMsg({ ok: false, text: 'No s\'ha trobat cap base de color. Hi ha les figuretes al tauler i el polaritzador ben girat?' }); return; }
+    if (found.length === 0) { setAutoMsg({ ok: false, text: 'No s\'ha trobat cap base de color. Hi ha les figuretes al tauler i es veuen bé (no massa pàl·lides)?' }); return; }
     // Aparellar slots i colors trobats pel to més proper (de la parella més semblant a la menys).
     const pairs: [number, number, number][] = [];
     s.slots.forEach((sl, i) => found.forEach((f, j) => pairs.push([hueDist(sl.hue, f.hue), i, j])));
@@ -767,7 +848,7 @@ export function TrackerView() {
         {calibrating !== null && (
           <Notice color={C.accent}>
             Calibratge: clica al vídeo la cantonada <b>{calibrating + 1} de 4</b>, la de <b>{CORNER_NAMES[calibrating]}</b> de la
-            imatge del monitor (tal com la veu el DM, no com la veu la càmera). Si el polaritzador fa negra la pantalla, gira&apos;l mentre calibres.
+            imatge del monitor (tal com la veu el DM, no com la veu la càmera).
           </Notice>
         )}
         {recol && (
@@ -888,8 +969,17 @@ export function TrackerView() {
           </Button>
           <span style={{ color: C.dim, fontSize: FS.xs }}>
             Sense figuretes ni mans al tauler. Després només es busquen bases on hi ha alguna cosa nova (a la vista «Màscara», en gris).
-            S&apos;adapta sol a poc a poc; si la llum o la càmera canvien molt, torneu-lo a capturar.
+            Amb la pantalla de figures oberta, segueix sol els canvis del mapa; si la llum o la càmera canvien molt, torneu-lo a capturar.
           </span>
+          {bgState.ready && !bgState.capturing && (
+            modelInfo.ok
+              ? <span style={{ color: C.ok, fontSize: FS.xs }}>● Segueix la pantalla de figures: si el mapa canvia (pan, zoom, un altre mapa), el tauler buit es refà sol. Error del model: {modelInfo.err}</span>
+              : <span style={{ color: C.warn, fontSize: FS.xs }}>
+                  {modelInfo.snapAge < 0 || modelInfo.snapAge > 10
+                    ? 'No arriben fotos de la pantalla de figures (obre-la en aquest PC): si el mapa canvia, cal tornar a capturar el tauler buit.'
+                    : 'Torna a capturar el tauler buit perquè segueixi els canvis del mapa.'}
+                </span>
+          )}
           {bgState.ready && (
             <Row label="Fer-lo servir">
               <Seg value={settings.useBg ? 'on' : 'off'} options={[['off', 'No'], ['on', 'Sí']]} onChange={v => setSettings(p => ({ ...p, useBg: v === 'on' }))} />
@@ -1012,8 +1102,8 @@ export function TrackerView() {
 
         <Section title="Què cal provar">
           <ul style={{ margin: 0, paddingLeft: 18, color: C.dim, fontSize: FS.sm, lineHeight: 1.5 }}>
-            <li>Amb el polaritzador girat, el mapa del monitor ha de quedar gairebé negre a la vista «Màscara» (cap taca on no hi ha figuretes).</li>
-            <li>Les 5 figuretes, cadascuna «quieta» i sense «+N» al costat del nom.</li>
+            <li>Amb el tauler buit capturat, la vista «Màscara» ha de quedar negra on no hi ha figuretes, també després d&apos;un pan o un zoom del DM (el fons es refà sol amb la foto de la pantalla de figures).</li>
+            <li>Totes les figuretes, cadascuna «quieta» i sense «+N» al costat del nom.</li>
             <li>Passar la mà per sobre: no ha de sortir cap taca nova.</li>
             <li>Moure una figureta: «es mou» i, en deixar-la, «quieta» en mig segon.</li>
           </ul>

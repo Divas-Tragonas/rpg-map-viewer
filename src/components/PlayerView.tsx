@@ -32,6 +32,7 @@ import { FramePacer, wake, installWakeListeners, anyKey } from '@/lib/render/wak
 import { DialogHost } from '@/lib/dialog/host';
 import { drawTileLive, drawTileDoorsOver, drawTileDoorEdgesOver, drawTileHidden, clipTileDoors, doorOpenById, tileBlocker, type TileLive } from '@/lib/tilemap/render';
 import { PhosphorScreen, scanlinePx } from '@/lib/phosphor/screen';
+import { drawScreen, snapDiff, SNAP_W } from '@/lib/tracker/snapshot';
 
 // Diagnòstic de connexió de la pantalla d'espera. Sense això, un mòbil que no pot
 // arribar al DM ensenyava exactament el mateix que un mòbil ben connectat esperant que
@@ -202,8 +203,8 @@ export function PlayerView() {
   const classicStyleRef = useRef<AppStyle>('classic');
   const rHiddenTokens   = useRef<Set<string>>(new Set());
   // I en gris, no del color del jugador: la càmera classifica les bases per color (saturació
-  // mínima), i una rodona grisa no pot passar mai per una base encara que el polaritzador no
-  // l'apagui del tot. Còpia dels jugadors amb el color canviat (es refà quan canvien).
+  // mínima), i una rodona grisa no pot passar mai per una base (la càmera veu la pantalla sencera:
+  // no hi ha cap filtre). Còpia dels jugadors amb el color canviat (es refà quan canvien).
   const figPlayersSrc   = useRef<Player[] | null>(null);
   const figPlayers      = useRef<Player[]>([]);
   // Ajudes de la pantalla de figures (`lib/render/figures.ts`): figuretes que el DM vol que tornin
@@ -212,6 +213,8 @@ export function PlayerView() {
   const rFigPlace       = useRef<{ off: string[]; ok: string[]; at: number } | null>(null);
   const rFigPulse       = useRef<Record<string, number>>({});
   const hiddenAtRef     = useRef(0);
+  /** Última petició de fotos del tracker (`FIG_SNAP_WANT`): sense peticions recents no se'n fan. */
+  const snapWantRef     = useRef(0);
   const visualZoomRef = useRef(1);
   const visualPanRef  = useRef({ x: 0, y: 0 });
   const visualPosRef  = useRef<PosMap>({});
@@ -701,6 +704,9 @@ export function PlayerView() {
           if (msg.dmPreviewZoom != null) rDMPreviewZoom.current = msg.dmPreviewZoom;
           if (msg.dmPreviewPan  != null) rDMPreviewPan.current  = msg.dmPreviewPan;
         }
+      } else if (msg.type === 'FIG_SNAP_WANT') {
+        // El tracker vol fotos d'aquesta pantalla (veure l'efecte de `FIG_SNAP`).
+        if (isTableRef.current) snapWantRef.current = Date.now();
       } else if (msg.type === 'FIG_PLACE') {
         // Recol·locació (tracker): quines figuretes encara no són a sobre de la seva rodona.
         if (isTableRef.current) rFigPlace.current = msg.off.length || msg.ok.length ? { off: msg.off, ok: msg.ok, at: Date.now() } : null;
@@ -1221,6 +1227,33 @@ export function PlayerView() {
     if (!embedRef.current.on) return;
     window.parent.postMessage({ rpg: 'player', ready: playerReady, conn: conn.status }, '*');
   }, [playerReady, conn.status]);
+
+  // Pantalla de figures + tracker sense polaritzador (v5.48): mentre el tracker en demana
+  // (`FIG_SNAP_WANT`), cada 300 ms es fa una foto petita del que es mostra i s'envia (`FIG_SNAP`,
+  // només BroadcastChannel) si ha canviat, o cada 4 s igualment. Veure `lib/tracker/snapshot.ts`.
+  useEffect(() => {
+    let last: Uint8ClampedArray | null = null, lastAt = 0;
+    let cv: HTMLCanvasElement | null = null;
+    const iv = setInterval(() => {
+      const now = Date.now();
+      const tube = tubeRef.current;
+      if (!isTableRef.current || !tube || now - snapWantRef.current > 5000) { last = null; return; }
+      const W = SNAP_W, H = Math.max(1, Math.round((SNAP_W * window.innerHeight) / Math.max(1, window.innerWidth)));
+      cv ??= document.createElement('canvas');
+      if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; last = null; }
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return;
+      let data: Uint8ClampedArray;
+      try {
+        drawScreen(tube, ctx, W, H, bgTransitionRef.current);
+        data = ctx.getImageData(0, 0, W, H).data;
+      } catch { return; } // una imatge d'un altre origen embruta el canvas: sense fotos
+      if (last && snapDiff(data, last) < 0.6 && now - lastAt < 4000) return;
+      last = data; lastAt = now;
+      bcRef.current?.postMessage({ type: 'FIG_SNAP', w: W, h: H, data });
+    }, 300);
+    return () => clearInterval(iv);
+  }, []);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {

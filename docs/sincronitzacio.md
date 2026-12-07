@@ -27,6 +27,8 @@ Canal: `BC_CHANNEL = 'rpg_map_sync_v18'`
 | `SCREEN_BYE` | Jugador→DM | **Només BC**. `{id}` en tancar la pestanya (`pagehide`): el DM la treu de la llista de pantalles de seguida (si no, als 50 s) |
 | `FIG_HIDE` | Tracker→Pantalla de figures | **Només BC**. `{ids}`: tokens que la pantalla de figures (`?tauler=1`) no pinta mentre la figureta es mou. Es renova cada segon; sense notícies en 3 s, es tornen a pintar tots |
 | `FIG_PLACE` | Tracker→Pantalla de figures | **Només BC**. `{off, ok}`: recol·locació (quines figuretes no són a sobre de la seva rodona). Caduca als 3 s |
+| `FIG_SNAP_WANT` | Tracker→Pantalla de figures | **Només BC** (v5.48). Cada segon: «envia'm fotos». Sense peticions en 5 s, la pantalla de figures no en fa |
+| `FIG_SNAP` | Pantalla de figures→Tracker | **Només BC** (v5.48). `{w, h, data}`: foto RGBA de 320 px d'ample del que mostra (`lib/tracker/snapshot.ts`), quan canvia (cada 300 ms com a molt) o cada 4 s. El tracker refà el tauler buit amb `ScreenModel` |
 | `STATE.figBack` / `STRUCT.figBack` | DM→Jugador | Tokens amb un moviment de figureta rebutjat (lleuger, sempre): la pantalla de figures hi pinta «Torna-la aquí» |
 | `TOKEN_RELAY` | DM→Jugador | Relay d'un token mogut (id+x+y) a la resta de pantalles de jugador. El jugador el **fusiona** dins `rPos` sense reemplaçar l'estat ni tocar la càmera. `fast: true` (v5.44) = moviment forçat: línia recta i ràpida, sense camí |
 | `STATE.appStyle` / `STATE.tileLive` | DM→Jugador | App Píxel (camps dins del `STATE`, no missatges propis: la API els reenvia opacs). `appStyle` lleuger, `tileLive` pesat. Els sprites NO viatgen: cada pantalla els carrega de `public/sprites/` |

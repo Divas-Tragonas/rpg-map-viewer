@@ -1,9 +1,10 @@
 /**
  * Seguiment de figuretes físiques amb una càmera (fase 0: només detecció).
  *
- * Cada figureta porta la vora de la base pintada d'un color viu i mat. Amb un polaritzador
- * davant de la càmera, la pantalla LCD del tauler es veu gairebé negra i les bases hi
- * destaquen. Aquí es classifica cada píxel per to (HSV) i es busquen les taques connexes
+ * Cada figureta porta la vora de la base pintada d'un color viu i mat. No hi ha cap filtre
+ * davant de la càmera (no n'hi haurà mai): la càmera veu el mapa del monitor sencer, i el que
+ * ja hi era ho treu el tauler buit (`Background`, refet sol amb `ScreenModel` quan el mapa
+ * canvia) i la zona calibrada del tauler. Aquí es classifica cada píxel per to (HSV) i es busquen les taques connexes
  * de cada color; de cada color es queda la taca més grossa (una figureta per color).
  *
  * Tot és en coordenades de la imatge reduïda que es processa (`w × h`); `cx`/`cy` també es
@@ -131,8 +132,8 @@ const HYST = { sat: 0.75, val: 0.75, hue: 1.35 };
 export interface DetectOptions {
   /**
    * Primer pla (`Background.mask`): 1 = aquest píxel no és com el tauler buit. Si n'hi ha, només
-   * els píxels de primer pla poden ser una base: el que ja hi era amb el tauler buit (un tros de
-   * mapa verd que el polaritzador no apaga, un reflex fix) no compta mai.
+   * els píxels de primer pla poden ser una base: el que ja hi era amb el tauler buit (el mapa que
+   * mostra el monitor, un reflex fix) no compta mai. Fora del tauler calibrat, el tracker hi posa 0.
    */
   fg?: Uint8Array | null;
   /** Histèresi (per defecte, sí): el que ja era d'un color hi continua amb llindars més fluixos. */
@@ -210,6 +211,11 @@ export function detect(data: Uint8ClampedArray, w: number, h: number, slots: Col
       if (y < h - 1 && !seen[q + w] && labels[q + w] === lab) { seen[q + w] = 1; stack[sp++] = q + w; }
     }
     if (area < keepArea) continue;
+    // Forma (v5.48): una base és rodona (o un anell, si només hi ha la vora pintada), mai una
+    // línia ni una L. Sense filtre, les vores del mapa una mica desplaçades (fons predit, càmera
+    // que vibra) passaven per figuretes.
+    const bw = maxX - minX + 1, bh = maxY - minY + 1;
+    if (Math.max(bw, bh) > 3 * Math.min(bw, bh) || area < 0.12 * bw * bh) continue;
     const slot = lab - 1;
     const blob: Blob = { slot, area, x: sx / area, y: sy / area, cx: sx / area / w, cy: sy / area / h, minX, minY, maxX, maxY };
     all[slot].push(blob);
@@ -318,8 +324,8 @@ function snapshot(tr: Track): Track {
  * «Hi passa alguna cosa» al voltant de cada figureta: fracció de píxels que han canviat de
  * brillantor respecte del fotograma de fa ~250 ms en un cercle al voltant de l'àncora. Una mà (o una
  * figureta agafada) canvia de cop molts píxels; un parpelleig de la detecció o el tremolor de la
- * càmera, no. Amb el polaritzador la pantalla es veu fosca, així que el que hi passa a sota
- * (una rodona que apareix) gairebé no hi compta, i a més es fa un període de gràcia.
+ * càmera, no. El que canvia a la pantalla de sota (una rodona que apareix) també canvia píxels:
+ * per això hi ha un període de gràcia en tornar a ensenyar una rodona.
  */
 export class ActivityMeter {
   /** Fotogrames recents (brillantor) per comparar amb el de fa `lagMs`: una mà lenta també es veu. */
@@ -366,12 +372,12 @@ export class ActivityMeter {
 
 /** Nom català d'un to (per anomenar els colors trobats automàticament). */
 export function hueName(h: number): string {
-  const names: [number, string][] = [[15, 'Vermell'], [40, 'Taronja'], [70, 'Groc'], [160, 'Verd'], [200, 'Cian'], [255, 'Blau'], [290, 'Lila'], [340, 'Magenta'], [361, 'Vermell']];
+  const names: [number, string][] = [[15, 'Vermell'], [40, 'Taronja'], [70, 'Groc'], [160, 'Verd'], [200, 'Cian'], [255, 'Blau'], [290, 'Lila'], [325, 'Magenta'], [354, 'Rosa'], [361, 'Vermell']];
   return names.find(([lim]) => h < lim)![1];
 }
 
 /** Noms que es poden canviar sols (els per defecte o els posats per la detecció automàtica). */
-export const AUTO_NAMES = new Set(['Vermell', 'Taronja', 'Groc', 'Verd', 'Cian', 'Blau', 'Lila', 'Magenta']);
+export const AUTO_NAMES = new Set(['Vermell', 'Taronja', 'Groc', 'Verd', 'Cian', 'Blau', 'Lila', 'Magenta', 'Rosa']);
 
 export interface ColorCandidate { hue: number; sat: number; val: number; area: number; cx: number; cy: number }
 
@@ -471,6 +477,11 @@ export class Background {
   w = 0;
   h = 0;
   capturedAt = 0;
+  /**
+   * Marge extra (nivells de color) d'on el fons s'ha predit de la foto de la pantalla
+   * (`ScreenModel.apply`) i encara no s'ha après de la càmera. Es va esvaint en adaptar-se.
+   */
+  uncert: Float32Array | null = null;
   private cap: { n: number; target: number; sum: Float64Array; sq: Float64Array } | null = null;
   private fgBuf = new Uint8Array(0);
 
@@ -480,7 +491,13 @@ export class Background {
   get progress() { return this.cap ? this.cap.n / this.cap.target : this.mean ? 1 : 0; }
 
   startCapture(frames = 30) { this.cap = { n: 0, target: frames, sum: new Float64Array(0), sq: new Float64Array(0) }; }
-  clear() { this.mean = null; this.dev = null; this.cap = null; this.capturedAt = 0; }
+  clear() { this.mean = null; this.dev = null; this.cap = null; this.capturedAt = 0; this.uncert = null; }
+
+  ensureUncert(): Float32Array {
+    const n = this.w * this.h;
+    if (!this.uncert || this.uncert.length !== n) this.uncert = new Float32Array(n);
+    return this.uncert;
+  }
 
   /** Afegeix un fotograma a la captura. Torna `true` quan s'acaba. */
   feed(data: Uint8ClampedArray, w: number, h: number, now: number): boolean {
@@ -503,7 +520,7 @@ export class Background {
       }
       dev[p] = Math.sqrt(varSum / 3);
     }
-    this.mean = mean; this.dev = dev; this.cap = null; this.capturedAt = now;
+    this.mean = mean; this.dev = dev; this.cap = null; this.capturedAt = now; this.uncert = new Float32Array(n);
     return true;
   }
 
@@ -514,9 +531,25 @@ export class Background {
     const n = w * h;
     if (this.fgBuf.length !== n) this.fgBuf = new Uint8Array(n);
     const fg = this.fgBuf;
+    const un = this.uncert && this.uncert.length === n ? this.uncert : null;
     for (let p = 0, q = 0, j = 0; p < n; p++, q += 4, j += 3) {
-      const th = Math.max(minDiff, k * dev[p]);
-      fg[p] = Math.abs(data[q] - mean[j]) > th || Math.abs(data[q + 1] - mean[j + 1]) > th || Math.abs(data[q + 2] - mean[j + 2]) > th ? 1 : 0;
+      const th = Math.max(minDiff + (un ? un[p] : 0), k * dev[p]);
+      const r = data[q], g = data[q + 1], b = data[q + 2];
+      if (Math.abs(r - mean[j]) <= th && Math.abs(g - mean[j + 1]) <= th && Math.abs(b - mean[j + 2]) <= th) { fg[p] = 0; continue; }
+      // Marge d'1 píxel: si s'assembla al fons d'un veí, és un error de calibratge o una vora
+      // del mapa una mica desplaçada (càmera que vibra, fons predit), no una cosa nova.
+      fg[p] = 1;
+      const x = p % w, y = (p - x) / w;
+      for (let dy = -1; dy <= 1 && fg[p]; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= h) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx;
+          if ((dx === 0 && dy === 0) || xx < 0 || xx >= w) continue;
+          const jj = (yy * w + xx) * 3;
+          if (Math.abs(r - mean[jj]) <= th && Math.abs(g - mean[jj + 1]) <= th && Math.abs(b - mean[jj + 2]) <= th) { fg[p] = 0; break; }
+        }
+      }
     }
     return fg;
   }
@@ -529,9 +562,11 @@ export class Background {
     const mean = this.mean;
     if (!mean || w !== this.w || h !== this.h) return;
     const n = w * h;
+    const un = this.uncert && this.uncert.length === n ? this.uncert : null;
     for (let p = 0, q = 0, j = 0; p < n; p++, q += 4, j += 3) {
       if (exclude && exclude[p]) continue;
       const a = fg && fg[p] ? alphaFg : alphaBg;
+      if (un && un[p] > 0) un[p] = un[p] < 0.5 ? 0 : un[p] * 0.97;
       mean[j] += (data[q] - mean[j]) * a;
       mean[j + 1] += (data[q + 1] - mean[j + 1]) * a;
       mean[j + 2] += (data[q + 2] - mean[j + 2]) * a;
@@ -543,7 +578,8 @@ export const DEFAULT_SLOTS: ColorSlot[] = [
   { id: 's1', name: 'Verd',    enabled: true, hue: 125, hueTol: 18, satMin: 0.35, valMin: 0.2, swatch: '#2ecc40' },
   { id: 's2', name: 'Blau',    enabled: true, hue: 220, hueTol: 18, satMin: 0.35, valMin: 0.2, swatch: '#1f6fff' },
   { id: 's3', name: 'Groc',    enabled: true, hue: 55,  hueTol: 12, satMin: 0.35, valMin: 0.3, swatch: '#ffdc00' },
-  { id: 's4', name: 'Magenta', enabled: true, hue: 322, hueTol: 16, satMin: 0.35, valMin: 0.2, swatch: '#e83e8c' },
+  // Rosa (v5.48; abans Magenta a 322°): una base rosa, a la càmera, surt a 340–350°.
+  { id: 's4', name: 'Rosa',    enabled: true, hue: 338, hueTol: 16, satMin: 0.3, valMin: 0.2, swatch: '#f06292' },
   { id: 's5', name: 'Cian',    enabled: true, hue: 185, hueTol: 12, satMin: 0.35, valMin: 0.2, swatch: '#22d3ee' },
 ];
 

@@ -288,19 +288,49 @@
 - **Escena dels tokens** (`renderTokenScene`, DM i jugador): tokens → (`between`) → noms. Els noms es pinten en una capa i s'esvaeixen (`NAME_FADE`, `destination-out`) allà on hi ha la silueta d'una figureta (`fc.figMask`, que omple `maskFigure` amb la mateixa funció que pinta la figura).
 - **Portes de caselles**: el token que hi passa va per sobre de la porta i per sota de la PARET (`DoorPiece.edge`: la vora de dalt del tram de baix d'una porta lateral). `drawTileDoorEdgesOver` torna a pintar la vora, menys els píxels de la porta que hi van a sobre (`edgeMinus`), després dels tokens: al DM com a `between`; a la pantalla de jugador, els tokens i els noms es queden en capes (`keepTokens`) que es tornen a posar retallades a les caselles de les portes (`clipTileDoors`) després de `drawTileDoorsOver`, amb la vora entre totes dues. ⚠️ Un token dins d'una sala fosca no revelada que sigui sobre la casella d'una porta s'hi veuria.
 
-## Figuretes físiques amb càmera (`/tracker`, `lib/tracker/`, `lib/board.ts`, v5.35–v5.41)
+## Figuretes físiques amb càmera (`/tracker`, `lib/tracker/`, `lib/board.ts`, v5.35–v5.48)
 
 Objectiu: les figuretes reals que els jugadors mouen damunt d'un monitor fet servir de tauler mouen els tokens de
 jugador de l'app. Fet: detecció (v5.35), moviment dels tokens (v5.36), mode tauler i moviments pendents al DM (v5.37).
 
-- **Muntatge previst**: monitor LCD horitzontal dins d'una estructura (el tauler), amb `/player?tauler=1` a pantalla
-  completa; càmera zenital fixada a l'estructura (iPhone 11 com a webcam del PC amb Càmera de Continuïtat, Camo o
-  DroidCam; la GoPro HERO4 només per HDMI amb capturadora). **Polaritzador lineal davant de la càmera** (el vidre
-  d'unes ulleres de sol polaritzades): la llum de l'LCD és polaritzada i, girant-lo, el mapa es veu gairebé negre per a
-  la càmera; les figuretes no. Cada figureta (5) porta la vora de la base pintada d'un color viu i mat, **sense vermells
-  ni taronges** (la pell de les mans).
+- **Muntatge**: monitor LCD horitzontal (el tauler; ara un BenQ de 24" estirat a la taula, que la càmera veu girat
+  180°), amb `/player?tauler=1` a pantalla completa; càmera zenital (ara una webcam USB Trust a 1080p). ⚠️ **No hi ha
+  cap filtre davant de la càmera i no n'hi haurà mai** (la idea original era un polaritzador que fes negre l'LCD): la
+  càmera veu el mapa sencer, i el tracker el treu amb el tauler buit + la foto de la pantalla de figures (veure «Sense
+  filtre», més avall). Cada figureta porta la base pintada d'un color viu i mat, **sense vermells ni taronges** (la pell
+  de les mans). Les de la prova: rosa, groc i blau clar (la càmera les veu pàl·lides: saturació ~0,25).
+- ⚠️ **Amagar la barra de tasques de Windows** al monitor del tauler: tapa la part de baix de la pantalla de figures i,
+  com que no surt a la foto de la pantalla, el tracker no la sap predir (taques falses quan canvia el rellotge o una
+  icona).
 - ⚠️ **Tot al mateix PC**: el DM, la pantalla del tauler i `/tracker`. La càmera només s'obre en una pàgina segura
   (`http://localhost:3001/tracker` o `https`), i el tracker parla amb el DM **només pel BroadcastChannel**.
+
+### Sense filtre: el tauler buit segueix la pantalla (`lib/tracker/screenModel.ts`, `snapshot.ts`, v5.48)
+- **Problema** (prova real v5.47): amb el tauler buit capturat i el mapa quiet, la màscara era negra; però amb un pan, un
+  zoom o un altre mapa, el tauler buit ja no s'assemblava a la pantalla i trossos del mapa (la banyera blava, sorra
+  groga) passaven per figuretes, per sempre (el fons no aprèn on hi ha una «figureta»).
+- **Foto de la pantalla** (`FIG_SNAP`): el tracker la demana cada segon (`FIG_SNAP_WANT`) i la pantalla de figures, mentre
+  en demanen, redibuixa les seves capes (`<img>`, `<video>`, `<canvas>` en ordre de document + la cortina negra) a 320 px
+  cada 300 ms i l'envia si ha canviat (o cada 4 s). Els efectes de CSS (Fòsfor) no hi surten.
+- **Zona del tauler** (`boardRegion`): de cada píxel processat, el punt de pantalla (homografia) i si és dins del monitor.
+  **Fora del tauler no es busca res** (`fgEff = fg & inside`; abans, la taula de fusta feia de base groga).
+- **Model pantalla → càmera** (`ScreenModel.fit`, en capturar el tauler buit amb una foto de menys de 10 s): afí de color
+  3×3 + desplaçament per mínims quadrats (sense les vores) i un guany per píxel suavitzat (vinyetatge). Error típic
+  ~14 nivells per canal («Error del model» a la UI).
+- **Quan arriba una foto nova** (`apply`): on la pantalla ha canviat molt (> 30 sumant canals), el fons passa a ser el
+  predit, amb `uncert` (+18 al llindar, s'esvaeix ~1 s); on ha canviat poc, se li suma la diferència predita (conserva el
+  que el fons ja havia après). `Background.mask` té a més **1 píxel de marge** (un veí que s'assembla al fons no és nou).
+- **Primer pla que és la pantalla** (`screenLike`): si la càmera hi veu el que el model prediu de la foto d'ara (±34 per
+  canal), és mapa (fons endarrerit: exposició automàtica, animacions): no compta per a la detecció, s'aprèn de pressa i
+  no es protegeix. Sense això, l'aigua turquesa del mapa es quedava presa per la base blava.
+- **Taques que semblen una base** (`protectBaseLike`): compactes, de mida de base i amb color: el fons no les aprèn mai.
+  Abans, una figureta sense el seu color configurat quedava absorbida en 20–60 s i ja no es podia detectar.
+- **Filtre de forma** (`detect`): es descarten les taques allargades (> 3:1) o gairebé buides (< 12 % de la caixa): les
+  vores del mapa una mica desplaçades. Un anell (base amb només la vora pintada) hi passa.
+- **Gràcia de «mà a sobre»** d'1,5 s quan canvia més d'un 0,3 % del tauler (el mapa canvia sota la figureta).
+- Prova real (webcam 1080p, mapa de caselles, 3 figuretes): amb el tauler buit, 4 zooms del DM deixen un 1–2,5 % del
+  tauler com a primer pla i cap figureta falsa (una taca de 31 px uns segons a la barra de tasques); amb les figuretes,
+  les 3 continuen «quieta» durant tots els zooms. En desenvolupament, `window.__tracker` dona `fgFrac` per a les proves.
 
 ### Detecció (`lib/tracker/detect.ts`)
 - Imatge reduïda (`procW` 320/480/640), cada píxel a HSV i assignat al color de to més proper dins del seu marge
@@ -314,11 +344,11 @@ jugador de l'app. Fet: detecció (v5.35), moviment dels tokens (v5.36), mode tau
   color hi continua amb llindars més fluixos (`HYST`: saturació i brillantor al 75 %, marge de to ×1,35). A la mateixa
   prova: la base surt gairebé sencera i la mida només varia un ±16 %. (El buffer d'etiquetes es reaprofita: `labels`
   encara té les del fotograma anterior quan es classifica.)
-- **Tauler buit** (v5.41, `Background`; la idea de la sostracció de fons de les llibreries de visió, com
+- **Tauler buit** (v5.41, `Background`; des de la v5.48 segueix la pantalla, veure més amunt; la idea de la sostracció de fons de les llibreries de visió, com
   `BackgroundSubtractorMOG2` d'OpenCV, però amb un sol gaussià per píxel i sense una llibreria de 8 MB): amb el tauler
   sense figuretes ni mans, «Capturar el tauler buit» en mitjana 30 fotogrames (color mitjà i soroll de cada píxel).
-  Després només pot ser una base el **primer pla** (`mask`: algun canal a més de `max(22, 3·desviació)` del fons), i
-  el que ja hi era (un tros de mapa verd que el polaritzador no apaga, un reflex fix) no compta mai. A la vista
+  Després només pot ser una base el **primer pla** (`mask`: algun canal a més de `max(22 + uncert, 3·desviació)` del
+  fons, i de tots els veïns), i el que ja hi era (el mapa, un reflex fix) no compta mai. A la vista
   «Màscara», el primer pla sense color de base surt en gris. El fons **s'adapta a poc a poc** (`update`: ~3 s on no
   hi ha res, ~20 s al primer pla, i **gens al voltant de les figuretes**, que si no s'hi integrarien). Només a la
   memòria: es captura a cada sessió, i es descarta si canvia la resolució de procés. En acabar la captura el seguiment
@@ -365,7 +395,7 @@ jugador de l'app. Fet: detecció (v5.35), moviment dels tokens (v5.36), mode tau
   `rAppStyle` del `fc` és un ref fix a `'classic'` en aquella pantalla.
 - **Rodones en gris** (`FIG_TOKEN_GREY`, v5.39): a la pantalla de figures els jugadors es pinten amb una còpia
   de `rPlayers` amb el color canviat a gris clar. La càmera classifica per color amb saturació mínima, així que
-  una rodona grisa **no pot passar mai per una base**, encara que el polaritzador no l'apagui del tot.
+  una rodona grisa **no pot passar mai per una base** (la càmera veu la pantalla sencera).
 - **Tokens amagats mentre es mou la figureta** (opció «Amagar la rodona en moure-la», per defecte sí): el tracker
   envia `FIG_HIDE {ids}` (només BC) amb els tokens de les figuretes que **es mouen de debò** (`movent`: lluny de
   l'àncora), que tenen **una mà a sobre** o que esperen la resposta del DM (`isPending`). **Una figureta que la

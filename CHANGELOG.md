@@ -3,6 +3,16 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.48 — Figuretes amb càmera sense filtre
+- El tracker ja no necessita cap polaritzador davant de la càmera (no n'hi haurà): la càmera veu el mapa sencer i el tracker el treu sol
+- La pantalla de figures envia al tracker una foto petita del que mostra quan canvia; el tauler buit es refà sol amb un pan, un zoom o un altre mapa (abans calia tornar-lo a capturar, i mentrestant trossos del mapa passaven per figuretes)
+- Només es busquen bases dins del monitor calibrat (abans, la taula de fusta podia passar per una base groga)
+- Les figuretes noves que encara no tenen el seu color configurat ja no les «es menja» el fons al cap de mig minut
+- Les taques del mapa que s'assemblen a una base però són la pantalla mateixa (aigua turquesa amb una base blava) ja no es prenen per figuretes, i les línies i vores del mapa tampoc (filtre de forma)
+- Un zoom o un pan del DM ja no fa sortir «mà a sobre» a les figuretes
+- Color per defecte «Rosa» (338°) en lloc de «Magenta» (322°), que no agafava les bases roses
+- Cap canvi a la API
+
 ### v5.47 — Columna de combat fixa a la dreta (fusiona la barra de torns i el panell d'accions)
 - A l'escriptori, el combat és en una columna fixa a la dreta, com el lateral de l'esquerra: el mapa s'encongeix en lloc de quedar tapat. Substitueix la barra de torns de baix i el panell flotant d'accions
 - A dalt: ronda, «Següent» gran i botons per ordenar, historial, saltar ronda i acabar el combat

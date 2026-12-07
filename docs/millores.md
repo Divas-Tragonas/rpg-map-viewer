@@ -392,7 +392,7 @@ Apuntat a petició de l'usuari («deixa apuntat per si ho pregunto»). Context: 
     opcional `src` (i el `VIEWPORT`, `tauler`). Alternativa sense tipus nous: que el tracker enviï aquests avisos
     dins d'un missatge que ja es reenvia (com es fa amb els camps del `STATE`), però el tracker no és el DM.
   - Pendent de decidir abans: quin PC fa de què (p. ex. un portàtil vell amb la càmera al costat del tauler).
-- [ ] **17. Proves amb vídeos reals.** Gravar uns minuts del muntatge real (càmera zenital, polaritzador, llum de la
+- [ ] **17. Proves amb vídeos reals.** Gravar uns minuts del muntatge real (càmera zenital sense filtre, llum de la
   sala, mans, les 5 figuretes, moviments vàlids i rebutjats) i fer-ne una prova automàtica: convertir-lo a `.y4m`
   (`ffmpeg -i video.mp4 -pix_fmt yuv420p video.y4m`, a 640×360 per mida), passar-lo pel tracker amb Playwright com
   a webcam falsa (`--use-file-for-fake-video-capture`) i un DM simulat pel BroadcastChannel, i comprovar quins

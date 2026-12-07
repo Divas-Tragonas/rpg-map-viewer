@@ -39,7 +39,7 @@ export function applyH(H: Homography, p: Point): Point {
 }
 
 /** Eliminació gaussiana amb pivot parcial. `null` si el sistema és singular. */
-function solve(A: number[][], b: number[]): number[] | null {
+export function solve(A: number[][], b: number[]): number[] | null {
   const n = b.length;
   const M = A.map((row, i) => [...row, b[i]]);
   for (let c = 0; c < n; c++) {
