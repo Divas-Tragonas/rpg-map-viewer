@@ -490,7 +490,10 @@ Mixta» (`detectMode` `'color'` / `'shape'`; a la v5.51 es deia «Per forma»; s
 - **Tokens amagats mentre es mou la figureta** (opció «Amagar la rodona en moure-la», per defecte sí): el tracker
   envia `FIG_HIDE {ids}` (només BC) amb els tokens de les figuretes que **es mouen de debò** (`movent`: lluny de
   l'àncora), que tenen **una mà a sobre** o que esperen la resposta del DM (`isPending`). **Una figureta que la
-  càmera perd uns instants sense que res es mogui no amaga la rodona** (v5.39). La pantalla de figures no els pinta (`fc.rHiddenTokens`,
+  càmera perd uns instants sense que res es mogui no amaga la rodona** (v5.39). **Una figureta `movent` que és a
+  sobre de la rodona del seu propi token** (sense mà ni moviment pendent) **tampoc l'amaga** (v5.53): una fitxa de
+  paper deixa veure el que té a sota i, sense la rodona, canviava d'aspecte, semblava que es movia i la rodona anava i
+  venia cada segon (els papers de Liriandor i Yunquerin no arribaven mai a «quieta»). La pantalla de figures no els pinta (`fc.rHiddenTokens`,
   `renderTokenScene`), així la càmera no pot confondre la rodona amb la base. Quan el DM contesta, la rodona torna a
   sortir: a la casella nova si l'ha acceptat, a la vella si no. Es renova cada segon i, sense notícies en 3 s
   (tracker tancat o aturat), es tornen a pintar tots.

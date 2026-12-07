@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.53 — Figuretes: la rodona no s'amaga sota la seva pròpia fitxa
+- Una fitxa posada sobre la rodona del seu token ja no la fa amagar: amb fitxes de paper (que deixen veure el que tenen a sota), treure-li la rodona li canviava l'aspecte, semblava que es movia i la rodona anava i venia sense parar, i la fitxa no arribava mai a «quieta»
+- Provat amb la càmera: els tres papers sobre les seves rodones queden «quieta» i se n'aprèn l'aspecte en uns segons
+- Cap canvi a la API
+
 ### v5.52 — Figuretes: detecció mixta (aspecte de cada fitxa)
 - «Per forma» passa a dir-se «Mixta»: mentre una fitxa és quieta, el tracker n'aprèn l'aspecte (brillantor, tint, el dibuix en anells i la textura, i la mida), i quan reapareix tria de qui és combinant aspecte, distància a on era, color, la rodona del token i, en combat, el torn
 - Dues o tres fitxes aixecades alhora i deixades creuades ja no s'intercanvien

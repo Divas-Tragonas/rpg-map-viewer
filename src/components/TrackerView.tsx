@@ -658,6 +658,15 @@ export function TrackerView() {
           s.slots.forEach((sl, i) => {
             if (!sl.enabled || sl.playerId == null || !seenRef.current[i]) return;
             const id = `pl_${sl.playerId}`;
+            // Una fitxa que és a sobre de la seva pròpia rodona (començar, recol·locar, o just després
+            // que el token l'hagi seguit) no l'amaga: una fitxa de paper deixa veure el que té a sota i,
+            // en treure-li la rodona, canviava d'aspecte, semblava que es movia i la rodona anava i
+            // venia sense parar (v5.53).
+            const b = chosen[i], at = w.pos[id];
+            if (states[i] === 'movent' && !active[i] && !isPending(id) && b && at && toMap) {
+              const m = toMap({ x: b.cx, y: b.cy }), R = w.tokenSize[id] ?? 22;
+              if (m.inside && Math.hypot(m.map.x - (at.x + R), m.map.y - (at.y + R)) < R * 1.2) return;
+            }
             if (states[i] === 'movent' || active[i] || isPending(id)) hide.push(id);
           });
         }
