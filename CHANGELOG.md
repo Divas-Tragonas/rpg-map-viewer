@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.54 — Figuretes: rodones blanques, mida provisional i exposició
+- El model de la pantalla corregeix la resposta de la càmera per brillantor: la rodona blanca d'un token ja no surt com una fitxa (en mode Mixta, cada rodona buida passava per una fitxa i les fitxes petites sortien amb l'anella blanca enganxada)
+- Mode Mixta: la mida provisional (de la rodona) ja no es desa com si fos l'apresa; ara és 0,6× la rodona i les fitxes de paper n'aprenen l'aspecte
+- «Exposició: Fixa» es guia pel 95 % més fosc del tauler i no per les rodones blanques: el tauler queda més clar i una fitxa fosca sobre el mapa destaca més (cal tornar a fixar-la i capturar el tauler buit)
+- Provat amb papers: les tres fitxes aprenen l'aspecte i el creuament de Jaume III es reconeix; un paper blau verdós sobre terra fosc encara es perd
+- Cap canvi a la API
+
 ### v5.53 — Figuretes: la rodona no s'amaga sota la seva pròpia fitxa
 - Una fitxa posada sobre la rodona del seu token ja no la fa amagar: amb fitxes de paper (que deixen veure el que tenen a sota), treure-li la rodona li canviava l'aspecte, semblava que es movia i la rodona anava i venia sense parar, i la fitxa no arribava mai a «quieta»
 - Provat amb la càmera: els tres papers sobre les seves rodones queden «quieta» i se n'aprèn l'aspecte en uns segons

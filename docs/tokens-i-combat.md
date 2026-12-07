@@ -317,6 +317,13 @@ jugador de l'app. Fet: detecció (v5.35), moviment dels tokens (v5.36), mode tau
 - **Model pantalla → càmera** (`ScreenModel.fit`, en capturar el tauler buit amb una foto de menys de 10 s): afí de color
   3×3 + desplaçament per mínims quadrats (sense les vores) i un guany per píxel suavitzat (vinyetatge). Error típic
   ~14 nivells per canal («Error del model» a la UI).
+  **Correcció per brillantor** (v5.54, `ScreenModel.lut`): la resposta pantalla → càmera no és lineal i l'afí, ajustat
+  amb un mapa fosc, predeia la rodona blanca d'un token com un gris fosc (càmera 169,211,236; predit 90,131,151). Per
+  forma, cada rodona buida (també on un token acabava d'arribar) passava per una fitxa, i les fitxes més petites que la
+  rodona sortien com «paper + anella blanca» (aspecte i color diluïts). Ara, després de l'afí, 16 franges de brillantor de
+  la pantalla amb el que l'afí s'equivoca de mitjana en cada una (mateixos píxels plans de l'ajust; franges amb < 15
+  mostres, la veïna). Prova real: la rodona passa a predir-se 153,195,220 (càmera 176,218,243) i l'error del model baixa
+  de 14 a 6,9; la taca d'una fitxa sobre la rodona ja és només la fitxa.
 - **Quan arriba una foto nova** (`apply`): on la pantalla ha canviat molt (> 30 sumant canals), el fons passa a ser el
   predit, amb `uncert` (+18 al llindar, s'esvaeix ~1 s); on ha canviat poc, se li suma la diferència predita (conserva el
   que el fons ja havia après). `Background.mask` té a més **1 píxel de marge** (un veí que s'assembla al fons no és nou).
@@ -347,8 +354,10 @@ costat) i el blau a un bassal turquesa. Tres causes que s'ajuntaven:
   blanc: la fusta marró del mapa (pantalla 122/97/48) arribava a 224/213/155, dins dels llindars del «Groc», i les bases
   sortien a brillantor 1,0 i saturació ~0,3. El model pantalla → càmera, ajustat sobre una imatge saturada, predeia
   molt malament els colors vius (els trossos mal predits són primer pla).
-  **«Exposició: Fixa»** ara busca el temps d'exposició (`exposureTime`, manual) amb què el percentil 99 del canal més alt
-  dins del tauler queda a ~225 (`EXPO_TARGET`; si crema, meitat; si no, proporcional; fins a 7 intents de 700 ms),
+  **«Exposició: Fixa»** ara busca el temps d'exposició (`exposureTime`, manual) amb què el percentil 95 del canal més alt
+  dins del tauler queda a ~205 (`EXPO_TARGET`; fins a la v5.53, percentil 99 a ~225: les rodones blanques manaven, la
+  Trust baixava a 78 i el terra del mapa quedava a ~50, on un paper fosc només en difereix ~15 nivells, sota el llindar
+  de 22; ara torna a 312,5 i les rodones poden cremar; si crema, meitat; si no, proporcional; fins a 7 intents de 700 ms),
   fixa el balanç de blancs (`colorTemperature` d'aquell moment) i l'enfocament, i ho desa (`expoFix`): en tornar a
   engegar la càmera es torna a posar igual. La càmera arrodoneix el temps (la Trust: 156,25 → 312,5): es desa el real.
   Com que la imatge canvia, el tauler buit s'esborra i cal tornar-lo a capturar (el missatge ho diu). Sense temps
@@ -385,8 +394,11 @@ Mixta» (`detectMode` `'color'` / `'shape'`; a la v5.51 es deia «Per forma»; s
 - **On hi ha una fitxa** (`shapeBlobs`): del primer pla efectiu (tauler buit que segueix la pantalla, dins del tauler i
   sense el que és pantalla), tancat 3×3 (una fitxa blanca sobre la rodona blanca es partia), taques d'entre 0,45× i
   2,5× una base, ≤ 1,8:1 i que omplin ≥ 40 % de la caixa. Una mà o un braç són massa grossos o allargats; un dau, massa
-  petit. Cal el tauler buit capturat. Mida de base: l'apresa (`baseFrac`) o, si encara no se sap, la de la rodona d'un
-  token a la pantalla (`tokenSize` × zoom de la pantalla de figures); després s'aprèn de les fitxes quietes.
+  petit. Cal el tauler buit capturat. Mida de base: l'apresa (`baseFrac`) o, si encara no se sap, una de provisional:
+  0,6 × la rodona d'un token a la pantalla (`tokenSize` × zoom de la pantalla de figures; els papers de la prova en fan
+  la meitat); després s'aprèn de les fitxes quietes. ⚠️ La provisional **no** compta com a apresa (v5.54): abans
+  l'aprenentatge la desava, els papers (la meitat) quedaven fora del ±40 % i del 0,6–1,6× on s'aprèn l'aspecte, i cap
+  fitxa no arribava a ◆.
 - **Aspecte de cada fitxa** (v5.52, `Look`, `describe`, `blendLook`, `lookDist`): tot independent de la rotació —
   histograma de brillantor (8 franges), tint en 3×3 (vermellós/verdós × groguenc/blavós, amb marge per al blanc),
   brillantor de 4 anells concèntrics respecte la mitjana (el dibuix), textura (proporció de píxels amb vora marcada) i
@@ -418,6 +430,12 @@ Mixta» (`detectMode` `'color'` / `'shape'`; a la v5.51 es deia «Per forma»; s
   A i B aixecades alhora i deixades creuades (exacte i a llocs nous), i les tres barrejades i girades: sense aspecte
   s'intercanviaven totes; amb aspecte, totes correctes. Distàncies: mateixa fitxa girada 0,01–0,04; fitxes diferents
   0,41–0,68.
+- Prova real (v5.52–v5.54, 3 papers de colors apagats: vermell, blau verdós, groc): un cop arreglades la rodona (v5.53),
+  el model dels blancs i la mida provisional (v5.54), les tres arriben a ◆ en ~2 s i en el creuament exacte Jaume III
+  (vermell) es reconeix on era Liriandor i el seu token s'hi mou. **El paper blau verdós sobre el terra de fusta** es
+  perd: la pantalla es veu a través del paper i, sobre el terra fosc, la càmera el veu gairebé igual que el terra (33,56,43
+  contra 47,65,34). Amb l'exposició nova encara es perd quan el token se'n va de sota (el fons torna a ser el predit, amb
+  +18 d'incertesa ~1 s). Queda pendent fins a provar-ho amb les figuretes de debò (opaques).
 - Límits: dues fitxes **iguals** (mateix paper, sense dibuix) només es distingeixen per on eren, com a la v5.51; un
   objecte de mida de base i aspecte semblant just on era una fitxa aixecada se li pot assignar (un dau gris llis on era
   un paper clar: 0,50 < 0,6). Es corregeix amb «Recol·locar».

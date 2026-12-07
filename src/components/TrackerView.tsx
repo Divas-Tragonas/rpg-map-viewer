@@ -85,8 +85,8 @@ const ANCHOR_FRAC = 0.45;
  * Una base de 25 mm en un monitor de 24" en fa un 5 %. Més grossa és un tros de mapa.
  */
 const MAX_BASE_FRAC = Math.PI * 0.06 * 0.06;
-/** Brillantor (percentil 99 del canal més alt, dins del tauler) que busca l'exposició fixa. */
-const EXPO_TARGET = 225;
+/** Brillantor (percentil 95 del canal més alt, dins del tauler; v5.54) que busca l'exposició fixa. */
+const EXPO_TARGET = 205;
 
 function parseSettings(raw: string): Settings {
   try {
@@ -461,7 +461,8 @@ export function TrackerView() {
           const R = w.tokenSize[`pl_${s.slots[i].playerId}`] ?? 22;
           const sc = Math.min(scr.W / Math.max(cam.w, 1e-6), scr.H / Math.max(cam.h, 1e-6));
           const d = ((2 * R * sc) / scr.W) * region.widthPx;
-          baseArea = Math.min((Math.PI / 4) * d * d, MAX_BASE_FRAC * region.widthPx * region.widthPx);
+          // Una fitxa sol ser més petita que la rodona (els papers de la prova real, la meitat): 0,6×.
+          baseArea = Math.min(0.6 * (Math.PI / 4) * d * d, MAX_BASE_FRAC * region.widthPx * region.widthPx);
         }
       }
       const minAnchor = baseArea * ANCHOR_FRAC;
@@ -579,23 +580,25 @@ export function TrackerView() {
       // amb el tauler buit capturat: sense, tot el terra del mapa pot ser una «taca» enorme.
       if (region && fg) {
         const L = baseLearnRef.current;
+        const learned = s.baseFrac > 0 ? s.baseFrac * region.widthPx * region.widthPx : 0;
         let cand = 0;
         tracks.forEach((tr, i) => {
           const b = tr.blob;
           if (!b || tr.state !== 'quieta' || active[i] || !s.slots[i]?.enabled) return;
           const bw = b.maxX - b.minX + 1, bh = b.maxY - b.minY + 1;
           if (Math.max(bw, bh) > 1.5 * Math.min(bw, bh) || b.area < 0.5 * bw * bh) return;
-          if (baseArea > 0 ? b.area < baseArea * 0.6 || b.area > baseArea * 1.4 : b.area < Math.max(30, s.minArea * 2)) return;
+          // (Per forma, sense mida apresa `baseArea` és la provisional de la rodona: no compta com a sabuda.)
+          if (learned > 0 ? b.area < learned * 0.6 || b.area > learned * 1.4 : b.area < Math.max(30, s.minArea * 2)) return;
           if (b.area > MAX_BASE_FRAC * region.widthPx * region.widthPx) return;
           cand = Math.max(cand, b.area);
         });
         const W2 = region.widthPx * region.widthPx;
-        if (!(baseArea > 0)) {
+        if (!(learned > 0)) {
           if (cand && L.area && Math.abs(cand - L.area) < L.area * 0.25) {
             if (tStart - L.since > 1500) { L.ema = cand; L.saved = cand / W2; L.area = 0; setSettings(p => ({ ...p, baseFrac: cand / W2 })); }
           } else { L.area = cand; L.since = tStart; }
         } else if (cand) {
-          L.ema = L.ema > 0 ? L.ema * 0.995 + cand * 0.005 : baseArea;
+          L.ema = L.ema > 0 ? L.ema * 0.995 + cand * 0.005 : learned;
           const f = L.ema / W2;
           if (Math.abs(f - s.baseFrac) > s.baseFrac * 0.1 && tStart - L.since > 5000) { L.since = tStart; setSettings(p => ({ ...p, baseFrac: f })); }
         }
@@ -874,8 +877,12 @@ export function TrackerView() {
       hist[Math.max(img.data[k], img.data[k + 1], img.data[k + 2])]++; n++;
     }
     if (!n) return null;
+    // Percentil 95 (v5.54; abans 99): l'1–3 % més clar són les rodones blanques dels tokens i, si
+    // manen elles, la resta queda tan fosca (terra a ~50) que un paper sobre el mapa només en
+    // difereix ~15 nivells i el tauler buit no el veu. Que les rodones cremin no fa res: un paper a sobre
+    // continua sent molt més fosc que la rodona.
     let acc = 0;
-    for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= n * 0.01) return v; }
+    for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= n * 0.05) return v; }
     return 0;
   }, []);
 

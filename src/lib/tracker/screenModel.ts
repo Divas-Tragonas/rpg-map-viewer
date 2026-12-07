@@ -12,7 +12,8 @@ import { applyH, solve, type Homography } from './geometry';
  * 2. **Imatge de la pantalla** (`warpSnap`): la pantalla de figures envia una foto petita del que
  *    pinta (`FIG_SNAP`); es porta a la geometria de la càmera amb la calibració.
  * 3. **Color pantalla → càmera** (`ScreenModel`): en capturar el tauler buit s'ajusta una
- *    transformació afí de color (3×3 + desplaçament, mínims quadrats) i un guany per píxel
+ *    transformació afí de color (3×3 + desplaçament, mínims quadrats), una correcció per franges
+ *    de brillantor (la resposta no és lineal: els blancs) i un guany per píxel
  *    (vinyetatge, angle de visió). Quan arriba una foto nova, el fons es refà on la pantalla ha
  *    canviat; on no ha canviat no es toca (conserva el que el fons ja havia après).
  */
@@ -118,6 +119,8 @@ function boxBlur(src: Float32Array, w: number, h: number, rad: number): Float32A
 const CHANGED = 30;
 /** Incertesa (nivells de color) que s'afegeix al llindar del primer pla on el fons és predit. */
 const PRED_UNCERT = 18;
+/** Franges de brillantor de la pantalla per a la correcció no lineal (v5.54). */
+const LUT_BINS = 16;
 
 export class ScreenModel {
   /** Per canal de sortida c: [a_r, a_g, a_b, desplaçament]. */
@@ -129,13 +132,28 @@ export class ScreenModel {
   regionKey = '';
   /** Error mitjà del model en ajustar-lo (nivells 0..255 per canal). */
   err = 0;
+  /**
+   * Correcció segons la brillantor de la pantalla (v5.54), per canal: el que l'afí s'equivoca de
+   * mitjana en cada franja. La resposta pantalla → càmera no és lineal: ajustada amb el mapa (fosc),
+   * l'afí predeia la rodona blanca d'un token com un gris fosc (càmera 169,211,236; predit
+   * 90,131,151) i, per forma, cada rodona buida passava per una fitxa.
+   */
+  lut = new Float32Array(LUT_BINS * 3);
 
   get ready() { return !!this.gain && !!this.prev; }
-  clear() { this.gain = null; this.prev = null; this.regionKey = ''; this.err = 0; }
+  clear() { this.gain = null; this.prev = null; this.regionKey = ''; this.err = 0; this.lut.fill(0); }
 
-  private pred(S: Float32Array, p: number, c: number): number {
+  private lin(S: Float32Array, p: number, c: number): number {
     const m = this.M, o = c * 4;
     return m[o] * S[p * 3] + m[o + 1] * S[p * 3 + 1] + m[o + 2] * S[p * 3 + 2] + m[o + 3];
+  }
+
+  /** Color predit a la càmera (sense el guany) del píxel `p` de la foto `S`. */
+  pred(S: Float32Array, p: number, c: number): number {
+    // Franja de brillantor (interpolada entre centres).
+    const f = Math.min(LUT_BINS - 1, Math.max(0, ((S[p * 3] + S[p * 3 + 1] + S[p * 3 + 2]) / 3) * (LUT_BINS / 256) - 0.5));
+    const b0 = Math.floor(f), b1 = Math.min(LUT_BINS - 1, b0 + 1), t = f - b0;
+    return this.lin(S, p, c) + this.lut[b0 * 3 + c] * (1 - t) + this.lut[b1 * 3 + c] * t;
   }
 
   /**
@@ -170,6 +188,27 @@ export class ScreenModel {
       const sol = solve(A.map(row => [...row]), b);
       if (!sol) return false;
       for (let i = 0; i < 4; i++) this.M[c * 4 + i] = sol[i];
+    }
+    // Correcció per franges de brillantor: mitjana del que l'afí no encerta (mateixos píxels
+    // plans). Les franges amb poques mostres agafen la de la veïna més propera que en tingui.
+    const lsum = new Float64Array(LUT_BINS * 3), lcnt = new Float64Array(LUT_BINS);
+    for (let y = 1; y < h - 1; y += 2) {
+      for (let x = 1; x < w - 1; x += 2) {
+        const p = y * w + x;
+        if (!inside[p] || !inside[p + 1] || !inside[p + w]) continue;
+        let grad = 0;
+        for (let c = 0; c < 3; c++) grad += Math.abs(S[p * 3 + c] - S[(p + 1) * 3 + c]) + Math.abs(S[p * 3 + c] - S[(p + w) * 3 + c]);
+        if (grad > 40) continue;
+        const b = Math.min(LUT_BINS - 1, Math.floor(((S[p * 3] + S[p * 3 + 1] + S[p * 3 + 2]) / 3) * (LUT_BINS / 256)));
+        for (let c = 0; c < 3; c++) lsum[b * 3 + c] += bgMean[p * 3 + c] - this.lin(S, p, c);
+        lcnt[b]++;
+      }
+    }
+    const ok = Array.from(lcnt, v => v >= 15);
+    for (let b = 0; b < LUT_BINS; b++) {
+      let src = -1;
+      for (let d = 0; d < LUT_BINS && src < 0; d++) { if (b - d >= 0 && ok[b - d]) src = b - d; else if (b + d < LUT_BINS && ok[b + d]) src = b + d; }
+      for (let c = 0; c < 3; c++) this.lut[b * 3 + c] = src < 0 ? 0 : lsum[src * 3 + c] / lcnt[src];
     }
     // Guany per píxel: brillantor capturada / brillantor predita, molt suavitzades.
     const num = new Float32Array(w * h), den = new Float32Array(w * h);
