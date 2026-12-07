@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.55 — Pantalla de figures sense rètol del torn
+- La pantalla de figures (`?tauler=1`) ja no mostra el rètol del torn amb els peus: en començar un combat, la càmera del tracker el veia aparèixer i canviar i es confonia
+- Les altres pantalles de jugador el continuen mostrant
+- Cap canvi a la API
+
 ### v5.54 — Figuretes: rodones blanques, mida provisional i exposició
 - El model de la pantalla corregeix la resposta de la càmera per brillantor: la rodona blanca d'un token ja no surt com una fitxa (en mode Mixta, cada rodona buida passava per una fitxa i les fitxes petites sortien amb l'anella blanca enganxada)
 - Mode Mixta: la mida provisional (de la rodona) ja no es desa com si fos l'apresa; ara és 0,6× la rodona i les fitxes de paper n'aprenen l'aspecte

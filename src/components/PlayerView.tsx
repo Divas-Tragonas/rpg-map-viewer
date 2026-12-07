@@ -197,7 +197,9 @@ export function PlayerView() {
   // Escala fixa d'1 casella = 1 polzada, i no segueix el pan/zoom del DM.
   const rBoard        = useRef<BoardView | null>(null);
   const isTableRef    = useRef(false);
-  useEffect(() => { isTableRef.current = isTableScreenUrl(window.location.search); }, []);
+  // També com a estat, per al que es pinta amb React (el rètol del torn).
+  const [isTable, setIsTable] = useState(false);
+  useEffect(() => { isTableRef.current = isTableScreenUrl(window.location.search); setIsTable(isTableRef.current); }, []);
   // Pantalla de figures: tokens sempre en rodona clàssica (encara que l'app sigui Píxel), i els que
   // el tracker diu que s'estan movent (`FIG_HIDE`) no es pinten fins que es confirma el moviment.
   const classicStyleRef = useRef<AppStyle>('classic');
@@ -1289,7 +1291,10 @@ export function PlayerView() {
         ref={bgTransitionRef}
         style={{ position: 'absolute', inset: 0, background: '#000', zIndex: 8, opacity: 0, transition: 'opacity 0.5s ease', pointerEvents: 'none' }}
       />
-      <TurnBanner data={turnBanner} pixel={pixel} />
+      {/* La pantalla de figures no porta el rètol del torn (v5.55): la càmera del tracker el veia
+          aparèixer, canviar i desaparèixer a cada torn i el prenia per figuretes o per una mà. El rang
+          del torn ja es pinta al mapa en blanc. */}
+      {!isTable && <TurnBanner data={turnBanner} pixel={pixel} />}
       <SheetCard sheet={sheet} />
       {!playerReady && (
         <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.9)', color: '#8b949e', flexDirection: 'column', gap: 16, padding: 24, fontFamily: 'system-ui,sans-serif', textAlign: 'center' }}>

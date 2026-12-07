@@ -516,6 +516,9 @@ Mixta» (`detectMode` `'color'` / `'shape'`; a la v5.51 es deia «Per forma»; s
   sortir: a la casella nova si l'ha acceptat, a la vella si no. Es renova cada segon i, sense notícies en 3 s
   (tracker tancat o aturat), es tornen a pintar tots.
 - El DM **no compta** la pantalla de figures com a pantalla de jugadors (indicador del botó Pantalles).
+- **Sense rètol del torn** (v5.55): la pantalla de figures no pinta el `TurnBanner` (de qui és el torn i quants peus li
+  queden). En començar un combat la càmera el veia aparèixer i canviar a cada torn, i el tracker el prenia per
+  figuretes o per una mà. El rang del torn ja surt al mapa en blanc.
 - **Ajudes als jugadors** (`lib/render/figures.ts`, v5.40), **tot en blanc** (res amb color que el tracker pugui
   prendre per una base):
   - **Rang del torn**: en combat, les caselles on pot arribar el jugador que té el torn (`activeRange`: peus que li
