@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.50 — Figuretes: el mapa ja no passa per figureta
+- «Exposició: Fixa» busca sola un temps d'exposició que no cremi la pantalla (abans la càmera la feia gairebé blanca i la fusta del mapa semblava una base groga), fixa el balanç de blancs i ho recorda en tornar a engegar la càmera
+- El tracker sap quant fa una base (l'aprèn de les figuretes quietes, en clicar una base o amb «Detectar els colors»): una taca de menys de mitja base ja no pot ser una figureta, i un color enganxat a un tros de mapa salta a la base de debò
+- Un tros de mapa pres per figureta ja no queda protegit per sempre: el tauler buit l'aprèn en uns 10 s
+- «Detectar els colors» només mira el que és nou respecte del tauler buit, troba bases més pàl·lides, separa dues bases que es toquen, no es queda buscant un sol color si abans n'havia desactivat i dona preferència als colors que mouen un jugador
+- Cap canvi a la API
+
 ### v5.49 — Prova de moviment amb figuretes
 - Provat amb la càmera i el monitor reals: moure una figureta una o dues caselles mou el seu token al DM
 - Corregit el text «2 tacaques més» del tracker (ara «2 taques més»)

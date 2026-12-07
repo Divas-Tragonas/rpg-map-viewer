@@ -340,6 +340,45 @@ jugador de l'app. Fet: detecció (v5.35), moviment dels tokens (v5.36), mode tau
 - En posar les figuretes, una base que passa un instant per una altra casella pot enviar un `TOKEN_MOVE`; el DM el valida
   com un arrossegament (a la prova en va rebutjar un, i la figureta, ja quieta, va tornar a enviar la casella bona).
 
+### Trossos de mapa presos per figuretes (v5.50)
+Prova real: amb el tauler buit capturat, el groc s'enganxava a un tros de cofre de 20 px (la base groga de 153 px era al
+costat) i el blau a un bassal turquesa. Tres causes que s'ajuntaven:
+- **L'exposició automàtica crema la pantalla.** La càmera mesura tota la imatge (la taula fosca) i el monitor surt gairebé
+  blanc: la fusta marró del mapa (pantalla 122/97/48) arribava a 224/213/155, dins dels llindars del «Groc», i les bases
+  sortien a brillantor 1,0 i saturació ~0,3. El model pantalla → càmera, ajustat sobre una imatge saturada, predeia
+  molt malament els colors vius (els trossos mal predits són primer pla).
+  **«Exposició: Fixa»** ara busca el temps d'exposició (`exposureTime`, manual) amb què el percentil 99 del canal més alt
+  dins del tauler queda a ~225 (`EXPO_TARGET`; si crema, meitat; si no, proporcional; fins a 7 intents de 700 ms),
+  fixa el balanç de blancs (`colorTemperature` d'aquell moment) i l'enfocament, i ho desa (`expoFix`): en tornar a
+  engegar la càmera es torna a posar igual. La càmera arrodoneix el temps (la Trust: 156,25 → 312,5): es desa el real.
+  Com que la imatge canvia, el tauler buit s'esborra i cal tornar-lo a capturar (el missatge ho diu). Sense temps
+  manual, com abans: `single-shot`. Amb la Trust: el mapa surt amb colors de debò i les bases a saturació 0,3–0,5.
+- **Un tros de mapa seguit quedava protegit per sempre.** Al voltant de cada figureta seguida el fons no s'aprèn
+  (`exclude`), i `protectBaseLike` protegia qualsevol taca compacta i amb color de més de `minArea × 0,4`. Si un color
+  s'enganxava a un tros de mapa mal predit, no se n'anava mai.
+- **El seguiment no deixava una taca petita per una de grossa** (la base de debò fa més de 3× l'àrea mitjana apresa).
+
+**Mida d'una base** (`baseFrac` = àrea / amplada del tauler², independent de `procW`): es pren en clicar una base
+(`blobAt`), amb «Detectar els colors» (la mitjana de les trobades) i s'aprèn sola de les figuretes quietes, rodones i
+sense mà (si no se sap: la més grossa d'almenys `2 × minArea` que duri 1,5 s; si se sap, s'afina amb les de ±40 %).
+Només amb el tauler buit capturat (sense, el terra del mapa era una taca de 8.664 px) i mai més de `MAX_BASE_FRAC`
+(una base del 12 % de l'amplada). A la UI, «Mida d'una base» amb «Oblidar». Amb la mida:
+- `FigureTracker.update(…, minAnchor)` amb `minAnchor` = 0,45 × base: una taca més petita no comença cap seguiment ni
+  es queda quieta en un lloc nou (només en continua un, p. ex. una base mig tapada); un seguiment enganxat a una taca
+  petita salta a la de mida de base més propera.
+- No s'exclou de l'aprenentatge el voltant d'un seguiment de menys de mitja base, i `protectBaseLike` només protegeix
+  taques d'entre 0,45× i 2,5× una base. El primer pla no protegit s'aprèn en ~10 s (`alphaFg` 0,003; abans 0,0015).
+
+**Detectar els colors** (`autoColors`) amb el tauler buit capturat només mira el primer pla (`fgEff`) i baixa la
+saturació mínima a 0,2 (la base blava fa 0,32); una taca creix comparant amb el to mitjà de la taca (dues bases que es
+toquen, rosa i groga, s'ajuntaven en una de taronja a 26°); busca tants colors com slots encesos **o amb jugador**
+(un intent fallit que n'havia desactivat dos després només en buscava un), i en un empat de to guanya el slot que mou
+un jugador (+25° als que no: el «Verd» sense jugador i el del jugador estaven tots dos a 339°).
+
+Prova real (Trust 1080p, exposició fixada a 312,5): tauler buit, 4 zooms del DM → 0,9–1,8 % de primer pla; «Detectar
+els colors» amb les 3 figuretes (rosa i groga tocant-se) → blava 199°, groga 54°, rosa 352°, cadascuna al seu jugador;
+6 zooms més amb les figuretes → les 3 «quieta» al mateix lloc tota l'estona, 1,7–3 % de primer pla i cap tros de mapa.
+
 ### Detecció (`lib/tracker/detect.ts`)
 - Imatge reduïda (`procW` 320/480/640), cada píxel a HSV i assignat al color de to més proper dins del seu marge
   (`hueTol`, `satMin`, `valMin`), flood fill de taques connexes i, de cada color, la més grossa (`extra` = quantes més
@@ -391,7 +430,8 @@ jugador de l'app. Fet: detecció (v5.35), moviment dels tokens (v5.36), mode tau
   700 ms (cercle taronja al vídeo). Comparar amb el de fa 250 ms (i no amb l'anterior) fa que també es vegi una mà
   lenta. Gràcia d'1 s després de tornar a ensenyar una rodona, perquè la rodona que apareix no compti com a mà.
 - UI: clicar una base al vídeo en dona el color al slot seleccionat (`sampleHsv` + `slotFromSample`), lliscadors per
-  color, vistes Càmera / Barrejat / Màscara, fixar l'exposició (`single-shot`) si la càmera ho permet. Tot es desa al
+  color, vistes Càmera / Barrejat / Màscara, fixar l'exposició (temps manual que no crema el tauler, v5.50; o
+  `single-shot`) si la càmera ho permet. Tot es desa al
   navegador (`rpg_tracker_v1`, `useStoredString`). **«Moure tokens» comença encès** (v5.41; abans, apagat): la primera
   posició que es veu de cada figureta només és la referència, o sigui que obrir el tracker no mou res.
 

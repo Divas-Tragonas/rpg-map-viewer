@@ -104,6 +104,36 @@ export function sampleHsv(data: Uint8ClampedArray, w: number, h: number, x: numb
   return [hue, ss / n, sv / n];
 }
 
+/**
+ * Mida de la base clicada (v5.50): píxels veïns del punt amb un color semblant al de la mostra
+ * (`hsv`, de `sampleHsv`). Torna l'àrea i la caixa, o `null` si no sembla una base (massa
+ * allargada, o un tros de mapa sense límit de més de `maxArea` píxels).
+ */
+export function blobAt(data: Uint8ClampedArray, w: number, h: number, x: number, y: number, hsv: [number, number, number], maxArea = 4000): { area: number; bw: number; bh: number } | null {
+  if (x < 0 || y < 0 || x >= w || y >= h) return null;
+  const n = w * h;
+  const seen = new Uint8Array(n);
+  const stack = [y * w + x];
+  seen[y * w + x] = 1;
+  let area = 0, minX = x, maxX = x, minY = y, maxY = y;
+  while (stack.length) {
+    const p = stack.pop()!;
+    const k = p * 4;
+    const [hh, s, v] = rgbToHsv(data[k], data[k + 1], data[k + 2]);
+    if (hueDist(hh, hsv[0]) > 20 || s < hsv[1] * 0.6 || v < hsv[2] * 0.5) continue;
+    if (++area > maxArea) return null;
+    const px = p % w, py = (p - px) / w;
+    if (px < minX) minX = px; if (px > maxX) maxX = px;
+    if (py < minY) minY = py; if (py > maxY) maxY = py;
+    for (const q of [px > 0 ? p - 1 : -1, px < w - 1 ? p + 1 : -1, py > 0 ? p - w : -1, py < h - 1 ? p + w : -1]) {
+      if (q >= 0 && !seen[q]) { seen[q] = 1; stack.push(q); }
+    }
+  }
+  const bw = maxX - minX + 1, bh = maxY - minY + 1;
+  if (area < 8 || Math.max(bw, bh) > 1.8 * Math.min(bw, bh)) return null;
+  return { area, bw, bh };
+}
+
 /** Llindars raonables a partir d'una mostra feta clicant una base. */
 export function slotFromSample(hsv: [number, number, number]): Pick<ColorSlot, 'hue' | 'hueTol' | 'satMin' | 'valMin'> {
   const [h, s, v] = hsv;
@@ -247,6 +277,11 @@ export type BlobState = 'perduda' | 'movent' | 'quieta';
  * - **Quina taca**: si n'hi ha diverses del mateix color, la més propera a on era (dins de
  *   `maxJump`) i de mida semblant a la de sempre (entre `0,35×` i `3×` l'àrea mitjana). Una taca
  *   petita d'un reflex o una de grossa del mapa no li prenen el lloc.
+ * - **Mida de base** (v5.50, `minAnchor`): sense filtre la càmera veu el mapa, i un tros de mapa del
+ *   color d'una base (un cofre groc, un bassal turquesa) pot sortir com a taca petita. Una taca més
+ *   petita que `minAnchor` (≈ mitja base) no pot començar un seguiment ni quedar-se «quieta» en un
+ *   lloc nou; només el continua (una base mig tapada per la mà). I si el seguiment s'havia quedat
+ *   enganxat a una taca petita, salta a la primera de mida de base que surti, sigui on sigui.
  */
 export interface Track {
   state: BlobState;
@@ -271,8 +306,12 @@ export class FigureTracker {
     public forgetMs = 2500,
   ) {}
 
-  /** `all[i]`: taques del color `i` (de `detect`). */
-  update(all: Blob[][], now: number): Track[] {
+  /**
+   * `all[i]`: taques del color `i` (de `detect`). `minAnchor`: àrea mínima (px de la imatge
+   * processada) d'una taca per començar un seguiment o quedar-se quieta en un lloc nou (0 = sense
+   * límit, com abans de la v5.50).
+   */
+  update(all: Blob[][], now: number, minAnchor = 0): Track[] {
     return all.map((cands, i) => {
       const tr = (this.t[i] ??= { state: 'perduda', blob: null, pos: null, anchor: null, area: 0, lastSeen: -Infinity, still: null });
       const ref = tr.pos ?? tr.anchor;
@@ -284,10 +323,20 @@ export class FigureTracker {
           const d = Math.hypot(c.cx - ref.x, c.cy - ref.y);
           if (d < bestD && d <= this.maxJump) { bestD = d; pick = c; }
         }
+        // Enganxat a una taca petita (un tros de mapa): si n'hi ha una de mida de base, salta-hi
+        // (la més propera de les grosses, sigui on sigui).
+        if (minAnchor > 0 && tr.area < minAnchor && (!pick || pick.area < minAnchor)) {
+          let bigD = Infinity;
+          for (const c of cands) {
+            if (c.area < minAnchor) continue;
+            const d = Math.hypot(c.cx - ref.x, c.cy - ref.y);
+            if (d < bigD) { bigD = d; pick = c; tr.area = 0; tr.still = null; }
+          }
+        }
         // Lluny d'on era (l'han moguda d'una revolada o s'havia perdut): la més grossa prou gran.
-        if (!pick && tr.state === 'perduda') pick = cands.find(c => tr.area <= 0 || c.area >= tr.area * 0.35) ?? null;
+        if (!pick && tr.state === 'perduda') pick = cands.find(c => c.area >= Math.max(minAnchor, tr.area * 0.35)) ?? null;
       } else {
-        pick = cands[0] ?? null;
+        pick = cands.find(c => c.area >= minAnchor) ?? null;
       }
       tr.blob = pick;
 
@@ -310,7 +359,8 @@ export class FigureTracker {
       // Es mou (o ha aparegut en un altre lloc): quieta quan fa `stillMs` que no surt d'un cercle petit.
       tr.state = 'movent';
       if (!tr.still || Math.hypot(p.x - tr.still.x, p.y - tr.still.y) > this.stillTol) tr.still = { x: p.x, y: p.y, t: now };
-      else if (now - tr.still.t >= this.stillMs) { tr.state = 'quieta'; tr.anchor = { x: p.x, y: p.y }; tr.still = null; }
+      // Quieta en un lloc nou només amb una taca de mida de base (una de petita no hi deixa àncora).
+      else if (now - tr.still.t >= this.stillMs && pick.area >= minAnchor) { tr.state = 'quieta'; tr.anchor = { x: p.x, y: p.y }; tr.still = null; }
       return snapshot(tr);
     });
   }
@@ -388,16 +438,21 @@ export interface ColorCandidate { hue: number; sat: number; val: number; area: n
  * petites i les molt allargades (no són una base) i, si n'hi ha dues de to semblant, es queda la
  * més grossa. `inside(x, y)`: només dins del tauler calibrat (si n'hi ha). Torna fins a `k`
  * candidats, de més gran a més petit.
+ *
+ * v5.50: `satMin` es pot abaixar quan `inside` ja només deixa el que és nou (tauler buit
+ * restat): sense el mapa al mig, una base pàl·lida (una blava a 0,32) també es troba. I una taca
+ * creix comparant amb el to **mitjà** de la taca, no amb el del veí: dues bases que es toquen
+ * (rosa i groga) ja no s'ajunten en una de taronja passant per la vora.
  */
 export function autoColors(data: Uint8ClampedArray, w: number, h: number, k: number, minArea: number,
-  inside?: (x: number, y: number) => boolean): ColorCandidate[] {
+  inside?: (x: number, y: number) => boolean, satMin = 0.35): ColorCandidate[] {
   const n = w * h;
   const hue = new Float32Array(n), sat = new Float32Array(n), val = new Float32Array(n);
   const ok = new Uint8Array(n);
   for (let p = 0, q = 0; p < n; p++, q += 4) {
     const [hh, ss, vv] = rgbToHsv(data[q], data[q + 1], data[q + 2]);
     hue[p] = hh; sat[p] = ss; val[p] = vv;
-    if (ss >= 0.35 && vv >= 0.2 && (!inside || inside(p % w, (p - (p % w)) / w))) ok[p] = 1;
+    if (ss >= satMin && vv >= 0.2 && (!inside || inside(p % w, (p - (p % w)) / w))) ok[p] = 1;
   }
   const seen = new Uint8Array(n), stack = new Int32Array(n);
   const comps: (ColorCandidate & { fill: number; aspect: number })[] = [];
@@ -414,8 +469,9 @@ export function autoColors(data: Uint8ClampedArray, w: number, h: number, k: num
       if (x < minX) minX = x; if (x > maxX) maxX = x;
       if (y < minY) minY = y; if (y > maxY) maxY = y;
       const nb = [x > 0 ? q - 1 : -1, x < w - 1 ? q + 1 : -1, y > 0 ? q - w : -1, y < h - 1 ? q + w : -1];
+      let mh = (Math.atan2(hy, hx) * 180) / Math.PI; if (mh < 0) mh += 360;
       for (const r of nb) {
-        if (r < 0 || seen[r] || !ok[r] || hueDist(hue[r], hue[q]) > 20) continue;
+        if (r < 0 || seen[r] || !ok[r] || hueDist(hue[r], mh) > 20) continue;
         seen[r] = 1; stack[sp++] = r;
       }
     }

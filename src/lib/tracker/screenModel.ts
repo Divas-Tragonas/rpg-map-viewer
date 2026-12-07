@@ -258,15 +258,19 @@ export class ScreenModel {
  * el fons no les ha d'aprendre mai. Sense això, una figureta que encara no té el seu color
  * configurat (o que la càmera veu massa pàl·lida) quedava absorbida pel fons en mig minut i ja
  * no es podia detectar. Marca els píxels a `out` (amb un marge de 2 px).
+ *
+ * `baseArea` (v5.50): mida d'una base, si se sap. Llavors només es protegeixen les taques d'entre
+ * 0,45× i 2,5× una base: un tros de mapa petit mal predit sí que s'aprèn (abans quedava protegit
+ * per sempre i continuava sortint com a figureta).
  */
-export function protectBaseLike(fg: Uint8Array, data: Uint8ClampedArray, r: BoardRegion, minArea: number, out: Uint8Array) {
+export function protectBaseLike(fg: Uint8Array, data: Uint8ClampedArray, r: BoardRegion, minArea: number, out: Uint8Array, baseArea = 0) {
   const { w, h, inside } = r;
   const n = w * h;
   const seen = new Uint8Array(n);
   const stack = new Int32Array(n);
   const maxD = Math.max(6, r.widthPx * 0.12);
-  const maxArea = Math.PI * (maxD / 2) ** 2;
-  const minA = Math.max(6, minArea * 0.4);
+  const maxArea = baseArea > 0 ? baseArea * 2.5 : Math.PI * (maxD / 2) ** 2;
+  const minA = baseArea > 0 ? baseArea * 0.45 : Math.max(6, minArea * 0.4);
   for (let s = 0; s < n; s++) {
     if (seen[s] || !fg[s] || !inside[s]) continue;
     let sp = 0, area = 0, satSum = 0, minX = w, maxX = 0, minY = h, maxY = 0;

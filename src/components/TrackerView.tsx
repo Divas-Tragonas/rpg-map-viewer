@@ -8,7 +8,7 @@ import { C, FS, RADIUS, FONT_SERIF } from '@/constants';
 import { Button } from '@/components/ui/Button';
 import {
   type BlobState, type ColorSlot, DEFAULT_SLOTS, FigureTracker, ActivityMeter, Background,
-  detect, hsvToHex, looksLikeSkin, sampleHsv, slotFromSample, autoColors, baseStats, hueDist, hueName, AUTO_NAMES,
+  blobAt, detect, hsvToHex, looksLikeSkin, sampleHsv, slotFromSample, autoColors, baseStats, hueDist, hueName, AUTO_NAMES,
 } from '@/lib/tracker/detect';
 import {
   CORNER_NAMES, SCREEN_CORNERS, type Homography, applyH, gridInfo, homography, mapToScreen,
@@ -52,18 +52,38 @@ interface Settings {
   orient: number;
   /** Fer servir el tauler buit capturat (`Background`) per ignorar el que ja hi era. */
   useBg: boolean;
+  /**
+   * Mida d'una base (v5.50): àrea / (amplada del tauler en px)², independent de la resolució de
+   * procés. 0 = encara no se sap. Es pren en clicar una base, en «Detectar els colors» i s'aprèn
+   * de les figuretes quietes. Una taca de menys de mitja base no pot ser una figureta nova.
+   */
+  baseFrac: number;
+  /** Exposició i balanç de blancs fixos (v5.50); `null` = automàtics. Temps en unitats de la càmera. */
+  expoFix: { time: number; temp: number | null } | null;
 }
 
 const DEFAULTS: Settings = {
   slots: DEFAULT_SLOTS, procW: 480, minArea: 40, view: 'camera', deviceId: '', res: 1080,
   corners: null, screenW: 0, screenH: 0, hideOnMove: true, adaptLight: true, orient: 0, useBg: true,
+  baseFrac: 0, expoFix: null,
 };
+
+/** Una taca de figureta ha de fer almenys aquesta fracció d'una base (la resta poden ser trossos de mapa). */
+const ANCHOR_FRAC = 0.45;
+/**
+ * Mida màxima creïble d'una base (fracció de l'amplada del tauler al quadrat): una de 12 % d'ample.
+ * Una base de 25 mm en un monitor de 24" en fa un 5 %. Més grossa és un tros de mapa.
+ */
+const MAX_BASE_FRAC = Math.PI * 0.06 * 0.06;
+/** Brillantor (percentil 99 del canal més alt, dins del tauler) que busca l'exposició fixa. */
+const EXPO_TARGET = 225;
 
 function parseSettings(raw: string): Settings {
   try {
     if (!raw) return DEFAULTS;
     const s = JSON.parse(raw) as Partial<Settings>;
-    return { ...DEFAULTS, ...s, slots: Array.isArray(s.slots) && s.slots.length ? s.slots : DEFAULTS.slots };
+    const baseFrac = typeof s.baseFrac === 'number' && s.baseFrac > 0 && s.baseFrac <= MAX_BASE_FRAC ? s.baseFrac : 0;
+    return { ...DEFAULTS, ...s, baseFrac, slots: Array.isArray(s.slots) && s.slots.length ? s.slots : DEFAULTS.slots };
   } catch { return DEFAULTS; }
 }
 
@@ -120,6 +140,18 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** Diferència de to amb signe (−180..180). */
 const hueDelta = (a: number, b: number) => ((a - b + 540) % 360) - 180;
 
+/** Restriccions per fixar l'exposició (temps) i, si es pot, el balanç de blancs i l'enfocament. */
+function expoConstraints(caps: Record<string, unknown>, time: number, temp: number | null): MediaTrackConstraintSet {
+  const c: Record<string, string | number> = { exposureMode: 'manual', exposureTime: time };
+  if ((caps.whiteBalanceMode as string[] | undefined)?.includes('manual')) {
+    c.whiteBalanceMode = 'manual';
+    if (temp !== null && caps.colorTemperature) c.colorTemperature = temp;
+  }
+  const f = caps.focusMode as string[] | undefined;
+  if (f?.includes('manual')) c.focusMode = 'manual';
+  return c as MediaTrackConstraintSet;
+}
+
 /**
  * Rellotge del bucle de detecció. **No és `requestAnimationFrame`**: el navegador l'atura quan la
  * finestra del tracker queda darrere de la del DM o minimitzada, i a la partida és on serà. Els
@@ -162,6 +194,10 @@ export function TrackerView() {
   const [status, setStatus] = useState<Status[]>([]);
   const [perf, setPerf] = useState({ fps: 0, ms: 0, vw: 0, vh: 0, pw: 0, ph: 0 });
   const [expo, setExpo] = useState<'cap' | 'auto' | 'fix'>('cap');
+  const [expoBusy, setExpoBusy] = useState(false);
+  const [expoMsg, setExpoMsg] = useState('');
+  /** Aprenentatge de la mida de base: candidata d'ara i des de quan és estable. */
+  const baseLearnRef = useRef<{ area: number; since: number; ema: number; saved: number }>({ area: 0, since: 0, ema: 0, saved: 0 });
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
@@ -367,7 +403,11 @@ export function TrackerView() {
         fgEff = out;
       }
       const res = detect(img.data, pw, ph, eff, s.minArea, { fg: fgEff });
-      const tracks = trackerRef.current.update(res.all, tStart);
+      // Mida d'una base en px d'aquesta imatge (si se sap): les taques de menys de mitja base no
+      // poden començar una figureta (trossos de mapa del mateix color).
+      const baseArea = region && s.baseFrac > 0 ? s.baseFrac * region.widthPx * region.widthPx : 0;
+      const minAnchor = baseArea * ANCHOR_FRAC;
+      const tracks = trackerRef.current.update(res.all, tStart, minAnchor);
       const chosen = tracks.map(t => t.blob);
       const states = tracks.map(t => t.state);
       lastRef.current = { best: chosen, states, anchors: tracks.map(t => t.anchor) };
@@ -390,6 +430,9 @@ export function TrackerView() {
         ex.fill(0);
         tracks.forEach((tr, i) => {
           if (!s.slots[i]?.enabled) return;
+          // Una taca més petita que mitja base no es protegeix: si és un tros de mapa, el fons
+          // l'ha de poder aprendre (abans quedava protegit i continuava sortint per sempre).
+          if (minAnchor > 0 && tr.area < minAnchor) return;
           const a = tr.anchor ?? tr.pos;
           if (!a) return;
           const r = Math.max(Math.sqrt(Math.max(tr.area, 1) / Math.PI) * 2.5, pw * 0.04) + 3;
@@ -408,8 +451,37 @@ export function TrackerView() {
         }
         // I tampoc les taques noves que semblen una base, encara que no siguin de cap color
         // configurat: si no, el fons se les menjava i ja no es podien detectar mai més.
-        if (region) protectBaseLike(fgUpd, img.data, region, s.minArea, ex);
-        bg.update(img.data, pw, ph, fgUpd, ex);
+        if (region) protectBaseLike(fgUpd, img.data, region, s.minArea, ex, baseArea);
+        // Primer pla no protegit (ni figureta ni cosa de mida de base): s'aprèn en ~10 s.
+        bg.update(img.data, pw, ph, fgUpd, ex, 0.01, 0.003);
+      }
+
+      // ── Mida de base (v5.50) ──
+      // De les figuretes quietes, a la vista, sense mà i rodones. Si encara no se sap, la més grossa
+      // que es mantingui 1,5 s; si ja se sap, només afina amb les que s'hi assemblen (±40 %). Només
+      // amb el tauler buit capturat: sense, tot el terra del mapa pot ser una «taca» enorme.
+      if (region && fg) {
+        const L = baseLearnRef.current;
+        let cand = 0;
+        tracks.forEach((tr, i) => {
+          const b = tr.blob;
+          if (!b || tr.state !== 'quieta' || active[i] || !s.slots[i]?.enabled) return;
+          const bw = b.maxX - b.minX + 1, bh = b.maxY - b.minY + 1;
+          if (Math.max(bw, bh) > 1.5 * Math.min(bw, bh) || b.area < 0.5 * bw * bh) return;
+          if (baseArea > 0 ? b.area < baseArea * 0.6 || b.area > baseArea * 1.4 : b.area < Math.max(30, s.minArea * 2)) return;
+          if (b.area > MAX_BASE_FRAC * region.widthPx * region.widthPx) return;
+          cand = Math.max(cand, b.area);
+        });
+        const W2 = region.widthPx * region.widthPx;
+        if (!(baseArea > 0)) {
+          if (cand && L.area && Math.abs(cand - L.area) < L.area * 0.25) {
+            if (tStart - L.since > 1500) { L.ema = cand; L.saved = cand / W2; L.area = 0; setSettings(p => ({ ...p, baseFrac: cand / W2 })); }
+          } else { L.area = cand; L.since = tStart; }
+        } else if (cand) {
+          L.ema = L.ema > 0 ? L.ema * 0.995 + cand * 0.005 : baseArea;
+          const f = L.ema / W2;
+          if (Math.abs(f - s.baseFrac) > s.baseFrac * 0.1 && tStart - L.since > 5000) { L.since = tStart; setSettings(p => ({ ...p, baseFrac: f })); }
+        }
       }
 
       // ── Adaptació a la llum (v5.40) ──
@@ -621,7 +693,7 @@ export function TrackerView() {
     };
     stopTickRef.current();
     stopTickRef.current = startTicker(step, 30);
-  }, [world, moveToken, hideTokens, isPending, placeStatus, setRecol, snapRef]);
+  }, [world, moveToken, hideTokens, isPending, placeStatus, setRecol, snapRef, setSettings]);
 
   const start = useCallback(async () => {
     setError('');
@@ -648,6 +720,14 @@ export function TrackerView() {
       const caps = (track.getCapabilities?.() ?? {}) as Record<string, unknown>;
       const modes = caps.exposureMode as string[] | undefined;
       setExpo(modes?.includes('single-shot') || modes?.includes('manual') ? 'auto' : 'cap');
+      // Exposició fixada en una sessió anterior: es torna a posar igual (el tauler buit capturat
+      // amb aquesta exposició continua valent).
+      if (s.expoFix && modes?.includes('manual') && caps.exposureTime) {
+        try {
+          await track.applyConstraints({ advanced: [expoConstraints(caps, s.expoFix.time, s.expoFix.temp)] });
+          setExpo('fix');
+        } catch { /* es queda en automàtica */ }
+      }
       const id = track.getSettings().deviceId;
       if (id && id !== s.deviceId) setSettings(p => ({ ...p, deviceId: id }));
       trackerRef.current = new FigureTracker();
@@ -664,28 +744,100 @@ export function TrackerView() {
     }
   }, [stop, loop, refreshDevices, setSettings]);
 
+  /** Brillantor del tauler: percentil 99 del canal més alt dels píxels de dins (o de tota la imatge). */
+  const boardBrightness = useCallback((): number | null => {
+    const img = frameRef.current;
+    if (!img) return null;
+    const r = regionRef.current, ins = r && r.w === img.width && r.h === img.height ? r.inside : null;
+    const hist = new Uint32Array(256);
+    let n = 0;
+    for (let p = 0, k = 0; p < img.width * img.height; p++, k += 4) {
+      if (ins && !ins[p]) continue;
+      hist[Math.max(img.data[k], img.data[k + 1], img.data[k + 2])]++; n++;
+    }
+    if (!n) return null;
+    let acc = 0;
+    for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= n * 0.01) return v; }
+    return 0;
+  }, []);
+
   /**
-   * Exposició i balanç de blancs. Si la càmera ajusta sola, els colors de les bases canvien
-   * quan entra una mà o canvia el mapa. `single-shot` = s'ajusta un cop i es queda fixa.
+   * Exposició i balanç de blancs. Si la càmera ajusta sola, els colors de les bases canvien quan
+   * entra una mà o canvia el mapa. A més, en automàtica la càmera mira tota la imatge (la taula
+   * fosca) i **crema la pantalla**: el mapa i les bases surten gairebé blancs, amb colors pàl·lids
+   * que s'assemblen (la fusta del mapa passava per una base groga). «Fixa» (v5.50) busca el temps
+   * d'exposició amb què el tauler queda clar però sense cremar (`EXPO_TARGET`) i fixa també el
+   * balanç de blancs. Com que la imatge canvia, el tauler buit s'ha de tornar a capturar.
    */
   const setExposure = useCallback(async (fix: boolean) => {
     const track = streamRef.current?.getVideoTracks()[0];
     if (!track) return;
-    const caps = (track.getCapabilities?.() ?? {}) as Record<string, string[] | undefined>;
-    const pick = (list: string[] | undefined) =>
-      !list ? undefined : fix ? (list.includes('single-shot') ? 'single-shot' : list.includes('manual') ? 'manual' : undefined)
-        : (list.includes('continuous') ? 'continuous' : undefined);
-    const c: Record<string, string> = {};
-    const e = pick(caps.exposureMode); if (e) c.exposureMode = e;
-    const wb = pick(caps.whiteBalanceMode); if (wb) c.whiteBalanceMode = wb;
-    const f = pick(caps.focusMode); if (f) c.focusMode = f;
+    const caps = (track.getCapabilities?.() ?? {}) as Record<string, unknown>;
+    const modes = (caps.exposureMode as string[] | undefined) ?? [];
+    const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+    const resetBg = () => {
+      bgRef.current.clear(); modelRef.current.clear();
+      setBgState({ ready: false, capturing: false, progress: 0 });
+      trackerRef.current = new FigureTracker();
+      settledRef.current = [];
+    };
+    setError('');
     try {
-      await track.applyConstraints({ advanced: [c as MediaTrackConstraintSet] });
-      setExpo(fix ? 'fix' : 'auto');
+      if (!fix) {
+        const c: Record<string, string> = {};
+        for (const k of ['exposureMode', 'whiteBalanceMode', 'focusMode']) if ((caps[k] as string[] | undefined)?.includes('continuous')) c[k] = 'continuous';
+        await track.applyConstraints({ advanced: [c as MediaTrackConstraintSet] });
+        setSettings(p => ({ ...p, expoFix: null }));
+        setExpo('auto');
+        if (bgRef.current.ready) { resetBg(); setExpoMsg('Exposició automàtica. Torna a capturar el tauler buit (sense figuretes).'); }
+        return;
+      }
+      const range = caps.exposureTime as { min: number; max: number; step?: number } | undefined;
+      if (!modes.includes('manual') || !range) {
+        // Sense temps manual: que s'ajusti un cop i es quedi (com abans de la v5.50).
+        const c: Record<string, string> = {};
+        for (const k of ['exposureMode', 'whiteBalanceMode', 'focusMode']) {
+          const l = caps[k] as string[] | undefined;
+          const m = l?.includes('single-shot') ? 'single-shot' : l?.includes('manual') ? 'manual' : undefined;
+          if (m) c[k] = m;
+        }
+        await track.applyConstraints({ advanced: [c as MediaTrackConstraintSet] });
+        setExpo('fix');
+        return;
+      }
+      setExpoBusy(true);
+      setExpoMsg('Buscant l\'exposició…');
+      const cur = track.getSettings() as MediaTrackSettings & { exposureTime?: number; colorTemperature?: number };
+      const temp = typeof cur.colorTemperature === 'number' ? cur.colorTemperature : null;
+      const step = range.step || 1;
+      const snapT = (t: number) => clamp(Math.round(t / step) * step, range.min, range.max);
+      let t = snapT(cur.exposureTime ?? (range.min + range.max) / 8);
+      let got: number | null = null;
+      for (let it = 0; it < 7; it++) {
+        await track.applyConstraints({ advanced: [expoConstraints(caps, t, temp)] });
+        await sleep(700);
+        got = boardBrightness();
+        if (got === null) break;
+        if (got >= EXPO_TARGET - 20 && got <= EXPO_TARGET + 15) break;
+        // Cremat (255): no se sap quant sobra, es parteix per la meitat. Si no, proporcional.
+        const nt = snapT(t * (got >= 250 ? 0.5 : clamp(EXPO_TARGET / Math.max(got, 1), 0.5, 2)));
+        if (nt === t) break;
+        t = nt;
+      }
+      // La càmera arrodoneix el temps als seus valors (sovint potències de 2): es desa el que fa servir.
+      const real = (track.getSettings() as { exposureTime?: number }).exposureTime;
+      if (typeof real === 'number' && real > 0) t = real;
+      setSettings(p => ({ ...p, expoFix: { time: t, temp } }));
+      setExpo('fix');
+      const had = bgRef.current.ready;
+      resetBg();
+      setExpoMsg(`Exposició fixada (temps ${Math.round(t)}${got !== null ? `, brillantor del tauler ${got}` : ''}).${had ? ' Ara torna a capturar el tauler buit (sense figuretes)' : ' Ara captura el tauler buit (sense figuretes)'} i, si els colors de les bases han canviat, torna a detectar-los.`);
     } catch {
       setError('La càmera no ha acceptat fixar l\'exposició. Fixa-la des de l\'app de la càmera (Camo, DroidCam…).');
+    } finally {
+      setExpoBusy(false);
     }
-  }, []);
+  }, [boardBrightness, setSettings]);
 
   const onVideoClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     const img = frameRef.current;
@@ -717,8 +869,14 @@ export function TrackerView() {
     setError('');
     adaptRef.current[selected] = null;
     const th = slotFromSample(hsv);
+    // La base clicada també diu quant fa una base (v5.50).
+    const region = regionRef.current, b = blobAt(img.data, img.width, img.height, x, y, hsv);
+    const bf = region && b && region.w === img.width ? b.area / (region.widthPx * region.widthPx) : 0;
+    const baseFrac = bf <= MAX_BASE_FRAC ? bf : 0;
+    if (baseFrac > 0) baseLearnRef.current = { area: 0, since: 0, ema: 0, saved: baseFrac };
     setSettings(p => ({
       ...p,
+      ...(baseFrac > 0 ? { baseFrac } : {}),
       slots: p.slots.map((sl, i) => (i === selected ? { ...sl, ...th, enabled: true, swatch: hsvToHex(th.hue, Math.max(0.6, hsv[1]), Math.max(0.7, hsv[2])) } : sl)),
     }));
   }, [selected, setSettings, setCalibrating]);
@@ -791,13 +949,33 @@ export function TrackerView() {
     if (!img) return;
     const s = settingsRef.current;
     const hm = homRef.current;
-    const want = s.slots.filter(sl => sl.enabled).length || s.slots.length;
-    const inside = hm ? (x: number, y: number) => { const q = applyH(hm.fwd, { x: x / img.width, y: y / img.height }); return q.x >= 0 && q.x <= 1 && q.y >= 0 && q.y <= 1; } : undefined;
-    const found = autoColors(img.data, img.width, img.height, want, Math.max(8, s.minArea * 0.6), inside);
+    // Tants colors com slots encesos o amb jugador (si un intent anterior n'havia desactivat
+    // algun, que no es quedi buscant-ne només un).
+    const want = s.slots.filter(sl => sl.enabled || sl.playerId != null).length || s.slots.length;
+    // Amb el tauler buit capturat, només el que és nou (v5.50): sense filtre, el mapa té colors
+    // tan vius com les bases i en sortien trossos (un cofre groc, un bassal turquesa).
+    const fgE = bgRef.current.ready && fgEffRef.current.length === img.width * img.height ? fgEffRef.current : null;
+    const inside = hm || fgE ? (x: number, y: number) => {
+      if (fgE && !fgE[y * img.width + x]) return false;
+      if (!hm) return true;
+      const q = applyH(hm.fwd, { x: x / img.width, y: y / img.height }); return q.x >= 0 && q.x <= 1 && q.y >= 0 && q.y <= 1;
+    } : undefined;
+    const found = autoColors(img.data, img.width, img.height, want, Math.max(8, s.minArea * 0.6), inside, fgE ? 0.2 : 0.35);
+    const region = regionRef.current;
+    if (found.length && region && region.w === img.width) {
+      const areas = found.map(f => f.area).sort((a, b) => a - b);
+      const baseFrac = areas[Math.floor(areas.length / 2)] / (region.widthPx * region.widthPx);
+      if (baseFrac <= MAX_BASE_FRAC) {
+        baseLearnRef.current = { area: 0, since: 0, ema: 0, saved: baseFrac };
+        setSettings(p => ({ ...p, baseFrac }));
+      }
+    }
     if (found.length === 0) { setAutoMsg({ ok: false, text: 'No s\'ha trobat cap base de color. Hi ha les figuretes al tauler i es veuen bé (no massa pàl·lides)?' }); return; }
     // Aparellar slots i colors trobats pel to més proper (de la parella més semblant a la menys).
+    // Un color que ja mou un jugador té preferència (+25° als que no): si no, un slot sense
+    // jugador amb el mateix to es quedava la base i el del jugador quedava desactivat.
     const pairs: [number, number, number][] = [];
-    s.slots.forEach((sl, i) => found.forEach((f, j) => pairs.push([hueDist(sl.hue, f.hue), i, j])));
+    s.slots.forEach((sl, i) => found.forEach((f, j) => pairs.push([hueDist(sl.hue, f.hue) + (sl.playerId == null ? 25 : 0), i, j])));
     pairs.sort((a, b) => a[0] - b[0]);
     const slotOf = new Map<number, number>(), usedSlot = new Set<number>();
     for (const [, i, j] of pairs) { if (usedSlot.has(i) || slotOf.has(j)) continue; usedSlot.add(i); slotOf.set(j, i); }
@@ -910,9 +1088,15 @@ export function TrackerView() {
             <Row label="Exposició">
               {expo === 'cap'
                 ? <span style={{ color: C.dim, fontSize: FS.sm }}>no es pot fixar des d&apos;aquí</span>
-                : <Seg value={expo} options={[['auto', 'Automàtica'], ['fix', 'Fixa']]} onChange={v => setExposure(v === 'fix')} />}
+                : <Seg value={expo} options={[['auto', 'Automàtica'], ['fix', expoBusy ? 'Fixant…' : 'Fixa']]} onChange={v => { if (!expoBusy) setExposure(v === 'fix'); }} />}
             </Row>
           )}
+          {running && expo === 'auto' && !expoMsg && (
+            <span style={{ color: C.warn, fontSize: FS.xs }}>
+              Recomanat: «Fixa». En automàtica la càmera crema la pantalla (el mapa surt gairebé blanc) i trossos del mapa s&apos;assemblen a les bases.
+            </span>
+          )}
+          {expoMsg && <span style={{ color: expoBusy ? C.dim : C.ok, fontSize: FS.xs }}>{expoMsg}</span>}
         </Section>
 
         <Section title="Tauler">
@@ -1030,6 +1214,17 @@ export function TrackerView() {
             <Seg value={settings.procW} options={[[320, '320'], [480, '480'], [640, '640']]} onChange={v => { if (v !== settingsRef.current.procW) { bgRef.current.clear(); setBgState({ ready: false, capturing: false, progress: 0 }); } setSettings(p => ({ ...p, procW: v })); }} />
           </Row>
           <Slider label="Taca mínima" value={settings.minArea} min={5} max={400} step={5} unit=" px" onChange={v => setSettings(p => ({ ...p, minArea: v }))} />
+          <Row label="Mida d'una base">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: FS.sm, color: settings.baseFrac > 0 ? C.text : C.dim }}>
+              {settings.baseFrac > 0 && perf.pw ? `≈ ${Math.round(settings.baseFrac * (regionRef.current?.widthPx ?? 0) ** 2)} px` : 'encara no se sap'}
+            </span>
+            {settings.baseFrac > 0 && <Button size="sm" variant="ghost" onClick={() => { baseLearnRef.current = { area: 0, since: 0, ema: 0, saved: 0 }; setSettings(p => ({ ...p, baseFrac: 0 })); }} title="Oblidar-la: es tornarà a aprendre de les figuretes quietes">Oblidar</Button>}
+            </div>
+          </Row>
+          <span style={{ color: C.dim, fontSize: FS.xs }}>
+            Una taca de menys de mitja base no pot ser una figureta (els trossos de mapa del mateix color). S&apos;aprèn sola de les figuretes quietes, en clicar una base o amb «Detectar els colors».
+          </span>
         </Section>
 
         <Section title="Colors de les bases">
