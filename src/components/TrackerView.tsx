@@ -1080,7 +1080,7 @@ export function TrackerView() {
                 {st && sl.enabled && st.area > 0 && (
                   <span style={{ color: C.dim, fontSize: FS.xs }}>
                     {st.area} px · ({Math.round(st.cx * 100)} %, {Math.round(st.cy * 100)} %)
-                    {st.extra > 0 && <span style={{ color: C.warn }}> · {st.extra} taca{st.extra > 1 ? 'ques' : ''} més del mateix color</span>}
+                    {st.extra > 0 && <span style={{ color: C.warn }}> · {st.extra} {st.extra > 1 ? 'taques' : 'taca'} més del mateix color</span>}
                   </span>
                 )}
                 {settings.adaptLight && adaptView[i] && sl.enabled && (

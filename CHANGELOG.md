@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.49 — Prova de moviment amb figuretes
+- Provat amb la càmera i el monitor reals: moure una figureta una o dues caselles mou el seu token al DM
+- Corregit el text «2 tacaques més» del tracker (ara «2 taques més»)
+- Documentat que, si la càmera o el monitor es mouen, cal tornar a calibrar i tornar a capturar el tauler buit
+- Cap canvi a la API
+
 ### v5.48 — Figuretes amb càmera sense filtre
 - El tracker ja no necessita cap polaritzador davant de la càmera (no n'hi haurà): la càmera veu el mapa sencer i el tracker el treu sol
 - La pantalla de figures envia al tracker una foto petita del que mostra quan canvia; el tauler buit es refà sol amb un pan, un zoom o un altre mapa (abans calia tornar-lo a capturar, i mentrestant trossos del mapa passaven per figuretes)

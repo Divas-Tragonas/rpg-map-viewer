@@ -331,6 +331,14 @@ jugador de l'app. Fet: detecció (v5.35), moviment dels tokens (v5.36), mode tau
 - Prova real (webcam 1080p, mapa de caselles, 3 figuretes): amb el tauler buit, 4 zooms del DM deixen un 1–2,5 % del
   tauler com a primer pla i cap figureta falsa (una taca de 31 px uns segons a la barra de tasques); amb les figuretes,
   les 3 continuen «quieta» durant tots els zooms. En desenvolupament, `window.__tracker` dona `fgFrac` per a les proves.
+- Prova real de moviment (v5.49): la figureta groga desplaçada 2 caselles → `TOKEN_MOVE` de Yunquerin i el DM l'accepta
+  (1 s després de deixar-la anar); la blava 1 casella → Liriandor també es mou. Mentre es mou, la rodona del token
+  s'amaga (`FIG_HIDE`) i torna a sortir en deixar-la.
+- **Si la càmera o el monitor es mouen** (encara que sigui una mica), el calibrat deixa de valer: el quadrilàter taronja ja
+  no cau sobre la pantalla i el tracker veu un 20–80 % del tauler com a «nou». Cal **Tornar a calibrar** i tornar a
+  capturar el tauler buit. Un bon calibrat es veu perquè els cercles discontinus cauen sobre les rodones dels tokens.
+- En posar les figuretes, una base que passa un instant per una altra casella pot enviar un `TOKEN_MOVE`; el DM el valida
+  com un arrossegament (a la prova en va rebutjar un, i la figureta, ja quieta, va tornar a enviar la casella bona).
 
 ### Detecció (`lib/tracker/detect.ts`)
 - Imatge reduïda (`procW` 320/480/640), cada píxel a HSV i assignat al color de to més proper dins del seu marge
