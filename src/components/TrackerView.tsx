@@ -15,6 +15,9 @@ import {
   samePlace, screenToMap, tokenPosFor,
 } from '@/lib/tracker/geometry';
 import { type BoardRegion, ScreenModel, boardRegion, protectBaseLike, warpSnap } from '@/lib/tracker/screenModel';
+import { assignBlobs, shapeBlobs } from '@/lib/tracker/shape';
+import type { Blob, Track } from '@/lib/tracker/detect';
+import type { TurnState } from '@/types';
 
 /**
  * `/tracker` — figuretes físiques amb càmera.
@@ -60,12 +63,18 @@ interface Settings {
   baseFrac: number;
   /** Exposició i balanç de blancs fixos (v5.50); `null` = automàtics. Temps en unitats de la càmera. */
   expoFix: { time: number; temp: number | null } | null;
+  /**
+   * Com es troben les figuretes (v5.51): `color` = cada slot pel seu color; `shape` = qualsevol
+   * taca nova de mida de base (fitxes de paper, colors apagats), i de qui és per on es posa,
+   * per continuïtat i pel torn (`lib/tracker/shape.ts`).
+   */
+  detectMode: 'color' | 'shape';
 }
 
 const DEFAULTS: Settings = {
   slots: DEFAULT_SLOTS, procW: 480, minArea: 40, view: 'camera', deviceId: '', res: 1080,
   corners: null, screenW: 0, screenH: 0, hideOnMove: true, adaptLight: true, orient: 0, useBg: true,
-  baseFrac: 0, expoFix: null,
+  baseFrac: 0, expoFix: null, detectMode: 'color',
 };
 
 /** Una taca de figureta ha de fer almenys aquesta fracció d'una base (la resta poden ser trossos de mapa). */
@@ -140,6 +149,21 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** Diferència de to amb signe (−180..180). */
 const hueDelta = (a: number, b: number) => ((a - b + 540) % 360) - 180;
 
+/**
+ * Slots del jugador (o grup que juga junt) que té el torn. `null` fora de combat. Si el torn és
+ * d'un enemic, un conjunt buit: cap fitxa nova no és de ningú.
+ */
+function turnSlots(turn: TurnState | null, slots: ColorSlot[]): Set<number> | null {
+  if (!turn?.active || !turn.order.length) return null;
+  const cur = turn.order[turn.turnIndex];
+  if (cur === undefined) return null;
+  const grp = turn.together?.[String(cur)];
+  const ids = new Set((grp ? turn.order.filter(o => turn.together?.[String(o)] === grp) : [cur]).map(String));
+  const out = new Set<number>();
+  slots.forEach((sl, i) => { if (sl.playerId != null && (ids.has(`pl_${sl.playerId}`) || ids.has(String(sl.playerId)))) out.add(i); });
+  return out;
+}
+
 /** Restriccions per fixar l'exposició (temps) i, si es pot, el balanç de blancs i l'enfocament. */
 function expoConstraints(caps: Record<string, unknown>, time: number, temp: number | null): MediaTrackConstraintSet {
   const c: Record<string, string | number> = { exposureMode: 'manual', exposureTime: time };
@@ -198,6 +222,11 @@ export function TrackerView() {
   const [expoMsg, setExpoMsg] = useState('');
   /** Aprenentatge de la mida de base: candidata d'ara i des de quan és estable. */
   const baseLearnRef = useRef<{ area: number; since: number; ema: number; saved: number }>({ area: 0, since: 0, ema: 0, saved: 0 });
+  /** Seguiments del fotograma anterior (detecció per forma: on era cada fitxa i si es veia). */
+  const prevTracksRef = useRef<Track[]>([]);
+  const shapeLabelsRef = useRef<Uint8Array>(new Uint8Array(0));
+  /** Taques de mida de base que no són de ningú (detecció per forma), per a la UI. */
+  const strayRef = useRef(0);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
@@ -402,12 +431,71 @@ export function TrackerView() {
         else out.set(ins);
         fgEff = out;
       }
-      const res = detect(img.data, pw, ph, eff, s.minArea, { fg: fgEff });
+      // Càmera → mapa (també per saber quin token hi ha sota una fitxa).
+      const w = world.current;
+      const hm = homRef.current;
+      const scr = tableScreen(s, screensRef.current);
+      const cam = tableCam(w, scr);
+      const g = gridInfo(w.gridSize, w.gridOriginX, w.gridOriginY, w.gridSnap);
+      const toMap = hm && scr && cam
+        ? (p: Point) => { const q = applyH(hm.fwd, p); return { map: screenToMap(q.x, q.y, scr.W, scr.H, cam), inside: q.x >= -0.02 && q.x <= 1.02 && q.y >= -0.02 && q.y <= 1.02 }; }
+        : null;
+      const shape = s.detectMode === 'shape';
+      const isId = s.slots.map(sl => sl.enabled && sl.playerId != null && w.players.some(p => p.id === sl.playerId));
       // Mida d'una base en px d'aquesta imatge (si se sap): les taques de menys de mitja base no
-      // poden començar una figureta (trossos de mapa del mateix color).
-      const baseArea = region && s.baseFrac > 0 ? s.baseFrac * region.widthPx * region.widthPx : 0;
+      // poden començar una figureta (trossos de mapa del mateix color). Per forma i sense mida
+      // apresa: la de la rodona d'un token a la pantalla (les fitxes hi van a sobre).
+      let baseArea = region && s.baseFrac > 0 ? s.baseFrac * region.widthPx * region.widthPx : 0;
+      if (!baseArea && shape && region && scr && cam) {
+        const i = isId.findIndex(Boolean);
+        if (i >= 0) {
+          const R = w.tokenSize[`pl_${s.slots[i].playerId}`] ?? 22;
+          const sc = Math.min(scr.W / Math.max(cam.w, 1e-6), scr.H / Math.max(cam.h, 1e-6));
+          const d = ((2 * R * sc) / scr.W) * region.widthPx;
+          baseArea = Math.min((Math.PI / 4) * d * d, MAX_BASE_FRAC * region.widthPx * region.widthPx);
+        }
+      }
       const minAnchor = baseArea * ANCHOR_FRAC;
+      let res: { all: Blob[][]; extra: number[]; labels: Uint8Array };
+      if (!shape) res = detect(img.data, pw, ph, eff, s.minArea, { fg: fgEff });
+      else {
+        const n = pw * ph;
+        if (shapeLabelsRef.current.length !== n) shapeLabelsRef.current = new Uint8Array(n);
+        const labels = shapeLabelsRef.current;
+        labels.fill(0);
+        res = { all: s.slots.map(() => []), extra: s.slots.map(() => 0), labels };
+        strayRef.current = 0;
+        // Sense tauler buit no se sap què és nou: per forma no es pot buscar res.
+        if (fg && fgEff && region && baseArea > 0) {
+          const sb = shapeBlobs(fgEff, img.data, pw, ph, minAnchor, baseArea * 2.5);
+          const prev = prevTracksRef.current;
+          const onToken = (b: { cx: number; cy: number }) => {
+            if (!toMap) return [];
+            const m = toMap({ x: b.cx, y: b.cy });
+            if (!m.inside) return [];
+            const out: number[] = [];
+            s.slots.forEach((sl, i) => {
+              if (!isId[i]) return;
+              const id = `pl_${sl.playerId}`, at = w.pos[id], R = w.tokenSize[id] ?? 22;
+              if (at && Math.hypot(m.map.x - (at.x + R), m.map.y - (at.y + R)) < R * 1.2) out.push(i);
+            });
+            return out;
+          };
+          const { all, owner } = assignBlobs(sb.blobs, {
+            w: pw, h: ph, active: isId,
+            ref: s.slots.map((_, i) => prev[i]?.pos ?? prev[i]?.anchor ?? null),
+            missing: s.slots.map((_, i) => !prev[i]?.blob),
+            onToken, turn: turnSlots(w.turn, s.slots),
+            color: s.slots.map(sl => ({ hue: sl.hue, sat: sl.satMin })),
+            maxStep: Math.max(6, 1.2 * Math.sqrt(baseArea)),
+          });
+          res.all = all;
+          strayRef.current = owner.filter(o => o < 0).length;
+          for (let p = 0; p < n; p++) { const c = sb.comp[p]; if (c > 0 && owner[c - 1] >= 0) labels[p] = owner[c - 1] + 1; }
+        }
+      }
       const tracks = trackerRef.current.update(res.all, tStart, minAnchor);
+      prevTracksRef.current = tracks;
       const chosen = tracks.map(t => t.blob);
       const states = tracks.map(t => t.state);
       lastRef.current = { best: chosen, states, anchors: tracks.map(t => t.anchor) };
@@ -451,7 +539,8 @@ export function TrackerView() {
         }
         // I tampoc les taques noves que semblen una base, encara que no siguin de cap color
         // configurat: si no, el fons se les menjava i ja no es podien detectar mai més.
-        if (region) protectBaseLike(fgUpd, img.data, region, s.minArea, ex, baseArea);
+        // Per forma, també les taques sense color (una fitxa de paper que encara no és de ningú).
+        if (region) protectBaseLike(fgUpd, img.data, region, s.minArea, ex, baseArea, shape ? 0 : 0.15);
         // Primer pla no protegit (ni figureta ni cosa de mida de base): s'aprèn en ~10 s.
         bg.update(img.data, pw, ph, fgUpd, ex, 0.01, 0.003);
       }
@@ -488,7 +577,7 @@ export function TrackerView() {
       // Amb la figureta quieta, a la vista i sense cap mà a sobre, es mira com es veu ara la seva base
       // i els llindars s'hi acosten a poc a poc: saturació i brillantor mínimes al 55 % i 45 % del que
       // es veu, i el to a ±8° com a màxim del triat (no pot anar derivant cap al color del mapa).
-      if (s.adaptLight) {
+      if (s.adaptLight && !shape) {
         tracks.forEach((tr, i) => {
           const base = s.slots[i];
           if (!base?.enabled || tr.state !== 'quieta' || !tr.blob || active[i]) return;
@@ -506,15 +595,7 @@ export function TrackerView() {
       }
       const ms = performance.now() - tStart;
 
-      // ── Càmera → mapa i enviament de moviments ──
-      const w = world.current;
-      const hm = homRef.current;
-      const scr = tableScreen(s, screensRef.current);
-      const cam = tableCam(w, scr);
-      const g = gridInfo(w.gridSize, w.gridOriginX, w.gridOriginY, w.gridSnap);
-      const toMap = hm && scr && cam
-        ? (p: Point) => { const q = applyH(hm.fwd, p); return { map: screenToMap(q.x, q.y, scr.W, scr.H, cam), inside: q.x >= -0.02 && q.x <= 1.02 && q.y >= -0.02 && q.y <= 1.02 }; }
-        : null;
+      // ── Enviament de moviments ──
       if (toMap && sendOnRef.current && !recolRef.current) {
         tracks.forEach((tr, i) => {
           const sl = s.slots[i];
@@ -1227,11 +1308,28 @@ export function TrackerView() {
           </span>
         </Section>
 
-        <Section title="Colors de les bases">
-          <Button variant="secondary" disabled={!running} onClick={autoDetect}
-            title="Amb totes les figuretes al tauler: troba'n els colors i ajusta'n els marges d'un sol clic">
-            Detectar els colors de les figuretes
-          </Button>
+        <Section title={settings.detectMode === 'shape' ? 'Fitxes' : 'Colors de les bases'}>
+          <Row label="Detecció">
+            <Seg value={settings.detectMode} options={[['color', 'Per color'], ['shape', 'Per forma']]}
+              onChange={v => { trackerRef.current = new FigureTracker(); prevTracksRef.current = []; settledRef.current = []; adaptRef.current = []; setSettings(p => ({ ...p, detectMode: v })); }} />
+          </Row>
+          {settings.detectMode === 'shape' ? (
+            <>
+              <span style={{ color: C.dim, fontSize: FS.xs }}>
+                Per a fitxes de paper o bases de colors apagats: qualsevol cosa nova de la mida d&apos;una base és una fitxa, del color
+                que sigui. De qui és: posa cada fitxa a sobre de la rodona del seu token (en començar o en recol·locar) i després
+                se la segueix. Si l&apos;aixeques i la deixes en un altre lloc, és la que ha desaparegut; en combat, la del torn.
+                Cada fila de sota és un jugador (el color no compta).
+              </span>
+              {!bgState.ready && <span style={{ color: C.warn, fontSize: FS.xs }}>Cal capturar el tauler buit: per forma només es veu el que és nou.</span>}
+              {strayRef.current > 0 && <span style={{ color: C.warn, fontSize: FS.xs }}>{strayRef.current} {strayRef.current > 1 ? 'fitxes' : 'fitxa'} sense jugador: posa-la sobre la rodona del seu token.</span>}
+            </>
+          ) : (
+            <Button variant="secondary" disabled={!running} onClick={autoDetect}
+              title="Amb totes les figuretes al tauler: troba'n els colors i ajusta'n els marges d'un sol clic">
+              Detectar els colors de les figuretes
+            </Button>
+          )}
           {settings.slots.map((sl, i) => {
             const st = status[i];
             const isSel = i === selected;
@@ -1264,7 +1362,7 @@ export function TrackerView() {
                   {players.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
                 {slotMsg[i] && <span style={{ color: slotMsg[i].color, fontSize: FS.xs }}>{slotMsg[i].text}</span>}
-                {isSel && (
+                {isSel && settings.detectMode !== 'shape' && (
                   <>
                     <Slider label="To" value={sl.hue} min={0} max={359} step={1} unit="°" onChange={v => patchSlot(i, { hue: v })} />
                     <Slider label="Marge de to" value={sl.hueTol} min={3} max={40} step={1} unit="°" onChange={v => patchSlot(i, { hueTol: v })} />
@@ -1275,24 +1373,28 @@ export function TrackerView() {
                 {st && sl.enabled && st.area > 0 && (
                   <span style={{ color: C.dim, fontSize: FS.xs }}>
                     {st.area} px · ({Math.round(st.cx * 100)} %, {Math.round(st.cy * 100)} %)
-                    {st.extra > 0 && <span style={{ color: C.warn }}> · {st.extra} {st.extra > 1 ? 'taques' : 'taca'} més del mateix color</span>}
+                    {st.extra > 0 && settings.detectMode !== 'shape' && <span style={{ color: C.warn }}> · {st.extra} {st.extra > 1 ? 'taques' : 'taca'} més del mateix color</span>}
                   </span>
                 )}
-                {settings.adaptLight && adaptView[i] && sl.enabled && (
+                {settings.adaptLight && settings.detectMode !== 'shape' && adaptView[i] && sl.enabled && (
                   <span style={{ color: C.dim, fontSize: FS.xs }} title="Llindars ajustats a la llum d'ara (no es desen; tornen a començar si toques el color)">
                     Llum: to {Math.round(adaptView[i]!.hue)}° · sat. ≥ {adaptView[i]!.satMin.toFixed(2)} · brill. ≥ {adaptView[i]!.valMin.toFixed(2)}
                   </span>
                 )}
-                {looksLikeSkin(sl) && sl.enabled && (
+                {looksLikeSkin(sl) && sl.enabled && settings.detectMode !== 'shape' && (
                   <span style={{ color: C.warn, fontSize: FS.xs }}>Aquest to s&apos;assembla al de la pell: les mans es poden confondre amb la base.</span>
                 )}
               </div>
             );
           })}
-          <Row label="Adaptar-se a la llum">
-            <Seg value={settings.adaptLight ? 'on' : 'off'} options={[['off', 'No'], ['on', 'Sí']]} onChange={v => { adaptRef.current = []; setSettings(p => ({ ...p, adaptLight: v === 'on' })); }} />
-          </Row>
-          <Button size="sm" variant="ghost" onClick={() => setSettings(p => ({ ...p, slots: DEFAULT_SLOTS }))}>Tornar als colors per defecte</Button>
+          {settings.detectMode !== 'shape' && (
+            <>
+              <Row label="Adaptar-se a la llum">
+                <Seg value={settings.adaptLight ? 'on' : 'off'} options={[['off', 'No'], ['on', 'Sí']]} onChange={v => { adaptRef.current = []; setSettings(p => ({ ...p, adaptLight: v === 'on' })); }} />
+              </Row>
+              <Button size="sm" variant="ghost" onClick={() => setSettings(p => ({ ...p, slots: DEFAULT_SLOTS }))}>Tornar als colors per defecte</Button>
+            </>
+          )}
         </Section>
 
         <Section title="Què cal provar">

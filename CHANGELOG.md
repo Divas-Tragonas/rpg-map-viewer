@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.51 — Figuretes: detecció per forma (fitxes de paper)
+- Opció nova al tracker «Detecció: Per forma»: qualsevol cosa nova de la mida d'una base és una fitxa, del color que sigui (fitxes de paper o colors apagats, que el color no distingia del mapa)
+- De qui és cada fitxa: la que es posa sobre la rodona d'un token és d'aquell jugador, i després se la segueix; si se n'aixeca una i es deixa en un altre lloc, és la que falta, i en combat, la del jugador que té el torn
+- El tracker rep el torn de combat del DM
+- «Per color» continua igual i és l'opció per defecte
+- Cap canvi a la API
+
 ### v5.50 — Figuretes: el mapa ja no passa per figureta
 - «Exposició: Fixa» busca sola un temps d'exposició que no cremi la pantalla (abans la càmera la feia gairebé blanca i la fusta del mapa semblava una base groga), fixa el balanç de blancs i ho recorda en tornar a engegar la càmera
 - El tracker sap quant fa una base (l'aprèn de les figuretes quietes, en clicar una base o amb «Detectar els colors»): una taca de menys de mitja base ja no pot ser una figureta, i un color enganxat a un tros de mapa salta a la base de debò

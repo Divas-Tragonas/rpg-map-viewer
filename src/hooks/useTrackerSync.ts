@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { BC_CHANNEL } from '@/constants';
-import type { BoardView, CamRect, Player, PosMap, TokenSizeMap } from '@/types';
+import type { BoardView, CamRect, Player, PosMap, TokenSizeMap, TurnState } from '@/types';
 import type { ScreenSnap } from '@/lib/tracker/screenModel';
 
 /**
@@ -31,13 +31,15 @@ export interface TrackerWorld {
   gridOriginY: number;
   gridSnap: boolean;
   tokenSize: TokenSizeMap;
+  /** Combat (v5.51): qui té el torn. Amb fitxes sense color, una fitxa que apareix en un altre lloc és la del torn. */
+  turn: TurnState | null;
 }
 
 export type MoveResult = 'ok' | 'rebutjat' | 'sense resposta';
 
 const noSubscribe = () => () => {};
 
-const EMPTY: TrackerWorld = { players: [], pos: {}, cam: null, board: null, gridSize: 0, gridOriginX: 0, gridOriginY: 0, gridSnap: false, tokenSize: {} };
+const EMPTY: TrackerWorld = { players: [], pos: {}, cam: null, board: null, gridSize: 0, gridOriginX: 0, gridOriginY: 0, gridSnap: false, tokenSize: {}, turn: null };
 
 export function useTrackerSync(onResult: (id: string, result: MoveResult) => void) {
   const world = useRef<TrackerWorld>({ ...EMPTY });
@@ -82,6 +84,7 @@ export function useTrackerSync(onResult: (id: string, result: MoveResult) => voi
         if (typeof m.gridOriginY === 'number') w.gridOriginY = m.gridOriginY;
         if (typeof m.gridSnap === 'boolean') w.gridSnap = m.gridSnap;
         if (m.tokenSizeOverride) w.tokenSize = m.tokenSizeOverride as TokenSizeMap;
+        if (m.turn !== undefined) w.turn = (m.turn as TurnState | null) ?? null;
       } else if (m.type === 'TOKEN_RELAY' && m.id !== undefined) {
         const id = String(m.id), x = Number(m.x), y = Number(m.y);
         w.pos = { ...w.pos, [id]: { x, y } };

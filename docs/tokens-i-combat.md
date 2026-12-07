@@ -379,6 +379,33 @@ Prova real (Trust 1080p, exposició fixada a 312,5): tauler buit, 4 zooms del DM
 els colors» amb les 3 figuretes (rosa i groga tocant-se) → blava 199°, groga 54°, rosa 352°, cadascuna al seu jugador;
 6 zooms més amb les figuretes → les 3 «quieta» al mateix lloc tota l'estona, 1,7–3 % de primer pla i cap tros de mapa.
 
+### Detecció per forma: fitxes de paper i colors apagats (`lib/tracker/shape.ts`, v5.51)
+Amb fitxes de paper (o bases de colors poc saturats) el color no les distingeix del mapa. Opció «Detecció: Per color /
+Per forma» (`detectMode`, a la secció «Fitxes» / «Colors de les bases»). Per forma, el color deixa de fer les dues feines:
+- **On hi ha una fitxa** (`shapeBlobs`): del primer pla efectiu (tauler buit que segueix la pantalla, dins del tauler i
+  sense el que és pantalla), tancat 3×3 (una fitxa blanca sobre la rodona blanca es partia), taques d'entre 0,45× i
+  2,5× una base, ≤ 1,8:1 i que omplin ≥ 40 % de la caixa. Una mà o un braç són massa grossos o allargats; un dau, massa
+  petit. Cal el tauler buit capturat. Mida de base: l'apresa (`baseFrac`) o, si encara no se sap, la de la rodona d'un
+  token a la pantalla (`tokenSize` × zoom de la pantalla de figures); després s'aprèn de les fitxes quietes.
+- **De qui és** (`assignBlobs`), cada slot encès i amb jugador és una identitat (el seu color no compta):
+  1. continuïtat: cada identitat es queda la taca més propera a on era (≤ 1,2 × √àrea de base), de la parella més
+     propera a la menys (lliscar la fitxa la segueix);
+  2. una taca nova sobre la rodona del token d'una identitat que no es veu (o no s'ha vist mai) és seva: així es
+     comença (cada fitxa sobre el seu token) i es recol·loca;
+  3. en combat (`turn` del STATE, ara a `TrackerWorld`), una taca nova en un altre lloc només pot ser del jugador (o
+     grup `together`) que té el torn, si ha desaparegut d'on era; si el torn és d'un enemic, de ningú;
+  4. fora de combat, de la identitat desapareguda; si n'hi ha més d'una, la que era més a prop (i, si la fitxa té
+     color, la de to més semblant). Una identitat que no s'ha vist mai no agafa taques lluny del seu token.
+  Les taques que no són de ningú (un got, un dau gros) no fan res; la UI diu quantes n'hi ha. `all[i]` (0 o 1 taca)
+  va a `FigureTracker.update`, que fa el de sempre (quieta / es mou / no es veu, àncora, mà a sobre, `TOKEN_MOVE`).
+- Per forma, `protectBaseLike` protegeix també les taques sense color (una fitxa que encara no és de ningú) i no hi ha
+  adaptació a la llum ni lliscadors de color. La vista Màscara pinta cada fitxa del color del seu slot (gris: de ningú).
+- Prova sintètica (3 fitxes grises): començar sobre els tokens, una mà que passa, una fitxa aixecada i deixada 3
+  caselles més enllà, un dau, en combat dues aixecades i una deixada (va a la del torn), tornar-ne una sobre el seu
+  token i lliscar-ne una 20 px: totes les identitats correctes.
+- Límit: fora de combat, si se n'aixequen dues alhora i es deixen creuades, es poden intercanviar (el DM ho valida; es
+  corregeix amb «Recol·locar»). El pas següent, si cal, és un marcador imprès a la fitxa (ArUco).
+
 ### Detecció (`lib/tracker/detect.ts`)
 - Imatge reduïda (`procW` 320/480/640), cada píxel a HSV i assignat al color de to més proper dins del seu marge
   (`hueTol`, `satMin`, `valMin`), flood fill de taques connexes i, de cada color, la més grossa (`extra` = quantes més

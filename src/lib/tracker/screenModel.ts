@@ -263,7 +263,7 @@ export class ScreenModel {
  * 0,45× i 2,5× una base: un tros de mapa petit mal predit sí que s'aprèn (abans quedava protegit
  * per sempre i continuava sortint com a figureta).
  */
-export function protectBaseLike(fg: Uint8Array, data: Uint8ClampedArray, r: BoardRegion, minArea: number, out: Uint8Array, baseArea = 0) {
+export function protectBaseLike(fg: Uint8Array, data: Uint8ClampedArray, r: BoardRegion, minArea: number, out: Uint8Array, baseArea = 0, minSat = 0.15) {
   const { w, h, inside } = r;
   const n = w * h;
   const seen = new Uint8Array(n);
@@ -290,7 +290,7 @@ export function protectBaseLike(fg: Uint8Array, data: Uint8ClampedArray, r: Boar
       if (y < h - 1 && !seen[p + w] && fg[p + w] && inside[p + w]) { seen[p + w] = 1; stack[sp++] = p + w; }
     }
     const bw = maxX - minX + 1, bh = maxY - minY + 1;
-    if (area < minA || area > maxArea || Math.max(bw, bh) / Math.min(bw, bh) > 2.5 || satSum / area < 0.15) continue;
+    if (area < minA || area > maxArea || Math.max(bw, bh) / Math.min(bw, bh) > 2.5 || satSum / area < minSat) continue;
     const x0 = Math.max(0, minX - 2), x1 = Math.min(w - 1, maxX + 2), y0 = Math.max(0, minY - 2), y1 = Math.min(h - 1, maxY + 2);
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) out[y * w + x] = 1;
   }
