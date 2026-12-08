@@ -395,6 +395,9 @@ export interface CamRect { cx: number; cy: number; w: number; h: number }
  * `?tauler=1` no segueix l'enquadrament del DM sinó una escala fixa (1 casella = 1 polzada
  * física) centrada a (`cx`, `cy`) del mapa. Camp lleuger del STATE i del STRUCT.
  */
+/** Què mostra la pantalla de figures durant el calibratge automàtic del tracker (`FIG_CALIB`). */
+export type FigCalibMode = 'white' | 'black' | 'tl' | 'tr' | null;
+
 export interface BoardView {
   on: boolean;
   /** Amplada física de la imatge de la pantalla del tauler, en cm. */
@@ -607,6 +610,9 @@ export type BCMessage =
   // pantalla de figures (cada segon) i aquesta n'envia una quan el que mostra canvia.
   | { type: 'FIG_SNAP_WANT' }
   | { type: 'FIG_SNAP'; w: number; h: number; data: Uint8ClampedArray }
+  // Calibratge automàtic del tracker (v5.57): la pantalla de figures es posa blanca, negra o amb
+  // una marca a una cantonada (`null` = normal). Caduca als 4 s sense renovar.
+  | { type: 'FIG_CALIB'; mode: FigCalibMode }
   | { type: 'TOKEN_MOVE'; id: number | string; x: number; y: number; src?: 'figureta' }
   | { type: 'TOKEN_RELAY'; id: number | string; x: number; y: number; /** Moviment forçat (v5.44): línia recta i ràpida. */ fast?: boolean }
   // Reset de la memòria d'explorat d'una sala: torna a ser negra del tot (fog of war).

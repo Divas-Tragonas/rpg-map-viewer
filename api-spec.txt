@@ -262,7 +262,10 @@ viatja pel BroadcastChannel, així que el xip funciona igualment sense la API.
 Camps opcionals afegits pel frontend (v5.37, figuretes físiques; cap canvi obligat
 al servidor): `VIEWPORT.tauler: true` (la pantalla oberta amb `/player?tauler=1`) i
 `TOKEN_MOVE.src: 'figureta'` (el moviment ve del tracker `/tracker`). El tracker
-només parla pel BroadcastChannel; si el servidor descarta aquests camps en reenviar
+no fa servir mai la API: al PC parla pel BroadcastChannel i, des d'un mòbil (v5.57),
+pel pont del mateix servidor de Next (`/api/tracker/relay`, SSE + POST) fins a la
+pantalla de figures, que ho passa al BroadcastChannel. La gravació del tracker
+(`/api/tracker/rec`) també és del servidor de Next. Si el servidor descarta aquests camps en reenviar
 pel WebSocket, el DM simplement no marca aquella pantalla com a tauler. El camp
 `board` del STATE/STRUCT (`BoardView | null`, mode tauler) viatja opac com `cam`.
 

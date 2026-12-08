@@ -3,6 +3,16 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.57 — Tracker per passos, gravació i iPhone de càmera
+- La pàgina del tracker (`/tracker`) ara va per 5 passos: Connexió, Càmera, Tauler, Figuretes i Jugar. Mostra sempre el primer que falta, i el que és de detall queda plegat a «Avançat»
+- «Preparar el tauler» ho fa tot d'un cop, sense figuretes: la pantalla de figures es posa negra, blanca i amb un quadrat a dues cantonades, i el tracker troba sol el monitor i quina cantonada és la de dalt (també amb la càmera girada). Després fixa l'exposició i aprèn el tauler buit. Ja no cal clicar les 4 cantonades ni girar l'orientació
+- Si la graella no quadra del tot, «Ajustar les cantonades» les deixa arrossegar amb el dit, a mitja velocitat i amb lupa
+- «Ja hi són»: amb cada figureta a sobre de la rodona del seu personatge, cada una passa a ser d'aquell jugador, tant amb bases de colors com amb fitxes. Diu quines no es veuen
+- Nou «● Gravar»: desa al PC (`recordings/`) el vídeo de la càmera, un registre de tot el que fa el programa a cada fotograma (estat de cada figureta, taques, moviments enviats, respostes del DM, calibratge…) i imatges del que veu. «⚑ Ha fallat ara» marca el moment per trobar-lo després
+- El tracker es pot fer servir des d'un iPhone que fa de càmera: `npm run dev:iphone` dona `https` (port 3443) i la pantalla de figures del PC fa de pont amb el mòbil a través del servidor. Disseny per a mòbil, càmera del darrere per defecte i pantalla sempre encesa
+- La recol·locació automàtica ja no salta mentre encara no hi ha cap figureta assignada
+- Cap canvi a la API (el pont i la gravació són del servidor de Next)
+
 ### v5.56 — Figuretes: el tauler segueix el grup
 - El DM ja pot moure la seva càmera tant com vulgui: amb el mode tauler encès, la pantalla de figures no se'n mou i no cal recalibrar ni recapturar res. El mode tauler ara es recorda al navegador, i «Obrir la pantalla de figures» l'encén
 - Nou «Seguir el grup» (Pantalles → Tauler de figuretes, encès per defecte): fora de combat, quan el grup arriba a la vora del tauler i s'atura, la pantalla de figures llisca sola, a pàgines grans i caselles senceres, deixant el grup a la banda d'on ve i espai endavant

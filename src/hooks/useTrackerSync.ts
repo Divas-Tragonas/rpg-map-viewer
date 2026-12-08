@@ -1,8 +1,8 @@
 'use client';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { BC_CHANNEL } from '@/constants';
-import type { BoardView, CamRect, Player, PosMap, TokenSizeMap, TurnState } from '@/types';
+import type { BoardView, CamRect, FigCalibMode, Player, PosMap, TokenSizeMap, TurnState } from '@/types';
 import type { ScreenSnap } from '@/lib/tracker/screenModel';
+import { type LinkMsg, type RelayState, type TrackerLink, isRemotePage, openTrackerLink } from '@/lib/tracker/link';
 
 /**
  * Connexió del tracker de figuretes (`/tracker`) amb el DM pel `BroadcastChannel`.
@@ -14,8 +14,9 @@ import type { ScreenSnap } from '@/lib/tracker/screenModel';
  * `/player`. El DM valida el moviment (torn, parets, peus) i contesta amb `TOKEN_RELAY`:
  * a la posició nova si l'accepta, a la vella si el rebutja.
  *
- * Només BroadcastChannel: el tracker ha d'anar al mateix PC que el DM (la càmera només
- * s'obre per `localhost` o `https`). No envia `VIEWPORT`: el DM no el compta com a pantalla.
+ * Al PC va pel BroadcastChannel; obert des d'un altre aparell (l'iPhone que fa de càmera, v5.57),
+ * pel pont del servidor amb la pantalla de figures fent de repetidor (`lib/tracker/link.ts`).
+ * No envia `VIEWPORT`: el DM no el compta com a pantalla.
  */
 
 export interface ScreenInfo { id: string; w: number; h: number; seen: number; tauler: boolean }
@@ -37,13 +38,16 @@ export interface TrackerWorld {
 
 export type MoveResult = 'ok' | 'rebutjat' | 'sense resposta';
 
+/** Per on parla el tracker: `bc` (al PC) o `relay` (des d'un altre aparell) i, si és el pont, si hi és la pantalla de figures. */
+export interface LinkInfo { kind: 'bc' | 'relay' | 'none'; open: boolean; pc: number }
+
 const noSubscribe = () => () => {};
 
 const EMPTY: TrackerWorld = { players: [], pos: {}, cam: null, board: null, gridSize: 0, gridOriginX: 0, gridOriginY: 0, gridSnap: false, tokenSize: {}, turn: null };
 
 export function useTrackerSync(onResult: (id: string, result: MoveResult) => void) {
   const world = useRef<TrackerWorld>({ ...EMPTY });
-  const bcRef = useRef<BroadcastChannel | null>(null);
+  const bcRef = useRef<TrackerLink | null>(null);
   const screensRef = useRef<Record<string, ScreenInfo>>({});
   const pending = useRef<Record<string, { x: number; y: number; t: number }>>({});
   /** Última foto de la pantalla de figures (`FIG_SNAP`), per refer el tauler buit quan el mapa canvia. */
@@ -54,14 +58,20 @@ export function useTrackerSync(onResult: (id: string, result: MoveResult) => voi
   const [connected, setConnected] = useState(false);
   const [players, setPlayers] = useState<Player[]>([]);
   const [screens, setScreens] = useState<ScreenInfo[]>([]);
-  // Sense BroadcastChannel (Safari antic) el tracker no pot parlar amb el DM.
-  const available = useSyncExternalStore(noSubscribe, () => typeof BroadcastChannel !== 'undefined', () => true);
+  // Sense BroadcastChannel (Safari antic) el tracker del PC no pot parlar amb el DM (el remot no en fa servir).
+  const available = useSyncExternalStore(noSubscribe, () => isRemotePage() || typeof BroadcastChannel !== 'undefined', () => true);
+  const remote = useSyncExternalStore(noSubscribe, isRemotePage, () => false);
+  const [relay, setRelay] = useState<RelayState>({ open: false, pc: 0 });
+  const link: LinkInfo = !available ? { kind: 'none', open: false, pc: 0 } : remote ? { kind: 'relay', ...relay } : { kind: 'bc', open: true, pc: 1 };
+  /** Missatges (rebuts i enviats) per a la gravació: qui vulgui, s'hi apunta. */
+  const tapRef = useRef<((dir: 'in' | 'out', m: LinkMsg) => void) | null>(null);
 
   useEffect(() => {
-    let bc: BroadcastChannel;
-    try { bc = new BroadcastChannel(BC_CHANNEL); } catch { return; }
-    bcRef.current = bc;
     let gotStruct = false;
+    const onMsg = (m: LinkMsg) => handle(m);
+    const bc = openTrackerLink(onMsg, setRelay);
+    if (!bc) return;
+    bcRef.current = bc;
 
     const publishScreens = () => {
       const now = Date.now();
@@ -69,9 +79,8 @@ export function useTrackerSync(onResult: (id: string, result: MoveResult) => voi
       setScreens(Object.values(screensRef.current).sort((a, b) => b.w * b.h - a.w * a.h));
     };
 
-    bc.onmessage = (e: MessageEvent) => {
-      const m = e.data as Record<string, unknown> | null;
-      if (!m || typeof m.type !== 'string') return;
+    function handle(m: LinkMsg) {
+      if (m.type !== 'FIG_SNAP') tapRef.current?.('in', m);
       const w = world.current;
       if (m.type === 'STRUCT' || m.type === 'STATE') {
         if (m.type === 'STRUCT') { gotStruct = true; setConnected(true); }
@@ -99,12 +108,12 @@ export function useTrackerSync(onResult: (id: string, result: MoveResult) => voi
       } else if (m.type === 'FIG_SNAP' && m.data instanceof Uint8ClampedArray && Number(m.w) > 0 && m.data.length === Number(m.w) * Number(m.h) * 4) {
         snapRef.current = { w: Number(m.w), h: Number(m.h), data: m.data, t: Date.now(), seq: (snapRef.current?.seq ?? 0) + 1 };
       }
-    };
+    }
 
     // Demanar l'estat fins que arribi (el DM pot obrir-se després del tracker).
-    bc.postMessage({ type: 'PLAYER_READY' });
-    bc.postMessage({ type: 'FIG_SNAP_WANT' });
-    const ask = setInterval(() => { if (!gotStruct) bc.postMessage({ type: 'PLAYER_READY' }); }, 3000);
+    bc.post({ type: 'PLAYER_READY' });
+    bc.post({ type: 'FIG_SNAP_WANT' });
+    const ask = setInterval(() => { if (!gotStruct) bc.post({ type: 'PLAYER_READY' }); }, 3000);
     // Moviments sense resposta (DM tancat) i pantalles que ja no diuen res.
     const tick = setInterval(() => {
       const now = Date.now();
@@ -113,7 +122,7 @@ export function useTrackerSync(onResult: (id: string, result: MoveResult) => voi
       }
       publishScreens();
       // La pantalla de figures només fa fotos mentre algú les demana.
-      bc.postMessage({ type: 'FIG_SNAP_WANT' });
+      bc.post({ type: 'FIG_SNAP_WANT' });
     }, 1000);
     return () => { clearInterval(ask); clearInterval(tick); bc.close(); bcRef.current = null; };
   }, []);
@@ -124,7 +133,9 @@ export function useTrackerSync(onResult: (id: string, result: MoveResult) => voi
     if (!bc) return;
     pending.current[id] = { x, y, t: Date.now() };
     // `src`: el DM sap que és una figureta (si el rebutja, no pot rebotar: queda pendent).
-    bc.postMessage({ type: 'TOKEN_MOVE', id, x, y, src: 'figureta' });
+    const m = { type: 'TOKEN_MOVE', id, x, y, src: 'figureta' };
+    tapRef.current?.('out', m);
+    bc.post(m);
   }, []);
 
   /**
@@ -133,7 +144,7 @@ export function useTrackerSync(onResult: (id: string, result: MoveResult) => voi
    * ensenyar si en 3 s no rep res.
    */
   const hideTokens = useCallback((ids: string[]) => {
-    bcRef.current?.postMessage({ type: 'FIG_HIDE', ids });
+    bcRef.current?.post({ type: 'FIG_HIDE', ids });
   }, []);
   const isPending = useCallback((id: string) => !!pending.current[id], []);
   /**
@@ -142,8 +153,12 @@ export function useTrackerSync(onResult: (id: string, result: MoveResult) => voi
    * fletxa «porta-la allà» de la pantalla de figures.
    */
   const placeStatus = useCallback((off: string[], ok: string[], at: Record<string, { x: number; y: number }>) => {
-    bcRef.current?.postMessage({ type: 'FIG_PLACE', off, ok, at });
+    bcRef.current?.post({ type: 'FIG_PLACE', off, ok, at });
+  }, []);
+  /** Calibratge automàtic: què ha de mostrar la pantalla de figures (`null` = el mapa). */
+  const calibScreen = useCallback((mode: FigCalibMode) => {
+    bcRef.current?.post({ type: 'FIG_CALIB', mode });
   }, []);
 
-  return { world, connected, players, screens, available, moveToken, hideTokens, isPending, placeStatus, snapRef };
+  return { world, connected, players, screens, available, link, moveToken, hideTokens, isPending, placeStatus, calibScreen, snapRef, tapRef };
 }

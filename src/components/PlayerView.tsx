@@ -33,6 +33,8 @@ import { DialogHost } from '@/lib/dialog/host';
 import { drawTileLive, drawTileDoorsOver, drawTileDoorEdgesOver, drawTileHidden, clipTileDoors, doorOpenById, tileBlocker, type TileLive } from '@/lib/tilemap/render';
 import { PhosphorScreen, scanlinePx } from '@/lib/phosphor/screen';
 import { drawScreen, snapDiff, SNAP_W } from '@/lib/tracker/snapshot';
+import { startTrackerBridge, type TrackerBridge } from '@/lib/tracker/bridge';
+import type { FigCalibMode } from '@/types';
 
 // Diagnòstic de connexió de la pantalla d'espera. Sense això, un mòbil que no pot
 // arribar al DM ensenyava exactament el mateix que un mòbil ben connectat esperant que
@@ -217,6 +219,10 @@ export function PlayerView() {
   const hiddenAtRef     = useRef(0);
   /** Última petició de fotos del tracker (`FIG_SNAP_WANT`): sense peticions recents no se'n fan. */
   const snapWantRef     = useRef(0);
+  /** Repetidor del tracker remot (l'iPhone que fa de càmera, `lib/tracker/bridge.ts`). */
+  const bridgeRef       = useRef<TrackerBridge | null>(null);
+  /** Calibratge automàtic del tracker: pantalla blanca, negra o amb una marca (`FIG_CALIB`). */
+  const [figCalib, setFigCalib] = useState<{ mode: Exclude<FigCalibMode, null>; at: number } | null>(null);
   const visualZoomRef = useRef(1);
   const visualPanRef  = useRef({ x: 0, y: 0 });
   const visualPosRef  = useRef<PosMap>({});
@@ -706,6 +712,8 @@ export function PlayerView() {
           if (msg.dmPreviewZoom != null) rDMPreviewZoom.current = msg.dmPreviewZoom;
           if (msg.dmPreviewPan  != null) rDMPreviewPan.current  = msg.dmPreviewPan;
         }
+      } else if (msg.type === 'FIG_CALIB') {
+        if (isTableRef.current) setFigCalib(msg.mode ? { mode: msg.mode, at: Date.now() } : null);
       } else if (msg.type === 'FIG_SNAP_WANT') {
         // El tracker vol fotos d'aquesta pantalla (veure l'efecte de `FIG_SNAP`).
         if (isTableRef.current) snapWantRef.current = Date.now();
@@ -815,7 +823,12 @@ export function PlayerView() {
     let bc: BroadcastChannel | null = null;
     try { bc = new BroadcastChannel(BC_CHANNEL); } catch { bc = null; }
     if (bc) {
-      bc.onmessage = handleMsg;
+      // El que diu el DM també va al tracker remot, si n'hi ha (`bridgeRef`, només la de figures).
+      bc.onmessage = (ev: MessageEvent) => {
+        const d = ev.data as { type?: unknown } | null;
+        if (d && typeof d.type === 'string') bridgeRef.current?.fromBC(d as Record<string, unknown> & { type: string });
+        return handleMsg(ev);
+      };
       bcRef.current = bc;
       bc.postMessage({ type: 'PLAYER_READY' });
     }
@@ -1230,6 +1243,29 @@ export function PlayerView() {
     window.parent.postMessage({ rpg: 'player', ready: playerReady, conn: conn.status }, '*');
   }, [playerReady, conn.status]);
 
+  // Tracker remot (v5.57): la pantalla de figures fa de pont entre el tracker d'un altre aparell
+  // (l'iPhone que fa de càmera, per `/api/tracker/relay`) i el BroadcastChannel d'aquest PC.
+  useEffect(() => {
+    if (!isTable) return;
+    const br = startTrackerBridge({
+      toDM: m => bcRef.current?.postMessage(m),
+      local: m => { void bcHandlerRef.current?.({ data: m } as MessageEvent); },
+      viewport: () => {
+        if (!screenIdRef.current) screenIdRef.current = Math.random().toString(36).slice(2, 8);
+        const c = canvasRef.current;
+        return { id: screenIdRef.current, w: c?.clientWidth ?? window.innerWidth, h: c?.clientHeight ?? window.innerHeight };
+      },
+    });
+    bridgeRef.current = br;
+    return () => { br.stop(); bridgeRef.current = null; };
+  }, [isTable]);
+  // El calibratge caduca sol si el tracker deixa de renovar-lo (tancat a mig calibrar).
+  useEffect(() => {
+    if (!figCalib) return;
+    const t = setTimeout(() => setFigCalib(null), 4000);
+    return () => clearTimeout(t);
+  }, [figCalib]);
+
   // Pantalla de figures + tracker sense polaritzador (v5.48): mentre el tracker en demana
   // (`FIG_SNAP_WANT`), cada 300 ms es fa una foto petita del que es mostra i s'envia (`FIG_SNAP`,
   // només BroadcastChannel) si ha canviat, o cada 4 s igualment. Veure `lib/tracker/snapshot.ts`.
@@ -1253,6 +1289,7 @@ export function PlayerView() {
       if (last && snapDiff(data, last) < 0.6 && now - lastAt < 4000) return;
       last = data; lastAt = now;
       bcRef.current?.postMessage({ type: 'FIG_SNAP', w: W, h: H, data });
+      bridgeRef.current?.snap(cv);
     }, 300);
     return () => clearInterval(iv);
   }, []);
@@ -1295,6 +1332,7 @@ export function PlayerView() {
           aparèixer, canviar i desaparèixer a cada torn i el prenia per figuretes o per una mà. El rang
           del torn ja es pinta al mapa en blanc. */}
       {!isTable && <TurnBanner data={turnBanner} pixel={pixel} />}
+      {isTable && figCalib && <FigCalibOverlay mode={figCalib.mode} />}
       <SheetCard sheet={sheet} />
       {!playerReady && (
         <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.9)', color: '#8b949e', flexDirection: 'column', gap: 16, padding: 24, fontFamily: 'system-ui,sans-serif', textAlign: 'center' }}>
@@ -1310,6 +1348,22 @@ export function PlayerView() {
       <SceneOverlay controllerRef={sceneCtlRef} />
       <div ref={flashRef} style={{ position: 'absolute', inset: 0, zIndex: 90, background: '#fff', opacity: 0, pointerEvents: 'none' }} />
       </div>
+    </div>
+  );
+}
+
+/**
+ * Calibratge automàtic del tracker (v5.57, pantalla de figures): tota la pantalla blanca o negra,
+ * o negra amb un quadrat blanc a la cantonada de dalt a l'esquerra (`tl`) o a la dreta (`tr`). La
+ * càmera en treu les 4 cantonades i quina és quina (`lib/tracker/autoCalib.ts`). Per sobre de tot.
+ */
+function FigCalibOverlay({ mode }: { mode: Exclude<FigCalibMode, null> }) {
+  const mark = mode === 'tl' || mode === 'tr';
+  return (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 100000, background: mode === 'white' ? '#fff' : '#000', pointerEvents: 'none' }}>
+      {mark && (
+        <div style={{ position: 'absolute', top: 0, [mode === 'tl' ? 'left' : 'right']: 0, width: '14vmin', height: '14vmin', background: '#fff' }} />
+      )}
     </div>
   );
 }

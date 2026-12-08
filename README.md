@@ -83,6 +83,18 @@ l'estat complet al DM en tornar.
 > DM per `http`: el navegador bloqueja la connexió (contingut mixt) i la pantalla es
 > queda per sempre a "Esperant al Dungeon Master...". Ara la mateixa pantalla ho diu.
 
+### iPhone (o mòbil) com a càmera de les figuretes
+
+El tracker de figuretes (`/tracker`) es pot obrir al mòbil que fa de càmera. Safari només obre la càmera en `https`:
+
+```bash
+npm run dev:iphone   # next dev (3001) + HTTPS al 3443; diu les adreces
+```
+
+Al mòbil, `https://[IP-del-PC]:3443/tracker` (el primer cop: «Mostra els detalls» → «visita aquest lloc web»). Al PC hi ha
+d'haver el DM i la pantalla de figures (Pantalles → «Obrir la pantalla de figures»), que fa de pont amb el mòbil. Detalls a
+[`docs/tokens-i-combat.md`](docs/tokens-i-combat.md) («iPhone de càmera»). Les gravacions del tracker es desen a `recordings/`.
+
 ## App Píxel (sprites Oryx «Ultimate Fantasy»)
 
 Interruptor **Clàssica · Píxel** al menú **☰** de la barra superior (i a la pantalla de benvinguda). L'app Píxel pinta els tokens com a

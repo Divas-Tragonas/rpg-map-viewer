@@ -23,12 +23,13 @@ Canal: `BC_CHANNEL = 'rpg_map_sync_v18'`
 | `BOSS_INTRO_SKIP` | DM→Jugador | Saltar cinematica |
 | `PLAYER_READY` | Jugador→DM | Sol·licita estat complet. Les altres pantalles de jugador del mateix PC hi contesten amb el seu `VIEWPORT` (el tracker de figuretes necessita la mida de la pantalla del tauler de seguida) |
 | `VIEWPORT` | Jugador→DM | Mida del canvas d'aquella pantalla (`{id,w,h}`, i `tauler: true` si és `/player?tauler=1`). El DM en fa la llista del menú de pantalles de la barra superior |
-| `TOKEN_MOVE` | Jugador→DM | Token mogut des de la pantalla de jugador (BC i WS). Només tokens de jugador (`pl_*`): el DM descarta la resta. També l'envia el tracker de figuretes (`/tracker`, només BC: veure «Figuretes físiques amb càmera» a `tokens-i-combat.md`) |
+| `TOKEN_MOVE` | Jugador→DM | Token mogut des de la pantalla de jugador (BC i WS). Només tokens de jugador (`pl_*`): el DM descarta la resta. També l'envia el tracker de figuretes (`/tracker`: pel BC o, des del mòbil, pel pont de la pantalla de figures; veure «Figuretes físiques amb càmera» a `tokens-i-combat.md`) |
 | `SCREEN_BYE` | Jugador→DM | **Només BC**. `{id}` en tancar la pestanya (`pagehide`): el DM la treu de la llista de pantalles de seguida (si no, als 50 s) |
 | `FIG_HIDE` | Tracker→Pantalla de figures | **Només BC**. `{ids}`: tokens que la pantalla de figures (`?tauler=1`) no pinta mentre la figureta es mou. Es renova cada segon; sense notícies en 3 s, es tornen a pintar tots |
 | `FIG_PLACE` | Tracker→Pantalla de figures | **Només BC**. `{off, ok}`: recol·locació (quines figuretes no són a sobre de la seva rodona). Caduca als 3 s |
 | `FIG_SNAP_WANT` | Tracker→Pantalla de figures | **Només BC** (v5.48). Cada segon: «envia'm fotos». Sense peticions en 5 s, la pantalla de figures no en fa |
 | `FIG_SNAP` | Pantalla de figures→Tracker | **Només BC** (v5.48). `{w, h, data}`: foto RGBA de 320 px d'ample del que mostra (`lib/tracker/snapshot.ts`), quan canvia (cada 300 ms com a molt) o cada 4 s. El tracker refà el tauler buit amb `ScreenModel` |
+| `FIG_CALIB` | Tracker→Pantalla de figures | **Només BC / pont del tracker** (v5.57). `{mode}`: `'black' \| 'white' \| 'tl' \| 'tr' \| null`. Calibratge automàtic: la pantalla de figures es posa negra, blanca o negra amb un quadrat blanc a la cantonada de dalt a l'esquerra o a la dreta (`FigCalibOverlay`). Es renova cada segon; caduca als 4 s |
 | `STATE.figBack` / `STRUCT.figBack` | DM→Jugador | Tokens amb un moviment de figureta rebutjat (lleuger, sempre): la pantalla de figures hi pinta «Torna-la aquí» |
 | `TOKEN_RELAY` | DM→Jugador | Relay d'un token mogut (id+x+y) a la resta de pantalles de jugador. El jugador el **fusiona** dins `rPos` sense reemplaçar l'estat ni tocar la càmera. `fast: true` (v5.44) = moviment forçat: línia recta i ràpida, sense camí |
 | `STATE.appStyle` / `STATE.tileLive` | DM→Jugador | App Píxel (camps dins del `STATE`, no missatges propis: la API els reenvia opacs). `appStyle` lleuger, `tileLive` pesat. Els sprites NO viatgen: cada pantalla els carrega de `public/sprites/` |
@@ -41,6 +42,12 @@ Canal: `BC_CHANNEL = 'rpg_map_sync_v18'`
 | `RESET_EXPLORED` | DM→Jugador | Reset de la memòria d'explorat d'una sala (torna a ser negra del tot). Porta el polígon `points`; DM i jugador criden `clearExploredAt(points)` a `darkrooms.ts` |
 
 Tots els tipus estan definits a `BCMessage` a `src/types/index.ts`.
+
+**Tracker des d'un altre aparell** (v5.57): els `FIG_*` «només BC» també poden venir del **pont del tracker**
+(`/api/tracker/relay`, Server-Sent Events + POST al servidor de Next, no a la API). La pantalla de figures
+(`/player?tauler=1`, al PC) n'és l'altra banda (`lib/tracker/bridge.ts`): passa `TOKEN_MOVE` i `PLAYER_READY` al DM pel
+BC, s'aplica ella mateixa els `FIG_*` i envia al tracker una versió retallada del `STATE`/`STRUCT`, els `TOKEN_RELAY`,
+el seu `VIEWPORT` i les fotos `FIG_SNAP` en JPEG. Veure «iPhone de càmera» a `tokens-i-combat.md`.
 
 **Dieta del `STATE`** (`_broadcastState` a `useDMActions.ts`): els camps pesats (`players`, `conditions`, `defeated`, `paintedZones`, `tokenSizeOverride`, `libEnemies`, `rooms`, `walls`, `doors`, `lights` — poden portar imatges base64) només s'inclouen al missatge quan la seva **referència** ha canviat des de l'últim enviament (`lastSentHeavyRef`). Per això és crític que tota mutació d'aquests valors creï un objecte/array **nou** (mai mutar in place) i que el jugador els tracti com a camps opcionals. Els broadcasts de pan/zoom (compartit i privat) i l'animació de retorn de vista privada van throttled a ~20Hz amb enviament final garantit — el jugador suavitza amb LERP, així que es veu fluid igualment. El mateix per a la **màgia que s'està apuntant** (`spellPreview`, camp lleuger, veure «Previsualització de les màgies als jugadors»).
 

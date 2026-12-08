@@ -288,7 +288,7 @@
 - **Escena dels tokens** (`renderTokenScene`, DM i jugador): tokens → (`between`) → noms. Els noms es pinten en una capa i s'esvaeixen (`NAME_FADE`, `destination-out`) allà on hi ha la silueta d'una figureta (`fc.figMask`, que omple `maskFigure` amb la mateixa funció que pinta la figura).
 - **Portes de caselles**: el token que hi passa va per sobre de la porta i per sota de la PARET (`DoorPiece.edge`: la vora de dalt del tram de baix d'una porta lateral). `drawTileDoorEdgesOver` torna a pintar la vora, menys els píxels de la porta que hi van a sobre (`edgeMinus`), després dels tokens: al DM com a `between`; a la pantalla de jugador, els tokens i els noms es queden en capes (`keepTokens`) que es tornen a posar retallades a les caselles de les portes (`clipTileDoors`) després de `drawTileDoorsOver`, amb la vora entre totes dues. ⚠️ Un token dins d'una sala fosca no revelada que sigui sobre la casella d'una porta s'hi veuria.
 
-## Figuretes físiques amb càmera (`/tracker`, `lib/tracker/`, `lib/board.ts`, v5.35–v5.48)
+## Figuretes físiques amb càmera (`/tracker`, `lib/tracker/`, `lib/board.ts`, v5.35–v5.57)
 
 Objectiu: les figuretes reals que els jugadors mouen damunt d'un monitor fet servir de tauler mouen els tokens de
 jugador de l'app. Fet: detecció (v5.35), moviment dels tokens (v5.36), mode tauler i moviments pendents al DM (v5.37).
@@ -302,8 +302,68 @@ jugador de l'app. Fet: detecció (v5.35), moviment dels tokens (v5.36), mode tau
 - ⚠️ **Amagar la barra de tasques de Windows** al monitor del tauler: tapa la part de baix de la pantalla de figures i,
   com que no surt a la foto de la pantalla, el tracker no la sap predir (taques falses quan canvia el rellotge o una
   icona).
-- ⚠️ **Tot al mateix PC**: el DM, la pantalla del tauler i `/tracker`. La càmera només s'obre en una pàgina segura
-  (`http://localhost:3001/tracker` o `https`), i el tracker parla amb el DM **només pel BroadcastChannel**.
+- **On corre el tracker** (v5.57): al PC (`http://localhost:3001/tracker`, pel BroadcastChannel) o en un **mòbil que fa
+  de càmera** (un iPhone 11 a la partida). El DM i la pantalla de figures sempre són al PC. La càmera només s'obre en
+  una pàgina segura: al mòbil, `npm run dev:iphone` (veure «iPhone de càmera», més avall).
+
+### Pantalla per passos (v5.57)
+Abans era una columna de seccions amb tots els controls alhora (calibrar clicant 4 cantonades i girant l'orientació,
+capturar el tauler buit, detectar colors, assignar cada color a un jugador…). Ara `TrackerView` és per **passos**, i el
+que és de detall va a «Avançat» (`<details>` plegat):
+1. **Connexió**: DM connectat, pantalla de figures oberta i, des del mòbil, el pont amb el PC. Diu com obrir-ho tot.
+2. **Càmera**: per defecte la del darrere (`facingMode: environment`); demana la pantalla sempre encesa (`wakeLock`).
+3. **Tauler**: «Preparar el tauler» (sense figuretes) fa d'un cop el **calibratge automàtic** (`lib/tracker/autoCalib.ts`),
+   l'exposició fixa (si la càmera ho deixa) i el tauler buit. Després pregunta si la graella blanca del vídeo cau sobre
+   la del monitor: «Sí», «Ajustar les cantonades» (arrossegar-les amb el dit a mitja velocitat, amb una **lupa**) o «Girar».
+4. **Figuretes**: «De colors» o «Fitxes» (mixta). Cada figureta a sobre de la rodona del seu personatge i «Ja hi són»:
+   per colors, es busquen tants colors com jugadors (`autoDetect(want)`) i, 1,6 s després, cada color va al jugador
+   del token on és (aparellament voraç per distància); per fitxes, el slot *i* és el jugador *i* i de qui és cada fitxa
+   ja ho diu la rodona on és (`assignBlobs`). Al cap de 2,5 s avisa de les que no es veuen.
+5. **Jugar**: moure tokens sí/no, l'estat de cada jugador, «Recol·locar» i «Posar els tokens on són les figuretes».
+El pas que es mostra és el primer que falta (o el triat). La recol·locació automàtica (el tauler canvia de lloc) només
+salta si hi ha alguna figureta assignada, perquè no surti a mitja preparació.
+
+**Calibratge automàtic** (`prepareBoard`, `FIG_CALIB`): el tracker atura el bucle (`busyRef`), demana a la pantalla de
+figures negre, blanc, negre amb un quadrat blanc a dalt a l'esquerra i a dalt a la dreta (cada ordre es renova cada
+segon; la pantalla les fa caducar als 4 s) i de cada una pren la mitjana de 4 fotogrames a 960 px (`grabLum`).
+`findScreenQuad`: diferència blanc − negre → llindar (meitat del percentil 98) → component més gran (≥ 3 % de la imatge)
+→ envolupant convexa → quadrilàter. `markerAt` + `orderCorners` diuen quina cantonada és la de dalt a l'esquerra (també
+amb la càmera girada o en mirall; si les marques no es veuen, ordre de la imatge i «Girar»). Provat amb un monitor
+sintètic en perspectiva i girat 180°: error < 1 px.
+
+### iPhone de càmera (v5.57)
+- **HTTPS**: Safari només obre la càmera en `https`. `npm run dev:iphone` (`scripts/https-proxy.mjs`) arrenca `next dev`
+  (port 3001, igual que sempre) i un servidor HTTPS al **3443** que hi passa tot (també WebSockets i SSE). El certificat
+  és autosignat (`openssl` de Git per a Windows, a `.certs/`, fora de git, amb les IP del PC): el primer cop Safari avisa
+  i cal acceptar-lo. A l'iPhone: `https://[IP-del-PC]:3443/tracker` (l'script i el pas «Connexió» diuen l'adreça). Si hi
+  ha `SITE_PASSWORD`, cal entrar un cop amb la contrasenya. Pla B: `tailscale serve` (certificat de debò).
+- **Pont** (`lib/tracker/link.ts`, `bridge.ts`, `relayHub.ts`, `/api/tracker/relay`): fora del PC no hi ha
+  BroadcastChannel, i la API només reenvia una llista fixa de missatges (cap `FIG_*`). El tracker remot parla amb el
+  servidor de Next: rep per **Server-Sent Events** (`GET ?side=tracker`, amb 2 KB de farciment inicial per a Safari i un
+  batec cada 15 s) i envia per `POST ?from=tracker` (agrupat cada 30 ms). A l'altra banda hi ha la **pantalla de
+  figures** (`?side=pc`), que és al PC i fa de pont amb el BroadcastChannel: `TOKEN_MOVE`/`PLAYER_READY` cap al DM;
+  `FIG_HIDE`/`FIG_PLACE`/`FIG_SNAP_WANT`/`FIG_CALIB` per a ella mateixa; cap al tracker, del `STATE`/`STRUCT` només els
+  camps que li calen (sense retrats ni parets, cada 100 ms), `TOKEN_RELAY`, el seu `VIEWPORT` i les fotos (`FIG_SNAP`
+  en JPEG). Mentre no hi ha cap tracker connectat no envia res. El pont és a la memòria del procés de Next
+  (`globalThis`): **no funciona en un desplegament sense servidor** (Vercel), només amb el PC fent de servidor.
+- **Mòbil**: disseny en columna amb el vídeo fix a dalt (`@media (max-width: 860px)`), botons i textos més grans amb
+  pantalla tàctil (`pointer: coarse`), camps a 16 px (Safari no fa zoom), `touch-action: none` en ajustar cantonades.
+- ⚠️ **No provat encara en un iPhone de debò** (el navegador de proves no obre la càmera ni accepta el certificat):
+  provat el pont pel 3443 amb `curl`, el tracker remot per la IP del PC i tot el flux amb una càmera simulada.
+
+### Gravació per analitzar partides (`lib/tracker/recorder.ts`, `/api/tracker/rec`, v5.57)
+«● Gravar» (a dalt) desa al PC, a `recordings/<data_hora>/` (fora de git): `video.mp4`/`.webm` (la càmera,
+`MediaRecorder` a trossos de 2 s, 3 Mbps), `meta.json` (versió, ajustos, càmera, jugadors, pantalles, graella),
+`log.jsonl` i imatges. Al registre, `t` = ms des de l'inici del vídeo i `k` = tipus:
+- `f` (cada fotograma processat): `ms` de procés, `fg` (fracció de primer pla dins del tauler), `ch` (canvi de pantalla
+  aplicat), `me` (error del model), `ba` (mida de base en px), `sl` (per slot: estat `q|m|p`, àncora x/y, posició x/y,
+  àrea, es veu, mà a sobre), `bl` (taques de la detecció mixta amb el propietari), `ex`, `st`, `rc` (recol·locació).
+- Esdeveniments: `move` (moviment enviat), `relay` (resposta del DM), `result`, `hide`, `recol`, `calib`, `prep`,
+  `assign`, `assign-check`, `bg`, `world` (posicions dels jugadors, enquadrament, torn, quan canvien), `settings`,
+  `mark` («⚑ Ha fallat ara») i `stop`.
+- `img-<t>.jpg` cada 2 s: el que veu el programa (càmera + dibuix | màscara); `snap-<t>.jpg`: la foto de la pantalla
+  de figures (cada ≥ 3 s, si ha canviat); `bg-<t>.jpg`: el tauler buit capturat.
+Per analitzar-ho: buscar els `mark` i mirar el vídeo i les `img` d'aquells segons al costat de les línies `f`.
 
 ### Sense filtre: el tauler buit segueix la pantalla (`lib/tracker/screenModel.ts`, `snapshot.ts`, v5.48)
 - **Problema** (prova real v5.47): amb el tauler buit capturat i el mapa quiet, la màscara era negra; però amb un pan, un
