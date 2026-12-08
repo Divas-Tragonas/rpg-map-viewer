@@ -12,6 +12,12 @@ import { RELAY_URL } from './link';
  *   li calen (sense retrats ni parets: el `players` es retalla), agrupats cada 100 ms; la seva mida
  *   (`VIEWPORT` amb `tauler: true`) i les fotos de la pantalla (`FIG_SNAP`, en JPEG).
  * Mentre no hi ha cap tracker connectat al pont no s'envia res.
+ *
+ * **Un sol pont** (v5.59): si hi ha dues pantalles de figures obertes al mateix navegador (a la
+ * gravació del 8-12-2026 n'hi havia dues, 1920×1080 i 1920×1079), totes dues feien de pont i el DM
+ * rebia cada moviment dos cops. Ara fa de pont només la que té el bloqueig `rpg-tracker-bridge`
+ * (Web Locks); si es tanca, el pren l'altra. El que el tracker diu a la pantalla (`FIG_HIDE`,
+ * `FIG_PLACE`) també es reenvia pel `BroadcastChannel`, perquè les altres pantalles ho vegin.
  */
 
 type Msg = Record<string, unknown> & { type: string };
@@ -19,6 +25,8 @@ type Msg = Record<string, unknown> & { type: string };
 const WORLD_KEYS = ['pos', 'cam', 'board', 'gridSize', 'gridOriginX', 'gridOriginY', 'gridSnap', 'tokenSizeOverride', 'turn'] as const;
 const TO_DM = new Set(['TOKEN_MOVE', 'PLAYER_READY']);
 const TO_SELF = new Set(['FIG_HIDE', 'FIG_PLACE', 'FIG_SNAP_WANT', 'FIG_CALIB']);
+/** Dels de `TO_SELF`, els que també han de veure les altres pantalles de figures del mateix navegador. */
+const TO_SCREENS = new Set(['FIG_HIDE', 'FIG_PLACE']);
 
 export interface TrackerBridge {
   /** Un missatge del `BroadcastChannel` (del DM). */
@@ -31,6 +39,7 @@ export interface TrackerBridge {
 }
 
 export function startTrackerBridge(o: {
+  /** Al `BroadcastChannel` (el DM i les altres pantalles d'aquest navegador). */
   toDM: (m: Msg) => void;
   local: (m: Msg) => void;
   viewport: () => { id: string; w: number; h: number };
@@ -74,11 +83,23 @@ export function startTrackerBridge(o: {
       if (TO_DM.has(m.type)) {
         o.toDM(m);
         if (m.type === 'PLAYER_READY') sendViewport();
-      } else if (TO_SELF.has(m.type)) o.local(m);
+      } else if (TO_SELF.has(m.type)) {
+        o.local(m);
+        if (TO_SCREENS.has(m.type)) o.toDM(m);
+      }
     };
     es.onerror = () => { trackers = 0; es?.close(); es = null; if (!closed) retry = setTimeout(connect, 3000); };
   };
-  connect();
+  // Només una pantalla per navegador fa de pont (les altres esperen el bloqueig).
+  let release: (() => void) | null = null;
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  if (locks) {
+    locks.request('rpg-tracker-bridge', () => new Promise<void>(res => {
+      if (closed) { res(); return; }
+      release = res;
+      connect();
+    })).catch(() => { if (!closed && !es) connect(); });
+  } else connect();
 
   return {
     fromBC(m) {
@@ -107,6 +128,7 @@ export function startTrackerBridge(o: {
       if (retry) clearTimeout(retry);
       if (outTimer) clearTimeout(outTimer);
       es?.close();
+      release?.();
     },
   };
 }

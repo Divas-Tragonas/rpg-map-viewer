@@ -3,6 +3,15 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.59 — Tracker: menys salts i menys parpelleig (anàlisi de la gravació de partida)
+- Un token només es mou si algú ha tocat la seva figureta: una mà a sobre, la figureta tapada o aixecada i deixada en un altre lloc. Abans una taca del mapa del mateix color podia fer saltar el token sense que ningú toqués res
+- Una figureta aixecada a la mà ja no fa tornar a sortir la rodona al lloc vell. Continua amagada fins que la figureta es torna a posar, i ja no surt i s'amaga en un sol fotograma: un amagat per moviment, no quatre
+- Cada figureta fa servir la seva pròpia mida de base: una figureta de base petita ja no tarda segons a quedar-se quieta
+- Per colors, una figureta ja no es pot enganxar a un tros d'una altra figureta (l'Espardeny anava a parar a la casella del Jaume)
+- Avís quan el color d'una figureta també surt al mapa (p. ex. una base taronja amb terra taronja): cal posar-li un altre color
+- Amb dues pantalles de figures obertes al mateix navegador, només una fa de pont amb l'iPhone: el DM ja no rep cada moviment dos cops
+- Cap canvi a la API
+
 ### v5.58 — Tracker a l'iPhone: es pot baixar i gravar
 - La pàgina del tracker ja es pot desplaçar a l'iPhone (abans no es movia). Al mòbil la capçalera puja en baixar i el vídeo queda fix a dalt, més petit, amb el temps de gravació i «⚑» a sobre
 - Els avisos ja no ocupen la part fixa del vídeo: van a sobre dels passos

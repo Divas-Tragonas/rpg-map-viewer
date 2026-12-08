@@ -344,7 +344,10 @@ sintètic en perspectiva i girat 180°: error < 1 px.
   figures** (`?side=pc`), que és al PC i fa de pont amb el BroadcastChannel: `TOKEN_MOVE`/`PLAYER_READY` cap al DM;
   `FIG_HIDE`/`FIG_PLACE`/`FIG_SNAP_WANT`/`FIG_CALIB` per a ella mateixa; cap al tracker, del `STATE`/`STRUCT` només els
   camps que li calen (sense retrats ni parets, cada 100 ms), `TOKEN_RELAY`, el seu `VIEWPORT` i les fotos (`FIG_SNAP`
-  en JPEG). Mentre no hi ha cap tracker connectat no envia res. El pont és a la memòria del procés de Next
+  en JPEG). Mentre no hi ha cap tracker connectat no envia res. **Un sol pont per navegador** (v5.59): fa de pont
+  només la pantalla de figures que té el bloqueig `rpg-tracker-bridge` (Web Locks); si es tanca, el pren una altra. A
+  la gravació del 8-12-2026 n'hi havia dues obertes i el DM rebia cada moviment dos cops. El pont també reenvia
+  `FIG_HIDE`/`FIG_PLACE` pel BroadcastChannel perquè les altres pantalles els vegin. El pont és a la memòria del procés de Next
   (`globalThis`). Al PC (`npm run dev` / `dev:iphone`) és un sol procés i sempre va bé. **A Vercel** (https sense
   certificat a acceptar: la primera prova de debò amb l'iPhone, v5.57, s'hi va fer i connectava) només funciona mentre
   el tracker i la pantalla de figures caiguin a la mateixa instància de la funció: no està garantit.
@@ -449,6 +452,10 @@ Només amb el tauler buit capturat (sense, el terra del mapa era una taca de 8.6
 - `FigureTracker.update(…, minAnchor)` amb `minAnchor` = 0,45 × base: una taca més petita no comença cap seguiment ni
   es queda quieta en un lloc nou (només en continua un, p. ex. una base mig tapada); un seguiment enganxat a una taca
   petita salta a la de mida de base més propera.
+- **Mínim per figureta** (v5.59): `minAnchor` pot ser una llista. Cada figureta aprèn la seva mida (`ownAreaRef`:
+  quieta, a la vista, sense mà) i el seu mínim és el 60 % d'aquesta mida (`OWN_ANCHOR_FRAC`), entre la meitat i el
+  total del mínim general. Abans la mida venia de la figureta més grossa: la de l'Espardeny feia 121 px, el mínim
+  (tret del Jaume) era 122, i va estar 4,5 s veient-se quieta sense quedar-se «quieta».
 - No s'exclou de l'aprenentatge el voltant d'un seguiment de menys de mitja base, i `protectBaseLike` només protegeix
   taques d'entre 0,45× i 2,5× una base. El primer pla no protegit s'aprèn en ~10 s (`alphaFg` 0,003; abans 0,0015).
 
@@ -589,6 +596,33 @@ Mixta» (`detectMode` `'color'` / `'shape'`; a la v5.51 es deia «Per forma»; s
   `renderTokenScene`), així la càmera no pot confondre la rodona amb la base. Quan el DM contesta, la rodona torna a
   sortir: a la casella nova si l'ha acceptat, a la vella si no. Es renova cada segon i, sense notícies en 3 s
   (tracker tancat o aturat), es tornen a pintar tots.
+  - **Aixecada** (v5.59): una figureta que es perd just després de moure's o d'una mà és a la mà del jugador. La
+    rodona continua amagada fins que la figureta torna a sortir (com a molt `LIFT_MS`, 15 s). Abans la rodona
+    tornava a sortir **al lloc vell** mentre la figureta era enlaire, i cada moviment feia amaga-ensenya-amaga-ensenya
+    (57 canvis per 14 moviments a la gravació del 8-12-2026).
+  - **Histèresi** (`UNHIDE_MS`, 400 ms): una rodona que ja no cal amagar no torna a sortir fins al cap d'aquesta
+    estona, llevat que la figureta ja sigui quieta. Abans sortia i s'amagava en un sol fotograma.
+- **Moviment només si l'han tocada** (v5.59, `touchedRef`, `TOUCH_MS` 4 s): el token només es mou si la figureta
+  ha estat tocada. Compta com a tocada:
+  - una mà a sobre: l'activitat es mira on era l'última vegada que es va donar per bona (`settledRef`), no a l'àncora
+    del seguiment;
+  - tapada: la taca es fa més del doble de la seva mida al seu lloc (la pell s'hi enganxa com a vermell);
+  - aixecada: estava «perduda» i torna a sortir en un altre lloc.
+
+  Si torna a sortir al mateix lloc, el toc queda anul·lat. El toc ha de ser d'abans que la figureta es quedi quieta
+  al lloc nou (o d'1 s després com a molt, `anchorArmRef`). Si el seguiment s'havia enganxat a una taca falsa, la mà
+  que després toca la figureta de debò no hi envia el token. Un toc dona per a un moviment. Si no l'ha tocada ningú, no
+  s'envia res, el lloc bo continua sent el vell i es grava `blocked`. Origen: a la gravació del 8-12-2026 el token de
+  l'Espardeny va saltar 4 cops seguint terra taronja del mapa, sense cap mà a prop.
+  - Reproduint aquella gravació amb la regla nova, s'envien els 10 moviments de debò i es bloquegen 3 dels 4 salts.
+  - El quart venia d'una àncora ja equivocada, que l'exclusió de sota evita.
+- **Una taca a sobre d'una altra figureta no és aquesta** (v5.59, per colors): abans de seguir, es treuen les taques
+  d'un slot que tenen el centre dins la caixa de la taca d'una altra figureta quieta més grossa. El slot «Taronja» de
+  l'Espardeny s'enganxava als tons taronja de la figureta vermella del Jaume i li enviava el token a sobre.
+- **Avís de color que surt al mapa** (v5.59): per colors, si una figureta té de mitjana més d'1,5 taques de més del
+  seu color (`extraEmaRef`, `CLASH_EXTRA`), els passos «Figuretes» i «Jugar» diuen que el seu color també surt al mapa
+  i que cal una base o un adhesiu d'un altre color. Una base taronja o marró sobre un mapa amb terra taronja no es
+  pot seguir bé.
 - El DM **no compta** la pantalla de figures com a pantalla de jugadors (indicador del botó Pantalles).
 - **Sense rètol del torn** (v5.55): la pantalla de figures no pinta el `TurnBanner` (de qui és el torn i quants peus li
   queden). En començar un combat la càmera el veia aparèixer i canviar a cada torn, i el tracker el prenia per

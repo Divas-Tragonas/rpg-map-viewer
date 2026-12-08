@@ -47,7 +47,9 @@ Tots els tipus estan definits a `BCMessage` a `src/types/index.ts`.
 (`/api/tracker/relay`, Server-Sent Events + POST al servidor de Next, no a la API). La pantalla de figures
 (`/player?tauler=1`, al PC) n'és l'altra banda (`lib/tracker/bridge.ts`): passa `TOKEN_MOVE` i `PLAYER_READY` al DM pel
 BC, s'aplica ella mateixa els `FIG_*` i envia al tracker una versió retallada del `STATE`/`STRUCT`, els `TOKEN_RELAY`,
-el seu `VIEWPORT` i les fotos `FIG_SNAP` en JPEG. Veure «iPhone de càmera» a `tokens-i-combat.md`.
+el seu `VIEWPORT` i les fotos `FIG_SNAP` en JPEG. Veure «iPhone de càmera» a `tokens-i-combat.md`. Des de la v5.59
+només fa de pont una pantalla de figures per navegador (Web Locks, `rpg-tracker-bridge`), i aquesta reenvia
+`FIG_HIDE`/`FIG_PLACE` pel BC per a les altres.
 
 **Dieta del `STATE`** (`_broadcastState` a `useDMActions.ts`): els camps pesats (`players`, `conditions`, `defeated`, `paintedZones`, `tokenSizeOverride`, `libEnemies`, `rooms`, `walls`, `doors`, `lights` — poden portar imatges base64) només s'inclouen al missatge quan la seva **referència** ha canviat des de l'últim enviament (`lastSentHeavyRef`). Per això és crític que tota mutació d'aquests valors creï un objecte/array **nou** (mai mutar in place) i que el jugador els tracti com a camps opcionals. Els broadcasts de pan/zoom (compartit i privat) i l'animació de retorn de vista privada van throttled a ~20Hz amb enviament final garantit — el jugador suavitza amb LERP, així que es veu fluid igualment. El mateix per a la **màgia que s'està apuntant** (`spellPreview`, camp lleuger, veure «Previsualització de les màgies als jugadors»).
 

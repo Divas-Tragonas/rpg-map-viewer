@@ -110,6 +110,8 @@ interface Status {
   state: BlobState; area: number; extra: number; cx: number; cy: number;
   /** Hi ha una mà a sobre (activitat al voltant). */
   hand: boolean;
+  /** El color de la base també surt al mapa (moltes taques de més): cal un altre color (v5.59). */
+  clash?: boolean;
   /** Detecció mixta: ja se'n coneix l'aspecte (per distingir-la de les altres). */
   look: boolean;
   /** Es veu aquest fotograma (una figureta «quieta» pot no veure's uns instants). */
@@ -186,6 +188,22 @@ const noSubscribe = () => () => {};
 
 /** Fracció de píxels canviats al voltant d'una figureta a partir de la qual hi ha «una mà a sobre». */
 const ACTIVITY_FRAC = 0.18;
+
+/**
+ * Moviment amb prova (v5.59): un token només es mou si la seva figureta ha estat tocada (mà a sobre,
+ * tapada o aixecada) en aquests últims ms. A la gravació del 8-12-2026 el token de l'Espardeny va
+ * saltar 4 cops seguint trossos de terra taronja que el mapa ensenyava, sense cap mà a prop; tots els
+ * moviments de debò en tenien.
+ */
+const TOUCH_MS = 4000;
+/** Figureta aixecada (es perd just després d'una mà): el token continua amagat fins que torna, com a molt aquests ms. */
+const LIFT_MS = 15000;
+/** Un token que ja no cal amagar no torna a sortir fins al cap d'aquests ms (si no, apareixia i desapareixia en un fotograma). */
+const UNHIDE_MS = 400;
+/** Una figureta de base petita pot quedar-se quieta amb el 60 % de la seva pròpia mida (mai menys de la meitat del mínim general). */
+const OWN_ANCHOR_FRAC = 0.6;
+/** Taques de més del mateix color (mitjana) a partir de les quals s'avisa que el color surt al mapa. */
+const CLASH_EXTRA = 1.5;
 
 /**
  * Les 8 orientacions possibles de les 4 cantonades clicades: 4 girs × amb o sense mirall. La de dalt
@@ -298,6 +316,24 @@ export function TrackerView() {
    */
   const looksRef = useRef<{ pw: number; who: (number | null)[]; looks: (Look | null)[] }>({ pw: 0, who: [], looks: [] });
   const frameNoRef = useRef(0);
+  /** Mida de la base de cada figureta (px de la imatge processada), apresa quan és quieta i sense mà (v5.59). */
+  const ownAreaRef = useRef<number[]>([]);
+  /** Últim cop que cada figureta ha estat tocada: mà a sobre, tapada o aixecada (ms). Sense això no es mou el token. */
+  const touchedRef = useRef<number[]>([]);
+  /**
+   * Per figureta: l'àncora actual del seguiment, des de quan i si hi havia un toc quan s'hi va quedar
+   * quieta. El toc ha de ser d'abans (o d'1 s després) de quedar-se quieta al lloc nou: si el seguiment
+   * s'havia enganxat a una taca falsa, la mà que després toca la figureta de debò no hi envia el token.
+   */
+  const anchorArmRef = useRef<{ anchor: Point | null; at: number; armed: boolean }[]>([]);
+  /** Fins quan cada figureta es considera aixecada (perduda just després d'una mà): el token continua amagat. */
+  const liftedRef = useRef<number[]>([]);
+  /** Últim cop que calia amagar cada token (per no ensenyar-lo i tornar-lo a amagar en un sol fotograma). */
+  const hideLastRef = useRef<number[]>([]);
+  /** Moviments no enviats per falta de prova: últim avís gravat per figureta (per no omplir el registre). */
+  const blockedLogRef = useRef<number[]>([]);
+  /** Mitjana de taques de més del color de cada figureta (avís de color que surt al mapa). */
+  const extraEmaRef = useRef<number[]>([]);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
@@ -578,7 +614,7 @@ export function TrackerView() {
       let shapeRes: { sb: ReturnType<typeof shapeBlobs>; owner: number[] } | null = null;
       const LK = looksRef.current;
       if (LK.pw !== pw) { LK.pw = pw; LK.who = []; LK.looks = []; }
-      s.slots.forEach((sl, i) => { if (LK.who[i] !== (sl.playerId ?? null)) { LK.who[i] = sl.playerId ?? null; LK.looks[i] = null; } });
+      s.slots.forEach((sl, i) => { if (LK.who[i] !== (sl.playerId ?? null)) { LK.who[i] = sl.playerId ?? null; LK.looks[i] = null; ownAreaRef.current[i] = 0; extraEmaRef.current[i] = 0; } });
       if (!shape) res = detect(img.data, pw, ph, eff, s.minArea, { fg: fgEff });
       else {
         const n = pw * ph;
@@ -619,14 +655,34 @@ export function TrackerView() {
           for (let p = 0; p < n; p++) { const c = sb.comp[p]; if (c > 0 && owner[c - 1] >= 0) labels[p] = owner[c - 1] + 1; }
         }
       }
-      const tracks = trackerRef.current.update(res.all, tStart, minAnchor);
+      // Per colors, una taca que és a sobre d'una altra figureta quieta (més grossa) no pot ser
+      // aquesta: a la gravació, el slot «Taronja» de l'Espardeny s'enganxava a un tros de la figureta
+      // vermella del Jaume i li enviava el token a sobre (v5.59).
+      if (!shape) {
+        const prevT = prevTracksRef.current;
+        res.all = res.all.map((cands, i) => cands.filter(c => !prevT.some((pt, j) => {
+          const b = pt?.blob;
+          if (j === i || !b || pt.state !== 'quieta' || !s.slots[j]?.enabled) return false;
+          return c.area < b.area && c.x >= b.minX && c.x <= b.maxX && c.y >= b.minY && c.y <= b.maxY;
+        })));
+      }
+      // Mínim per figureta: la seva pròpia mida, si ja se sap (una base petita no depèn de la grossa).
+      const minA = s.slots.map((_, i) => {
+        const own = ownAreaRef.current[i] ?? 0;
+        return own > 0 && minAnchor > 0 ? Math.max(minAnchor * 0.5, Math.min(minAnchor, own * OWN_ANCHOR_FRAC)) : minAnchor;
+      });
+      const before = prevTracksRef.current.map(t => t?.state);
+      const tracks = trackerRef.current.update(res.all, tStart, minA);
       prevTracksRef.current = tracks;
       const chosen = tracks.map(t => t.blob);
       const states = tracks.map(t => t.state);
       lastRef.current = { best: chosen, states, anchors: tracks.map(t => t.anchor) };
       // Mà (o figureta agafada) al voltant de cada figureta assignada: canvis bruscos de brillantor.
+      // On es mira: on era l'últim cop que es va donar per bona (on la mà l'anirà a buscar), i si
+      // encara no se sap, l'àncora. Si el seguiment s'ha enganxat a una altra cosa, la mà que agafa
+      // la figureta de debò també es veu (v5.59).
       const act = activityRef.current.measure(img.data, pw, ph, s.slots.map((sl, i) => {
-        const a = tracks[i].anchor ?? tracks[i].pos;
+        const a = settledRef.current[i] ?? tracks[i].anchor ?? tracks[i].pos;
         if (!a || !sl.enabled || sl.playerId == null) return null;
         return { x: a.x, y: a.y, r: Math.max(Math.sqrt(Math.max(tracks[i].area, 1) / Math.PI) * 2.5, pw * 0.04) };
       }), tStart);
@@ -634,6 +690,31 @@ export function TrackerView() {
         if (f !== null && f > ACTIVITY_FRAC && (graceUntilRef.current[i] ?? 0) < tStart) activityUntilRef.current[i] = tStart + 700;
       });
       const active = s.slots.map((_, i) => (activityUntilRef.current[i] ?? 0) > tStart);
+      // ── Figureta tocada (v5.59). Sense això, una taca nova lluny de la figureta és una altra cosa
+      // (mapa, reflex) i el token no es mou. Compta com a tocada:
+      // - una mà a sobre (activitat al lloc on era);
+      // - tapada: la mà del mateix color s'hi enganxa i la taca es fa molt més grossa al seu lloc;
+      // - aixecada: havia desaparegut del tot («perduda») i torna a sortir en un altre lloc. Si torna
+      //   a sortir al mateix lloc, no s'havia mogut: el toc que hi hagués queda anul·lat.
+      tracks.forEach((tr, i) => {
+        const own = ownAreaRef.current[i] ?? 0, b = tr.blob;
+        const home = settledRef.current[i] ?? tr.anchor;
+        const covered = !!(b && home && own > 0 && b.area > own * 2 && Math.hypot(b.cx - home.x, b.cy - home.y) < 0.06);
+        if (active[i] || covered) touchedRef.current[i] = tStart;
+        if (before[i] === 'perduda' && tr.state === 'movent') touchedRef.current[i] = tStart;
+        else if (before[i] === 'perduda' && tr.state === 'quieta' && !active[i]) touchedRef.current[i] = -Infinity;
+        // Es mou o hi ha la mà: si després es perd, és que és a la mà (el token continua amagat).
+        if (tr.state === 'movent' || active[i]) liftedRef.current[i] = tStart + LIFT_MS;
+        if (tr.state === 'quieta') liftedRef.current[i] = 0;
+        // Mida pròpia: de quieta, a la vista, sense mà ni tapada.
+        if (tr.state === 'quieta' && b && !active[i] && !covered) ownAreaRef.current[i] = own > 0 ? own * 0.97 + b.area * 0.03 : b.area;
+        if (!shape) extraEmaRef.current[i] = (extraEmaRef.current[i] ?? 0) * 0.98 + (res.extra[i] ?? 0) * 0.02;
+        const tch = touchedRef.current[i] ?? -Infinity;
+        const ar = anchorArmRef.current[i];
+        if (!ar || ar.anchor !== tr.anchor) anchorArmRef.current[i] = { anchor: tr.anchor, at: tStart, armed: tStart - tch < TOUCH_MS };
+        else if (!ar.armed && tStart - ar.at < 1000 && tch >= ar.at) ar.armed = true;
+      });
+      const touched = s.slots.map((_, i) => !!anchorArmRef.current[i]?.armed);
       // Aspecte de cada fitxa (detecció mixta): s'aprèn de les quietes, sense mà a sobre i de mida
       // de base (ni tapades a mitges ni enganxades a una altra), un de cada 3 fotogrames.
       if (shapeRes && frameNoRef.current++ % 3 === 0) {
@@ -656,7 +737,7 @@ export function TrackerView() {
           if (!s.slots[i]?.enabled) return;
           // Una taca més petita que mitja base no es protegeix: si és un tros de mapa, el fons
           // l'ha de poder aprendre (abans quedava protegit i continuava sortint per sempre).
-          if (minAnchor > 0 && tr.area < minAnchor) return;
+          if (minA[i] > 0 && tr.area < minA[i]) return;
           const a = tr.anchor ?? tr.pos;
           if (!a) return;
           const r = Math.max(Math.sqrt(Math.max(tr.area, 1) / Math.PI) * 2.5, pw * 0.04) + 3;
@@ -746,10 +827,20 @@ export function TrackerView() {
           if (!now.inside) return; // fora del tauler (a la vora de la taula, a la mà…)
           const R = w.tokenSize[id] ?? 22;
           const prev = settledRef.current[i];
-          settledRef.current[i] = cur;
           // Primer cop que es veu quieta: només es pren com a referència. Es mou el token quan
           // la figureta canvia de casella respecte d'on era (no quan el DM mou el token a mà).
-          if (!prev || samePlace(toMap(prev).map, now.map, g, R)) return;
+          if (!prev || samePlace(toMap(prev).map, now.map, g, R)) { settledRef.current[i] = cur; return; }
+          // Ningú no l'ha tocada: la taca nova és una altra cosa. No es mou, i el lloc bo continua sent
+          // l'antic (v5.59).
+          if (!touched[i]) {
+            if (tStart - (blockedLogRef.current[i] ?? -Infinity) > 3000) { blockedLogRef.current[i] = tStart; recRef.current.log('blocked', { id, x: r3(cur.x), y: r3(cur.y) }); }
+            return;
+          }
+          settledRef.current[i] = cur;
+          // Un toc, un moviment: per tornar-la a moure cal tornar-la a tocar.
+          touchedRef.current[i] = -Infinity;
+          const ar = anchorArmRef.current[i];
+          if (ar) ar.armed = false;
           const target = tokenPosFor(now.map, R, g);
           // S'envia encara que el token ja hi sigui: si el DM l'havia rebutjat, la figureta que
           // torna al seu lloc li treu l'avís de moviment pendent.
@@ -777,7 +868,13 @@ export function TrackerView() {
               const m = toMap({ x: b.cx, y: b.cy }), R = w.tokenSize[id] ?? 22;
               if (m.inside && Math.hypot(m.map.x - (at.x + R), m.map.y - (at.y + R)) < R * 1.2) return;
             }
-            if (states[i] === 'movent' || active[i] || isPending(id)) hide.push(id);
+            const moving = states[i] === 'movent' || active[i];
+            // Aixecada: es perd just després de moure's o d'una mà. Continua amagada fins que torna.
+            const lifted = states[i] === 'perduda' && (liftedRef.current[i] ?? 0) > tStart;
+            if (moving || lifted || isPending(id)) { hideLastRef.current[i] = tStart; hide.push(id); }
+            // Histèresi: no es torna a ensenyar fins que fa una estona que no cal amagar-lo, llevat que
+            // ja sigui quieta (llavors és al seu lloc i s'ensenya de seguida).
+            else if (states[i] !== 'quieta' && tStart - (hideLastRef.current[i] ?? -Infinity) < UNHIDE_MS) hide.push(id);
           });
         }
         // Una rodona que torna a sortir canvia píxels sota la figureta: gràcia d'1 s per a la mà.
@@ -937,7 +1034,8 @@ export function TrackerView() {
             const id = `pl_${sl.playerId}`, at = w.pos[id], R = w.tokenSize[id] ?? 22, m = toMap(a);
             onToken = !!at && m.inside && samePlace(m.map, { x: at.x + R, y: at.y + R }, g, R);
           }
-          return { state: states[i], area: b?.area ?? 0, extra: res.extra[i], cx: b?.cx ?? 0, cy: b?.cy ?? 0, hand: active[i], seen: !!b, look: (looksRef.current.looks[i]?.n ?? 0) >= LOOK_MATURE, onToken };
+          return { state: states[i], area: b?.area ?? 0, extra: res.extra[i], cx: b?.cx ?? 0, cy: b?.cy ?? 0, hand: active[i], seen: !!b, look: (looksRef.current.looks[i]?.n ?? 0) >= LOOK_MATURE, onToken,
+            clash: !shape && !!sl?.enabled && sl.playerId != null && (extraEmaRef.current[i] ?? 0) > CLASH_EXTRA };
         }));
         // Gravació: el que diu el DM (posicions dels jugadors, enquadrament, torn) quan canvia.
         if (REC.on) {
@@ -1397,7 +1495,7 @@ export function TrackerView() {
     setAutoMsg(null);
     if (!pls.length) { setFigMsg({ ok: false, text: 'El DM no té cap jugador a la partida.' }); return; }
     trackerRef.current = new FigureTracker();
-    prevTracksRef.current = []; settledRef.current = []; adaptRef.current = [];
+    prevTracksRef.current = []; settledRef.current = []; adaptRef.current = []; ownAreaRef.current = []; touchedRef.current = []; anchorArmRef.current = []; liftedRef.current = []; extraEmaRef.current = [];
     looksRef.current = { pw: 0, who: [], looks: [] };
     const base = Array.from({ length: Math.max(pls.length, s.slots.length) }, (_, i) => s.slots[i] ?? { ...DEFAULT_SLOTS[i % DEFAULT_SLOTS.length], id: `s${i + 1}` });
     if (s.detectMode === 'shape') {
@@ -1593,6 +1691,15 @@ export function TrackerView() {
     );
   };
 
+  // Colors que també surten al mapa (v5.59): moltes taques de més del mateix color durant estona.
+  const clashed = settings.detectMode === 'color' ? players.filter(p => { const i = slotOf(p.id); return i >= 0 && status[i]?.clash; }) : [];
+  const clashNotice = clashed.length > 0 && (
+    <Notice color={C.warn}>
+      El color de {clashed.map(p => `${p.name} (${settings.slots[slotOf(p.id)]?.name ?? '?'})`).join(', ')} també surt al mapa: el token pot saltar a un tros de mapa.
+      Posa-li una base o un adhesiu d&apos;un color que no hi surti i tria aquest color al seu slot.
+    </Notice>
+  );
+
   return (
     <div className="trk" style={{ background: C.bg, color: C.text, fontSize: FS.md, fontFamily: 'system-ui, sans-serif' }}>
       <style>{TRK_CSS}</style>
@@ -1767,7 +1874,7 @@ export function TrackerView() {
               {!boardOk && <div style={{ color: C.warn, fontSize: FS.sm }}>Primer cal preparar el tauler (pas 3).</div>}
               <Row label="Les bases són">
                 <Seg value={settings.detectMode} options={[['color', 'De colors'], ['shape', 'Fitxes']]}
-                  onChange={v => { trackerRef.current = new FigureTracker(); prevTracksRef.current = []; settledRef.current = []; adaptRef.current = []; looksRef.current = { pw: 0, who: [], looks: [] }; setFigMsg(null); setAutoMsg(null); setSettings(p => ({ ...p, detectMode: v })); }} />
+                  onChange={v => { trackerRef.current = new FigureTracker(); prevTracksRef.current = []; settledRef.current = []; adaptRef.current = []; ownAreaRef.current = []; touchedRef.current = []; anchorArmRef.current = []; liftedRef.current = []; extraEmaRef.current = []; looksRef.current = { pw: 0, who: [], looks: [] }; setFigMsg(null); setAutoMsg(null); setSettings(p => ({ ...p, detectMode: v })); }} />
               </Row>
               <div className="trk-help">
                 {settings.detectMode === 'color'
@@ -1779,6 +1886,7 @@ export function TrackerView() {
               {figMsg && <Notice color={figMsg.ok ? C.ok : C.warn}>{figMsg.text}</Notice>}
               {autoMsg && !autoMsg.ok && <Notice color={C.warn}>{autoMsg.text}</Notice>}
               <div className="trk-list">{visPlayers.map(p => playerRow(p, 'figs'))}</div>
+              {clashNotice}
               {figsOk && <Button variant="primary" onClick={() => { toggleSend(true); setStepSel('play'); }}>A jugar</Button>}
             </Panel>
           )}
@@ -1794,6 +1902,7 @@ export function TrackerView() {
                 </div>
               )}
               <div className="trk-list">{visPlayers.map(p => playerRow(p, 'play'))}</div>
+              {clashNotice}
               {settings.detectMode === 'shape' && strayRef.current > 0 && <div style={{ color: C.warn, fontSize: FS.xs }}>{strayRef.current} {strayRef.current > 1 ? 'fitxes' : 'fitxa'} sense jugador: posa-la sobre la rodona del seu token.</div>}
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 <Button size="sm" disabled={!boardOk || !connected || recol} onClick={() => { camAtSyncRef.current = null; setRecol(true); }}

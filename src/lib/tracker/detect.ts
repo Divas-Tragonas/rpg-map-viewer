@@ -309,10 +309,13 @@ export class FigureTracker {
   /**
    * `all[i]`: taques del color `i` (de `detect`). `minAnchor`: àrea mínima (px de la imatge
    * processada) d'una taca per començar un seguiment o quedar-se quieta en un lloc nou (0 = sense
-   * límit, com abans de la v5.50).
+   * límit, com abans de la v5.50). Pot ser un per figureta (v5.59): una figureta de base petita no
+   * pot dependre de la mida de la més grossa (l'Espardeny tardava 4,5 s a quedar-se quieta perquè la
+   * seva taca feia 121 px i el mínim, tret de la del Jaume, 122).
    */
-  update(all: Blob[][], now: number, minAnchor = 0): Track[] {
+  update(all: Blob[][], now: number, minAnchorAll: number | number[] = 0): Track[] {
     return all.map((cands, i) => {
+      const minAnchor = typeof minAnchorAll === 'number' ? minAnchorAll : (minAnchorAll[i] ?? 0);
       const tr = (this.t[i] ??= { state: 'perduda', blob: null, pos: null, anchor: null, area: 0, lastSeen: -Infinity, still: null });
       const ref = tr.pos ?? tr.anchor;
       let pick: Blob | null = null;
