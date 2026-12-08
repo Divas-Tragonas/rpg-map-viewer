@@ -3,6 +3,8 @@ import type { Room, Wall, Door, Point } from '@/types';
 import { C, DEFAULT_VISION_FT } from '@/constants';
 import { visibilityPolygon } from '@/lib/rooms/visibility';
 import { effectiveWalls, effectiveWallsAnimated } from '@/lib/rooms/doors';
+import { TILE } from '@/lib/tilemap/model';
+import type { TileLive } from '@/lib/tilemap/render';
 import { wake } from './wake';
 
 const REVEAL_LERP = 0.09;
@@ -131,6 +133,7 @@ function accumulateExplored(
   polys: LightPoly[],
   darkRooms: Room[],
   mw: number, mh: number,
+  fogLit?: Map<string, Path2D>,
 ): void {
   if (darkRooms.length === 0) return;
   _exploredVer++;
@@ -153,6 +156,9 @@ function accumulateExplored(
       ectx.closePath();
       anyRoom = true;
     }
+    // Parets que aquesta llum veu (`carveFog`): queden a la memòria, senceres.
+    const wp = fogLit?.get(li.key);
+    if (wp) ectx.fill(wp);
     if (!anyRoom) { ectx.restore(); continue; }
     ectx.clip();
     // ...i al radi de visió (perquè no marqui explorada la sala sencera més enllà del radi).
@@ -298,6 +304,17 @@ export function clearExploredAt(points: { x: number; y: number }[]): void {
   ectx.fill();
   // Un traç ample per esborrar també qualsevol vora fina que quedi arran de paret.
   ectx.lineJoin = 'round'; ectx.lineWidth = 6; ectx.strokeStyle = '#000'; ectx.stroke();
+  // I les parets que es veien des d'aquesta sala (`carveFog`): si no, en quedaria el contorn.
+  if (_fogStatic) {
+    ectx.beginPath();
+    const cleared = new Uint8Array(_fogStatic.cells.length);
+    _fogStatic.cells.forEach((cell, k) => {
+      let inside = cell.parent >= 0 && !!cleared[cell.parent];
+      for (let n = 0; n < cell.pts.length && !inside; n += 2) inside = pointInPoly(cell.pts[n], cell.pts[n + 1], points);
+      if (inside) { cleared[k] = 1; ectx.rect(cell.x, cell.y, TILE, cell.h); }
+    });
+    ectx.fill();
+  }
   ectx.restore();
 }
 
@@ -635,6 +652,228 @@ function drawEye(ctx: CanvasRenderingContext2D, cx: number, cy: number, sc: numb
   ctx.restore();
 }
 
+// ── Parets per descobrir (pantalla de jugador, mapa de caselles) ─────────────────
+// La foscor tapa l'interior de les sales, però les parets queden fora del polígon i es veien
+// sempre: les sales fosques sortien com a rectangles negres voltats de parets i el plànol
+// sencer quedava a la vista. Ara una casella de paret (o de buit) que toca una sala fosca
+// es tapa amb la foscor, i només es descobreix quan es veu el terra que té AL DAVANT: si
+// aquell terra és a la llum, la paret s'il·lumina (sencera, casella a casella, amb el mateix
+// gradient de la llum) i queda a la memòria d'explorat (atenuada, com el terra). Una paret
+// mai no surt sola: sempre hi ha el terra del davant a la vista. Una paret que toca terra
+// fora de tota sala (el pati, un passadís sense sala) es veu sempre.
+// Només amb mapa de caselles (`TileLive.solid`): amb un mapa d'imatge no se sap on és la paret.
+
+/** Una casella que es pot tapar. `pts` = punts del terra del davant (x,y,…), a ¼ de casella de la vora. */
+interface FogCell {
+  /** `h`: alçada que es tapa. Mitja casella si la meitat de baix és la cara d'una sala (`extendRoomFace`):
+   *  aquella meitat ja és del polígon de la sala, que la tapa i la descobreix ella mateixa. */
+  i: number; x: number; y: number; h: number;
+  pts: number[];
+  /** Sales d'aquests punts (ids): la casella és tan fosca com la més clara d'elles. */
+  rooms: string[];
+  /** Casella de paret fonda (sense terra al voltant): fa el que faci la casella `parent` (índex a `cells`). */
+  parent: number;
+}
+interface FogStatic { solid: NonNullable<TileLive['solid']>; rooms: Room[]; cells: FogCell[] }
+let _fogStatic: FogStatic | null = null;
+/** Profunditat (caselles) fins on es tapen les parets gruixudes, des de la casella que toca terra. */
+const FOG_DEPTH = 3;
+
+function fogStatic(solid: NonNullable<TileLive['solid']>, rooms: Room[]): FogStatic {
+  if (_fogStatic && _fogStatic.solid === solid && _fogStatic.rooms === rooms) return _fogStatic;
+  const { cols, rows, cells: str } = solid;
+  const S = (c: number, r: number) => c < 0 || r < 0 || c >= cols || r >= rows || str.charCodeAt(r * cols + c) === 49;
+  const q = TILE / 4, K = [0.25, 0.5, 0.75];
+  const ALWAYS = -2;
+  const idx = new Int32Array(cols * rows).fill(-1);
+  const cells: FogCell[] = [];
+  let frontier: number[] = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    if (!S(c, r)) continue;
+    const x = c * TILE, y = r * TILE, pts: number[] = [];
+    if (!S(c, r - 1)) for (const k of K) pts.push(x + k * TILE, y - q);
+    if (!S(c, r + 1)) for (const k of K) pts.push(x + k * TILE, y + TILE + q);
+    if (!S(c - 1, r)) for (const k of K) pts.push(x - q, y + k * TILE);
+    if (!S(c + 1, r)) for (const k of K) pts.push(x + TILE + q, y + k * TILE);
+    if (!pts.length) {
+      // Cantonada: només terra en diagonal.
+      if (!S(c - 1, r - 1)) pts.push(x - q, y - q);
+      if (!S(c + 1, r - 1)) pts.push(x + TILE + q, y - q);
+      if (!S(c - 1, r + 1)) pts.push(x - q, y + TILE + q);
+      if (!S(c + 1, r + 1)) pts.push(x + TILE + q, y + TILE + q);
+    }
+    if (!pts.length) continue;
+    const i = r * cols + c;
+    const ids = new Set<string>();
+    let always = false;
+    for (let k = 0; k < pts.length; k += 2) {
+      const rm = roomAt(rooms, pts[k], pts[k + 1]);
+      if (!rm) { always = true; break; }
+      ids.add(rm.id);
+    }
+    frontier.push(i);
+    if (always) { idx[i] = ALWAYS; continue; }
+    idx[i] = cells.length;
+    const face = !S(c, r + 1) && !!roomAt(rooms, x + TILE / 2, y + TILE * 0.75);
+    cells.push({ i, x, y, h: face ? TILE / 2 : TILE, pts, rooms: [...ids], parent: -1 });
+  }
+  // Parets gruixudes: les caselles de dins fan el que faci la veïna més propera que toca terra.
+  for (let d = 0; d < FOG_DEPTH && frontier.length; d++) {
+    const next: number[] = [];
+    for (const i of frontier) {
+      const c = i % cols, r = (i - c) / cols;
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const cc = c + dc, rr = r + dr;
+        if (cc < 0 || rr < 0 || cc >= cols || rr >= rows || !S(cc, rr)) continue;
+        const j = rr * cols + cc;
+        if (idx[j] !== -1) continue;
+        if (idx[i] === ALWAYS) idx[j] = ALWAYS;
+        else { idx[j] = cells.length; cells.push({ i: j, x: cc * TILE, y: rr * TILE, h: TILE, pts: [], rooms: [], parent: idx[i] }); }
+        next.push(j);
+      }
+    }
+    frontier = next;
+  }
+  _fogStatic = { solid, rooms, cells };
+  return _fogStatic;
+}
+
+/** Rectangles de les caselles `ks` (índexs a `st.cells`), units per files: menys rectangles a omplir. */
+function fogRuns(st: FogStatic, ks: number[]): number[] {
+  const cs = ks.map(k => st.cells[k]).sort((a, b) => a.i - b.i);
+  const cols = st.solid.cols, out: number[] = [];
+  for (let n = 0; n < cs.length;) {
+    const a = cs[n];
+    let b = a;
+    while (n + 1 < cs.length && cs[n + 1].i === b.i + 1 && (b.i + 1) % cols !== 0 && cs[n + 1].h === a.h) { b = cs[n + 1]; n++; }
+    n++;
+    out.push(a.x, a.y, b.x + TILE - a.x, a.h);
+  }
+  return out;
+}
+function runsPath(runs: number[]): Path2D {
+  const p = new Path2D();
+  for (let k = 0; k < runs.length; k += 4) p.rect(runs[k], runs[k + 1], runs[k + 2], runs[k + 3]);
+  return p;
+}
+
+interface FogFrame {
+  /** Caselles a tapar, per alfa (el de la sala més clara de davant: en revelar una sala, la paret s'hi esvaeix amb ella). */
+  groups: { alpha: number; path: Path2D; runs: number[] }[];
+  /** Rectangle (coords de mapa) de totes les caselles tapades. */
+  bbox: { x0: number; y0: number; x1: number; y1: number } | null;
+  /** Caselles que cada llum descobreix (clau = `Light.key`). */
+  lit: Map<string, Path2D>;
+}
+let _fogFrameCache: { st: FogStatic; sig: string; groups: FogFrame['groups']; bbox: FogFrame['bbox'] } | null = null;
+const _fogLitCache = new Map<string, { st: FogStatic; poly: Point[]; roomPts?: Point[]; r: number; path: Path2D | null }>();
+
+function prepareFog(fc: FrameContext, rooms: Room[], fills: { room: Room; alpha: number }[], polys: LightPoly[]): FogFrame | null {
+  const solid = fc.rTileLive?.current?.solid;
+  if (fc.isDM || !solid || !fills.length) return null;
+  const st = fogStatic(solid, rooms);
+  if (!st.cells.length) return null;
+  const sig = fills.map(f => `${f.room.id}:${Math.round(f.alpha * 1000)}`).join(',');
+  if (!_fogFrameCache || _fogFrameCache.st !== st || _fogFrameCache.sig !== sig) {
+    const alphaOf = new Map<string, number>();
+    for (const f of fills) alphaOf.set(f.room.id, Math.round(f.alpha * 1000) / 1000);
+    const a = new Float32Array(st.cells.length);
+    const byAlpha = new Map<number, number[]>();
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    st.cells.forEach((cell, k) => {
+      let v: number;
+      if (cell.parent >= 0) v = a[cell.parent];
+      else { v = 1; for (const id of cell.rooms) v = Math.min(v, alphaOf.get(id) ?? 0); }
+      a[k] = v;
+      if (v <= 0.004) return;
+      const g = byAlpha.get(v); if (g) g.push(k); else byAlpha.set(v, [k]);
+      x0 = Math.min(x0, cell.x); y0 = Math.min(y0, cell.y); x1 = Math.max(x1, cell.x + TILE); y1 = Math.max(y1, cell.y + TILE);
+    });
+    const groups = [...byAlpha].map(([alpha, ks]) => { const runs = fogRuns(st, ks); return { alpha, runs, path: runsPath(runs) }; });
+    _fogFrameCache = { st, sig, groups, bbox: groups.length ? { x0, y0, x1, y1 } : null };
+  }
+  const lit = new Map<string, Path2D>();
+  if (_fogFrameCache.groups.length) {
+    for (const { li, poly, roomPts } of polys) {
+      // El polígon de visió es refà (objecte nou) quan la llum es mou: n'hi ha prou amb la referència.
+      let ent = _fogLitCache.get(li.key);
+      const r = Math.round(li.r);
+      if (!ent || ent.st !== st || ent.poly !== poly || ent.roomPts !== roomPts || ent.r !== r) {
+        const on = new Uint8Array(st.cells.length), ks: number[] = [];
+        const r2 = li.r * li.r;
+        st.cells.forEach((cell, k) => {
+          if (cell.parent >= 0) { if (on[cell.parent]) { on[k] = 1; ks.push(k); } return; }
+          if (cell.x + TILE + TILE < li.x - li.r || cell.x - TILE > li.x + li.r || cell.y + TILE + TILE < li.y - li.r || cell.y - TILE > li.y + li.r) return;
+          for (let n = 0; n < cell.pts.length; n += 2) {
+            const x = cell.pts[n], y = cell.pts[n + 1], dx = x - li.x, dy = y - li.y;
+            if (dx * dx + dy * dy > r2) continue;
+            if ((roomPts && pointInPoly(x, y, roomPts)) || pointInPoly(x, y, poly)) { on[k] = 1; ks.push(k); break; }
+          }
+        });
+        ent = { st, poly, roomPts, r, path: ks.length ? runsPath(fogRuns(st, ks)) : null };
+        _fogLitCache.set(li.key, ent);
+      }
+      if (ent.path) lit.set(li.key, ent.path);
+    }
+  }
+  for (const k of _fogLitCache.keys()) if (!polys.some(p => p.li.key === k)) _fogLitCache.delete(k);
+  return { groups: _fogFrameCache.groups, bbox: _fogFrameCache.bbox, lit };
+}
+
+/**
+ * Tapa les caselles de paret amb la foscor (al mateix color que `fillDarkness`). Són un camí a part
+ * del de les sales: el contorn d'1 px de pantalla tapa el fil que deixaria l'antialiàsing on la casella
+ * toca el polígon d'una sala (cadascun en cobreix mig píxel). Amb alfa < 1 (sala que es revela) no,
+ * perquè la vora es doblaria.
+ */
+function fillFog(ctx: CanvasRenderingContext2D, fog: FogFrame | null, sc: number): void {
+  if (!fog) return;
+  ctx.save();
+  ctx.lineWidth = 2 / sc;
+  ctx.lineJoin = 'miter';
+  for (const g of fog.groups) {
+    ctx.fillStyle = ctx.strokeStyle = `rgba(3,4,7,${g.alpha})`;
+    ctx.fill(g.path);
+    if (g.alpha >= 0.999) ctx.stroke(g.path);
+  }
+  ctx.restore();
+}
+
+/**
+ * Esborra de la capa de foscor les caselles de paret que veu cada llum, amb el gradient de la llum
+ * (`carveLights`). El rectangle és el de la casella, exacte: cap píxel de la sala del costat.
+ * A `dvctx` (visió a les fosques), com `carveLights`: la visió s'hi suma i la llum de debò s'hi resta.
+ */
+function carveFog(octx: CanvasRenderingContext2D, fog: FogFrame | null, polys: LightPoly[], dvctx: CanvasRenderingContext2D | null): void {
+  if (!fog || !fog.lit.size) return;
+  const T = octx.getTransform();
+  const ordered = dvctx ? [...polys].sort((a, b) => (b.li.dv ? 1 : 0) - (a.li.dv ? 1 : 0)) : polys;
+  const grad = (c: CanvasRenderingContext2D, li: Light) => {
+    const g = c.createRadialGradient(li.x, li.y, 0, li.x, li.y, li.r);
+    g.addColorStop(0, `rgba(0,0,0,${li.intensity})`);
+    g.addColorStop(0.9, `rgba(0,0,0,${li.intensity})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    return g;
+  };
+  octx.save();
+  octx.globalCompositeOperation = 'destination-out';
+  if (dvctx) { dvctx.save(); dvctx.setTransform(T); }
+  for (const { li } of ordered) {
+    const path = fog.lit.get(li.key);
+    if (!path) continue;
+    octx.globalAlpha = li.dv ? DV_CARVE : 1;
+    octx.fillStyle = grad(octx, li);
+    octx.fill(path);
+    if (dvctx) {
+      dvctx.globalCompositeOperation = li.dv ? 'lighter' : 'destination-out';
+      dvctx.fillStyle = grad(dvctx, li);
+      for (let n = li.dv ? 3 : 1; n > 0; n--) dvctx.fill(path);
+    }
+  }
+  if (dvctx) dvctx.restore();
+  octx.restore();
+}
+
 // ── Què queda a la foscor (pantalla de jugador) ─────────────────────────────────
 // La foscor tapa el polígon de cada sala, però un token, una torxa o un objecte que en sobresurt
 // es veia per fora (el cap d'una figureta, la flama d'una torxa de paret), i les portes de caselles
@@ -656,6 +895,8 @@ interface DarkPrep {
   lw: { walls: Wall[]; sig: string } | null;
   polys: LightPoly[];
   anyRecomputed: boolean;
+  /** Parets per descobrir (pantalla de jugador amb mapa de caselles); `null` si no n'hi ha. */
+  fog: FogFrame | null;
 }
 let _prep: DarkPrep | null = null;
 
@@ -717,7 +958,8 @@ function prepareDarkness(fc: FrameContext): DarkPrep {
       for (const k of _visCache.keys()) if (!seenVis.has(k)) { _visCache.delete(k); anyRecomputed = true; }
     }
   }
-  _prep = { fc, rooms, anim: animOut, fills, dark, lights, lw, polys, anyRecomputed };
+  const fog = prepareFog(fc, rooms, fills, polys);
+  _prep = { fc, rooms, anim: animOut, fills, dark, lights, lw, polys, anyRecomputed, fog };
   return _prep;
 }
 
@@ -835,7 +1077,7 @@ export function renderRooms(ctx: CanvasRenderingContext2D, fc: FrameContext): vo
   // 1) Animació de revelat, llums i polígons de visió (`prepareDarkness`: els tokens ja l'han pogut
   //    demanar abans, per saber si són a la foscor) i, aquí, la part que es pinta a la pantalla.
   const prep = prepareDarkness(fc);
-  const { fills, lights, lw, polys, anyRecomputed } = prep;
+  const { fills, lights, lw, polys, anyRecomputed, fog } = prep;
   const animOut = prep.anim;
   const visFills = fills.filter(f => onScreen(f.room));
 
@@ -846,6 +1088,7 @@ export function renderRooms(ctx: CanvasRenderingContext2D, fc: FrameContext): vo
       // Sense fonts de llum: pintar la foscor directament (com sempre).
       ctx.save();
       fillDarkness(ctx, visFills);
+      fillFog(ctx, fog, sc);
       ctx.restore();
     } else {
       // Amb llums: la foscor es pinta en una capa fora de pantalla, s'hi esborren les
@@ -859,6 +1102,7 @@ export function renderRooms(ctx: CanvasRenderingContext2D, fc: FrameContext): vo
       octx.clearRect(0, 0, off.width, off.height);
       octx.setTransform(ctx.getTransform());
       fillDarkness(octx, visFills);
+      fillFog(octx, fog, sc);
       const wallsSig = lw!.sig;
       // Visió a les fosques a la pantalla de jugador: llenç d'on hi veu en gris.
       let dvctx: CanvasRenderingContext2D | null = null;
@@ -883,6 +1127,8 @@ export function renderRooms(ctx: CanvasRenderingContext2D, fc: FrameContext): vo
         }
         _lastMotionAt = fnow;
       }
+      // Parets que es veuen ara (el terra del davant és a la llum).
+      carveFog(octx, fog, polys, dvctx);
 
       // Rectangle de pantalla que cobreixen les sales fosques visibles. Fora d'aquí `off`
       // no té alpha (no s'hi ha pintat cap sala), o sigui que ni el compòsit de la foscor
@@ -897,10 +1143,16 @@ export function renderRooms(ctx: CanvasRenderingContext2D, fc: FrameContext): vo
         sbx1 = Math.max(sbx1, ox + (b.right + seamW) * sc);
         sby1 = Math.max(sby1, oy + (b.bottom + seamW) * sc);
       }
+      if (fog?.bbox) {
+        sbx0 = Math.min(sbx0, ox + (fog.bbox.x0 - seamW) * sc);
+        sby0 = Math.min(sby0, oy + (fog.bbox.y0 - seamW) * sc);
+        sbx1 = Math.max(sbx1, ox + (fog.bbox.x1 + seamW) * sc);
+        sby1 = Math.max(sby1, oy + (fog.bbox.y1 + seamW) * sc);
+      }
       const dx0 = Math.max(0, Math.floor(sbx0)), dy0 = Math.max(0, Math.floor(sby0));
       const dw = Math.min(main.width, Math.ceil(sbx1)) - dx0;
       const dh = Math.min(main.height, Math.ceil(sby1)) - dy0;
-      const hasDark = visFills.length > 0 && dw > 0 && dh > 0;
+      const hasDark = (visFills.length > 0 || !!fog?.bbox) && dw > 0 && dh > 0;
 
       // ── Terra explorat (memòria estil AoE) ──────────────────────────────────────
       // A les zones ja vistes però ARA fosques (no il·luminades) es mostra el mapa de fons
@@ -921,7 +1173,7 @@ export function renderRooms(ctx: CanvasRenderingContext2D, fc: FrameContext): vo
         if (_exploredPending) {
           if (fnow - _exploredLastAcc >= EXPLORED_THROTTLE_MS) {
             _exploredPending = false; _exploredLastAcc = fnow;
-            accumulateExplored(polys, fills.map(f => f.room), fc.mw, fc.mh);
+            accumulateExplored(polys, fills.map(f => f.room), fc.mw, fc.mh, fog?.lit);
           } else wake();   // l'última acumulació ha de fer-se encara que el token s'aturi
         }
         // Totes les passades següents es limiten al rectangle de les sales fosques
@@ -982,6 +1234,8 @@ export function renderRooms(ctx: CanvasRenderingContext2D, fc: FrameContext): vo
         dvctx.globalCompositeOperation = 'destination-in';
         dvctx.beginPath();
         for (const f of visFills) { if (f.alpha < 0.5) continue; f.room.points.forEach((pt, i) => i === 0 ? dvctx!.moveTo(pt.x, pt.y) : dvctx!.lineTo(pt.x, pt.y)); dvctx.closePath(); }
+        // Les parets tapades també (els rectangles van en el mateix sentit que les sales: s'hi sumen).
+        for (const g of fog?.groups ?? []) { if (g.alpha < 0.5) continue; for (let k = 0; k < g.runs.length; k += 4) dvctx.rect(g.runs[k], g.runs[k + 1], g.runs[k + 2], g.runs[k + 3]); }
         dvctx.fillStyle = '#fff'; dvctx.fill();
         dvctx.setTransform(1, 0, 0, 1, 0, 0);
         dvctx.globalCompositeOperation = 'source-in';

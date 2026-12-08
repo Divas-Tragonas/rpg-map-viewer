@@ -3,6 +3,16 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.60 — Parets per descobrir: el plànol de la masmorra ja no es veu sencer
+- Pantalla de jugador amb mapa de caselles: les parets que toquen una sala fosca també queden a la foscor. Abans la sala era negra però les parets es veien sempre, i el plànol sencer quedava dibuixat
+- Una paret surt quan es veu el terra que té just al davant: s'il·lumina amb la mateixa llum (casella a casella, amb la vora suau de la torxa) i després queda a la memòria, atenuada com el terra explorat. Mai no surt un tros de paret sol enmig del negre
+- La llum que passa per una porta oberta deixa veure el terra de l'altra banda i la paret on arriba, no més
+- La cara de la paret (la meitat de baix) continua sent de la sala de sota: des de dalt només se'n veu el cim
+- Les parets que toquen terra fora de sales (un pati, un passadís sense sala) es veuen sempre. Revelar una sala fa sortir les seves parets amb ella, i «Resetejar explorat» també les oblida
+- Una porta encara no vista ja no es pinta com a paret (es quedaria surant al negre): queda fosca com la paret del costat
+- Només mapes de caselles: amb un mapa d'imatge no se sap on són les parets i res no canvia. El DM ho continua veient tot
+- Cap canvi a la API
+
 ### v5.59 — Tracker: menys salts i menys parpelleig (anàlisi de la gravació de partida)
 - Un token només es mou si algú ha tocat la seva figureta: una mà a sobre, la figureta tapada o aixecada i deixada en un altre lloc. Abans una taca del mapa del mateix color podia fer saltar el token sense que ningú toqués res
 - Una figureta aixecada a la mà ja no fa tornar a sortir la rodona al lloc vell. Continua amagada fins que la figureta es torna a posar, i ja no surt i s'amaga en un sol fotograma: un amagat per moviment, no quatre

@@ -463,7 +463,10 @@ export function drawTileDoorsOver(ctx: CanvasRenderingContext2D, live: TileLive 
   ctx.imageSmoothingEnabled = false;
   for (const d of live.doors) {
     if (shown && !shown(d.id)) {
-      // A la foscor i mai vista: es veu paret (no un forat negre que digui on és la porta).
+      // A la foscor i mai vista. Amb `solid`, la pantalla de jugador també tapa les parets encara no
+      // vistes (`carveFog` a darkrooms.ts): la porta no es pinta i queda fosca com la paret del costat.
+      // Sense (partides d'abans), es veu paret (no un forat negre que digui on és la porta).
+      if (live.solid) continue;
       for (const p of d.wall ?? []) {
         const y = d.y + p.dy * TILE;
         if (!p.half) { drawTile(ctx, p.tile, d.x, y); continue; }
