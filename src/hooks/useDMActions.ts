@@ -1454,7 +1454,7 @@ export function useDMActions(R: DMRefs, S: Setters) {
   // subdividida, les parets compartides es conserven i les dues sales es fusionen.
   // Només es toquen les parets DIBUIXADES A MÀ: les del mapa de caselles surten de les caselles
   // (esborrar-ne trossos deixava el graf obert i totes les sales es tornaven boges, i a la
-  // regeneració següent tornaven igualment). Una sala feta només de caselles es marca com a
+  // regeneració següent tornaven igualment). Amb mapa de caselles, la sala es marca a més com a
   // eliminada al mapa (`TileMap.noRoom`) i ja no torna.
   const deleteRoom = useCallback((id: string) => {
     const room = rRooms.current.find(r => r.id === id);
@@ -1480,10 +1480,14 @@ export function useDMActions(R: DMRefs, S: Setters) {
     });
     const m = R.rTileMap.current;
     if (keep.length !== rWalls.current.length) { rWalls.current = keep; S.setWalls(keep); }
-    else if (m) {
-      // Cap paret a mà per treure: és una sala de les caselles.
+    if (m) {
+      // Amb mapa de caselles, SEMPRE es marca la sala com a eliminada (`noRoom`), encara que s'hagin
+      // tret parets a mà: les de les caselles hi continuen fent la mateixa cara i la sala tornava a
+      // sortir igual (al castell de la Fumarola no se'n podia eliminar cap, ni la «Sala 99»). I es
+      // treu de la llista abans de redetectar perquè la reconciliació no la torni a aparellar.
       const cell = roomFloorCell(m, room.points);
       if (cell !== null) R.rTileMap.current = { ...m, noRoom: [...(m.noRoom ?? []), cell] };
+      rRooms.current = others;
     }
     rWallPenLast.current = null;
     redetectRooms();

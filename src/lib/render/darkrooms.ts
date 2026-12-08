@@ -15,7 +15,29 @@ let _lightDebug = false;
 export function toggleLightDebug(): boolean { _lightDebug = !_lightDebug; return _lightDebug; }
 
 // Capa de foscor reutilitzada entre frames (mateixa mida que el canvas principal).
-let _darkCanvas: HTMLCanvasElement | null = null;
+// Capa de foscor: dues, alternades a cada fotograma (la de l'anterior és el punt de partida de
+// l'esvaïment de la pantalla de jugador, veure `FADE_MS`).
+const _darkBuf: (HTMLCanvasElement | null)[] = [null, null];
+let _darkIdx = 0;
+/** Càmera (transformació + mida) amb què es va pintar cada capa de `_darkBuf`. */
+const _darkCam = ['', ''];
+/** Número de crida de `renderRooms` de cada capa: l'esvaïment només parteix del fotograma just anterior. */
+const _darkFrameOf = [-1, -1];
+let _darkFrame = 0;
+
+// Esvaïment (pantalla de jugador): el que es descobreix (una paret, la sala on entres, la llum que
+// passa per una porta que s'obre) i el que torna a la memòria ja no salta d'un fotograma a l'altre.
+// La foscor que es veu és una mitjana mòbil de la de cada fotograma (`_emaCanvas`), que hi convergeix
+// en uns `FADE_TAU` ms. Només mentre la càmera està quieta (si es mou, la capa d'abans no hi
+// casaria: es pinta la d'ara tal qual) i només després d'un canvi (`FADE_MS`): la resta de
+// fotogrames (flames, tokens que es mouen fora de la foscor) fan el blit de sempre.
+let _emaCanvas: HTMLCanvasElement | null = null;
+let _emaActive = false;
+let _emaUntil = 0;
+let _emaAt = 0;
+let _emaSig = '';
+const FADE_TAU = 110;
+const FADE_MS = 650;
 // Canvas temporal amb una còpia de la màscara d'UNIÓ (sala ∪ vessament) de cada llum, per
 // poder fer-ne l'erosió morfològica sense llegir i escriure el mateix canvas alhora.
 let _lightTmp2: HTMLCanvasElement | null = null;
@@ -183,7 +205,7 @@ interface LightPoly { li: Light; poly: Point[]; roomPts?: Point[] }
 
 // Estat animat de cada llum (radi + intensitat), per suavitzar canvis de distància de
 // visió i l'esvaïment de la llum en morir. Clau = id del token (pl_*). Mòdul-level com
-// _darkCanvas (només corre una vista — DM o jugador — per finestra).
+// _darkBuf (només corre una vista — DM o jugador — per finestra).
 const _lightAnim = new Map<string, { r: number; i: number }>();
 const LIGHT_R_LERP = 0.14;   // suavitzat del radi (canvi de visió)
 const LIGHT_I_LERP = 0.09;   // suavitzat de la intensitat (esvaïment en morir)
@@ -717,7 +739,12 @@ function fogStatic(solid: NonNullable<TileLive['solid']>, rooms: Room[]): FogSta
     const face = !S(c, r + 1) && !!roomAt(rooms, x + TILE / 2, y + TILE * 0.75);
     cells.push({ i, x, y, h: face ? TILE / 2 : TILE, pts, rooms: [...ids], parent: -1 });
   }
-  // Parets gruixudes: les caselles de dins fan el que faci la veïna més propera que toca terra.
+  // Parets gruixudes: les caselles de dins fan el que faci la veïna tapada més propera que toca terra.
+  // Les que es veuen sempre (cara a fora) NO s'hi propaguen: abans, la casella del mig d'un mur de
+  // tres anava a la que arribava primer per ordre de lectura (la de dalt o l'esquerra), i des de
+  // fora es veien trossos de mur ficats cap a dins (dents) que no seguien les sales. Ara del mur que
+  // dona a fora només se'n veu la capa de fora; el gruix és de la foscor de dins.
+  frontier = frontier.filter(i => idx[i] !== ALWAYS);
   for (let d = 0; d < FOG_DEPTH && frontier.length; d++) {
     const next: number[] = [];
     for (const i of frontier) {
@@ -727,8 +754,7 @@ function fogStatic(solid: NonNullable<TileLive['solid']>, rooms: Room[]): FogSta
         if (cc < 0 || rr < 0 || cc >= cols || rr >= rows || !S(cc, rr)) continue;
         const j = rr * cols + cc;
         if (idx[j] !== -1) continue;
-        if (idx[i] === ALWAYS) idx[j] = ALWAYS;
-        else { idx[j] = cells.length; cells.push({ i: j, x: cc * TILE, y: rr * TILE, h: TILE, pts: [], rooms: [], parent: idx[i] }); }
+        idx[j] = cells.length; cells.push({ i: j, x: cc * TILE, y: rr * TILE, h: TILE, pts: [], rooms: [], parent: idx[i] });
         next.push(j);
       }
     }
@@ -764,7 +790,10 @@ interface FogFrame {
   bbox: { x0: number; y0: number; x1: number; y1: number } | null;
   /** Caselles que cada llum descobreix (clau = `Light.key`). */
   lit: Map<string, Path2D>;
+  /** Canvia quan canvien les caselles descobertes (per a l'esvaïment, `FADE_MS`). */
+  ver: number;
 }
+let _fogLitVer = 0;
 let _fogFrameCache: { st: FogStatic; sig: string; groups: FogFrame['groups']; bbox: FogFrame['bbox'] } | null = null;
 const _fogLitCache = new Map<string, { st: FogStatic; poly: Point[]; roomPts?: Point[]; r: number; path: Path2D | null }>();
 
@@ -812,12 +841,13 @@ function prepareFog(fc: FrameContext, rooms: Room[], fills: { room: Room; alpha:
         });
         ent = { st, poly, roomPts, r, path: ks.length ? runsPath(fogRuns(st, ks)) : null };
         _fogLitCache.set(li.key, ent);
+        _fogLitVer++;
       }
       if (ent.path) lit.set(li.key, ent.path);
     }
   }
-  for (const k of _fogLitCache.keys()) if (!polys.some(p => p.li.key === k)) _fogLitCache.delete(k);
-  return { groups: _fogFrameCache.groups, bbox: _fogFrameCache.bbox, lit };
+  for (const k of _fogLitCache.keys()) if (!polys.some(p => p.li.key === k)) { _fogLitCache.delete(k); _fogLitVer++; }
+  return { groups: _fogFrameCache.groups, bbox: _fogFrameCache.bbox, lit, ver: _fogLitVer };
 }
 
 /**
@@ -1002,28 +1032,73 @@ function prepSoFar(fc: FrameContext): DarkPrep {
 /**
  * Quines portes es veuen a la pantalla de jugador (`drawTileLive`, `drawTileDoorsOver`): les que
  * tenen alguna banda a la vista (fora de les sales fosques o il·luminada) o que ja s'havien vist.
- * Una porta amb les dues bandes a la foscor i mai vista no es pinta i en el seu lloc hi va paret
- * (si no, una porta al fons d'una sala gran explorada a mitges ensenyava per on s'havia d'anar).
- * Abans de `renderRooms` fa servir el càlcul del fotograma anterior (com `inDarkness`).
+ * Una porta amb les dues bandes a la foscor i mai vista no es pinta (si no, una porta al fons d'una
+ * sala gran explorada a mitges ensenyava per on s'havia d'anar). Es calcula un cop per fotograma,
+ * amb el càlcul de foscor del fotograma anterior (com `inDarkness`): les portes es pinten abans i
+ * després de `renderRooms` i totes dues vegades han de dir el mateix.
  */
 export function doorsShown(fc: FrameContext, doors: readonly Door[]): (id: string) => boolean {
+  return doorState(fc, doors).shown;
+}
+
+/**
+ * Pantalla de jugador: com es veu cada porta (0 = gens, 1 = plena). S'esvaeix (`FADE_TAU`) quan una
+ * banda entra a la llum o en surt, i la que ja s'ha vist i ara és a la foscor queda com el terreny
+ * de la memòria (`MEM_DIM`). Abans una porta vista es pintava sempre plena per sobre de la foscor:
+ * semblava il·luminada tota l'estona, surant enmig del negre.
+ */
+export function doorsLight(fc: FrameContext, doors: readonly Door[]): (id: string) => number {
+  return doorState(fc, doors).light;
+}
+
+/** Llum animada de cada porta (0..1). */
+const _doorLv = new Map<string, number>();
+/** Una porta queda vista (memòria) quan ha arribat a aquesta llum. */
+const DOOR_SEEN = 0.7;
+let _doorFc: FrameContext | null = null;
+let _doorAt = 0;
+let _doorRes: { shown: (id: string) => boolean; light: (id: string) => number } | null = null;
+const ALL_DOORS = { shown: () => true, light: () => 1 };
+
+function doorState(fc: FrameContext, doors: readonly Door[]): { shown: (id: string) => boolean; light: (id: string) => number } {
+  if (_doorFc === fc && _doorRes) return _doorRes;
+  _doorFc = fc;
   const p = prepSoFar(fc);
-  if (!p.dark.length) return () => true;
-  const shown = new Set<string>();
+  if (!p.dark.length) { _doorLv.clear(); _doorRes = ALL_DOORS; return ALL_DOORS; }
+  const now = performance.now();
+  // Pas de l'animació: el temps real des de l'últim fotograma, però com a molt 50 ms (després d'una
+  // estona quieta, el primer canvi també ha de fondre's).
+  const k = 1 - Math.exp(-Math.min(50, Math.max(1, now - _doorAt)) / FADE_TAU);
+  _doorAt = now;
+  const shown = new Set<string>(), light = new Map<string, number>();
+  let anim = false;
   // A cada banda de la porta, a un quart de casella del tram (dins de la casella de la porta).
   const q = (fc.rGridSize.current > 0 ? fc.rGridSize.current : 48) / 4;
   for (const d of doors) {
     const dx = d.b.x - d.a.x, dy = d.b.y - d.a.y, len = Math.hypot(dx, dy);
-    if (len < 1e-6) { shown.add(d.id); continue; }
+    if (len < 1e-6) { shown.add(d.id); light.set(d.id, 1); continue; }
     const mx = (d.a.x + d.b.x) / 2, my = (d.a.y + d.b.y) / 2, nx = -dy / len * q, ny = dx / len * q;
+    const side = [{ x: mx + nx, y: my + ny }, { x: mx - nx, y: my - ny }];
+    const lit = side.map(pt => !hiddenAt(p, pt.x, pt.y));
+    const tgt = lit[0] || lit[1] ? 1 : 0;
+    // Porta que no s'havia vist mai en aquest fotograma (partida carregada, jugador que entra): directa.
+    const lv0 = _doorLv.get(d.id) ?? tgt;
+    let lv = lv0 + (tgt - lv0) * k;
+    if (Math.abs(lv - tgt) < 0.004) lv = tgt; else anim = true;
+    _doorLv.set(d.id, lv);
+    let seen = false;
     for (let s = 0; s < 2; s++) {
       const key = `d:${d.id}|${s}`;
-      const x = s ? mx - nx : mx + nx, y = s ? my - ny : my + ny;
-      if (!hiddenAt(p, x, y)) _seen.set(key, { x, y });
-      if (_seen.has(key)) shown.add(d.id);
+      if (lit[s] && lv >= DOOR_SEEN) _seen.set(key, side[s]);
+      if (_seen.has(key)) seen = true;
     }
+    const b = Math.max(lv, seen ? MEM_DIM : 0);
+    if (b > 0.004) { shown.add(d.id); light.set(d.id, b); }
   }
-  return id => shown.has(id);
+  for (const id of _doorLv.keys()) if (!doors.some(d => d.id === id)) _doorLv.delete(id);
+  if (anim) wake();
+  _doorRes = { shown: id => shown.has(id), light: id => light.get(id) ?? 0 };
+  return _doorRes;
 }
 
 /**
@@ -1050,6 +1125,7 @@ export function itemsHidden(fc: FrameContext): (x: number, y: number) => boolean
  * Es dibuixa dins de la transformació de mapa (ctx ja translladat/escalat).
  */
 export function renderRooms(ctx: CanvasRenderingContext2D, fc: FrameContext): void {
+  _darkFrame++;   // també quan no hi ha sales: l'esvaïment no pot partir d'una capa vella
   const rRooms = fc.rRooms; if (!rRooms) return;
   const rooms = rRooms.current;
   if (!rooms || rooms.length === 0) return;
@@ -1094,9 +1170,13 @@ export function renderRooms(ctx: CanvasRenderingContext2D, fc: FrameContext): vo
       // Amb llums: la foscor es pinta en una capa fora de pantalla, s'hi esborren les
       // zones il·luminades (destination-out) i es composita el resultat sobre el mapa.
       const main = ctx.canvas;
-      if (!_darkCanvas) _darkCanvas = document.createElement('canvas');
-      const off = _darkCanvas;
+      const prevIdx = _darkIdx;
+      _darkIdx ^= 1;
+      const off = _darkBuf[_darkIdx] ?? (_darkBuf[_darkIdx] = document.createElement('canvas'));
       if (off.width !== main.width || off.height !== main.height) { off.width = main.width; off.height = main.height; }
+      const camNow = (() => { const t = ctx.getTransform(); return `${main.width}x${main.height}|${t.a.toFixed(5)},${t.e.toFixed(2)},${t.f.toFixed(2)}`; })();
+      _darkCam[_darkIdx] = camNow;
+      _darkFrameOf[_darkIdx] = _darkFrame;
       const octx = off.getContext('2d')!;
       octx.setTransform(1, 0, 0, 1, 0, 0);
       octx.clearRect(0, 0, off.width, off.height);
@@ -1115,7 +1195,8 @@ export function renderRooms(ctx: CanvasRenderingContext2D, fc: FrameContext): vo
         dvctx.clearRect(0, 0, main.width, main.height);
       }
       // Esborra la llum actual del tot: unió de la sala pròpia + vessament per portes.
-      if (carveLights(octx, polys, wallsSig, rooms, fnow, dvctx)) {
+      const carved = carveLights(octx, polys, wallsSig, rooms, fnow, dvctx);
+      if (carved) {
         // Qualitat adaptativa: veure `LIGHT_LEVELS`.
         const dt = fnow - _lastMotionAt;
         if (dt < 100) {
@@ -1222,9 +1303,54 @@ export function renderRooms(ctx: CanvasRenderingContext2D, fc: FrameContext): vo
       if (hasDark) {
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.drawImage(off, dx0, dy0, dw, dh, dx0, dy0, dw, dh);
+        const prev = _darkBuf[prevIdx];
+        if (isDM || !prev || _darkCam[prevIdx] !== camNow || _darkFrameOf[prevIdx] !== _darkFrame - 1) {
+          // DM, primer fotograma, càmera que s'ha mogut o capa d'abans que no és la del fotograma
+          // anterior (n'hi ha hagut sense llums o sense foscor): la capa d'ara, tal qual.
+          _emaActive = false;
+          ctx.drawImage(off, dx0, dy0, dw, dh, dx0, dy0, dw, dh);
+        } else {
+          // Ha canviat res del que es veu? Llums (polígons, rasteritzat), parets descobertes, foscor
+          // de les sales (revelat a mitges) o memòria d'explorat.
+          const sig = `${fills.map(f => `${f.room.id}:${Math.round(f.alpha * 100)}`).join(',')}|${fog?.ver ?? ''}|${_exploredVer}`;
+          const changed = anyRecomputed || carved || sig !== _emaSig;
+          _emaSig = sig;
+          if (changed) {
+            if (!_emaActive) {
+              // Comença des del que es veia al fotograma anterior.
+              if (!_emaCanvas) _emaCanvas = document.createElement('canvas');
+              if (_emaCanvas.width !== main.width || _emaCanvas.height !== main.height) { _emaCanvas.width = main.width; _emaCanvas.height = main.height; }
+              const e = _emaCanvas.getContext('2d')!;
+              e.setTransform(1, 0, 0, 1, 0, 0);
+              e.globalAlpha = 1;
+              e.globalCompositeOperation = 'copy';
+              e.drawImage(prev, 0, 0);
+              e.globalCompositeOperation = 'source-over';
+              _emaActive = true; _emaAt = fnow;
+            }
+            _emaUntil = fnow + FADE_MS;
+          }
+          if (_emaActive && _emaCanvas) {
+            // ema = ema·(1−k) + ara·k (alfa premultiplicat: `destination-in` escala, `lighter` suma).
+            const k = 1 - Math.exp(-Math.max(1, fnow - _emaAt) / FADE_TAU);
+            _emaAt = fnow;
+            const e = _emaCanvas.getContext('2d')!;
+            e.setTransform(1, 0, 0, 1, 0, 0);
+            e.globalAlpha = 1;
+            e.globalCompositeOperation = 'destination-in';
+            e.fillStyle = `rgba(0,0,0,${1 - k})`;
+            e.fillRect(0, 0, main.width, main.height);
+            e.globalCompositeOperation = 'lighter';
+            e.globalAlpha = k;
+            e.drawImage(off, 0, 0);
+            e.globalAlpha = 1;
+            e.globalCompositeOperation = 'source-over';
+            ctx.drawImage(_emaCanvas, 0, 0);
+            if (fnow < _emaUntil) wake(); else _emaActive = false;
+          } else ctx.drawImage(off, dx0, dy0, dw, dh, dx0, dy0, dw, dh);
+        }
         ctx.restore();
-      }
+      } else _emaActive = false;
       if (hasDark && dvctx && _dvCanvas) {
         // On només hi veu amb visió a les fosques (dins de sales fosques, fora de la llum): en gris.
         // La màscara es retalla a les sales fosques visibles i es tenyeix de gris; amb

@@ -9,7 +9,7 @@ import { BC_CHANNEL, APP_VERSION, FORCED_PATH_SPEED } from '@/constants';
 import {
   renderPaintedZones, renderShapePreview,
 } from '@/lib/render/zones';
-import { renderRooms, clearExploredAt, doorsShown, itemsHidden } from '@/lib/render/darkrooms';
+import { renderRooms, clearExploredAt, doorsShown, doorsLight, itemsHidden } from '@/lib/render/darkrooms';
 import { advanceStrokeAnim as _advStroke, replayStroke as _replayStroke } from '@/lib/render/drawing';
 import { renderSpells, spellShake, followSpellPreview, spellsSettled } from '@/lib/render/spells';
 import { renderTokenScene, blitLayer, renderDragGhost, nameScaleFor } from '@/lib/render/tokens';
@@ -1148,14 +1148,14 @@ export function PlayerView() {
       // vista o ja vistes (`doorsShown`): una porta amb les dues bandes a la foscor no es veu.
       if (rTileLive.current) {
         const doors = rDoors.current;
-        const shown = doorsShown(fc, doors);
-        drawTileDoorsOver(ctx, rTileLive.current, doorOpenById(doors), shown);
+        const shown = doorsShown(fc, doors), light = doorsLight(fc, doors);
+        drawTileDoorsOver(ctx, rTileLive.current, doorOpenById(doors), shown, light);
         if (scene.tokens) {
           const open = doorOpenById(doors);
           ctx.save();
           if (clipTileDoors(ctx, rTileLive.current, open, shown)) blitLayer(ctx, scene.tokens);
           ctx.restore();
-          drawTileDoorEdgesOver(ctx, rTileLive.current, open, shown);
+          drawTileDoorEdgesOver(ctx, rTileLive.current, open, shown, light);
           if (scene.names) {
             ctx.save();
             if (clipTileDoors(ctx, rTileLive.current, open, shown)) blitLayer(ctx, scene.names);

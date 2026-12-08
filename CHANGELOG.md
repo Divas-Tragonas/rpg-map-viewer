@@ -3,6 +3,14 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.61 — Sales fosques més fines: revelat suau, portes que s'enfosqueixen i sales que s'eliminen
+- Pantalla de jugador: el que es descobreix ja no salta d'un fotograma a l'altre. Les parets, la sala on entres i la llum que passa per una porta apareixen amb un esvaïment curt (mig segon), i el que torna a la memòria s'hi apaga igual. No ensenya mai res que el fotograma d'ara no ensenyi, i mentre la càmera es mou no s'aplica
+- Les portes ja no semblen il·luminades tota l'estona: una porta vista que torna a quedar a la foscor s'enfosqueix com el terra de la memòria, i també el muntant de dalt (abans surava ple de llum damunt de la paret tapada). Les portes també s'esvaeixen en sortir i en tornar a la foscor
+- Mapa de caselles: ara es pot eliminar qualsevol sala. Abans, si la sala tenia parets dibuixades a mà, s'esborraven aquestes parets però les de les caselles hi tornaven a fer la mateixa sala i no desapareixia (la «Sala 99» del castell, i de fet totes). Una sala detectada nova pren el número següent al més alt («Sala 98» → «Sala 99»)
+- Parets dibuixades a mà gairebé a la graella (a menys de 3 px): s'hi enganxen. Un extrem a 1847,8 en lloc de 1848 feia que la sala no s'emportés la cara de la paret de dalt i quedés mal resseguida (Sala 84 i Sala 89 del castell: es veien els arcs de la paret des de fora)
+- Murs gruixuts que donen a fora: només se'n veu la capa de fora. Abans la casella del mig d'un mur de tres anava a parar a la banda que tocava per ordre de lectura i quedaven dents de mur ficades a la foscor
+- Cap canvi a la API
+
 ### v5.60 — Parets per descobrir: el plànol de la masmorra ja no es veu sencer
 - Pantalla de jugador amb mapa de caselles: les parets que toquen una sala fosca també queden a la foscor. Abans la sala era negra però les parets es veien sempre, i el plànol sencer quedava dibuixat
 - Una paret surt quan es veu el terra que té just al davant: s'il·lumina amb la mateixa llum (casella a casella, amb la vora suau de la torxa) i després queda a la memòria, atenuada com el terra explorat. Mai no surt un tros de paret sol enmig del negre

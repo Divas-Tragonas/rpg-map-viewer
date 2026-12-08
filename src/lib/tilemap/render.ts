@@ -449,15 +449,50 @@ export function drawTileLive(ctx: CanvasRenderingContext2D, live: TileLive | nul
 }
 
 /**
+ * Ombra d'una peça (o d'un canvas de peça): la seva silueta del color de la foscor. Pintada a sobre de
+ * la peça amb alfa `a`, l'enfosqueix sense tocar els píxels transparents del voltant (una porta
+ * lateral és un muntant prim: un rectangle fosc a sobre tapava el terra il·luminat del costat).
+ */
+const _shadeOf = new Map<number, HTMLCanvasElement>();
+const _shadeOfCv = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+function shadeCanvas(draw: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas'); c.width = c.height = TILE;
+  const g = c.getContext('2d'); if (!g) return null;
+  g.imageSmoothingEnabled = false;
+  draw(g);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = 'rgb(3,4,7)';
+  g.fillRect(0, 0, TILE, TILE);
+  return c;
+}
+function drawShade(ctx: CanvasRenderingContext2D, src: number | HTMLCanvasElement, x: number, y: number, a: number): void {
+  if (a <= 0.004) return;
+  let sh: HTMLCanvasElement | null | undefined = typeof src === 'number' ? _shadeOf.get(src) : _shadeOfCv.get(src);
+  if (!sh) {
+    sh = typeof src === 'number' ? shadeCanvas(g => drawTile(g, src, 0, 0)) : shadeCanvas(g => g.drawImage(src, 0, 0, TILE, TILE));
+    if (!sh) return;
+    if (typeof src === 'number') _shadeOf.set(src, sh); else _shadeOfCv.set(src, sh);
+  }
+  const ga = ctx.globalAlpha;
+  ctx.globalAlpha = ga * Math.min(1, a);
+  ctx.drawImage(sh, x, y, TILE, TILE);
+  ctx.globalAlpha = ga;
+}
+
+/**
  * Torna a pintar les portes DAMUNT de la foscor de les sales (després de `renderRooms`). La
  * casella d'una porta queda partida entre dues sales i la foscor de la que és fosca en tapava
  * la meitat (o tota, si totes dues ho eren): una porta es veu sempre, com les parets. Les
  * ombres no es repinten (són translúcides: es doblarien a la part il·luminada). `shown` (pantalla de
  * jugador, `doorsShown` de `darkrooms.ts`): només les portes que tenen alguna banda a la vista o que
- * ja s'havien vist; a la resta s'hi pinta la paret que hi hauria sense porta (`wall`).
+ * ja s'havien vist; a la resta s'hi pinta la paret que hi hauria sense porta (`wall`). `light` (pantalla
+ * de jugador, `doorsLight`): com es veu cada porta, de 0 a 1. Una porta vista però ara a la foscor
+ * s'enfosqueix com el terreny de la memòria (abans es pintava sempre plena i semblava il·luminada
+ * enmig del negre, amb el muntant de dalt surant damunt de la paret tapada).
  */
 export function drawTileDoorsOver(ctx: CanvasRenderingContext2D, live: TileLive | null, openById: (id: string) => boolean,
-  shown?: (id: string) => boolean) {
+  shown?: (id: string) => boolean, light?: (id: string) => number) {
   if (!live || !live.doors.length || !sheet('terrain')) return;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
@@ -476,7 +511,12 @@ export function drawTileDoorsOver(ctx: CanvasRenderingContext2D, live: TileLive 
       }
       continue;
     }
-    for (const p of openById(d.id) ? d.open : d.closed) if (!p.shadow) drawTile(ctx, p.tile, d.x, d.y + p.dy * TILE);
+    const dark = light ? 1 - light(d.id) : 0;
+    for (const p of openById(d.id) ? d.open : d.closed) {
+      if (p.shadow) continue;
+      drawTile(ctx, p.tile, d.x, d.y + p.dy * TILE);
+      drawShade(ctx, p.tile, d.x, d.y + p.dy * TILE, dark);
+    }
   }
   ctx.restore();
 }
@@ -541,7 +581,7 @@ function edgeMinus(edge: number, over: number[]): HTMLCanvasElement | null {
  * sobre de la porta i per sota de la paret, al DM i a la pantalla de jugador igual.
  */
 export function drawTileDoorEdgesOver(ctx: CanvasRenderingContext2D, live: TileLive | null, openById: (id: string) => boolean,
-  shown?: (id: string) => boolean) {
+  shown?: (id: string) => boolean, light?: (id: string) => number) {
   if (!live || !live.doors.length || !sheet('terrain')) return;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
@@ -552,7 +592,9 @@ export function drawTileDoorEdgesOver(ctx: CanvasRenderingContext2D, live: TileL
       if (!p.edge) return;
       const over = parts.slice(i + 1).filter(q => q.dy === p.dy && !q.shadow && !q.edge).map(q => q.tile);
       const cut = edgeMinus(p.tile, over);
-      if (cut) ctx.drawImage(cut, d.x, d.y + p.dy * TILE, TILE, TILE);
+      if (!cut) return;
+      ctx.drawImage(cut, d.x, d.y + p.dy * TILE, TILE, TILE);
+      if (light) drawShade(ctx, cut, d.x, d.y + p.dy * TILE, 1 - light(d.id));
     });
   }
   ctx.restore();

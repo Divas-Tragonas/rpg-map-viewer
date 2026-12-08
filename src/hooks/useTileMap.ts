@@ -48,6 +48,25 @@ interface Deps {
 /** Parts vives del mapa més el que cal amagar de les peces que sobresurten de les sales (`hidePatches`). */
 const liveOf = (m: TileMap, rooms: Room[]) => ({ ...tileLiveOf(m), hide: hidePatches(m, rooms.map(r => r.points)) });
 
+/**
+ * Enganxa a la graella de mitja casella els extrems de les parets a mà que en són a ≤ 3 px (veure
+ * `regenGeometry`). Les parets que no canvien es retornen tal qual (mateix objecte); les que queden
+ * amb els dos extrems al mateix punt es treuen.
+ */
+function snapManualWalls(walls: Wall[]): Wall[] {
+  const H = TILE / 2;
+  const s = (v: number) => { const g = Math.round(v / H) * H; return Math.abs(v - g) <= 3 ? g : v; };
+  let changed = false;
+  const out: Wall[] = [];
+  for (const w of walls) {
+    const a = { x: s(w.a.x), y: s(w.a.y) }, b = { x: s(w.b.x), y: s(w.b.y) };
+    if (a.x === w.a.x && a.y === w.a.y && b.x === w.b.x && b.y === w.b.y) { out.push(w); continue; }
+    changed = true;
+    if (a.x !== b.x || a.y !== b.y) out.push({ ...w, a, b });
+  }
+  return changed ? out : walls;
+}
+
 /** Retard del cuinat després d'un traç: el DM veu el canvi a l'instant (cuinat local), els jugadors en rebre'l. */
 const BAKE_DEBOUNCE = 350;
 
@@ -64,7 +83,12 @@ export function useTileMap(R: DMRefs, D: Deps) {
   const regenGeometry = useCallback(() => {
     const m = R.rTileMap.current;
     const d = Dref.current;
-    const manualWalls = R.rWalls.current.filter(w => !w.tile);
+    let manualWalls = R.rWalls.current.filter(w => !w.tile);
+    // Amb mapa de caselles, els extrems de les parets a mà que cauen a tocar de la graella de mitja
+    // casella (≤ 3 px) s'hi enganxen. Un extrem a 1847,8 en lloc de 1848 (castell de la Fumarola)
+    // treia la sala de la graella: `extendRoomFace` no hi afegia la cara de la paret de dalt i la
+    // sala quedava mal resseguida respecte de les altres.
+    if (m) manualWalls = snapManualWalls(manualWalls);
     const manualDoors = R.rDoors.current.filter(x => !x.id.startsWith('td_'));
     const manualLights = R.rLights.current.filter(l => !l.id.startsWith('tl_'));
     let walls = manualWalls, doors = manualDoors, lights = manualLights;
