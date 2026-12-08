@@ -59,6 +59,34 @@ export function tileWalls(m: TileMap): { walls: Wall[]; doorSegs: Map<number, { 
   return { walls, doorSegs };
 }
 
+/**
+ * Parets dibuixades a mà que serveixen d'alguna cosa amb mapa de caselles: les que en algun punt tenen
+ * pas a totes dues bandes (terra, porta o buit, no casella de paret), és a dir, que parteixen una
+ * sala. La resta o bé repeteixen una paret de les caselles (paret a una banda: la de les caselles ja hi
+ * és) o bé passen per dins del mur. Aquestes últimes tancaven blocs de paret que, amb una casella
+ * pintada a prop, passaven el filtre de `keepRoomFace` i sortien com a sales sense cap sentit
+ * (castell de la Fumarola: en eliminar-ne una, en sortia una altra). Es treuen.
+ * Les parets que no canvien es retornen tal qual (mateix array si no se'n treu cap).
+ */
+export function usefulManualWalls(m: TileMap, walls: Wall[]): Wall[] {
+  const blocked = (x: number, y: number) => {
+    const c = Math.floor(x / TILE), r = Math.floor(y / TILE);
+    return inMap(m, c, r) && isWall(m, c, r) && !(cellOf(m, c, r) in m.doors);
+  };
+  const out = walls.filter(w => {
+    const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y, len = Math.hypot(dx, dy);
+    if (len < 1e-6) return false;
+    const nx = -dy / len * 4, ny = dx / len * 4;
+    const n = Math.max(2, Math.ceil(len / 6));
+    for (let k = 1; k < n; k++) {
+      const x = w.a.x + dx * k / n, y = w.a.y + dy * k / n;
+      if (!blocked(x + nx, y + ny) && !blocked(x - nx, y - ny)) return true;
+    }
+    return false;
+  });
+  return out.length === walls.length ? walls : out;
+}
+
 /** Portes del mapa (`td_<casella>`), conservant si estaven obertes. Neixen tancades. */
 export function tileDoors(doorSegs: Map<number, { a: Point; b: Point }>, prev: Door[]): Door[] {
   const was = new Map(prev.map(d => [d.id, d]));

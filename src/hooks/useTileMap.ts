@@ -5,7 +5,7 @@ import type { Wall, Room, Door, LightSource } from '@/types';
 import { TILE, cellOf, emptyTileMap, cloneTileMap, fitTileMap, type TileMap, type TileFit } from '@/lib/tilemap/model';
 import { applyBrush, rectCells, lineCells, isRectBrush, type TileBrush, type Cell } from '@/lib/tilemap/editor';
 import { bakeTileMap, repaintCells, tileLiveOf } from '@/lib/tilemap/render';
-import { tileWalls, tileDoors, tileLights, tileRoomFaces, extendRoomFace, hidePatches, pruneNoRoom } from '@/lib/tilemap/geometry';
+import { tileWalls, tileDoors, tileLights, tileRoomFaces, extendRoomFace, hidePatches, pruneNoRoom, usefulManualWalls } from '@/lib/tilemap/geometry';
 import { getBBox } from '@/lib/geometry';
 import { parseTmx } from '@/lib/tilemap/tmx';
 import { objectAt, objectCells, anchorCenter, placeObjectAt } from '@/lib/tilemap/objects';
@@ -88,7 +88,9 @@ export function useTileMap(R: DMRefs, D: Deps) {
     // casella (≤ 3 px) s'hi enganxen. Un extrem a 1847,8 en lloc de 1848 (castell de la Fumarola)
     // treia la sala de la graella: `extendRoomFace` no hi afegia la cara de la paret de dalt i la
     // sala quedava mal resseguida respecte de les altres.
-    if (m) manualWalls = snapManualWalls(manualWalls);
+    // I les que no parteixen cap sala (repeteixen una paret de les caselles o passen per dins del mur)
+    // es treuen: veure `usefulManualWalls`.
+    if (m) manualWalls = usefulManualWalls(m, snapManualWalls(manualWalls));
     const manualDoors = R.rDoors.current.filter(x => !x.id.startsWith('td_'));
     const manualLights = R.rLights.current.filter(l => !l.id.startsWith('tl_'));
     let walls = manualWalls, doors = manualDoors, lights = manualLights;

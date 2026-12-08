@@ -709,7 +709,9 @@ function fogStatic(solid: NonNullable<TileLive['solid']>, rooms: Room[]): FogSta
   const ALWAYS = -2;
   const idx = new Int32Array(cols * rows).fill(-1);
   const cells: FogCell[] = [];
-  let frontier: number[] = [];
+  // 1) Caselles sòlides amb terra al voltant: punts del terra del davant i sales d'aquests punts.
+  const cand: { i: number; x: number; y: number; pts: number[]; ids: string[]; face: boolean }[] = [];
+  const always = new Uint8Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     if (!S(c, r)) continue;
     const x = c * TILE, y = r * TILE, pts: number[] = [];
@@ -727,24 +729,47 @@ function fogStatic(solid: NonNullable<TileLive['solid']>, rooms: Room[]): FogSta
     if (!pts.length) continue;
     const i = r * cols + c;
     const ids = new Set<string>();
-    let always = false;
+    let out = false;
     for (let k = 0; k < pts.length; k += 2) {
       const rm = roomAt(rooms, pts[k], pts[k + 1]);
-      if (!rm) { always = true; break; }
+      if (!rm) { out = true; break; }
       ids.add(rm.id);
     }
-    frontier.push(i);
-    if (always) { idx[i] = ALWAYS; continue; }
-    idx[i] = cells.length;
-    const face = !S(c, r + 1) && !!roomAt(rooms, x + TILE / 2, y + TILE * 0.75);
-    cells.push({ i, x, y, h: face ? TILE / 2 : TILE, pts, rooms: [...ids], parent: -1 });
+    if (out) { always[i] = 1; continue; }
+    cand.push({ i, x, y, pts, ids: [...ids], face: !S(c, r + 1) && !!roomAt(rooms, x + TILE / 2, y + TILE * 0.75) });
+  }
+  // 2) Contorn de l'edifici: dues caselles que es veuen sempre i que es toquen en diagonal sempre estan
+  //    unides per una altra (la paret fa la volta per la cantonada). Si l'altra cantonada del quadrat
+  //    és terra, la casella sòlida que les uneix també es veu sempre: abans quedava a la foscor i, a la
+  //    vora de la llum, mig descoberta entre dues parets que es veien senceres. Es repeteix per si una
+  //    cantonada nova en fa aparèixer una altra.
+  const AL = (c: number, r: number) => c >= 0 && r >= 0 && c < cols && r < rows && always[r * cols + c] === 1;
+  for (let pass = 0; pass < 4; pass++) {
+    let added = 0;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const i = r * cols + c;
+      if (always[i] || !S(c, r)) continue;
+      for (const [dc, dr] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+        // Veïnes de costat (c+dc, r) i de dalt/baix (c, r+dr), diagonals entre elles; l'altra
+        // cantonada del quadrat és (c+dc, r+dr).
+        if (AL(c + dc, r) && AL(c, r + dr) && !S(c + dc, r + dr)) { always[i] = 1; added++; break; }
+      }
+    }
+    if (!added) break;
+  }
+  let frontier: number[] = [];
+  for (let i = 0; i < cols * rows; i++) if (always[i]) idx[i] = ALWAYS;
+  for (const cd of cand) {
+    if (always[cd.i]) continue;
+    idx[cd.i] = cells.length;
+    cells.push({ i: cd.i, x: cd.x, y: cd.y, h: cd.face ? TILE / 2 : TILE, pts: cd.pts, rooms: cd.ids, parent: -1 });
+    frontier.push(cd.i);
   }
   // Parets gruixudes: les caselles de dins fan el que faci la veïna tapada més propera que toca terra.
   // Les que es veuen sempre (cara a fora) NO s'hi propaguen: abans, la casella del mig d'un mur de
   // tres anava a la que arribava primer per ordre de lectura (la de dalt o l'esquerra), i des de
   // fora es veien trossos de mur ficats cap a dins (dents) que no seguien les sales. Ara del mur que
   // dona a fora només se'n veu la capa de fora; el gruix és de la foscor de dins.
-  frontier = frontier.filter(i => idx[i] !== ALWAYS);
   for (let d = 0; d < FOG_DEPTH && frontier.length; d++) {
     const next: number[] = [];
     for (const i of frontier) {

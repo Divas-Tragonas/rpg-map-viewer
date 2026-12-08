@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.62 — Contorn de l'edifici continu i cap sala on no toca
+- Pantalla de jugador: dues parets del contorn de fora que es toquen en diagonal sempre queden unides per la casella de la cantonada, que ara també es veu sempre. Abans quedava a la foscor i, a la vora de la llum, mig descoberta entre dues parets que es veien senceres
+- Mapa de caselles: les parets dibuixades a mà que no parteixen cap sala es treuen. Unes repetien una paret de les caselles i les altres passaven per dins del mur (al costat de la Torre Oso Lechuza i a dalt de la Sala 24), on tancaven blocs de paret. Amb una casella pintada a prop, un d'aquests blocs passava a ser una «sala» sense cap sentit, i en eliminar-la en sortia una altra. Al castell queden 34 de les 373 parets a mà, les que parteixen sales, i les sales no canvien
+- Cap canvi a la API
+
 ### v5.61 — Sales fosques més fines: revelat suau, portes que s'enfosqueixen i sales que s'eliminen
 - Pantalla de jugador: el que es descobreix ja no salta d'un fotograma a l'altre. Les parets, la sala on entres i la llum que passa per una porta apareixen amb un esvaïment curt (mig segon), i el que torna a la memòria s'hi apaga igual. No ensenya mai res que el fotograma d'ara no ensenyi, i mentre la càmera es mou no s'aplica
 - Les portes ja no semblen il·luminades tota l'estona: una porta vista que torna a quedar a la foscor s'enfosqueix com el terra de la memòria, i també el muntant de dalt (abans surava ple de llum damunt de la paret tapada). Les portes també s'esvaeixen en sortir i en tornar a la foscor
