@@ -8,7 +8,8 @@ import path from 'node:path';
  * `recordings/<id>/` dins del projecte (fora de git), per analitzar-les després.
  * `POST ?id=<gravació>&kind=video|log|file&name=<fitxer>` amb el cos en brut: `video` i `log`
  * s'afegeixen al final del fitxer; `file` el crea (o el substitueix).
- * Només funciona amb el servidor del PC (`npm run dev`): en un desplegament sense disc, error.
+ * Només funciona amb el servidor del PC (`npm run dev`). En un desplegament sense disc (Vercel)
+ * respon 501 `no-disk` i el tracker desa la gravació al mateix aparell (v5.58, `recorder.ts`).
  */
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -21,6 +22,7 @@ export async function POST(request: NextRequest) {
   if (!SAFE.test(id) || !SAFE.test(name) || name.startsWith('.') || !['video', 'log', 'file'].includes(kind)) {
     return Response.json({ error: 'paràmetres' }, { status: 400 });
   }
+  if (process.env.VERCEL) return Response.json({ error: 'no-disk' }, { status: 501 });
   const dir = path.join(process.cwd(), 'recordings', id);
   const buf = Buffer.from(await request.arrayBuffer());
   try {

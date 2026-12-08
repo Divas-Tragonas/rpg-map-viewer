@@ -345,14 +345,28 @@ sintètic en perspectiva i girat 180°: error < 1 px.
   `FIG_HIDE`/`FIG_PLACE`/`FIG_SNAP_WANT`/`FIG_CALIB` per a ella mateixa; cap al tracker, del `STATE`/`STRUCT` només els
   camps que li calen (sense retrats ni parets, cada 100 ms), `TOKEN_RELAY`, el seu `VIEWPORT` i les fotos (`FIG_SNAP`
   en JPEG). Mentre no hi ha cap tracker connectat no envia res. El pont és a la memòria del procés de Next
-  (`globalThis`): **no funciona en un desplegament sense servidor** (Vercel), només amb el PC fent de servidor.
+  (`globalThis`). Al PC (`npm run dev` / `dev:iphone`) és un sol procés i sempre va bé. **A Vercel** (https sense
+  certificat a acceptar: la primera prova de debò amb l'iPhone, v5.57, s'hi va fer i connectava) només funciona mentre
+  el tracker i la pantalla de figures caiguin a la mateixa instància de la funció: no està garantit.
 - **Mòbil**: disseny en columna amb el vídeo fix a dalt (`@media (max-width: 860px)`), botons i textos més grans amb
   pantalla tàctil (`pointer: coarse`), camps a 16 px (Safari no fa zoom), `touch-action: none` en ajustar cantonades.
+  ⚠️ `globals.css` posa `overflow: hidden` a `html, body` (el DM és a pantalla completa): la pàgina del tracker **ha de
+  fer de contenidor de desplaçament ella mateixa** (`.trk { height: 100dvh; overflow-y: auto }`). Sense, a l'iPhone no
+  es podia baixar (v5.58). Al mòbil la capçalera se'n va en baixar i el vídeo queda fix a dalt, amb el temps de gravació
+  i «⚑» a sobre.
 - ⚠️ **No provat encara en un iPhone de debò** (el navegador de proves no obre la càmera ni accepta el certificat):
   provat el pont pel 3443 amb `curl`, el tracker remot per la IP del PC i tot el flux amb una càmera simulada.
 
-### Gravació per analitzar partides (`lib/tracker/recorder.ts`, `/api/tracker/rec`, v5.57)
-«● Gravar» (a dalt) desa al PC, a `recordings/<data_hora>/` (fora de git): `video.mp4`/`.webm` (la càmera,
+### Gravació per analitzar partides (`lib/tracker/recorder.ts`, `/api/tracker/rec`, v5.57–v5.58)
+**On es desa**: en començar es prova de desar `meta.json` al servidor (4 s). Si el servidor del PC respon → al PC. Si no
+(Vercel no té disc: la ruta hi respon 501 `no-disk`), **al mateix aparell** (IndexedDB `rpg_tracker_rec`, vídeo a
+1,5 Mbps). En aturar, «Enviar o desar» obre el menú de compartir del mòbil amb dos fitxers: `video-<id>.mp4` (els
+trossos del vídeo enganxats) i `dades-<id>.jsonl` (el registre tal qual i, una per línia, `meta.json` i les captures:
+`{"file":"img-123.jpg","b64":"…"}`). El pas «Jugar» llista les gravacions que queden a l'aparell («Preparar» →
+«Enviar», «Esborrar»): el menú de compartir s'ha d'obrir amb un toc, per això cal preparar-les abans. Si el servidor del
+PC deixa de respondre a mitja gravació, la resta es desa a l'aparell.
+
+Al PC, «● Gravar» desa a `recordings/<data_hora>/` (fora de git): `video.mp4`/`.webm` (la càmera,
 `MediaRecorder` a trossos de 2 s, 3 Mbps), `meta.json` (versió, ajustos, càmera, jugadors, pantalles, graella),
 `log.jsonl` i imatges. Al registre, `t` = ms des de l'inici del vídeo i `k` = tipus:
 - `f` (cada fotograma processat): `ms` de procés, `fg` (fracció de primer pla dins del tauler), `ch` (canvi de pantalla

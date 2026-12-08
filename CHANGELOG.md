@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.58 — Tracker a l'iPhone: es pot baixar i gravar
+- La pàgina del tracker ja es pot desplaçar a l'iPhone (abans no es movia). Al mòbil la capçalera puja en baixar i el vídeo queda fix a dalt, més petit, amb el temps de gravació i «⚑» a sobre
+- Els avisos ja no ocupen la part fixa del vídeo: van a sobre dels passos
+- Gravar des de Vercel (o sense el servidor del PC) ara funciona: la gravació es desa al mateix mòbil i, en aturar-la, «Enviar o desar» la passa al menú de compartir (vídeo + fitxer de dades). Al pas «Jugar» hi ha la llista de gravacions del mòbil per enviar-les o esborrar-les
+- Cap canvi a la API
+
 ### v5.57 — Tracker per passos, gravació i iPhone de càmera
 - La pàgina del tracker (`/tracker`) ara va per 5 passos: Connexió, Càmera, Tauler, Figuretes i Jugar. Mostra sempre el primer que falta, i el que és de detall queda plegat a «Avançat»
 - «Preparar el tauler» ho fa tot d'un cop, sense figuretes: la pantalla de figures es posa negra, blanca i amb un quadrat a dues cantonades, i el tracker troba sol el monitor i quina cantonada és la de dalt (també amb la càmera girada). Després fixa l'exposició i aprèn el tauler buit. Ja no cal clicar les 4 cantonades ni girar l'orientació

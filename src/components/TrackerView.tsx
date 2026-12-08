@@ -18,7 +18,7 @@ import { type BoardRegion, ScreenModel, boardRegion, protectBaseLike, warpSnap }
 import { assignBlobs, blendLook, describe, LOOK_MATURE, shapeBlobs } from '@/lib/tracker/shape';
 import type { Look } from '@/lib/tracker/shape';
 import { findScreenQuad, lumOf, markerAt, orderCorners } from '@/lib/tracker/autoCalib';
-import { type RecStatus, TrackerRecorder } from '@/lib/tracker/recorder';
+import { type RecStatus, TrackerRecorder, deleteDeviceRecording, exportDeviceRecording, listDeviceRecordings, shareFiles } from '@/lib/tracker/recorder';
 import type { LinkMsg } from '@/lib/tracker/link';
 import type { Blob, Track } from '@/lib/tracker/detect';
 import type { TurnState } from '@/types';
@@ -359,7 +359,12 @@ export function TrackerView() {
   /** Clicar una base agafa el seu color (només a «Avançat», perquè un toc no ho espatlli). */
   const [pickColor, setPickColor] = useState(false);
   const recRef = useRef(new TrackerRecorder());
-  const [rec, setRec] = useState<RecStatus>({ on: false, id: '', secs: 0, mb: 0, error: '', dir: '' });
+  const [rec, setRec] = useState<RecStatus>({ on: false, id: '', secs: 0, mb: 0, error: '', dir: '', sink: '' });
+  /** Gravacions desades en aquest aparell (v5.58: quan el servidor no pot desar, p. ex. a Vercel). */
+  const [devRecs, setDevRecs] = useState<{ id: string; mb: number }[]>([]);
+  /** Gravació de l'aparell a punt per enviar (el menú de compartir s'ha d'obrir amb un toc). */
+  const [exported, setExported] = useState<{ id: string; files: File[] } | null>(null);
+  const [recBusy, setRecBusy] = useState('');
   const recImgAtRef = useRef(0);
   const recSnapRef = useRef({ seq: -1, t: 0 });
   const worldSigRef = useRef('');
@@ -1444,7 +1449,19 @@ export function TrackerView() {
   // ── Gravació ──
   const toggleRec = useCallback(async () => {
     const R = recRef.current;
-    if (R.on) { setRec(await R.stop()); return; }
+    if (R.on) {
+      setRecBusy('Desant…');
+      const st = await R.stop();
+      setRec(st);
+      if (st.sink === 'device') {
+        try { setExported({ id: st.id, files: await exportDeviceRecording(st.id) }); } catch (e) { setRec(r => ({ ...r, error: `No es pot preparar la gravació: ${(e as Error).message}` })); }
+        setDevRecs(await listDeviceRecordings());
+      }
+      setRecBusy('');
+      return;
+    }
+    setRecBusy('Preparant…');
+    setExported(null);
     const s = settingsRef.current, w = world.current, track = streamRef.current?.getVideoTracks()[0];
     worldSigRef.current = ''; recImgAtRef.current = 0; recSnapRef.current = { seq: -1, t: 0 };
     await R.start(streamRef.current, {
@@ -1458,12 +1475,24 @@ export function TrackerView() {
     const bg = bgRef.current;
     if (bg.ready && bg.mean && bg.w && bg.h) void pixelsJpeg(bg.w, bg.h, bg.mean, 3).then(b => { if (b) R.file('bg-0.jpg', b); });
     setRec(R.status());
+    setRecBusy('');
   }, [expo, link.kind, world]);
   useEffect(() => {
     if (!rec.on) return;
     const iv = setInterval(() => setRec(recRef.current.status()), 1000);
     return () => clearInterval(iv);
   }, [rec.on]);
+  useEffect(() => { void listDeviceRecordings().then(setDevRecs); }, []);
+  const prepareDev = useCallback(async (id: string) => {
+    setRecBusy('Preparant…');
+    try { setExported({ id, files: await exportDeviceRecording(id) }); } catch (e) { setRec(r => ({ ...r, error: `No es pot preparar la gravació: ${(e as Error).message}` })); }
+    setRecBusy('');
+  }, []);
+  const deleteDev = useCallback(async (id: string) => {
+    await deleteDeviceRecording(id);
+    setExported(x => (x?.id === id ? null : x));
+    setDevRecs(await listDeviceRecordings());
+  }, []);
   const [markFlash, setMarkFlash] = useState(false);
   const markNow = useCallback(() => {
     recRef.current.log('mark');
@@ -1565,7 +1594,7 @@ export function TrackerView() {
   };
 
   return (
-    <div className="trk" style={{ minHeight: '100vh', background: C.bg, color: C.text, fontSize: FS.md, fontFamily: 'system-ui, sans-serif' }}>
+    <div className="trk" style={{ background: C.bg, color: C.text, fontSize: FS.md, fontFamily: 'system-ui, sans-serif' }}>
       <style>{TRK_CSS}</style>
       <header className="trk-head">
         <h1 style={{ fontFamily: FONT_SERIF, fontSize: 22, margin: 0, color: C.bright }}>Figuretes</h1>
@@ -1579,31 +1608,16 @@ export function TrackerView() {
             <Button size="sm" variant="tint" color={C.warn} onClick={markNow} title="Marca aquest moment al registre per trobar-lo després">
               {markFlash ? '✓ Marcat' : '⚑ Ha fallat ara'}
             </Button>
-            <Button size="sm" onClick={() => void toggleRec()}>Aturar</Button>
+            <Button size="sm" disabled={!!recBusy} onClick={() => void toggleRec()}>{recBusy || 'Aturar'}</Button>
           </>
         ) : (
-          <Button size="sm" variant="secondary" disabled={!running} onClick={() => void toggleRec()}
-            title="Grava el vídeo de la càmera i tot el que fa el programa, per analitzar-ho després">● Gravar</Button>
+          <Button size="sm" variant="secondary" disabled={!running || !!recBusy} onClick={() => void toggleRec()}
+            title="Grava el vídeo de la càmera i tot el que fa el programa, per analitzar-ho després">{recBusy || '● Gravar'}</Button>
         )}
       </header>
 
       <div className="trk-body">
         <div className="trk-video">
-          {error && <Notice color={C.enemy}>{error}</Notice>}
-          {rec.error && <Notice color={C.warn}>{rec.error}</Notice>}
-          {!rec.on && rec.id && !rec.error && <Notice color={C.ok}>Gravació desada al PC: <code>{rec.dir}</code></Notice>}
-          {recol && (
-            <Notice color={C.warn}>
-              <b>Recol·locació</b>: poseu cada figureta a sobre de la seva rodona. Mentrestant no es mou cap token.{' '}
-              {recolOff.length > 0
-                ? <>Falten: {recolOff.map(id => players.find(p => `pl_${p.id}` === id)?.name ?? id).join(', ')}.</>
-                : <>Totes al seu lloc.</>}
-              <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
-                <Button size="sm" onClick={syncAll} title="Al revés: els tokens van on són ara les figuretes">Posar els tokens on són</Button>
-                <Button size="sm" variant="ghost" onClick={() => setRecol(false)}>Ja està</Button>
-              </div>
-            </Notice>
-          )}
           {calibrating !== null && (
             <Notice color={C.accent}>
               Calibratge a mà: toca la cantonada <b>{calibrating + 1} de 4</b>, la de <b>{CORNER_NAMES[calibrating]}</b> de la imatge del monitor.{' '}
@@ -1634,6 +1648,13 @@ export function TrackerView() {
                 La càmera és aturada (pas «Càmera»).
               </div>
             )}
+            {rec.on && (
+              <div onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}
+                style={{ position: 'absolute', left: 6, top: 6, display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(0,0,0,0.6)', borderRadius: RADIUS.md, padding: '2px 4px 2px 8px' }}>
+                <span style={{ color: C.enemy, fontWeight: 700, fontSize: FS.sm }}>● {mmss(rec.secs)}</span>
+                <Button size="sm" variant="tint" color={C.warn} onClick={markNow}>{markFlash ? '✓' : '⚑'}</Button>
+              </div>
+            )}
             {prep.busy && (
               <div style={{ position: 'absolute', left: 8, right: 8, bottom: 8, background: 'rgba(0,0,0,0.7)', color: '#fff', padding: '6px 10px', borderRadius: RADIUS.md, fontSize: FS.sm }}>
                 {prep.msg} No toquis el tauler.
@@ -1647,6 +1668,31 @@ export function TrackerView() {
         </div>
 
         <div className="trk-panel">
+          {error && <Notice color={C.enemy}>{error}</Notice>}
+          {rec.error && <Notice color={C.warn}>{rec.error}</Notice>}
+          {!rec.on && rec.id && rec.sink === 'server' && <Notice color={C.ok}>Gravació desada al PC: <code>{rec.dir}</code></Notice>}
+          {!rec.on && exported && (
+            <Notice color={C.ok}>
+              Gravació <b>{exported.id}</b> desada en aquest aparell ({Math.round(exported.files.reduce((a, f) => a + f.size, 0) / 1e5) / 10} MB).
+              Envia-la o desa-la a Fitxers i passa-la a Claude (el vídeo i el fitxer de dades).
+              <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                <Button size="sm" variant="primary" onClick={() => void shareFiles(exported.files)}>Enviar o desar</Button>
+                <Button size="sm" variant="ghost" onClick={() => setExported(null)}>Tancar</Button>
+              </div>
+            </Notice>
+          )}
+          {recol && (
+            <Notice color={C.warn}>
+              <b>Recol·locació</b>: poseu cada figureta a sobre de la seva rodona. Mentrestant no es mou cap token.{' '}
+              {recolOff.length > 0
+                ? <>Falten: {recolOff.map(id => players.find(p => `pl_${p.id}` === id)?.name ?? id).join(', ')}.</>
+                : <>Totes al seu lloc.</>}
+              <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                <Button size="sm" onClick={syncAll} title="Al revés: els tokens van on són ara les figuretes">Posar els tokens on són</Button>
+                <Button size="sm" variant="ghost" onClick={() => setRecol(false)}>Ja està</Button>
+              </div>
+            </Notice>
+          )}
           <nav className="trk-steps">
             {STEPS.map(([id, label], k) => (
               <button key={id} type="button" onClick={() => setStepSel(id)} className={id === step ? 'on' : ''}
@@ -1759,8 +1805,23 @@ export function TrackerView() {
                 Si el DM mou el tauler, la pantalla de figures diu on posar cada figureta.
               </div>
               <div className="trk-help">
-                <b>Gravar</b> (a dalt) desa al PC el vídeo de la càmera i tot el que fa el programa. Si veus una errada, prem «⚑ Ha fallat ara»: queda marcada per trobar-la després.
+                <b>Gravar</b> (a dalt) desa el vídeo de la càmera i tot el que fa el programa: al PC si el tracker s&apos;ha obert des del PC, si no en aquest aparell
+                (en acabar, «Enviar o desar»). Si veus una errada, prem «⚑ Ha fallat ara»: queda marcada per trobar-la després.
               </div>
+              {devRecs.length > 0 && !rec.on && (
+                <div className="trk-list">
+                  <div style={{ fontSize: FS.sm, color: C.dim }}>Gravacions en aquest aparell</div>
+                  {devRecs.map(r => (
+                    <div key={r.id} className="trk-prow">
+                      <span style={{ flex: 1, fontSize: FS.sm }}>{r.id} · {r.mb} MB</span>
+                      {exported?.id === r.id
+                        ? <Button size="sm" variant="primary" onClick={() => void shareFiles(exported.files)}>Enviar</Button>
+                        : <Button size="sm" disabled={!!recBusy} onClick={() => void prepareDev(r.id)}>Preparar</Button>}
+                      <Button size="sm" variant="ghost" onClick={() => { if (window.confirm(`Esborrar la gravació ${r.id} d’aquest aparell?`)) void deleteDev(r.id); }}>Esborrar</Button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </Panel>
           )}
 
@@ -1910,6 +1971,7 @@ export function TrackerView() {
 
 /** Disseny per passos (v5.57): al PC, vídeo a l'esquerra i passos a la dreta; al mòbil, un sota l'altre amb el vídeo fix a dalt. */
 const TRK_CSS = `
+.trk{height:100vh;height:100dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .trk-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid ${C.border};background:${C.panel};position:sticky;top:0;z-index:5}
 .trk-body{display:flex;gap:14px;padding:12px;align-items:flex-start}
 .trk-video{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;position:sticky;top:60px}
@@ -1927,8 +1989,9 @@ ol.trk-help{padding-left:18px;display:flex;flex-direction:column;gap:4px}
 .trk-adv summary{cursor:pointer;color:${C.dim};font-size:${FS.sm}px;padding:6px 0}
 @media (max-width:860px){
   .trk-body{flex-direction:column;padding:8px;gap:10px}
-  .trk-video{width:100%;top:48px;z-index:4;background:${C.bg};padding-bottom:4px}
-  .trk-vbox{--maxh:42vh}
+  .trk-head{position:static}
+  .trk-video{width:100%;top:0;z-index:4;background:${C.bg};padding:4px 0}
+  .trk-vbox{--maxh:34vh}
   .trk-panel{width:100%}
   .trk-head h1{font-size:18px!important}
 }
