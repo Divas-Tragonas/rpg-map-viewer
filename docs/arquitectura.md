@@ -69,7 +69,7 @@ src/
 │   ├── page.tsx            # → <DMView />
 │   ├── player/page.tsx     # → <PlayerView />
 │   ├── expositor/page.tsx  # Visor local per a un monitor de recanvi (no sincronitzat)
-│   └── tracker/page.tsx    # → <TrackerView /> (figuretes físiques amb càmera: `lib/tracker/detect.ts` detecció, `lib/tracker/geometry.ts` càmera→mapa, `hooks/useTrackerSync.ts` connexió amb el DM)
+│   └── tracker/page.tsx    # → <TrackerView /> (figuretes físiques amb càmera: `lib/tracker/detect.ts` detecció, `lib/tracker/geometry.ts` càmera→mapa, `hooks/useTrackerSync.ts` connexió amb el DM; `lib/tracker/view.ts` ajustos i llindars de la pantalla, `components/tracker/TrackerParts.tsx` peces de la UI)
 ├── components/
 │   ├── DMView.tsx          # Component principal DM (estat + orquestració)
 │   ├── PlayerView.tsx      # Component jugador
@@ -109,6 +109,8 @@ src/
 ├── hooks/
 │   ├── useDMRefs.ts        # Tots els refs del DM (state mirrors + interaction)
 │   ├── useDMActions.ts     # Callbacks d'acció (càrrega del fons, BC, drag...)
+│   ├── useTurnSystem.ts    # Torns: començar/acabar el combat, passar torn i ronda, moviment que arriba del jugador o la figureta (v5.64)
+│   ├── useForcedMove.ts    # Empènyer i estirar: previsualització, aplicar-ho i cua de pop-ups de dany (v5.64)
 │   ├── useAutosave.ts      # Desat automàtic periòdic de la partida (IndexedDB)
 │   ├── useEnemyGrouping.ts # Agrupació dels enemics de la BD i grups plegats (recordat a localStorage)
 │   ├── useStoredFlag.ts    # Sí/no de la UI recordat a localStorage sense error d'hidratació (lateral plegat)
@@ -196,6 +198,8 @@ DMView (component React)
 ├── useState (UI state)             →  pos, zoom, players, libEnemies...
 ├── useDMRefs() → R                 →  tots els refs (mirrors + interaction)
 ├── useDMActions(R, setters) → A    →  callbacks (loadBg, broadcastState...)
+├── useTurnSystem(R, A + setters)   →  torns i moviment autoritzat del jugador
+├── useForcedMove(R, A + setters)   →  empènyer i estirar
 ├── useRafLoop(R, opts)             →  tick() + render phases (60fps)
 ├── useMouseHandlers(R, A, ...)     →  drag, pan, draw, calibre grid
 ├── useWheelZoom(R, A, ...)         →  zoom roda del ratolí

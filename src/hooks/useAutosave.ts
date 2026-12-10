@@ -1,6 +1,4 @@
 'use client';
-/* eslint-disable react-hooks/immutability -- `DMRefs` són contenidors mutables compartits
-   entre tots els hooks del DM: és el patró de tot el projecte (veure `useDMRefs`). */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { writeAutosave, type AutosaveBg } from '@/lib/autosave';
 import type { DMRefs } from './useDMRefs';

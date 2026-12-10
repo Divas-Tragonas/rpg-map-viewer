@@ -1,6 +1,6 @@
 'use client';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { CONDITIONS_BY_ID, SPELL_BY_TYPE, C, FS, RADIUS, BC_CHANNEL, WAND_CURSOR, AREA_SPELL_DATA, spellRangeFt, DEFAULT_SPEED_FT, tint, SHADOW, ELEMENTS_BY_ID, FORCED_PATH_SPEED } from '@/constants';
+import { CONDITIONS_BY_ID, SPELL_BY_TYPE, C, FS, RADIUS, BC_CHANNEL, WAND_CURSOR, AREA_SPELL_DATA, spellRangeFt, tint, SHADOW } from '@/constants';
 import { modeForTool, type DMMode } from '@/lib/dm-mode';
 import { peekUndo } from '@/lib/undo';
 import { tokenMenuFor } from '@/lib/token-menu';
@@ -23,17 +23,15 @@ import { clearExploredAt } from '@/lib/render/darkrooms';
 import { useDMRefs } from '@/hooks/useDMRefs';
 import { useCinematic } from '@/hooks/useCinematic';
 import { useDMActions } from '@/hooks/useDMActions';
+import { useTurnSystem } from '@/hooks/useTurnSystem';
+import { useForcedMove } from '@/hooks/useForcedMove';
 import { useRafLoop } from '@/hooks/useRafLoop';
 import { useMouseHandlers } from '@/hooks/useMouseHandlers';
 import { useWheelZoom } from '@/hooks/useWheelZoom';
 import { useKeyboardHandlers } from '@/hooks/useKeyboardHandlers';
 import { createSyncSocket } from '@/lib/ws';
-import { computeReachableCells, segmentBlocked, buildMovePath } from '@/lib/rooms/pathing';
-import { tileBlocker } from '@/lib/tilemap/render';
 import { TILE, usedBounds } from '@/lib/tilemap/model';
 import { camToView } from '@/lib/camera';
-import { effectiveWalls } from '@/lib/rooms/doors';
-import { forcedImpactStore, forcedMove, forcedMoveAll, forcedText, impactDice, type ForcedResult } from '@/lib/rules/forced-move';
 import { setForcedPreview } from '@/lib/render/forced';
 import { naturalInvisible, sightAdv } from '@/lib/rules/invisibility';
 import { ImportPanel } from '@/components/dm/ImportPanel';
@@ -60,9 +58,7 @@ import { SceneEnemiesPanel } from '@/components/dm/SceneEnemiesPanel';
 import { ShortcutsHelp } from '@/components/dm/ShortcutsHelp';
 import { ScrollArea } from '@/components/ui/ScrollArea';
 import { api, isApiConfigured } from '@/lib/api';
-import { activeKeys, budgetFor, firstActive, isTurnToken, nextActive } from '@/lib/turn';
-import { movementLimit } from '@/lib/rules/conditions';
-import { terrainCost } from '@/lib/rules/terrain';
+import { activeKeys, isTurnToken } from '@/lib/turn';
 import { useAutosave } from '@/hooks/useAutosave';
 import { useStoredFlag, useStoredString } from '@/hooks/useStoredFlag';
 import { useBoardFollow } from '@/hooks/useBoardFollow';
@@ -537,272 +533,12 @@ export function DMView() {
     setAutosaveMeta(null);
   }, []);
 
-  // ── Sistema per torns ──────────────────────────────────────────────────────
-  // Peus amb què arrenca un token en agafar el torn: la velocitat del jugador. Els
-  // enemics no tenen límit des de /player, així que un sentinella gran fa de "sense límit".
-  // La primitiva viu a `lib/turn.ts` perquè `useDMActions` la comparteix (veure removeFromTurn).
-  const _budgetFor = useCallback((id: number | string): number => budgetFor(id, R.rPlayers.current), [R]);
+  // ── Sistema per torns (veure `useTurnSystem`) ───────────────────────────────────
+  const {
+    startTurnCombat, endTurnCombat, advanceTurn, advanceRound, recoverTurn, reorderTurn,
+    handlePlayerTokenMove, acceptPhys, ignorePhys,
+  } = useTurnSystem(R, { setTurn, setPos, setPhysPending, _broadcastState, refreshUndo, tokensCmd, _record });
 
-  const _applyTurn = useCallback((t: TurnState) => {
-    // Cada canvi de torn fa caducar els moviments de combat de la pila (tornaven els peus del torn).
-    R.rTurnGen.current++;
-    R.rTurn.current = t; setTurn(t); _broadcastState({});
-    refreshUndo();
-  }, [R, _broadcastState, refreshUndo]);
-
-  const startTurnCombat = useCallback((includeIds: (number | string)[], groups: { id: string; name: string; ids: (number | string)[] }[] = []) => {
-    // `includeIds`: tots els participants en l'ordre de torn que ha triat el DM al diàleg d'iniciar
-    // (v5.42; abans s'hi afegien sempre tots els jugadors al davant). Dedup.
-    const order: (number | string)[] = [];
-    const seen = new Set<string>();
-    includeIds.forEach(id => {
-      const k = String(id);
-      if (!seen.has(k)) { seen.add(k); order.push(id); }
-    });
-    if (order.length === 0) return;
-    // Els grups triats juguen junts: els seus membres van contigus a la cua i comparteixen torn.
-    const together: Record<string, string> = {}, groupNames: Record<string, string> = {};
-    for (const g of groups) {
-      const keys = g.ids.map(String).filter(k => seen.has(k));
-      if (keys.length < 2) continue;
-      keys.forEach(k => { together[k] = g.id; });
-      groupNames[g.id] = g.name;
-    }
-    if (Object.keys(together).length) {
-      const placed = new Set<string>();
-      const sorted: (number | string)[] = [];
-      for (const id of order) {
-        const k = String(id);
-        if (placed.has(k)) continue;
-        const g = together[k];
-        if (!g) { placed.add(k); sorted.push(id); continue; }
-        for (const m of order) { const mk = String(m); if (together[mk] === g && !placed.has(mk)) { placed.add(mk); sorted.push(m); } }
-      }
-      order.splice(0, order.length, ...sorted);
-    }
-    const first = firstActive(order, R.rDefeated.current);
-    _applyTurn({
-      active: true, order, turnIndex: first, round: 1, activeRemainingFt: _budgetFor(order[first]),
-      ...(Object.keys(together).length ? { together, groupNames } : {}),
-    });
-    const nPl = order.filter(id => String(id).startsWith('pl_')).length;
-    logJournal('combat', `Comença el combat: ${nPl} jugadors i ${order.length - nPl} enemics`, { data: { started: true, players: nPl, foes: order.length - nPl } });
-  }, [R, _applyTurn, _budgetFor]);
-
-  const endTurnCombat = useCallback(() => {
-    _applyTurn({ active: false, order: [], turnIndex: 0, round: 1, activeRemainingFt: 0 });
-  }, [_applyTurn]);
-
-  const advanceTurn = useCallback(() => {
-    const t = R.rTurn.current;
-    if (!t.active || t.order.length === 0) return;
-    // Desa el saldo amb què deixa el torn el token actual (per poder recuperar-lo després).
-    const remaining = { ...(t.remaining ?? {}), [String(t.order[t.turnIndex])]: t.activeRemainingFt };
-    // Els tokens derrotats se salten: un enemic amb la X o un jugador a 0 de vida ja no
-    // juga, i abans calia passar-li el torn a mà (un clic buit per baixa i per ronda).
-    const { index: ni, wraps } = nextActive(t.order, t.turnIndex, R.rDefeated.current, t.together);
-    const round = t.round + wraps;
-    const rem = wraps > 0 ? {} : remaining;  // volta completa → nova ronda (neteja saldos)
-    _applyTurn({ ...t, turnIndex: ni, round, remaining: rem, activeRemainingFt: _budgetFor(t.order[ni]) });
-  }, [R, _applyTurn, _budgetFor]);
-
-  const advanceRound = useCallback(() => {
-    const t = R.rTurn.current;
-    if (!t.active || t.order.length === 0) return;  // salta els que queden i comença ronda nova
-    const first = firstActive(t.order, R.rDefeated.current);
-    _applyTurn({ ...t, turnIndex: first, round: t.round + 1, remaining: {}, activeRemainingFt: _budgetFor(t.order[first]) });
-  }, [R, _applyTurn, _budgetFor]);
-
-  // Recupera el torn d'un token anterior tal com l'havia deixat (saldo de peus inclòs). Desa
-  // abans el saldo del token actual perquè, en tornar cap endavant, es respecti el que li quedava.
-  const recoverTurn = useCallback((id: number | string) => {
-    const t = R.rTurn.current;
-    if (!t.active) return;
-    const idx = t.order.findIndex(o => String(o) === String(id));
-    if (idx < 0 || idx === t.turnIndex) return;
-    const remaining = { ...(t.remaining ?? {}), [String(t.order[t.turnIndex])]: t.activeRemainingFt };
-    const restored = remaining[String(id)] ?? _budgetFor(id);
-    _applyTurn({ ...t, turnIndex: idx, remaining, activeRemainingFt: restored });
-  }, [R, _applyTurn, _budgetFor]);
-
-  // Reordena la cua de torns (mode edició de la barra) mantenint actiu el mateix token.
-  const reorderTurn = useCallback((newOrder: (number | string)[]) => {
-    const t = R.rTurn.current;
-    if (!t.active) return;
-    const activeId = t.order[t.turnIndex];
-    const turnIndex = Math.max(0, newOrder.findIndex(o => String(o) === String(activeId)));
-    _applyTurn({ ...t, order: newOrder, turnIndex });
-  }, [R, _applyTurn]);
-
-  // Processa un TOKEN_MOVE rebut d'una pantalla de jugador (BC o WS). El DM és autoritat:
-  // valida el bloqueig manual i, si hi ha combat, que sigui el token del torn actiu i que el
-  // moviment no superi el saldo de peus (mateixa mètrica de disc que el clamp del drag). Si
-  // rebutja, retorna la posició autoritzada (TOKEN_RELAY) perquè el token torni al lloc a l'instant.
-  // `src: 'figureta'`: el mou una figureta física (`/tracker`). Si es rebutja, la figureta ja
-  // és allà i no pot rebotar: es desa com a moviment pendent (silueta + «Acceptar»/«Ignorar»).
-  // `force`: el DM accepta un moviment pendent; se salten les regles i no gasta peus.
-  const handlePlayerTokenMove = useCallback((id: number | string, x: number, y: number, opts: { src?: string; force?: boolean } = {}) => {
-    const sid = String(id);
-    if (!sid.startsWith('pl_')) return;
-    const fromFig = opts.src === 'figureta';
-    // ECO DEL MATEIX MOVIMENT: la pantalla de jugador envia cada TOKEN_MOVE pel
-    // BroadcastChannel **i** pel WebSocket, o sigui que una pantalla del mateix ordinador
-    // (amb la API engegada) el fa arribar DUES vegades. La segona còpia ja no mou res
-    // (rPos hi és), però abans esborrava el camí d'animació que acabava de fixar la
-    // primera → el token semblava teletransportar-se al DM. Descartar-la del tot també
-    // evita un TOKEN_RELAY i una entrada de rMoveHistory duplicats.
-    const prev = R.rPos.current[id];
-    if (prev && prev.x === x && prev.y === y) {
-      // Una figureta que torna a la casella del seu token (p. ex. després d'un rebuig): ja no
-      // hi ha res pendent, i es contesta perquè el tracker sàpiga que està bé.
-      if (fromFig) {
-        if (R.rPhysPending.current[sid]) setPhysPending(p => { const n = { ...p }; delete n[sid]; return n; });
-        const ok = { type: 'TOKEN_RELAY', id, x, y };
-        R.bcRef.current?.postMessage(ok);
-      }
-      return;
-    }
-    const bounceBack = (reason: string) => {
-      if (fromFig) setPhysPending(p => ({ ...p, [sid]: { x, y, reason, t: Date.now() } }));
-      const auth = R.rPos.current[id];
-      if (!auth) return;
-      const back = { type: 'TOKEN_RELAY', id, x: auth.x, y: auth.y };
-      R.bcRef.current?.postMessage(back);
-      R.wsRef.current?.send(JSON.stringify(back));
-    };
-    const turn = R.rTurn.current;
-    // Parets efectives: els trams de porta no bloquegen (per allà sí que es passa).
-    const walls = effectiveWalls(R.rWalls.current, R.rDoors.current);
-    // Mapa de caselles: paret, buit i porta tancada són caselles on no es pot entrar (la
-    // mateixa regla que pinta el rang del jugador, `tileBlocker`).
-    const blocked = tileBlocker(R.rTileLive.current, R.rDoors.current);
-    let consumedFt = 0;
-    if (!opts.force) {
-      const player = R.rPlayers.current.find(p => `pl_${p.id}` === sid);
-      if (player?.canMove === false) { bounceBack('té el moviment bloquejat'); return; }
-      // A 0 de vida el jugador no pot moure el token (fins recuperar-ne). El DM sí que pot
-      // (el seu drag no passa per aquesta via).
-      if (player && player.hpMax > 0 && player.hp <= 0) { bounceBack('és a 0 de vida'); return; }
-
-      if (turn.active && !isTurnToken(turn, sid)) { bounceBack('no és el seu torn'); return; }  // no és el seu torn
-      // Estats que limiten el moviment (Agafat, Retingut, Paralitzat… → 0; Tombat → meitat).
-      // Mateix `movementLimit` que fa servir el clamp del drag i la pintura del rang, perquè
-      // el jugador no vegi un rang que aquí li rebotem.
-      const limit = movementLimit(
-        turn.active ? turn.activeRemainingFt : (player?.speed ?? DEFAULT_SPEED_FT),
-        R.rConditions.current[sid],
-      );
-      if (limit.immobile) { bounceBack('un estat li impedeix moure\'s'); return; }
-      const gs = R.rGridSize.current;
-      if (gs > 0) {
-        const gox = ((R.rGridOriginX.current % gs) + gs) % gs;
-        const goy = ((R.rGridOriginY.current % gs) + gs) % gs;
-        const Rv = R.rTokenSizeOverride.current[id] ?? 22;
-        const cur = R.rPos.current[id] ?? { x, y };
-        const col = (px: number) => Math.floor((px + Rv - gox) / gs);
-        const row = (py: number) => Math.floor((py + Rv - goy) / gs);
-        if (turn.active) {
-          const cells = Math.max(0, Math.ceil(Math.hypot(col(x) - col(cur.x), row(y) - row(cur.y)) - 0.5));
-          consumedFt = cells * 5;
-          if (consumedFt > limit.ft + 0.001) { bounceBack(`li queden ${limit.ft} peus i en vol fer ${consumedFt}`); return; }
-        }
-        // Parets: la casella de destí ha de tenir camí transitable des de l'origen (mateix
-        // Dijkstra que el clamp/pintura del drag: no es travessa cap paret, cal una porta).
-        // En combat, el cost passa a ser el del CAMÍ (vorejar una paret cobra el desvium).
-        // Terreny difícil (cost doble): mateixa font que el drag del jugador (`terrainCost`).
-        const cost = terrainCost(R.rDifficult.current, gs, gox, goy);
-        if (walls.length > 0 || blocked || cost) {
-          const budgetFt = limit.ft;
-          const reach = computeReachableCells(walls, col(cur.x), row(cur.y), Math.max(0, Math.floor(budgetFt / 5)), { gs, gox, goy }, blocked, cost);
-          if (reach) {
-            const pathCost = reach.get(`${col(x) - col(cur.x)},${row(y) - row(cur.y)}`);
-            if (pathCost === undefined) { bounceBack('no hi arriba sense travessar una paret'); return; }
-            if (turn.active) consumedFt = Math.max(0, Math.ceil(pathCost - 0.5)) * 5;
-          }
-        }
-      } else if (walls.length > 0) {
-        // Sense grid: el tram directe entre centres no pot creuar cap paret.
-        const Rv = R.rTokenSizeOverride.current[id] ?? 22;
-        const cur = R.rPos.current[id] ?? { x, y };
-        if (segmentBlocked({ x: cur.x + Rv, y: cur.y + Rv }, { x: x + Rv, y: y + Rv }, walls)) { bounceBack('travessaria una paret'); return; }
-      }
-    }
-    // Moviment vàlid (o acceptat pel DM): el que hi hagués pendent d'aquest token ja no val.
-    if (R.rPhysPending.current[sid]) setPhysPending(p => { const n = { ...p }; delete n[sid]; return n; });
-
-    if (turn.active) {
-      // Desfeible amb Ctrl+Z fins que canviï el torn: torna la posició i els peus gastats.
-      const gen = R.rTurnGen.current;
-      const base = tokensCmd(`moviment de ${R.rPlayers.current.find(p => `pl_${p.id}` === sid)?.name ?? 'un jugador'}`, [sid]);
-      const ftBefore = turn.activeRemainingFt;
-      let ftAfter = ftBefore;
-      const setFt = (ft: number) => {
-        const t = R.rTurn.current; if (!t.active) return;
-        const nt = { ...t, activeRemainingFt: ft }; R.rTurn.current = nt; setTurn(nt);
-      };
-      _record({
-        ...base, alive: () => R.rTurnGen.current === gen,
-        undo() { ftAfter = R.rTurn.current.activeRemainingFt; setFt(ftBefore); base.undo(); },
-        redo() { setFt(ftAfter); base.redo(); },
-      });
-    }
-
-    // Animació de desplaçament a la pantalla del DM: el token recorre el camí real
-    // (vorejant les parets, forma d'L) o la línia recta si no n'hi ha, en lloc de saltar de
-    // cop de l'origen al destí — així el DM veu el moviment i per on ha passat. El camí es
-    // calcula des de la posició ANTERIOR, abans d'escriure la nova a rPos.
-    {
-      const from = R.rPos.current[id];
-      if (from) {
-        const Rv = R.rTokenSizeOverride.current[id] ?? 22;
-        const gsA = R.rGridSize.current;
-        const grid = gsA > 0
-          ? { gs: gsA, gox: ((R.rGridOriginX.current % gsA) + gsA) % gsA, goy: ((R.rGridOriginY.current % gsA) + gsA) % gsA }
-          : { gs: 0, gox: 0, goy: 0 };
-        const pts = buildMovePath(from, { x, y }, { walls, grid, R: Rv, straightFallback: true, blocked });
-        if (pts) {
-          R.rMovePath.current[sid] = { pts, t: 0 };
-          // Ancorar ja la posició visual a l'origen: `renderRooms` (que hi centra la llum)
-          // corre ABANS de `renderPlayerTokens`, i sense això el primer frame il·luminaria
-          // el destí abans que el token hi arribi.
-          R.visualPosRef.current[sid] = { ...from };
-        } else {
-          delete R.rMovePath.current[sid];
-        }
-      }
-    }
-
-    const np = { ...R.rPos.current, [id]: { x, y } };
-    R.rPos.current = np; setPos(np);
-
-    // Relay d'un sol token a la resta de pantalles de jugador: s'envia SEMPRE (també en
-    // combat) i ABANS del STATE, perquè cada pantalla animi el token vorejant les parets
-    // (forma d'L) des de la posició antiga. El STATE (en combat) reajusta rPos/saldo però
-    // no toca el camí ja fixat.
-    const relay = { type: 'TOKEN_RELAY', id, x, y };
-    R.bcRef.current?.postMessage(relay);
-    R.wsRef.current?.send(JSON.stringify(relay));
-
-    if (turn.active) {
-      // Descompta el saldo i propaga pos + saldo a totes les pantalles amb un STATE
-      // (la font autoritzada de rPos, així el disc del jugador s'encongeix i res salta).
-      if (consumedFt > 0) {
-        const nt = { ...turn, activeRemainingFt: Math.max(0, turn.activeRemainingFt - consumedFt) };
-        R.rTurn.current = nt; setTurn(nt);
-      }
-      _broadcastState({});
-    }
-  }, [R, _broadcastState, setPhysPending]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Moviments pendents de les figuretes: el DM decideix.
-  const acceptPhys = useCallback((sid: string) => {
-    const p = R.rPhysPending.current[sid];
-    if (!p) return;
-    handlePlayerTokenMove(sid, p.x, p.y, { force: true });
-  }, [R, handlePlayerTokenMove]);
-  const ignorePhys = useCallback((sid: string) => {
-    setPhysPending(p => { const n = { ...p }; delete n[sid]; return n; });
-  }, [setPhysPending]);
 
   // Embolcalls que refresquen el menú contextual de sala al moment (sense re-seleccionar).
   const handleSetRoomDark = useCallback((id: string, dark: boolean) => {
@@ -996,7 +732,7 @@ export function DMView() {
     defeated, gridVisible, gridSize, gridSnap, gridAutoSize, tokenSizeOverride,
     gridLineWidth, gridOriginX, gridOriginY, gridCalibrating, enemyHighlight, highlightLocked,
     selectedToken, contextMenu, activeSpells,
-  ]); // eslint-disable-line react-hooks/exhaustive-deps
+  ]);
 
   // ── Enemy highlight timer ──────────────────────────────────────────────────
   useEffect(() => {
@@ -1218,99 +954,9 @@ export function DMView() {
     return naturalInvisible(en ? monsterForEnemy(en) : null);
   };
 
-  // ── Moviment forçat: empènyer i estirar (v5.44) ─────────────────────────────
-  // Pop-ups de dany en cua: el cop per estampar-se (regla de la casa) pot afectar dos tokens alhora.
-  const damageQueueRef = useRef<import('@/types').DamagePrompt[]>([]);
-  const queueDamage = useCallback((p: import('@/types').DamagePrompt) => {
-    setDamagePrompt(cur => { if (cur) { damageQueueRef.current.push(p); return cur; } return p; });
-  }, []);
-  const closeDamage = useCallback(() => { setDamagePrompt(damageQueueRef.current.shift() ?? null); }, []);
-  /** Capsa d'un token a la finestra (per col·locar-hi un pop-up al costat). */
-  const anchorOf = useCallback((key: string) => {
-    const s = tokenSlots(R, false).find(x => x.key === key);
-    if (!s) return null;
-    const a = mapToClient(R, { x: s.x - s.R, y: s.y - s.R }), z = mapToClient(R, { x: s.x + s.R, y: s.y + s.R });
-    return a && z ? { l: a.x, t: a.y, r: z.x, b: z.y } : null;
-  }, [R]);
-  /** Geometria per al moviment forçat: graella, parets efectives, objectes sòlids i zones. */
-  const forcedBase = useCallback(() => {
-    const g = gridOf(R.rGridSize.current, R.rGridOriginX.current, R.rGridOriginY.current);
-    if (!g) return null;
-    return {
-      grid: g, slots: tokenSlots(R, false),
-      walls: effectiveWalls(R.rWalls.current, R.rDoors.current),
-      blocked: tileBlocker(R.rTileLive.current, R.rDoors.current),
-      zones: R.rPaintedZones.current,
-    };
-  }, [R]);
-  /** Mou els tokens empesos o estirats: animació ràpida, un sol pas de desfer, avisos i historial. */
-  const applyForced = useCallback((results: ForcedResult[], label: string) => {
-    const moved = results.filter(r => r.movedFt > 0);
-    if (moved.length) {
-      _recordTokens(label, moved.map(r => r.key));
-      const np = { ...R.rPos.current };
-      for (const r of moved) {
-        const isPl = r.key.startsWith('pl_');
-        const Rv = isPl ? (R.rTokenSizeOverride.current[r.key] ?? 22) : 0;
-        const from = R.rPos.current[r.key] ?? { x: r.from.x - Rv, y: r.from.y - Rv };
-        const to = { x: r.to.x - Rv, y: r.to.y - Rv };
-        np[r.key] = to;
-        R.rMovePath.current[r.key] = { pts: [{ ...from }, to], t: 0, speed: FORCED_PATH_SPEED };
-        R.visualPosRef.current[r.key] = { ...from };
-        if (isPl) {
-          const relay = { type: 'TOKEN_RELAY', id: r.key, x: to.x, y: to.y, fast: true };
-          R.bcRef.current?.postMessage(relay);
-          R.wsRef.current?.send(JSON.stringify(relay));
-        }
-      }
-      R.rPos.current = np; setPos(np);
-      _broadcastState({});
-    }
-    const impact = forcedImpactStore.get();
-    for (const r of results) {
-      const name = tokNameOf(r.key);
-      const zoneTxt = r.zones.length ? ` · entra a ${r.zones.map(z => `la zona de ${(ELEMENTS_BY_ID.get(z)?.label ?? z).toLowerCase()}`).join(' i ')}` : '';
-      const txt = `${forcedText(r, name, tokNameOf)}${zoneTxt}`;
-      logCombat(txt, 'effect');
-      if (r.stop?.kind === 'wall' || r.stop?.kind === 'creature' || r.zones.length) notify(txt, 'info');
-      const dice = impact ? impactDice(r) : null;
-      if (dice) {
-        const hit = (key: string, what: string) => {
-          const anchor = anchorOf(key);
-          if (anchor) queueDamage({ targetKey: key, label: what, anchor, damageType: 'bludgeoning', rolls: [{ dice, type: 'bludgeoning' }] });
-        };
-        hit(r.key, r.stop?.kind === 'wall' ? 'Cop contra la paret' : `Xoc amb ${r.stop?.who ? tokNameOf(r.stop.who) : 'una criatura'}`);
-        if (r.stop?.kind === 'creature' && r.stop.who) hit(r.stop.who, `Xoc amb ${name}`);
-      }
-    }
-  }, [R, _recordTokens, _broadcastState, setPos, notify, logCombat, anchorOf, queueDamage]); // eslint-disable-line react-hooks/exhaustive-deps
-  /** Resultats d'una empenta de diversos afectats (o `null` sense graella). */
-  const planForced = useCallback((keys: string[], origin: import('@/types').Point, ft: number, casterKey?: string) => {
-    const base = forcedBase();
-    if (!base) return null;
-    return forcedMoveAll(keys, { ...base, origin, ft, casterKey });
-  }, [forcedBase]);
-  /** Fletxes de la previsualització a partir d'uns resultats. */
-  const forcedArrows = useCallback((rs: ForcedResult[]) => rs.map(r => {
-    const s = tokenSlots(R, false).find(x => x.key === r.key);
-    return { from: r.from, to: r.to, R: s?.R ?? 20, blocked: !!r.stop && r.stop.kind !== 'caster' && r.movedFt < r.wantedFt, label: r.movedFt < r.wantedFt && r.stop && r.stop.kind !== 'caster' ? `${r.movedFt} de ${r.wantedFt} ft` : `${r.movedFt} ft` };
-  }), [R]);
-
-  /** Menú del token → «Moure a la força»: el ratolí tria la direcció (fletxa i silueta), el clic l'aplica. */
-  const startForced = useCallback((key: string, ft: number) => {
-    if (!gridOf(R.rGridSize.current, R.rGridOriginX.current, R.rGridOriginY.current)) { notify('Per moure a la força cal la graella (les distàncies es mesuren en caselles).', 'warn'); return; }
-    R.rAreaPlacementPending.current = null; R.rAttackPending.current = null; R.rSpellPreview.current = null;
-    R.rForcedPending.current = { key, ft };
-  }, [R, notify]);
-  const forcedAim = useCallback((p: import('@/types').Point, commit: boolean) => {
-    const pend = R.rForcedPending.current;
-    const base = pend ? forcedBase() : null;
-    if (!pend || !base) { R.rForcedPending.current = null; setForcedPreview(null); return; }
-    const r = forcedMove({ ...base, key: pend.key, origin: p, toward: p, ft: pend.ft });
-    if (!commit) { setForcedPreview(r ? forcedArrows([r]) : null); return; }
-    R.rForcedPending.current = null; setForcedPreview(null);
-    if (r) applyForced([r], `moure ${tokNameOf(pend.key)} a la força`);
-  }, [R, forcedBase, forcedArrows, applyForced]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ── Moviment forçat: empènyer i estirar (veure `useForcedMove`) ───────────────────
+  const { closeDamage, applyForced, planForced, forcedArrows, startForced, forcedAim } =
+    useForcedMove(R, { setDamagePrompt, setPos, _recordTokens, _broadcastState, notify, logCombat, tokNameOf });
 
   // Munició: cada tret d'un jugador (l'atac apuntat a un objectiu) en gasta una peça de la seva fitxa.
   const charsRef = useRef(chars); charsRef.current = chars;
