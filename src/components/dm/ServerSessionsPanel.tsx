@@ -51,6 +51,7 @@ export function ServerSessionsPanel({ onClose, onSaveNew, onOverwrite, onLoad }:
     }
   }, [loggedIn]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- càrrega de la API en obrir el panell
   useEffect(() => { void refresh(); }, [refresh]);
 
   const withBusy = useCallback(async (fn: () => Promise<unknown>) => {

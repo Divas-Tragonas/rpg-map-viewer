@@ -3,6 +3,14 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.63 — Lint net, tests i comprovació automàtica
+- Gravacions del tracker: el nom de la gravació ja no pot començar per punt. Abans `id=..` feia escriure a l'arrel del projecte (es podia sobreescriure `next.config.ts` des de la LAN amb el servidor del PC)
+- Lint a 0 errors (eren 339): fora tres regles del React Compiler que no encaixen amb la bossa de refs `R` (falsos positius) i arreglats els errors de debò (`prefer-const`, nom del component de les icones, apòstrof sense escapar, variables que no es feien servir)
+- Tests amb Vitest (`npm test`): regles de moviment i de dany, geometria, càmera compartida, contrasenya de la web i noms de les gravacions
+- GitHub comprova sol a cada push el lint, els tipus, els tests i el build (`.github/workflows/ci.yml`)
+- Fora els avisos de llicència dels paquets d'art (`assets/*/INDEX.md`)
+- Cap canvi a la API
+
 ### v5.62 — Contorn de l'edifici continu i cap sala on no toca
 - Pantalla de jugador: dues parets del contorn de fora que es toquen en diagonal sempre queden unides per la casella de la cantonada, que ara també es veu sempre. Abans quedava a la foscor i, a la vora de la llum, mig descoberta entre dues parets que es veien senceres
 - Mapa de caselles: les parets dibuixades a mà que no parteixen cap sala es treuen. Unes repetien una paret de les caselles i les altres passaven per dins del mur (al costat de la Torre Oso Lechuza i a dalt de la Sala 24), on tancaven blocs de paret. Amb una casella pintada a prop, un d'aquests blocs passava a ser una «sala» sense cap sentit, i en eliminar-la en sortia una altra. Al castell queden 34 de les 373 parets a mà, les que parteixen sales, i les sales no canvien

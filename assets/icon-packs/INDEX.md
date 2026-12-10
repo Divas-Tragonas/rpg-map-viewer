@@ -15,9 +15,6 @@ afegir-la a `PICKS` de `scripts/ui-icons.py` (`'nom': 'carpeta/secció_NN'`), ex
 `python3 scripts/ui-icons.py` i pintar-la amb `<PixelIcon name="nom" />` (o `blit(ctx, 'icons', …)`
 al canvas, veure `uiIconCell`).
 
-⚠️ El `.zip` no portava llicència: abans de publicar l'app fora de la colla, comprovar les
-condicions de l'autor del paquet.
-
 | Carpeta | Seccions (fitxers `secció_NN.png`) | Icones |
 |---|---|---|
 | `spells/` | fire (29), ice (28), nature (28), air (20), holy (20), blood (19), necromancer (19), earth (27), dark (23), poison (35), water (25), lightning (20), arcane (21), ranger (22), melee (54), misc (22) | 412 |

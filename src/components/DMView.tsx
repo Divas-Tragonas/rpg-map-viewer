@@ -199,7 +199,7 @@ export function DMView() {
   const [libEnemies, setLibEnemies] = useState<LibEnemy[]>([]);
   const [selectedToken, setSelectedToken] = useState<string | number | null>(null);
   const [areaSelectMode, setAreaSelectMode] = useState(false);
-  const [dmPrivateActive, setDmPrivateActive] = useState(false);
+  const [, setDmPrivateActive] = useState(false);
   const [ctrlPanActive, setCtrlPanActive] = useState(false);
   const [shiftPanActive, setShiftPanActive] = useState(false);
   const [canvasCursor, setCanvasCursor] = useState('default');
@@ -397,6 +397,7 @@ export function DMView() {
     R.rAppStyle.current = pixel ? 'pixel' : 'classic';
     _broadcastState({});
     // L'eina Caselles no existeix a l'app Clàssica.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- l'eina Caselles no existeix a la Clàssica
     if (!pixel && R.rDrawTool.current === 'tiles') setDrawTool('none');
   }, [pixel, _broadcastState]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1012,6 +1013,7 @@ export function DMView() {
   // ── Reset canvas cursor when leaving shape tool ───────────────────────────
   useEffect(() => {
     if (drawToolState !== 'shape') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- torna el cursor en deixar l'eina Forma
       setCanvasCursor('default');
       R.rHoveredPaintedZoneId.current = null;
     }
@@ -1045,16 +1047,14 @@ export function DMView() {
   // Ctrl+Z d'un atac o conjur: el missatge de l'historial (i, si el cop havia tirat un token a
   // terra, la seva anotació «cau» del diari) desapareixen amb ell; Ctrl+Y els torna.
   const undoLogSide = useCallback((entry: CombatLogEntry | null, fellName?: string, since = Date.now()) => {
-    let tookDown: ReturnType<typeof takeEntries> = [];
     return {
       undo() {
         if (entry) setCombatLog(l => l.filter(x => x.id !== entry.id));
-        if (fellName) tookDown = takeEntries(e => e.kind === 'down' && e.text === `${fellName} cau` && e.t >= since - 50);
+        if (fellName) takeEntries(e => e.kind === 'down' && e.text === `${fellName} cau` && e.t >= since - 50);
       },
       redo() {
         if (entry) setCombatLog(l => (l.some(x => x.id === entry.id) ? l : [...l, entry].sort((a, b) => a.id - b.id)));
         // L'anotació «cau» la torna a escriure sol el diari quan el token torna a caure.
-        tookDown = [];
       },
     };
   }, []);

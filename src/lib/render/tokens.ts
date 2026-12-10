@@ -270,7 +270,7 @@ export function renderNameTags(ctx: CanvasRenderingContext2D, fc: FrameContext):
   const placed: Box[] = [];
   const slots = new Map<string, number>();
   for (const it of items) {
-    const { t, w, h } = it, line = h + pad, l0 = t.cx - w / 2;
+    const { t, w, h } = it, line = h + pad;
     const base = nameBase(t.cy, t.r, t.fig, fc.sc);
     // Llocs (slot): 0..NAME_ROWS-1 a sota, -1 i -2 a sobre del cap, i 10/11 al costat dret/esquerre
     // dels peus (en una filera vertical de tokens, el lloc que no tapa ningú).

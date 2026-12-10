@@ -85,7 +85,8 @@ export function segmentIntersection(p1: Point, p2: Point, p3: Point, p4: Point):
 
 export function pathAt(pts: Point[], t: number): Point {
   const total = pathLen(pts);
-  let target = Math.max(0, Math.min(1, t)) * total, covered = 0;
+  const target = Math.max(0, Math.min(1, t)) * total;
+  let covered = 0;
   for (let i = 1; i < pts.length; i++) {
     const d = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
     if (covered + d >= target) {

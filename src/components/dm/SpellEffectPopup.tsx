@@ -299,7 +299,7 @@ export function SpellEffectPopup({ spellType, anchor, targets, onApply, onCastOn
       <div style={{ display: 'flex', gap: 6 }}>
         <Button variant="primary" onClick={apply} style={{ flex: 1 }}
 >Aplicar ↵</Button>
-        <Button variant="secondary" onClick={onCastOnly} title="Llança l'efecte sense tocar vida ni estats">Només l'efecte</Button>
+        <Button variant="secondary" onClick={onCastOnly} title="Llança l'efecte sense tocar vida ni estats">{"Només l'efecte"}</Button>
         <Button variant="ghost" onClick={onClose} title="No es llança el conjur (Esc)">Cancel·lar</Button>
       </div>
     </div>

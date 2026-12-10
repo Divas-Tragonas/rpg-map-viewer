@@ -113,7 +113,7 @@ function ConnDiag({ conn, info, reachable }: { conn: SyncState; info: ConnInfo |
 const FIG_TOKEN_GREY = '#c3c7cc';
 
 export function PlayerView() {
-  const [bgLoaded,   setBgLoaded]   = useState(false);
+  const [,           setBgLoaded]   = useState(false);
   const [playerReady, setPlayerReady] = useState(false);
   // Estat de la connexió amb la API i adreça a la qual truca (per ensenyar-los a la
   // pantalla d'espera). Els omple el socket (veure el seu efecte).
@@ -287,7 +287,7 @@ export function PlayerView() {
   const isShapeDrawingRef = useRef(false);
   const shapePointsRef    = useRef<{ x: number; y: number }[]>([]);
 
-  const [activeSpells, setActiveSpells] = useState<Spell[]>([]);
+  const [, setActiveSpells] = useState<Spell[]>([]);
 
   // Rètol de torn (TV i tablet): projecció del combat al que es veu, per no re-renderitzar
   // aquesta pantalla a cada STATE (n'arriben ~20/s mentre el DM fa pan o zoom).

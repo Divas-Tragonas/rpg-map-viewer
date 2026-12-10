@@ -73,6 +73,7 @@ export default function EnemicsPage() {
     }
   }, []);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- càrrega de la API en obrir la pàgina
   useEffect(() => { if (apiOk) loadEnemies(); else setLoading(false); }, [apiOk, loadEnemies]);
 
   function setPicked(ids: string[], on: boolean) {

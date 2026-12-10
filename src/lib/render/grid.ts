@@ -196,7 +196,7 @@ export function renderMeasureRuler(ctx: CanvasRenderingContext2D, fc: FrameConte
 }
 
 export function renderDMPointer(ctx: CanvasRenderingContext2D, fc: FrameContext): void {
-  const { sc, ox, oy, isDM, rPointerPos } = fc;
+  const { sc, ox, oy, rPointerPos } = fc;
   if (!rPointerPos.current) return;
   const ptr = rPointerPos.current, pT = performance.now() / 1000, pulse = 0.5 + 0.5 * Math.sin(pT * 5.5);
   ctx.save(); ctx.translate(ox, oy); ctx.scale(sc, sc);

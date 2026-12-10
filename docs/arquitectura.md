@@ -12,6 +12,23 @@
 | Fons | Element DOM `<img>` o `<video>` posicionat absolutament darrere del canvas |
 | Sync | `BroadcastChannel` (`BC_CHANNEL = 'rpg_map_sync_v18'`) — DM envia, Jugador rep |
 | Dev server | `npm run dev` → `http://localhost:3001` |
+| Comprovacions | `npm run lint` (0 errors), `npx tsc --noEmit`, `npm test` (Vitest), `npm run build`. Les quatre corren soles a GitHub a cada push (`.github/workflows/ci.yml`) |
+
+### Tests (Vitest, v5.63)
+
+- Només **lògica pura** (sense DOM ni canvas): `src/**/*.test.ts`, ara a `src/lib/__tests__/` (regles de moviment i
+  de dany, geometria, càmera compartida, contrasenya de la web, noms de les gravacions del tracker).
+- Una regla o un càlcul nou que es pugui provar sense pantalla → un test al costat. Si s'arregla un error d'aquests,
+  primer el test que el reprodueix.
+- `vitest.config.mts` posa l'àlies `@` → `src`, com `tsconfig.json`.
+
+### Lint
+
+`eslint.config.mjs` apaga tres regles del React Compiler (`react-hooks/immutability`, `refs`,
+`preserve-manual-memoization`): les refs del DM viatgen dins de la bossa `R = useDMRefs()` i el compilador no sap
+que `R.x` és una ref, així que cada `R.x.current = …` sortia com a error (més de 300 falsos positius). El React
+Compiler no està activat. La resta de regles són errors de debò: el lint ha de quedar a **0 errors** (els avisos
+d'`exhaustive-deps` són els de sempre).
 
 ## Rutes de l'app
 

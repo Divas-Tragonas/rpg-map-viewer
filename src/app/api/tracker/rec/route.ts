@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { recParams } from '@/lib/tracker/rec-params';
 
 /**
  * Gravacions del tracker (v5.57): el tracker (al PC o a l'iPhone) hi puja a trossos el vídeo de la
@@ -14,14 +15,11 @@ import path from 'node:path';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-const SAFE = /^[\w.-]{1,80}$/;
-
 export async function POST(request: NextRequest) {
   const q = request.nextUrl.searchParams;
-  const id = q.get('id') ?? '', kind = q.get('kind') ?? '', name = q.get('name') ?? '';
-  if (!SAFE.test(id) || !SAFE.test(name) || name.startsWith('.') || !['video', 'log', 'file'].includes(kind)) {
-    return Response.json({ error: 'paràmetres' }, { status: 400 });
-  }
+  const params = recParams(q.get('id') ?? '', q.get('kind') ?? '', q.get('name') ?? '');
+  if (!params) return Response.json({ error: 'paràmetres' }, { status: 400 });
+  const { id, kind, name } = params;
   if (process.env.VERCEL) return Response.json({ error: 'no-disk' }, { status: 501 });
   const dir = path.join(process.cwd(), 'recordings', id);
   const buf = Buffer.from(await request.arrayBuffer());

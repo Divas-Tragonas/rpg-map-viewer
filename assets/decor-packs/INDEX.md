@@ -12,16 +12,6 @@ petit que la casella de 48 px, queda al mig amb aire al voltant. Mides de l'art:
 (objectes de 32 px, arbres de 80×96), gerres i cofres en cel·les de 32 px, Tiny Dungeon de 16 px.
 Una peça nova: afegir-la **al final** de `PIECES` del script i tornar-lo a executar.
 
-⚠️ **Llicències (el repositori és públic).** El propietari va decidir pujar-los sencers igualment,
-com els `fx-packs/` i els sprites Oryx. Abans de publicar l'app fora de la colla, revisar-ho:
-- **Tiny Dungeon Items Pack** (Pixel-Deck, `tiny-dungeon-items/README.txt`): ús personal i comercial,
-  es poden modificar; **no es pot redistribuir el paquet sencer sense canvis** ni revendre'l.
-  Crèdit opcional: «Pixel Art Assets by Pixel-Deck.com».
-- **Gentle Forest, Treasure Chests, Breakable Pots** (Seliel the Shaper, sèrie Mana Seed): el `.zip`
-  no porta llicència. Comprovar les condicions a la pàgina de l'autor (itch.io `seliel-the-shaper`).
-  Gentle Forest és la descàrrega gratuïta ($0): tres paletes, v01 «rabite forest», v02 «jungle of
-  illusion», v03 «moonlight forest».
-
 | Carpeta | Paquet original | Què hi ha |
 |---|---|---|
 | `gentle-forest/` | 19.07a – Gentle Forest 3.0a ($0 palettes) | Bosc: herba, camins, aigua, penya-segats, soques, troncs, roques, matolls, flors, arbres de 80×96, cascada i espurnes d'aigua animades; tres paletes (v01–v03) i còpies ja ampliades a 48 px (`48x48 resize/`) |

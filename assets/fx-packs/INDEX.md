@@ -10,10 +10,6 @@ a `public/`. L'app només carrega l'atles `public/sprites/fx_anims.png`, que gen
 `scripts/fx-atlas.py`, executar `python3 scripts/fx-atlas.py` i pintar-la amb `drawAnim`
 (`src/lib/sprites/fxanim.ts`) pel seu `id`. La columna «Atles» diu l'`id` de les que ja hi són.
 
-⚠️ El `.zip` no portava cap fitxer de llicència. Són paquets gratuïts (SoggySocks, «Free Pixel Fire
-and Elemental Effects», «Magic Pack 9», mostra del «Magic VFX Pack 1»); abans de publicar l'app fora
-de la colla, comprovar les condicions de cada autor a la pàgina d'on es van baixar.
-
 | Carpeta | Paquet original |
 |---|---|
 | `fire-elemental/` | Free Pixel Fire and Elemental Effects (16 efectes a 32 i 64 px, 12 fps; vegeu `CATALOG.txt` i `contact_sheet.png`) |
@@ -28,7 +24,6 @@ de la colla, comprovar les condicions de cada autor a la pàgina d'on es van bai
 | `soggy-icons/` | SoggySocks Mega Pack Icons (30 icones de 16 px: objectes; no són efectes) |
 
 Els fulls són una tira horitzontal de cel·les quadrades (l'alçada del full), llevat de les icones (16 px).
-
 
 ## `fire-elemental/`
 
