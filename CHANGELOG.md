@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.66 — Entrar a una sala fosca sense salt
+- Pantalla de jugador: en entrar a una sala fosca, la llum ja no s'encén tota de cop. Neix al token i s'estén cap a fora en mig segon (onada), i la sala d'on surts s'apaga igual cap a tu. Els enemics i les portes surten quan l'onada hi arriba
+- Des de la porta, les parets del fons ja no surten a trossos (la part de dalt surant sobre una franja negra): quan el con de la porta en destapa una, surt sencera, dalt i cara
+- Provisional: la durada és una sola constant (`WAVE_MS` a `darkrooms.ts`, 0 = com abans)
+- Cap canvi a la API
+
 ### v5.65 — Mapa més net en mode Jugar
 - Jugant, el DM ja no veu el cercle del radi de les llums (el solet de la llum es queda, per saber on és). A Preparar surt com sempre
 - Jugant, les sales normals ja no porten el contorn de punts, l'ombrejat ni el nom. Les sales fosques sí, perquè s'hi revela amb l'ull

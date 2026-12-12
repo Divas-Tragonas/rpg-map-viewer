@@ -52,7 +52,7 @@ let _lightTmp2: HTMLCanvasElement | null = null;
 // llum quantitzada en aquelles coordenades de pantalla (`cx,cy,rr,iv`) i si el rectangle és sencer
 // (`full`, no retallat a la pantalla): amb això, un canvi NOMÉS de càmera es resol reprojectant
 // el rasteritzat (un blit escalat) en lloc de refer-lo (veure `carveLights`).
-const _maskCache = new Map<string, { sig: string; wsig: string; cv: HTMLCanvasElement; bx: number; by: number; bw: number; bh: number; k: number; t: number; Ta: number; Te: number; Tf: number; cx: number; cy: number; rr: number; iv: string; full: boolean }>();
+const _maskCache = new Map<string, { sig: string; wsig: string; cv: HTMLCanvasElement; bx: number; by: number; bw: number; bh: number; k: number; t: number; Ta: number; Te: number; Tf: number; cx: number; cy: number; rr: number; iv: string; full: boolean; waving: boolean }>();
 // Última transformació de càmera vista i quan va canviar per última vegada: mentre la càmera es
 // mou, les llums es reprojecten; quan s'atura (`LIGHT_SETTLE_MS`) es refan una vegada a resolució plena.
 let _camSig = '';
@@ -155,7 +155,7 @@ function accumulateExplored(
   polys: LightPoly[],
   darkRooms: Room[],
   mw: number, mh: number,
-  fogLit?: Map<string, Path2D>,
+  fogLit?: Map<string, FogLit>,
 ): void {
   if (darkRooms.length === 0) return;
   _exploredVer++;
@@ -164,7 +164,7 @@ function accumulateExplored(
   ectx.save();
   ectx.setTransform(ex.scale, 0, 0, ex.scale, 0, 0);
   ectx.fillStyle = 'rgba(255,255,255,1)';
-  for (const { li, poly, roomPts } of polys) {
+  for (const { li, poly, roomPts, roomR } of polys) {
     const lx0 = li.x - li.r, ly0 = li.y - li.r, lx1 = li.x + li.r, ly1 = li.y + li.r;
     ectx.save();
     // Retall a la unió de les sales fosques que toquen el cercle de la llum...
@@ -179,7 +179,7 @@ function accumulateExplored(
       anyRoom = true;
     }
     // Parets que aquesta llum veu (`carveFog`): queden a la memòria, senceres.
-    const wp = fogLit?.get(li.key);
+    const wp = fogLit?.get(li.key)?.all;
     if (wp) ectx.fill(wp);
     if (!anyRoom) { ectx.restore(); continue; }
     ectx.clip();
@@ -190,7 +190,10 @@ function accumulateExplored(
       poly.forEach((p, i) => i === 0 ? ectx.moveTo(p.x, p.y) : ectx.lineTo(p.x, p.y));
       ectx.closePath(); ectx.fill();
     }
-    if (roomPts && roomPts.length >= 3) {
+    if (roomPts && roomPts.length >= 3 && roomR > 0.5) {
+      // Durant l'onada d'entrada (`WAVE_MS`), només fins on ha arribat.
+      const re = waveEdge(li, roomR);
+      if (re < li.r) { ectx.beginPath(); ectx.arc(li.x, li.y, Math.max(0.5, re), 0, Math.PI * 2); ectx.clip(); }
       ectx.beginPath();
       roomPts.forEach((p, i) => i === 0 ? ectx.moveTo(p.x, p.y) : ectx.lineTo(p.x, p.y));
       ectx.closePath(); ectx.fill();
@@ -201,7 +204,36 @@ function accumulateExplored(
 }
 
 interface Light { key: string; x: number; y: number; r: number; intensity: number; /** Visió a les fosques (v5.46): aclareix a mitges i en gris, no il·lumina. */ dv?: boolean; }
-interface LightPoly { li: Light; poly: Point[]; roomPts?: Point[] }
+/**
+ * `roomPts`: la sala on és la llum (la veu tota dins del radi). `roomR`: fins on arriba ara aquesta part
+ * (onada d'entrada, veure `WAVE_MS`; ≥ `li.r · WAVE_OVER` = sencera). `prevPts`/`prevR`: la sala d'on
+ * acaba de sortir, que s'apaga cap al token mentre dura l'onada.
+ */
+interface LightPoly { li: Light; poly: Point[]; roomPts?: Point[]; roomR: number; prevPts?: Point[]; prevR: number }
+
+// ── Onada d'entrada (pantalla de jugador i DM) ─────────────────────────────────────
+// Quan una llum canvia de sala (un jugador travessa una porta), la sala nova no s'encén tota de cop:
+// la seva llum neix al token i s'estén cap a fora en `WAVE_MS`, amb una vora suau (`WAVE_SOFT` del
+// radi). La sala d'on surt s'apaga igual, cap al token. Abans hi havia un salt («pooop»): la llum
+// passava de cop del con que es veia per la porta a la sala sencera. Per desfer-ho: `WAVE_MS = 0`.
+const WAVE_MS = 550;
+const WAVE_SOFT = 0.3;
+/** L'onada acaba un xic més enllà del radi: la vora suau ja hi queda fora i el pas a «sencera» no es nota. */
+const WAVE_OVER = 1 + WAVE_SOFT + 0.05;
+/** Sala de cada llum i, si n'acaba de canviar, d'on venia i quan (clau = `Light.key`). */
+const _roomTrans = new Map<string, { id: string | null; prev: string | null; t0: number }>();
+const easeWave = (p: number) => 1 - Math.pow(1 - p, 3);
+/** Fins on (des del centre de la llum) la part de sala és plena: més enllà, vora suau fins a `R`. */
+const waveEdge = (li: Light, R: number) => (R >= li.r * WAVE_OVER ? li.r : Math.max(0, Math.min(li.r, R - li.r * WAVE_SOFT * 0.5)));
+/** Farciment de la part de sala de la màscara d'una llum: blanc pla si és sencera; si no, vora suau a `R`. */
+function waveFill(c: CanvasRenderingContext2D, li: Light, R: number): string | CanvasGradient {
+  if (R >= li.r * WAVE_OVER) return '#fff';
+  const g = c.createRadialGradient(li.x, li.y, 0, li.x, li.y, Math.max(1, R));
+  g.addColorStop(0, '#fff');
+  g.addColorStop(Math.max(0, 1 - (li.r * WAVE_SOFT) / Math.max(1, R)), '#fff');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  return g;
+}
 
 // Estat animat de cada llum (radi + intensitat), per suavitzar canvis de distància de
 // visió i l'esvaïment de la llum en morir. Clau = id del token (pl_*). Mòdul-level com
@@ -469,7 +501,7 @@ function carveLights(octx: CanvasRenderingContext2D, polys: LightPoly[], wallsSi
   };
   const ordered = dvctx ? [...polys].sort((a, b) => (b.li.dv ? 1 : 0) - (a.li.dv ? 1 : 0)) : polys;
   const seen = new Set<string>();
-  for (const { li, poly, roomPts } of ordered) {
+  for (const { li, poly, roomPts, roomR, prevPts, prevR } of ordered) {
     // 0) Rectangle de pantalla que ocupa aquesta llum (el gradient ja la retalla al radi,
     //    així que res del que es pinti fora d'aquí sobreviuria al `source-in`). Es deixa SENCER
     //    (també la part fora de pantalla) mentre no passi d'1,6 vegades la pantalla: així el
@@ -494,11 +526,14 @@ function carveLights(octx: CanvasRenderingContext2D, polys: LightPoly[], wallsSi
     const ent = _maskCache.get(li.key);
     const q = (v: number) => Math.round(v * 4) / 4;
     const ivs = li.intensity.toFixed(3);
-    const sig = `${wallsSig}|${T.a.toFixed(5)},${T.e.toFixed(2)},${T.f.toFixed(2)}|${bx},${by},${bw},${bh}|${q(cx)},${q(cy)},${q(rr)},${ivs}`;
+    // Onada d'entrada (`WAVE_MS`): mentre dura, la part de sala canvia a cada fotograma.
+    const waving = roomR < li.r * WAVE_OVER || (!!prevPts && prevR > 0);
+    const wsg = waving ? `|w${Math.round(roomR)},${Math.round(prevR)}` : '';
+    const sig = `${wallsSig}|${T.a.toFixed(5)},${T.e.toFixed(2)},${T.f.toFixed(2)}|${bx},${by},${bw},${bh}|${q(cx)},${q(cy)},${q(rr)},${ivs}${wsg}`;
     // ¿És la mateixa llum que es va rasteritzar (mirada amb la càmera d'aleshores)? Si és que sí
     // i només ha canviat la càmera, el rasteritzat és bo: només cal escalar-lo i moure'l.
     let lightSame = false;
-    if (ent && ent.wsig === wallsSig && ent.Ta > 0) {
+    if (ent && ent.wsig === wallsSig && ent.Ta > 0 && !waving && !ent.waving) {
       lightSame = q(ent.Ta * li.x + ent.Te) === ent.cx && q(ent.Ta * li.y + ent.Tf) === ent.cy
         && q(li.r * ent.Ta + 3) === ent.rr && ivs === ent.iv;
     }
@@ -554,8 +589,9 @@ function carveLights(octx: CanvasRenderingContext2D, polys: LightPoly[], wallsSi
       c.setTransform(Tk[0], Tk[1], Tk[2], Tk[3], Tk[4], Tk[5]);
       c.globalCompositeOperation = 'source-over';
       c.fillStyle = '#fff';
-      if (roomPts && roomPts.length >= 3) { addPath(c, roomPts); c.fill(); }
       addPath(c, poly); c.fill();
+      if (roomPts && roomPts.length >= 3 && roomR > 0.5) { c.fillStyle = waveFill(c, li, roomR); addPath(c, roomPts); c.fill(); }
+      if (prevPts && prevPts.length >= 3 && prevR > 0.5) { c.fillStyle = waveFill(c, li, prevR); addPath(c, prevPts); c.fill(); }
     };
     paintMask(t2ctx);
     t2ctx.restore();
@@ -580,7 +616,7 @@ function carveLights(octx: CanvasRenderingContext2D, polys: LightPoly[], wallsSi
     //     mig fosc: un fil negre arran de paret encara que el token hi veiés. Retallat fora
     //     de les altres sales, el mig píxel de més només cau a sobre de la paret (on l'única
     //     foscor és la vora antialiàsada d'aquesta mateixa sala): no hi ha cap fuga.
-    if (roomPts && roomPts.length >= 3) {
+    if (roomPts && roomPts.length >= 3 && roomR > 0.5) {
       const own = rooms.find(r => r.points === roomPts);
       const ob = own?.bbox;
       cvx.save();
@@ -597,8 +633,8 @@ function carveLights(octx: CanvasRenderingContext2D, polys: LightPoly[], wallsSi
       }
       cvx.clip('evenodd');
       addPath(cvx, roomPts);
-      cvx.fillStyle = '#fff'; cvx.fill();
-      cvx.strokeStyle = '#fff'; cvx.lineJoin = 'round'; cvx.lineWidth = 2 / Math.abs(T.a || 1);
+      cvx.fillStyle = cvx.strokeStyle = waveFill(cvx, li, roomR); cvx.fill();
+      cvx.lineJoin = 'round'; cvx.lineWidth = 2 / Math.abs(T.a || 1);
       cvx.stroke();
       cvx.restore();
     }
@@ -613,7 +649,7 @@ function carveLights(octx: CanvasRenderingContext2D, polys: LightPoly[], wallsSi
     cvx.fillRect(li.x - li.r, li.y - li.r, li.r * 2, li.r * 2);
     cvx.globalCompositeOperation = 'source-over';
     cvx.restore();   // treu el retall
-    _maskCache.set(li.key, { sig, wsig: wallsSig, cv, bx, by, bw, bh, k, t: fnow, Ta: T.a, Te: T.e, Tf: T.f, cx: q(cx), cy: q(cy), rr: q(rr), iv: ivs, full });
+    _maskCache.set(li.key, { sig, wsig: wallsSig, cv, bx, by, bw, bh, k, t: fnow, Ta: T.a, Te: T.e, Tf: T.f, cx: q(cx), cy: q(cy), rr: q(rr), iv: ivs, full, waving });
     // 3) Acumular aquesta llum a la capa de llum (només el seu rectangle: així el que hi
     //    hagi deixat una altra llum fora d'aquest rectangle no s'hi torna a sumar).
     put(li, cv, 0, 0, cw, ch, bx, by, bw, bh);
@@ -790,15 +826,17 @@ function fogStatic(solid: NonNullable<TileLive['solid']>, rooms: Room[]): FogSta
 }
 
 /** Rectangles de les caselles `ks` (índexs a `st.cells`), units per files: menys rectangles a omplir. */
-function fogRuns(st: FogStatic, ks: number[]): number[] {
-  const cs = ks.map(k => st.cells[k]).sort((a, b) => a.i - b.i);
+function fogRuns(st: FogStatic, ks: number[], tall?: Set<number>): number[] {
+  // `tall`: caselles que es tapen/destapen senceres encara que la meitat de baix sigui la cara d'una sala.
+  const H = (k: number) => (tall?.has(k) ? TILE : st.cells[k].h);
+  const cs = [...ks].sort((a, b) => st.cells[a].i - st.cells[b].i);
   const cols = st.solid.cols, out: number[] = [];
   for (let n = 0; n < cs.length;) {
-    const a = cs[n];
+    const a = st.cells[cs[n]], ah = H(cs[n]);
     let b = a;
-    while (n + 1 < cs.length && cs[n + 1].i === b.i + 1 && (b.i + 1) % cols !== 0 && cs[n + 1].h === a.h) { b = cs[n + 1]; n++; }
+    while (n + 1 < cs.length && st.cells[cs[n + 1]].i === b.i + 1 && (b.i + 1) % cols !== 0 && H(cs[n + 1]) === ah) { b = st.cells[cs[n + 1]]; n++; }
     n++;
-    out.push(a.x, a.y, b.x + TILE - a.x, a.h);
+    out.push(a.x, a.y, b.x + TILE - a.x, ah);
   }
   return out;
 }
@@ -814,13 +852,19 @@ interface FogFrame {
   /** Rectangle (coords de mapa) de totes les caselles tapades. */
   bbox: { x0: number; y0: number; x1: number; y1: number } | null;
   /** Caselles que cada llum descobreix (clau = `Light.key`). */
-  lit: Map<string, Path2D>;
+  lit: Map<string, FogLit>;
   /** Canvia quan canvien les caselles descobertes (per a l'esvaïment, `FADE_MS`). */
   ver: number;
 }
 let _fogLitVer = 0;
 let _fogFrameCache: { st: FogStatic; sig: string; groups: FogFrame['groups']; bbox: FogFrame['bbox'] } | null = null;
-const _fogLitCache = new Map<string, { st: FogStatic; poly: Point[]; roomPts?: Point[]; r: number; path: Path2D | null }>();
+/**
+ * Caselles que descobreix una llum, per com hi arriba: `full` pel polígon de visió (gradient de la llum),
+ * `room`/`prev` només per la part de sala de l'onada d'entrada (gradient de l'onada, veure `WAVE_MS`).
+ * `all` = totes (memòria d'explorat).
+ */
+interface FogLit { full: Path2D | null; room: Path2D | null; prev: Path2D | null; all: Path2D }
+const _fogLitCache = new Map<string, { st: FogStatic; poly: Point[]; roomPts?: Point[]; prevPts?: Point[]; r: number; w: string; lit: FogLit | null }>();
 
 function prepareFog(fc: FrameContext, rooms: Room[], fills: { room: Room; alpha: number }[], polys: LightPoly[]): FogFrame | null {
   const solid = fc.rTileLive?.current?.solid;
@@ -846,29 +890,48 @@ function prepareFog(fc: FrameContext, rooms: Room[], fills: { room: Room; alpha:
     const groups = [...byAlpha].map(([alpha, ks]) => { const runs = fogRuns(st, ks); return { alpha, runs, path: runsPath(runs) }; });
     _fogFrameCache = { st, sig, groups, bbox: groups.length ? { x0, y0, x1, y1 } : null };
   }
-  const lit = new Map<string, Path2D>();
+  const lit = new Map<string, FogLit>();
   if (_fogFrameCache.groups.length) {
-    for (const { li, poly, roomPts } of polys) {
+    for (const { li, poly, roomPts, roomR, prevPts, prevR } of polys) {
       // El polígon de visió es refà (objecte nou) quan la llum es mou: n'hi ha prou amb la referència.
       let ent = _fogLitCache.get(li.key);
       const r = Math.round(li.r);
-      if (!ent || ent.st !== st || ent.poly !== poly || ent.roomPts !== roomPts || ent.r !== r) {
-        const on = new Uint8Array(st.cells.length), ks: number[] = [];
-        const r2 = li.r * li.r;
+      const re = waveEdge(li, roomR), pe = prevPts && prevR > 0 ? waveEdge(li, prevR) : 0;
+      const w = `${Math.round(re)},${Math.round(pe)}`;
+      if (!ent || ent.st !== st || ent.poly !== poly || ent.roomPts !== roomPts || ent.prevPts !== prevPts || ent.r !== r || ent.w !== w) {
+        // 0 = no, 1 = pel polígon de visió, 2 = per la sala pròpia (onada), 3 = per la sala d'on surt.
+        const how = new Uint8Array(st.cells.length);
+        const ks: number[][] = [[], [], [], []];
+        const tall = new Set<number>();
+        const r2 = li.r * li.r, re2 = re * re, pe2 = pe * pe;
         st.cells.forEach((cell, k) => {
-          if (cell.parent >= 0) { if (on[cell.parent]) { on[k] = 1; ks.push(k); } return; }
+          if (cell.parent >= 0) { const h = how[cell.parent]; if (h) { how[k] = h; ks[h].push(k); } return; }
           if (cell.x + TILE + TILE < li.x - li.r || cell.x - TILE > li.x + li.r || cell.y + TILE + TILE < li.y - li.r || cell.y - TILE > li.y + li.r) return;
+          let best = 0;
           for (let n = 0; n < cell.pts.length; n += 2) {
-            const x = cell.pts[n], y = cell.pts[n + 1], dx = x - li.x, dy = y - li.y;
-            if (dx * dx + dy * dy > r2) continue;
-            if ((roomPts && pointInPoly(x, y, roomPts)) || pointInPoly(x, y, poly)) { on[k] = 1; ks.push(k); break; }
+            const x = cell.pts[n], y = cell.pts[n + 1], dx = x - li.x, dy = y - li.y, d2 = dx * dx + dy * dy;
+            if (d2 > r2) continue;
+            let h = 0;
+            if (pointInPoly(x, y, poly)) h = 1;
+            else if (roomPts && d2 <= re2 && pointInPoly(x, y, roomPts)) h = 2;
+            else if (prevPts && d2 <= pe2 && pointInPoly(x, y, prevPts)) h = 3;
+            if (!h) continue;
+            // Paret amb la cara d'una sala a sota (`h` < casella) i terra vist al davant de la cara: es
+            // destapa sencera (dalt i cara). Si no, des de la porta es veia la part de dalt surant
+            // damunt d'una franja negra (la cara és de la sala i aquesta encara no s'havia encès).
+            if (cell.h < TILE && y > cell.y + TILE) tall.add(k);
+            if (!best || h < best) best = h;
+            if (best === 1 && (cell.h === TILE || tall.has(k))) break;
           }
+          if (best) { how[k] = best; ks[best].push(k); }
         });
-        ent = { st, poly, roomPts, r, path: ks.length ? runsPath(fogRuns(st, ks)) : null };
+        const P = (a: number[]) => (a.length ? runsPath(fogRuns(st, a, tall)) : null);
+        const any = ks[1].length + ks[2].length + ks[3].length > 0;
+        ent = { st, poly, roomPts, prevPts, r, w, lit: any ? { full: P(ks[1]), room: P(ks[2]), prev: P(ks[3]), all: P([...ks[1], ...ks[2], ...ks[3]])! } : null };
         _fogLitCache.set(li.key, ent);
         _fogLitVer++;
       }
-      if (ent.path) lit.set(li.key, ent.path);
+      if (ent.lit) lit.set(li.key, ent.lit);
     }
   }
   for (const k of _fogLitCache.keys()) if (!polys.some(p => p.li.key === k)) { _fogLitCache.delete(k); _fogLitVer++; }
@@ -903,26 +966,41 @@ function carveFog(octx: CanvasRenderingContext2D, fog: FogFrame | null, polys: L
   if (!fog || !fog.lit.size) return;
   const T = octx.getTransform();
   const ordered = dvctx ? [...polys].sort((a, b) => (b.li.dv ? 1 : 0) - (a.li.dv ? 1 : 0)) : polys;
-  const grad = (c: CanvasRenderingContext2D, li: Light) => {
+  // Gradient de la llum; amb `R` (onada d'entrada, `WAVE_MS`), multiplicat per la vora suau de l'onada,
+  // la mateixa que la de la màscara de `carveLights` (mostrejat en uns quants punts).
+  const grad = (c: CanvasRenderingContext2D, li: Light, R: number) => {
     const g = c.createRadialGradient(li.x, li.y, 0, li.x, li.y, li.r);
-    g.addColorStop(0, `rgba(0,0,0,${li.intensity})`);
-    g.addColorStop(0.9, `rgba(0,0,0,${li.intensity})`);
-    g.addColorStop(1, 'rgba(0,0,0,0)');
+    if (R >= li.r * WAVE_OVER) {
+      g.addColorStop(0, `rgba(0,0,0,${li.intensity})`);
+      g.addColorStop(0.9, `rgba(0,0,0,${li.intensity})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      return g;
+    }
+    const soft = li.r * WAVE_SOFT, N = 12;
+    for (let n = 0; n <= N; n++) {
+      const t = n / N, d = t * li.r;
+      const fl = t <= 0.9 ? 1 : (1 - t) / 0.1;
+      const fw = d <= R - soft ? 1 : d >= R ? 0 : (R - d) / soft;
+      g.addColorStop(t, `rgba(0,0,0,${(li.intensity * fl * fw).toFixed(4)})`);
+    }
     return g;
   };
   octx.save();
   octx.globalCompositeOperation = 'destination-out';
   if (dvctx) { dvctx.save(); dvctx.setTransform(T); }
-  for (const { li } of ordered) {
-    const path = fog.lit.get(li.key);
-    if (!path) continue;
+  for (const { li, roomR, prevR } of ordered) {
+    const fl = fog.lit.get(li.key);
+    if (!fl) continue;
     octx.globalAlpha = li.dv ? DV_CARVE : 1;
-    octx.fillStyle = grad(octx, li);
-    octx.fill(path);
-    if (dvctx) {
-      dvctx.globalCompositeOperation = li.dv ? 'lighter' : 'destination-out';
-      dvctx.fillStyle = grad(dvctx, li);
-      for (let n = li.dv ? 3 : 1; n > 0; n--) dvctx.fill(path);
+    for (const [path, R] of [[fl.full, Infinity], [fl.room, roomR], [fl.prev, prevR]] as const) {
+      if (!path) continue;
+      octx.fillStyle = grad(octx, li, R);
+      octx.fill(path);
+      if (dvctx) {
+        dvctx.globalCompositeOperation = li.dv ? 'lighter' : 'destination-out';
+        dvctx.fillStyle = grad(dvctx, li, R);
+        for (let n = li.dv ? 3 : 1; n > 0; n--) dvctx.fill(path);
+      }
     }
   }
   if (dvctx) dvctx.restore();
@@ -1008,9 +1086,30 @@ function prepareDarkness(fc: FrameContext): DarkPrep {
         }
         if (ent.poly.length < 3) continue;
         const room = roomAt(rooms, li.x, li.y);
-        polys.push({ li, poly: ent.poly, roomPts: room?.points });
+        // Onada d'entrada: la sala es compara per id (una re-detecció crea polígons nous sense que ningú es mogui).
+        const id = room?.id ?? null;
+        let tr = _roomTrans.get(li.key);
+        if (!tr) { tr = { id, prev: null, t0: -Infinity }; _roomTrans.set(li.key, tr); }
+        else if (tr.id !== id) {
+          // Si torna enrere a mitja onada, continua des d'on era (l'onada de tornada comença on l'altra s'havia quedat).
+          const p = WAVE_MS > 0 ? Math.min(1, (fnow - tr.t0) / WAVE_MS) : 1;
+          const back = p < 1 && tr.prev === id;
+          tr.prev = tr.id; tr.id = id;
+          tr.t0 = WAVE_MS > 0 ? (back ? fnow - (1 - p) * WAVE_MS : fnow) : -Infinity;
+        }
+        const p = WAVE_MS > 0 ? Math.min(1, Math.max(0, (fnow - tr.t0) / WAVE_MS)) : 1;
+        const full = li.r * WAVE_OVER;
+        let roomR = full, prevR = 0, prevPts: Point[] | undefined;
+        if (p < 1) {
+          const e = easeWave(p);
+          roomR = full * e;
+          prevR = full * (1 - e);
+          prevPts = tr.prev ? rooms.find(r => r.id === tr!.prev)?.points : undefined;
+          wake();
+        } else tr.prev = null;
+        polys.push({ li, poly: ent.poly, roomPts: room?.points, roomR, prevPts, prevR });
       }
-      for (const k of _visCache.keys()) if (!seenVis.has(k)) { _visCache.delete(k); anyRecomputed = true; }
+      for (const k of _visCache.keys()) if (!seenVis.has(k)) { _visCache.delete(k); _roomTrans.delete(k); anyRecomputed = true; }
     }
   }
   const fog = prepareFog(fc, rooms, fills, polys);
@@ -1027,12 +1126,17 @@ function hiddenAt(p: DarkPrep, x: number, y: number): boolean {
     if (pointInPoly(x, y, rm.points)) { inDark = true; break; }
   }
   if (!inDark) return false;
-  for (const { li, poly, roomPts } of p.polys) {
+  for (const { li, poly, roomPts, roomR, prevPts, prevR } of p.polys) {
     if (li.intensity < 0.5) continue;
     // El gradient és ple fins al 90% del radi i s'esvaeix fins a la vora: a mig camí ja és fosc.
-    const dx = x - li.x, dy = y - li.y, rr = li.r * 0.95;
-    if (dx * dx + dy * dy > rr * rr) continue;
-    if ((roomPts && pointInPoly(x, y, roomPts)) || pointInPoly(x, y, poly)) return false;
+    const dx = x - li.x, dy = y - li.y, d2 = dx * dx + dy * dy, rr = li.r * 0.95;
+    if (d2 > rr * rr) continue;
+    if (pointInPoly(x, y, poly)) return false;
+    // La part de sala, fins on ha arribat l'onada (veure `WAVE_MS`).
+    const re = Math.min(rr, waveEdge(li, roomR) + li.r * WAVE_SOFT * 0.25);
+    if (roomPts && d2 <= re * re && pointInPoly(x, y, roomPts)) return false;
+    const pe = Math.min(rr, waveEdge(li, prevR) + li.r * WAVE_SOFT * 0.25);
+    if (prevPts && prevR > 0 && d2 <= pe * pe && pointInPoly(x, y, prevPts)) return false;
   }
   return true;
 }
