@@ -3,6 +3,14 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.67 — El revelat segueix el que el jugador veu
+- Fora l'onada de la v5.66: anava lenta i descoordinada amb el moviment
+- La llum d'un jugador ja no encén la sala sencera on és: només el que veu en línia recta. En travessar una porta, la sala es va descobrint al pas del token, sense salt
+- Les parets ja no es destapen per caselles senceres: només el tros que el jugador veu (des de dins d'una sala, la cara i el damunt de la paret del fons; des de dalt, només el damunt)
+- L'esvaïment de la foscor és més curt (abans anava endarrerit respecte del token)
+- Ara els pilars i parets de dins d'una sala fan ombra
+- Cap canvi a la API
+
 ### v5.66 — Entrar a una sala fosca sense salt
 - Pantalla de jugador: en entrar a una sala fosca, la llum ja no s'encén tota de cop. Neix al token i s'estén cap a fora en mig segon (onada), i la sala d'on surts s'apaga igual cap a tu. Els enemics i les portes surten quan l'onada hi arriba
 - Des de la porta, les parets del fons ja no surten a trossos (la part de dalt surant sobre una franja negra): quan el con de la porta en destapa una, surt sencera, dalt i cara
