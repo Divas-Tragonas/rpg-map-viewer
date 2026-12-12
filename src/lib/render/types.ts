@@ -128,6 +128,8 @@ export interface FrameContext {
   // Punts de llum (torxes) col·locats pel DM; il·luminen la seva sala quan hi ha un token dins.
   rLights?:           MutableRefObject<import('@/types').LightSource[]>;
   rLightSelected?:    MutableRefObject<string | null>;
+  /** Mode del DM: a «jugar» s'amaguen les línies d'ajuda de preparar (radi de les llums, contorn de les sales normals). */
+  rDmMode?:           MutableRefObject<import('@/lib/dm-mode').DMMode>;
   // Element de fons (mapa) per pintar el terreny memoritzat a les zones explorades.
   mediaEl?:           HTMLImageElement | HTMLVideoElement | null;
   // Estil Píxel: tokens amb figureta (sprites del paquet Oryx) i parts vives del mapa de caselles.

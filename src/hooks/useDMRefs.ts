@@ -50,6 +50,8 @@ export function useDMRefs() {
   const rForcedPending  = useRef<{ key: string; ft: number } | null>(null);
   // Durades en combat dels estats i beneficis de les màgies (`lib/rules/timed-effects.ts`).
   const rTimedEffects   = useRef<import('@/lib/rules/timed-effects').TimedEffect[]>([]);
+  // Mode del DM (Preparar · Jugar). El render l'usa per amagar les línies d'ajuda jugant.
+  const rDmMode         = useRef<import('@/lib/dm-mode').DMMode>('jugar');
   const rLightSelected  = useRef<string | null>(null);   // llum seleccionada (per editar-ne el radi)
   const rNewLightRadiusFt = useRef(15);                  // radi per defecte de les llums noves (peus)
   const rLightDrag      = useRef<{ id: string; ox: number; oy: number } | null>(null); // drag d'una llum
@@ -259,7 +261,7 @@ export function useDMRefs() {
     stageRef, canvasRef, mediaRef,
     rPos, rZoom, rPlayers, rLibEnemies, rDrawTool, rDrawColor, rDrawSize,
     rConditions, rPaintedZones, rContextMenu, rDefeated,
-    rWalls, rRooms, rDoors, rLights, rDifficult, rTerrainDrag, rAttackPending, rForcedPending, rTimedEffects, rLightSelected, rNewLightRadiusFt, rLightDrag, rDoorPlacement, rDoorPreview, rHoveredDoorId, rWallPenLast, rWallChain, rWallCursor, rWallVertexHover, rWallVertexDrag, rHoveredRoomId, roomRevealAnimRef,
+    rWalls, rRooms, rDoors, rLights, rDifficult, rTerrainDrag, rAttackPending, rForcedPending, rTimedEffects, rDmMode, rLightSelected, rNewLightRadiusFt, rLightDrag, rDoorPlacement, rDoorPreview, rHoveredDoorId, rWallPenLast, rWallChain, rWallCursor, rWallVertexHover, rWallVertexDrag, rHoveredRoomId, roomRevealAnimRef,
     rGridVisible, rGridSize, rGridSnap, rGridAutoSize, rTokenSizeOverride, rGridLineWidth,
     rGridOriginX, rGridOriginY, rGridCalibrating, rEnemyHighlight, rHighlightLocked,
     rSelectedToken, rMultiSelected, rTokenGroups, rGroupNames, rGroupSeq, rTurn, rUndo, rTurnGen, rUndoGesture, rAutosaveDirty, rAreaSelectMode, rAreaSelectRect, groupDragRef, pendingDeselectRef, rHighlightAlpha, rGridDmAlpha, rBgDmOpacity, rActiveSpells, rMapSize,

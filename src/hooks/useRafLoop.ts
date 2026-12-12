@@ -235,7 +235,7 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
         rHoveredRoomId: R.rHoveredRoomId, roomRevealAnimRef: R.roomRevealAnimRef,
         rDoors: R.rDoors, rDoorPlacement: R.rDoorPlacement, rDoorPreview: R.rDoorPreview,
         rHoveredDoorId: R.rHoveredDoorId,
-        rLights: R.rLights, rLightSelected: R.rLightSelected,
+        rLights: R.rLights, rLightSelected: R.rLightSelected, rDmMode: R.rDmMode,
         mediaEl: media as HTMLImageElement | HTMLVideoElement | null,
         rAppStyle: R.rAppStyle, rTileLive: R.rTileLive,
         nameTags: [] as import('@/lib/render/tokens').NameTag[],

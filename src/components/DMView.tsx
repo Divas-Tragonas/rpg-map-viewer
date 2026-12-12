@@ -173,9 +173,9 @@ export function DMView() {
   const sideOpen = compact ? drawerOpen : sidebarOpen;
   const toggleSide = useCallback(() => { if (compact) setDrawerOpen(v => !v); else setSidebarOpen(!sidebarOpen); }, [compact, sidebarOpen, setSidebarOpen]);
   // Preparar (construir el mapa) o Jugar (a la taula): decideix quines eines i pestanyes
-  // surten. El ref és perquè el wrapper de setDrawTool el pugui consultar sense dependències.
+  // surten. El ref (`R.rDmMode`, més avall) és perquè el wrapper de setDrawTool i el render el
+  // puguin consultar sense dependències.
   const [mode, setMode] = useState<DMMode>('jugar');
-  const modeRef = React.useRef<DMMode>('jugar');
   // Arrossegar el mapa: Espai premut (cursor de mà oberta) i pan en curs (mà tancada).
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [panning, setPanning] = useState(false);
@@ -259,6 +259,7 @@ export function DMView() {
 
   // ── Refs ──────────────────────────────────────────────────────────────────
   const R = useDMRefs();
+  const modeRef = R.rDmMode;
   // Pinzell de l'eina Caselles (la paleta en mostra el triat; el ratolí llegeix el ref).
   const [tileBrush, setTileBrushState] = useState<TileBrush>(() => R.rTileBrush.current);
   const setTileBrush = useCallback((b: TileBrush) => { R.rTileBrush.current = b; setTileBrushState(b); }, [R]);
@@ -285,7 +286,7 @@ export function DMView() {
     } else {
       setSidebarTab(t => (t === 'mapa' ? 'escena' : t));
     }
-  }, []);
+  }, [modeRef]);
 
   // ── setDrawTool wrapper (updates ref + state synchronously) ───────────────
   const setDrawTool = useCallback((fn: DrawTool | ((t: DrawTool) => DrawTool)) => {

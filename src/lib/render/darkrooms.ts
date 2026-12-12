@@ -1448,8 +1448,12 @@ export function renderRooms(ctx: CanvasRenderingContext2D, fc: FrameContext): vo
   if (!isDM) return;
 
   // 3) DM: contorns, noms i ull per sobre de la foscor (només les sales visibles).
+  // Jugant, les sales normals no porten contorn ni nom (són línies de preparar i molesten a la
+  // taula); les fosques sí, perquè s'hi revela clicant l'ull.
+  const playing = fc.rDmMode?.current === 'jugar';
   for (const room of rooms) {
     if (!onScreen(room)) continue;
+    if (playing && !room.dark && hovId !== room.id) continue;
     const tgt = room.dark && !room.revealed ? 1 : 0;
     const a = animOut[room.id] ?? tgt;
     const isHov = hovId === room.id;
@@ -1651,16 +1655,20 @@ export function renderLightSources(ctx: CanvasRenderingContext2D, fc: FrameConte
   const selId = fc.rLightSelected?.current ?? null;
   const rad = gs * 0.22;            // mida del solet: menys de mitja casella
   const ray = gs * 0.34;            // llargada dels raigs
+  // L'anell del radi és d'editar: jugant no surt (només el solet, per saber on és la llum).
+  const showRadius = fc.rDmMode?.current !== 'jugar';
   for (const ls of lights) {
     const sel = ls.id === selId;
     // Anell tènue del radi d'il·luminació (referència pel DM).
-    ctx.save();
-    ctx.setLineDash([6 / sc, 5 / sc]);
-    ctx.strokeStyle = sel ? 'rgba(255,210,80,0.55)' : 'rgba(255,210,80,0.28)';
-    ctx.lineWidth = 1.4 / sc;
-    ctx.beginPath(); ctx.arc(ls.x, ls.y, Math.max(1, ls.radiusFt / 5) * gs, 0, Math.PI * 2); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
+    if (showRadius) {
+      ctx.save();
+      ctx.setLineDash([6 / sc, 5 / sc]);
+      ctx.strokeStyle = sel ? 'rgba(255,210,80,0.55)' : 'rgba(255,210,80,0.28)';
+      ctx.lineWidth = 1.4 / sc;
+      ctx.beginPath(); ctx.arc(ls.x, ls.y, Math.max(1, ls.radiusFt / 5) * gs, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
     // Raigs del sol.
     ctx.save();
     ctx.strokeStyle = sel ? '#ffe066' : 'rgba(255,200,50,0.95)';

@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.65 — Mapa més net en mode Jugar
+- Jugant, el DM ja no veu el cercle del radi de les llums (el solet de la llum es queda, per saber on és). A Preparar surt com sempre
+- Jugant, les sales normals ja no porten el contorn de punts, l'ombrejat ni el nom. Les sales fosques sí, perquè s'hi revela amb l'ull
+- Cap canvi a la pantalla dels jugadors ni a la API
+
 ### v5.64 — Codi i documentació més ordenats
 - `DMView` passa de 2.462 a ~2.100 línies: el sistema per torns (començar, passar torn i ronda, moviment que arriba del jugador o de la figureta) va a `useTurnSystem`, i empènyer/estirar a `useForcedMove`. El codi és el mateix, només canvia de lloc
 - `TrackerView` passa de 2.254 a ~1.850 línies: ajustos i llindars a `lib/tracker/view.ts` i les peces de la interfície a `components/tracker/TrackerParts.tsx`

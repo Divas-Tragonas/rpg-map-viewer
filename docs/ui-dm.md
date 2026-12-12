@@ -45,6 +45,7 @@
 - `switchMode` (interruptor): si l'eina activa no és del mode nou, torna a la selecció (i, si era la de senyal, esborra el punter i la regla de les pantalles de jugador).
 - **Mode en obrir fitxers**: un mapa nou → Preparar (`openNewMap`); una partida (fitxer, servidor, desat automàtic) o la demo → Jugar (`openSession`, `openServerSession`, `openDemo`). Per defecte, Jugar.
 - A Preparar la barra de torns no es veu i **Enter no passa el torn** (`advanceTurnIfPlaying`): el combat continua igual i en tornar a Jugar hi és.
+- **Línies d'ajuda només a Preparar (v5.65)**: el mode viu també a `R.rDmMode` (el mateix ref que `modeRef`, passat al render com `fc.rDmMode`). Jugant no es pinten l'anell del radi de les llums (`renderLightSources`) ni el contorn, l'ombrejat i el nom de les sales **normals** (`renderRooms`); les sales **fosques** sí, perquè s'hi revela amb l'ull. Les parets i la graella ja només sortien amb la seva eina; les marques de porta es queden (fan falta per obrir i tancar). Una línia d'ajuda nova del DM ha de mirar `fc.rDmMode`.
 
 ## Textos i icones (v4.78)
 - **Poc text tutorial**: l'explicació d'un control va al `title` (o a `ShortcutsHelp`), no com a paràgraf visible. Els buits diuen només «Cap jugador», «Cap enemic», «Cap sala».
