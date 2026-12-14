@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.68 — El castell pesa: l'exterior s'apaga
+- En un mapa de caselles que és un castell, el que hi ha fora (gespa, terra, camins) es veu apagat i amb l'ombra dels murs. Dins no canvia res, i així ja no es confon l'interior amb l'exterior
+- Ho veuen els jugadors i el DM en mode Jugar. A Preparar el DM veu el mapa tal qual
+- Només s'aplica si el mapa és un edifici gran; un poble o un bosc amb alguna caseta queden igual
+- Cap canvi a la API ni a les partides desades
+
 ### v5.67 — El revelat segueix el que el jugador veu
 - Fora l'onada de la v5.66: anava lenta i descoordinada amb el moviment
 - La llum d'un jugador ja no encén la sala sencera on és: només el que veu en línia recta. En travessar una porta, la sala es va descobrint al pas del token, sense salt

@@ -15,6 +15,9 @@
  *   4000 …       → `decor_packs.png`, els paquets de decorat nous (`scripts/decor-packs.py`, 20 columnes)
  */
 
+import type { Point } from '@/types';
+import { pointInPolygon, segmentsIntersect } from '@/lib/geometry';
+
 export const TILE = 48;
 /**
  * Sostre de seguretat d'un mapa de caselles nou (no de disseny): el mapa es «cou» en un sol canvas
@@ -193,4 +196,75 @@ export function reviveTileMap(raw: unknown): TileMap | null {
     objects: Array.isArray(m.objects) ? m.objects : [],
     noRoom: Array.isArray(m.noRoom) ? m.noRoom.filter(i => Number.isInteger(i) && i >= 0 && i < n) : undefined,
   };
+}
+
+/**
+ * Exterior d'un mapa d'interior: caselles pintades a les quals s'arriba des de la vora del mapa sense
+ * creuar cap paret (de caselles o a mà, `walls`) ni porta, ni entrar a cap sala (`rooms`). Només si el mapa és un edifici: el bloc de parets i sales més gran ha de
+ * ser com a mínim un terç del que hi ha pintat. Un poble amb cases o un bosc amb una cabana no ho
+ * són, i el seu exterior no s'apaga. `null` si no hi ha res a apagar.
+ */
+export function outsideOf(m: TileMap, rooms: readonly Point[][] = [], walls: readonly { a: Point; b: Point }[] = []): string | null {
+  const n = m.cols * m.rows;
+  const center = (i: number): Point => ({ x: (i % m.cols + 0.5) * TILE, y: (Math.floor(i / m.cols) + 0.5) * TILE });
+  // Dins d'una sala (també les tancades amb parets a mà) no és mai exterior.
+  const inRoom = new Uint8Array(n);
+  if (rooms.length) for (let i = 0; i < n; i++) {
+    const p = center(i);
+    if (rooms.some(poly => pointInPolygon(p.x, p.y, poly))) inRoom[i] = 1;
+  }
+  const blocks = (i: number) => !!inRoom[i] || i in m.doors || isWall(m, i % m.cols, Math.floor(i / m.cols));
+  // Parets a mà: tallen el pas entre dues caselles veïnes (de centre a centre). Per casella, les que la toquen.
+  const near = new Map<number, { a: Point; b: Point }[]>();
+  for (const w of walls) {
+    const c0 = Math.max(0, Math.floor(Math.min(w.a.x, w.b.x) / TILE) - 1), c1 = Math.min(m.cols - 1, Math.floor(Math.max(w.a.x, w.b.x) / TILE) + 1);
+    const r0 = Math.max(0, Math.floor(Math.min(w.a.y, w.b.y) / TILE) - 1), r1 = Math.min(m.rows - 1, Math.floor(Math.max(w.a.y, w.b.y) / TILE) + 1);
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      const k = r * m.cols + c, l = near.get(k);
+      if (l) l.push(w); else near.set(k, [w]);
+    }
+  }
+  const cut = (i: number, j: number) => {
+    const l = near.get(i); if (!l) return false;
+    const p = center(i), q = center(j);
+    return l.some(w => segmentsIntersect(p, q, w.a, w.b));
+  };
+  const ext = new Uint8Array(n), q: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const c = i % m.cols, r = Math.floor(i / m.cols);
+    if ((c === 0 || r === 0 || c === m.cols - 1 || r === m.rows - 1) && !blocks(i)) { ext[i] = 1; q.push(i); }
+  }
+  while (q.length) {
+    const i = q.pop()!, c = i % m.cols, r = Math.floor(i / m.cols);
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const cc = c + dc, rr = r + dr;
+      if (!inMap(m, cc, rr)) continue;
+      const j = cellOf(m, cc, rr);
+      if (!ext[j] && !blocks(j) && !cut(i, j)) { ext[j] = 1; q.push(j); }
+    }
+  }
+  let outside = 0, painted = 0;
+  for (let i = 0; i < n; i++) if (!isVoid(m, i)) { painted++; if (ext[i]) outside++; }
+  if (!outside) return null;
+  // El bloc (8 veïns) de caselles de castell (parets, portes i el que tanquen) més gran.
+  const seen = new Uint8Array(n);
+  let biggest = 0;
+  for (let s = 0; s < n; s++) {
+    if (seen[s] || ext[s] || isVoid(m, s)) continue;
+    let size = 0; seen[s] = 1; q.push(s);
+    while (q.length) {
+      const i = q.pop()!, c = i % m.cols, r = Math.floor(i / m.cols); size++;
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        const cc = c + dc, rr = r + dr;
+        if (!inMap(m, cc, rr)) continue;
+        const j = cellOf(m, cc, rr);
+        if (!seen[j] && !ext[j] && !isVoid(m, j)) { seen[j] = 1; q.push(j); }
+      }
+    }
+    if (size > biggest) biggest = size;
+  }
+  if (biggest * 3 < painted) return null;
+  let str = '';
+  for (let i = 0; i < n; i++) str += ext[i] && !isVoid(m, i) ? '1' : '0';
+  return str;
 }

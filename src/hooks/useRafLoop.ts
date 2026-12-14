@@ -8,7 +8,7 @@ import { advanceTokenSpread } from '@/lib/render/token-geom';
 import { renderGrid, renderDifficult, renderGridCalib, renderMeasureRuler } from '@/lib/render/grid';
 import { renderRooms, renderWalls, renderWallDraft, renderDoorDraft, renderLightSources } from '@/lib/render/darkrooms';
 import { viewRect, clampCamToMap, camToView } from '@/lib/camera';
-import { drawTileLive, drawTileDoorsOver, drawTileDoorEdgesOver, doorOpenById, drawObject, drawDecor } from '@/lib/tilemap/render';
+import { drawTileLive, drawTileOutside, drawTileDoorsOver, drawTileDoorEdgesOver, doorOpenById, drawObject, drawDecor } from '@/lib/tilemap/render';
 import { TILE, decorCode } from '@/lib/tilemap/model';
 import { objectBox } from '@/lib/tilemap/objects';
 import { itemAt, itemBox, refreshItem } from '@/lib/tilemap/layers';
@@ -254,6 +254,8 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
       if (R.rTileLive.current) {
         const doors = R.rDoors.current;
         drawTileLive(ctx, R.rTileLive.current, doorOpenById(doors), performance.now());
+        // Jugant, l'exterior d'un castell es veu apagat i amb l'ombra dels murs, com al jugador.
+        if (!tileTool && R.rDmMode.current === 'jugar') drawTileOutside(ctx, R.rTileLive.current);
       }
       renderRooms(ctx, fc);
       // Portes del mapa de caselles per sobre del vel de les sales fosques (com al jugador).

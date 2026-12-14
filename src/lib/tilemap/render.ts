@@ -304,6 +304,12 @@ export interface TileLive {
    * amb el que hi hauria sense la peça (`cells`, `drawTileHidden`).
    */
   hide?: HidePatch[];
+  /**
+   * Exterior d'un mapa d'interior (un castell): una lletra per casella, fila a fila ('1' = terreny
+   * pintat de fora de les parets). DM jugant i pantalla de jugador l'apaguen i hi posen l'ombra del
+   * castell (`drawTileOutside`). Només hi és si el mapa és un edifici gran (`outsideOf`, a `useTileMap`).
+   */
+  out?: string;
 }
 
 export interface HidePatch { x: number; y: number; rects: Box[]; cells: { c: number; r: number; l: CellLayer[] }[] }
@@ -362,6 +368,65 @@ export function tileLiveOf(m: TileMap): TileLive {
     cells += !(i in m.doors) && (isWall(m, c, r) || isVoid(m, i)) ? '1' : '0';
   }
   return { anims, doors, ...(flies.length ? { flies } : {}), solid: { cols: m.cols, rows: m.rows, cells } };
+}
+
+/** Mostres per casella de la capa de l'exterior (8 → esglaons de 6 px a l'ombra, com els píxels de l'art). */
+const OUT_S = 8;
+const _outCv = new WeakMap<TileLive, HTMLCanvasElement | null>();
+
+/**
+ * «El castell pesa» (v5.68): l'exterior d'un mapa d'interior (`TileLive.out`) es pinta apagat i amb
+ * l'ombra que hi fa el castell, cap avall i a la dreta. Dins del castell no es toca res. Es cuina un
+ * cop per `TileLive` en un llenç petit (`OUT_S` mostres per casella) i es dibuixa ampliat sense suavitzar.
+ */
+export function drawTileOutside(ctx: CanvasRenderingContext2D, live: TileLive | null) {
+  if (!live?.out || !live.solid) return;
+  let cv = _outCv.get(live);
+  if (cv === undefined) { cv = bakeOutside(live.out, live.solid.cols, live.solid.rows); _outCv.set(live, cv); }
+  if (!cv) return;
+  const smooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(cv, 0, 0, cv.width / OUT_S * TILE, cv.height / OUT_S * TILE);
+  ctx.imageSmoothingEnabled = smooth;
+}
+
+function bakeOutside(out: string, cols: number, rows: number): HTMLCanvasElement | null {
+  if (typeof document === 'undefined' || out.length !== cols * rows) return null;
+  const W = cols * OUT_S, H = rows * OUT_S;
+  // Silueta del castell desplaçada (ombra cap avall i a la dreta), difuminada amb dues passades de caixa.
+  const DX = 2, DY = 3, RAD = 3;
+  let a = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const sx = x - DX, sy = y - DY;
+    const c = Math.floor(sx / OUT_S), r = Math.floor(sy / OUT_S);
+    a[y * W + x] = c >= 0 && r >= 0 && c < cols && r < rows && out.charCodeAt(r * cols + c) !== 49 ? 1 : 0;
+  }
+  const box = (src: Float32Array, horiz: boolean) => {
+    const dst = new Float32Array(W * H), len = horiz ? W : H, lines = horiz ? H : W;
+    for (let l = 0; l < lines; l++) {
+      const at = (k: number) => horiz ? l * W + k : k * W + l;
+      let sum = 0;
+      for (let k = -RAD; k <= RAD; k++) sum += src[at(Math.min(len - 1, Math.max(0, k)))];
+      for (let k = 0; k < len; k++) {
+        dst[at(k)] = sum / (2 * RAD + 1);
+        sum += src[at(Math.min(len - 1, k + RAD + 1))] - src[at(Math.max(0, k - RAD))];
+      }
+    }
+    return dst;
+  };
+  for (let p = 0; p < 2; p++) a = box(box(a, true), false);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'); if (!g) return null;
+  const img = g.createImageData(W, H), d = img.data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (out.charCodeAt(Math.floor(y / OUT_S) * cols + Math.floor(x / OUT_S)) !== 49) continue;
+    // Apagat de base (0.5) i l'ombra a sobre (fins a 0.85 arran de mur).
+    const al = 1 - (1 - 0.5) * (1 - a[y * W + x] * 0.7);
+    const k = (y * W + x) * 4;
+    d[k] = 14; d[k + 1] = 13; d[k + 2] = 16; d[k + 3] = Math.round(al * 255);
+  }
+  g.putImageData(img, 0, 0);
+  return cv;
 }
 
 /**
