@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { DMRefs } from './useDMRefs';
 import type { Wall, Room, Door, LightSource } from '@/types';
-import { TILE, cellOf, emptyTileMap, cloneTileMap, fitTileMap, outsideOf, type TileMap, type TileFit } from '@/lib/tilemap/model';
+import { TILE, cellOf, emptyTileMap, cloneTileMap, fitTileMap, type TileMap, type TileFit } from '@/lib/tilemap/model';
 import { applyBrush, rectCells, lineCells, isRectBrush, type TileBrush, type Cell } from '@/lib/tilemap/editor';
 import { bakeTileMap, repaintCells, tileLiveOf } from '@/lib/tilemap/render';
 import { tileWalls, tileDoors, tileLights, tileRoomFaces, extendRoomFace, hidePatches, pruneNoRoom, usefulManualWalls } from '@/lib/tilemap/geometry';
@@ -46,10 +46,7 @@ interface Deps {
 }
 
 /** Parts vives del mapa més el que cal amagar de les peces que sobresurten de les sales (`hidePatches`). */
-const liveOf = (m: TileMap, rooms: Room[], walls: Wall[]) => {
-  const out = outsideOf(m, rooms.map(r => r.points), walls.filter(w => !w.tile));
-  return { ...tileLiveOf(m), hide: hidePatches(m, rooms.map(r => r.points)), ...(out ? { out } : {}) };
-};
+const liveOf = (m: TileMap, rooms: Room[]) => ({ ...tileLiveOf(m), hide: hidePatches(m, rooms.map(r => r.points)) });
 
 /**
  * Enganxa a la graella de mitja casella els extrems de les parets a mà que en són a ≤ 3 px (veure
@@ -111,7 +108,7 @@ export function useTileMap(R: DMRefs, D: Deps) {
     R.rRooms.current = rooms; d.setRooms(rooms);
     R.rDoors.current = doors; d.setDoors(doors);
     R.rLights.current = lights; d.setLights(lights);
-    R.rTileLive.current = m ? liveOf(m, rooms, walls) : null;
+    R.rTileLive.current = m ? liveOf(m, rooms) : null;
     d.broadcast({});
   }, [R]);
 
@@ -153,7 +150,7 @@ export function useTileMap(R: DMRefs, D: Deps) {
         const rooms = R.rRooms.current;
         const ext = rooms.map(r => { const p = extendRoomFace(m, r.points); return p === r.points ? r : { ...r, points: p, bbox: getBBox(p) }; });
         if (ext.some((r, i) => r !== rooms[i])) { R.rRooms.current = ext; Dref.current.setRooms(ext); }
-        R.rTileLive.current = liveOf(m, R.rRooms.current, R.rWalls.current);
+        R.rTileLive.current = liveOf(m, R.rRooms.current);
         return;
       }
       const cv = bakeTileMap(m);

@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.69 — El mapa sura sobre el buit
+- On no hi ha res pintat, el fons ja no és negre sinó gris fosc, i el castell hi fa ombra, com si surés. Fora del mapa també és gris: ja no es veu la caixa negra
+- Treu l'apagat de l'exterior pintat de la v5.68: el terreny que pintes es queda com és. Si vols l'efecte, deixa l'exterior sense pintar
+- Ho veuen el DM i els jugadors. A la pantalla de jugador, la foscor de les sales ja no taca el buit
+- Cap canvi a la API ni a les partides desades
+
 ### v5.68 — El castell pesa: l'exterior s'apaga
 - En un mapa de caselles que és un castell, el que hi ha fora (gespa, terra, camins) es veu apagat i amb l'ombra dels murs. Dins no canvia res, i així ja no es confon l'interior amb l'exterior
 - Ho veuen els jugadors i el DM en mode Jugar. A Preparar el DM veu el mapa tal qual

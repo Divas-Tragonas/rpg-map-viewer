@@ -715,9 +715,12 @@ let _fogStatic: FogStatic | null = null;
 /** Profunditat (caselles) fins on es tapen les parets gruixudes, des de la casella que toca terra. */
 const FOG_DEPTH = 3;
 
-function fogStatic(solid: NonNullable<TileLive['solid']>, rooms: Room[]): FogStatic {
+function fogStatic(solid: NonNullable<TileLive['solid']>, rooms: Room[], voids?: string): FogStatic {
   if (_fogStatic && _fogStatic.solid === solid && _fogStatic.rooms === rooms) return _fogStatic;
   const { cols, rows, cells: str } = solid;
+  // El buit (v5.69) ja no és negre sinó gris amb l'ombra del mapa (`drawTileVoid`): no es tapa mai,
+  // o hi sortirien taques negres al voltant de les parets que es tapen. Només es tapen les parets.
+  const V = (i: number) => !!voids && voids.length === cols * rows && voids.charCodeAt(i) === 49;
   const S = (c: number, r: number) => c < 0 || r < 0 || c >= cols || r >= rows || str.charCodeAt(r * cols + c) === 49;
   const q = TILE / 4, K = [0.25, 0.5, 0.75];
   const ALWAYS = -2;
@@ -727,7 +730,7 @@ function fogStatic(solid: NonNullable<TileLive['solid']>, rooms: Room[]): FogSta
   const cand: { i: number; x: number; y: number; pts: number[]; ids: string[]; face: boolean }[] = [];
   const always = new Uint8Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    if (!S(c, r)) continue;
+    if (!S(c, r) || V(r * cols + c)) continue;
     const x = c * TILE, y = r * TILE, pts: number[] = [];
     if (!S(c, r - 1)) for (const k of K) pts.push(x + k * TILE, y - q);
     if (!S(c, r + 1)) for (const k of K) pts.push(x + k * TILE, y + TILE + q);
@@ -792,7 +795,7 @@ function fogStatic(solid: NonNullable<TileLive['solid']>, rooms: Room[]): FogSta
         const cc = c + dc, rr = r + dr;
         if (cc < 0 || rr < 0 || cc >= cols || rr >= rows || !S(cc, rr)) continue;
         const j = rr * cols + cc;
-        if (idx[j] !== -1) continue;
+        if (idx[j] !== -1 || V(j)) continue;
         idx[j] = cells.length; cells.push({ i: j, x: cc * TILE, y: rr * TILE, h: TILE, pts: [], rooms: [], parent: idx[i] });
         next.push(j);
       }
@@ -871,7 +874,7 @@ function extendPoly(li: Light, poly: Point[]): Point[] {
 function prepareFog(fc: FrameContext, rooms: Room[], fills: { room: Room; alpha: number }[], polys: LightPoly[]): FogFrame | null {
   const solid = fc.rTileLive?.current?.solid;
   if (fc.isDM || !solid || !fills.length) return null;
-  const st = fogStatic(solid, rooms);
+  const st = fogStatic(solid, rooms, fc.rTileLive?.current?.out);
   if (!st.cells.length) return null;
   const sig = fills.map(f => `${f.room.id}:${Math.round(f.alpha * 1000)}`).join(',');
   if (!_fogFrameCache || _fogFrameCache.st !== st || _fogFrameCache.sig !== sig) {

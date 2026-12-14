@@ -30,7 +30,7 @@ import type { AppStyle, SheetShow } from '@/types';
 import { ensurePack, packReady, subscribePack } from '@/lib/sprites/pack';
 import { FramePacer, wake, installWakeListeners, anyKey } from '@/lib/render/wake';
 import { DialogHost } from '@/lib/dialog/host';
-import { drawTileLive, drawTileOutside, drawTileDoorsOver, drawTileDoorEdgesOver, drawTileHidden, clipTileDoors, doorOpenById, tileBlocker, type TileLive } from '@/lib/tilemap/render';
+import { drawTileLive, drawTileVoid, drawTileDoorsOver, drawTileDoorEdgesOver, drawTileHidden, clipTileDoors, doorOpenById, tileBlocker, type TileLive } from '@/lib/tilemap/render';
 import { PhosphorScreen, scanlinePx } from '@/lib/phosphor/screen';
 import { drawScreen, snapDiff, SNAP_W } from '@/lib/tracker/snapshot';
 import { startTrackerBridge, type TrackerBridge } from '@/lib/tracker/bridge';
@@ -1108,8 +1108,8 @@ export function PlayerView() {
       if (rTileLive.current) {
         const doors = rDoors.current;
         drawTileLive(ctx, rTileLive.current, doorOpenById(doors), performance.now(), doorsShown(fc, doors));
-        // L'exterior d'un castell, apagat i amb l'ombra dels murs (abans de la foscor de les sales).
-        drawTileOutside(ctx, rTileLive.current);
+        // El buit del mapa, gris fosc amb l'ombra del que hi ha pintat (abans de la foscor de les sales).
+        drawTileVoid(ctx, rTileLive.current);
         // Torxes, objectes i estendards que sobresurten d'una sala fosca encara no descoberta: es tornen
         // a pintar les caselles sense la peça (el tros de dins el tapa la foscor).
         drawTileHidden(ctx, rTileLive.current, itemsHidden(fc));

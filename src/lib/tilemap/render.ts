@@ -305,9 +305,8 @@ export interface TileLive {
    */
   hide?: HidePatch[];
   /**
-   * Exterior d'un mapa d'interior (un castell): una lletra per casella, fila a fila ('1' = terreny
-   * pintat de fora de les parets). DM jugant i pantalla de jugador l'apaguen i hi posen l'ombra del
-   * castell (`drawTileOutside`). Només hi és si el mapa és un edifici gran (`outsideOf`, a `useTileMap`).
+   * Buit del mapa (caselles sense res pintat): una lletra per casella, fila a fila ('1' = buit). DM i
+   * jugador el pinten gris fosc amb l'ombra del que hi ha pintat, que hi sura (`drawTileVoid`).
    */
   out?: string;
 }
@@ -362,43 +361,53 @@ export function tileLiveOf(m: TileMap): TileLive {
       wall: doorAsWall(m, c, r, setId),
     });
   }
-  let cells = '';
+  let cells = '', out = '', voids = 0;
   for (let i = 0; i < m.cols * m.rows; i++) {
-    const c = i % m.cols, r = Math.floor(i / m.cols);
-    cells += !(i in m.doors) && (isWall(m, c, r) || isVoid(m, i)) ? '1' : '0';
+    const c = i % m.cols, r = Math.floor(i / m.cols), v = isVoid(m, i);
+    cells += !(i in m.doors) && (isWall(m, c, r) || v) ? '1' : '0';
+    out += v ? '1' : '0'; if (v) voids++;
   }
-  return { anims, doors, ...(flies.length ? { flies } : {}), solid: { cols: m.cols, rows: m.rows, cells } };
+  // Un mapa tot buit (nou, encara per pintar) no fa ombra de res: es queda negre.
+  const float = voids > 0 && voids < m.cols * m.rows;
+  return { anims, doors, ...(flies.length ? { flies } : {}), solid: { cols: m.cols, rows: m.rows, cells }, ...(float ? { out } : {}) };
 }
 
-/** Mostres per casella de la capa de l'exterior (8 → esglaons de 6 px a l'ombra, com els píxels de l'art). */
+/** Color del buit (una mica menys negre que el negre, perquè s'hi vegi l'ombra) i del voltant del mapa. */
+export const VOID_RGB = [26, 27, 32] as const;
+const VOID_CSS = `rgb(${VOID_RGB.join(',')})`;
+/** Mostres per casella de la capa del buit (8 → esglaons de 6 px a l'ombra, com els píxels de l'art). */
 const OUT_S = 8;
 const _outCv = new WeakMap<TileLive, HTMLCanvasElement | null>();
 
 /**
- * «El castell pesa» (v5.68): l'exterior d'un mapa d'interior (`TileLive.out`) es pinta apagat i amb
- * l'ombra que hi fa el castell, cap avall i a la dreta. Dins del castell no es toca res. Es cuina un
- * cop per `TileLive` en un llenç petit (`OUT_S` mostres per casella) i es dibuixa ampliat sense suavitzar.
+ * «El mapa sura» (v5.69): el buit d'un mapa de caselles (`TileLive.out`) i tot el que hi ha fora del
+ * mapa es pinten gris fosc (`VOID_RGB`), i el que hi ha pintat (el castell) hi fa ombra cap avall i a la
+ * dreta, com si surés. Les caselles pintades no es toquen. Es cuina un cop per `TileLive` en un llenç
+ * petit (`OUT_S` mostres per casella) i es dibuixa ampliat sense suavitzar.
  */
-export function drawTileOutside(ctx: CanvasRenderingContext2D, live: TileLive | null) {
+export function drawTileVoid(ctx: CanvasRenderingContext2D, live: TileLive | null) {
   if (!live?.out || !live.solid) return;
   let cv = _outCv.get(live);
-  if (cv === undefined) { cv = bakeOutside(live.out, live.solid.cols, live.solid.rows); _outCv.set(live, cv); }
+  if (cv === undefined) { cv = bakeVoid(live.out, live.solid.cols, live.solid.rows); _outCv.set(live, cv); }
   if (!cv) return;
+  const W = live.solid.cols * TILE, H = live.solid.rows * TILE, F = 1e5;
+  // Fora del mapa, el mateix color: no es veu cap caixa, el buit no s'acaba.
+  ctx.fillStyle = VOID_CSS;
+  ctx.beginPath(); ctx.rect(-F, -F, W + 2 * F, H + 2 * F); ctx.rect(0, 0, W, H); ctx.fill('evenodd');
   const smooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(cv, 0, 0, cv.width / OUT_S * TILE, cv.height / OUT_S * TILE);
+  ctx.drawImage(cv, 0, 0, W, H);
   ctx.imageSmoothingEnabled = smooth;
 }
 
-function bakeOutside(out: string, cols: number, rows: number): HTMLCanvasElement | null {
+function bakeVoid(out: string, cols: number, rows: number): HTMLCanvasElement | null {
   if (typeof document === 'undefined' || out.length !== cols * rows) return null;
   const W = cols * OUT_S, H = rows * OUT_S;
-  // Silueta del castell desplaçada (ombra cap avall i a la dreta), difuminada amb dues passades de caixa.
+  // Silueta del que hi ha pintat, desplaçada (ombra cap avall i a la dreta), difuminada amb dues passades de caixa.
   const DX = 2, DY = 3, RAD = 3;
   let a = new Float32Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const sx = x - DX, sy = y - DY;
-    const c = Math.floor(sx / OUT_S), r = Math.floor(sy / OUT_S);
+    const c = Math.floor((x - DX) / OUT_S), r = Math.floor((y - DY) / OUT_S);
     a[y * W + x] = c >= 0 && r >= 0 && c < cols && r < rows && out.charCodeAt(r * cols + c) !== 49 ? 1 : 0;
   }
   const box = (src: Float32Array, horiz: boolean) => {
@@ -420,10 +429,9 @@ function bakeOutside(out: string, cols: number, rows: number): HTMLCanvasElement
   const img = g.createImageData(W, H), d = img.data;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (out.charCodeAt(Math.floor(y / OUT_S) * cols + Math.floor(x / OUT_S)) !== 49) continue;
-    // Apagat de base (0.5) i l'ombra a sobre (fins a 0.85 arran de mur).
-    const al = 1 - (1 - 0.5) * (1 - a[y * W + x] * 0.7);
-    const k = (y * W + x) * 4;
-    d[k] = 14; d[k + 1] = 13; d[k + 2] = 16; d[k + 3] = Math.round(al * 255);
+    // L'ombra enfosqueix el gris fins a un 20 % arran del mapa.
+    const k = (y * W + x) * 4, f = 1 - Math.min(1, a[y * W + x] * 1.25) * 0.8;
+    d[k] = VOID_RGB[0] * f; d[k + 1] = VOID_RGB[1] * f; d[k + 2] = VOID_RGB[2] * f; d[k + 3] = 255;
   }
   g.putImageData(img, 0, 0);
   return cv;
