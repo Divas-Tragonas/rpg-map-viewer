@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.13 — L'abast dels atacs es veu al mòbil
+- En triar un atac, l'anell d'abast surt de seguida al mapa (abans només apareixia en moure el ratolí, i amb el dit no sortia mai)
+- Al mòbil, la franja «Toca l'objectiu» diu què s'apunta i fins on arriba («Javalina · 30/120 ft»; també els conjurs)
+
 ### v6.12 — Una sola targeta per resoldre atacs i conjurs
 - Atacs, poders i conjurs es resolen amb la mateixa targeta: a dalt, les xifres clau en gran («toca amb 10+», «CD 13 DES · meitat», «1d6+3 perforant»); a sota, el dany, una fila per objectiu amb el resultat i els botons de sempre. Abans eren dues finestres diferents
 - En un atac ja es pot triar l'estat que queda («Si toca, queda: + Estat», p. ex. Tombat): s'aplica amb el dany i surt a l'historial, sense passar pel menú del token

@@ -1123,8 +1123,13 @@ export function DMView() {
   const attackFromToken = useCallback((p: import('@/types').AttackPending) => {
     R.rAreaPlacementPending.current = null;
     R.rAttackPending.current = p;
-    // Sense previsualització fins que el ratolí es mogui (el menú es tanca i el cursor ja és al mapa).
-    R.rSpellPreview.current = null;
+    // L'anell d'abast surt de seguida, sense esperar que el ratolí es mogui: amb el dit no hi ha
+    // «moure sense clicar» i el primer toc ja dispara l'atac, així que si no, l'abast no es veia mai.
+    const me = tokenSlots(R, false).find(s => s.key === p.key);
+    R.rSpellPreview.current = me
+      ? { mode: 'attack', start: { x: me.x, y: me.y }, startR: me.R, end: { x: me.x, y: me.y }, label: p.label, normalFt: p.normalFt, longFt: p.longFt, zone: 'in', ft: null }
+      : null;
+    wake();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Panell d'accions (v5.42) ────────────────────────────────────────────────
@@ -1141,6 +1146,16 @@ export function DMView() {
     if (p?.power) return `pow:${p.power.powerId}`;
     if (p) return `spell:${p.type}`;
     return null;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Què s'apunta i fins on arriba, per a la franja «Toca l'objectiu» del moll del mòbil. */
+  const getArmedHint = useCallback((): string | null => {
+    const a = R.rAttackPending.current;
+    if (a) return `${a.label} · ${a.normalFt}${a.longFt ? `/${a.longFt}` : ''} ft`;
+    const p = R.rAreaPlacementPending.current;
+    if (!p) return null;
+    const ft = p.power ? p.power.rangeFt : spellRangeFt(p.type);
+    const name = p.power?.title ?? SPELL_BY_TYPE.get(p.type)?.title ?? p.type;
+    return ft ? `${name} · ${ft === 5 ? 'toc' : `${ft} ft`}` : name;
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   /** «Accions» del menú d'un token: obre el panell amb aquest token. */
   const openActionsFor = useCallback((key: string) => {
@@ -2034,7 +2049,7 @@ export function DMView() {
             wake();
           }}
           onHeight={setDockH}
-          edit={tokenEdit} getArmed={getArmedAction}
+          edit={tokenEdit} getArmed={getArmedAction} getArmedHint={getArmedHint}
           actions={{
             characters: chars.characters, powerSpent,
             onAttack: attackFromToken, onCastPower: castPower, onCastSpell: castSpellFromKey,

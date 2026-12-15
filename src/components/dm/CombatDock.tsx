@@ -65,6 +65,8 @@ interface Props {
   onHeight?: (h: number) => void;
   edit: TokenEditProps;
   getArmed: () => string | null;
+  /** Nom i abast de l'acció que espera el destí («Javalina · 30/120 ft»). */
+  getArmedHint?: () => string | null;
   actions: Omit<TokenActionsProps, 'tokenKey' | 'player' | 'lib' | 'armed'>;
 }
 
@@ -76,10 +78,15 @@ const SWIPE = 36;       // px de lliscament per canviar d'alçada
 export function CombatDock(p: Props) {
   const { turn, players, libEnemies, defeated, conditions, pixel, log, edit, getArmed, actions, open, onOpenChange } = p;
   const [armed, setArmed] = useState<string | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
+  const getHint = p.getArmedHint;
   useEffect(() => {
-    const iv = window.setInterval(() => setArmed(a => { const n = getArmed(); return n === a ? a : n; }), 150);
+    const iv = window.setInterval(() => {
+      setArmed(a => { const n = getArmed(); return n === a ? a : n; });
+      setHint(h => { const n = getHint?.() ?? null; return n === h ? h : n; });
+    }, 150);
     return () => window.clearInterval(iv);
-  }, [getArmed]);
+  }, [getArmed, getHint]);
   const [starting, setStarting] = useState<null | { groups: Map<number | string, string>; names: Map<string, string> }>(null);
   const [pop, setPop] = useState<null | 'round' | 'end' | 'log'>(null);
   const [editMode, setEditMode] = useState(false);
@@ -190,7 +197,7 @@ export function CombatDock(p: Props) {
           </span>
           <CloseBtn onClick={() => onOpenChange(false)} />
         </div>
-        {armed ? <ArmedBar onCancel={p.onCancelArmed} /> : (
+        {armed ? <ArmedBar hint={hint} onCancel={p.onCancelArmed} /> : (
           <div data-dock-body style={{ flex: '0 1 auto', minHeight: 0, maxHeight: bodyMax, overflowY: 'auto', overscrollBehavior: 'contain', touchAction: 'pan-y' }}>
             {viewKey ? detail(viewKey) : <div style={{ padding: '4px 12px 10px', color: C.dim, fontSize: FS.sm }}>Toca un token del mapa per veure les seves accions.</div>}
           </div>
@@ -292,7 +299,7 @@ export function CombatDock(p: Props) {
       })}
     </div>
   );
-  else if (armed) body = <ArmedBar onCancel={p.onCancelArmed} />;
+  else if (armed) body = <ArmedBar hint={hint} onCancel={p.onCancelArmed} />;
   else if (open && viewKey) body = (
     <div data-dock-body style={{ flex: '0 1 auto', minHeight: 0, maxHeight: bodyMax, overflowY: 'auto', overscrollBehavior: 'contain', borderTop: `1px solid ${C.border}`, background: C.bg, touchAction: 'pan-y' }}>
       {viewSlot && viewSlot.ids.length > 1 && <MemberChips ids={viewSlot.ids.map(String)} viewKey={viewKey} info={k => info(k)} defeated={defeated} onPick={k => { p.onPick(k); p.onSelectToken(k); }} />}
@@ -339,7 +346,7 @@ export function CombatDock(p: Props) {
         <Grip onClick={up} />
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 12px 8px' }}>
           {round}
-          {armed ? <div style={{ flex: 1, minWidth: 0 }}><ArmedBar onCancel={p.onCancelArmed} inline /></div> : (
+          {armed ? <div style={{ flex: 1, minWidth: 0 }}><ArmedBar hint={hint} onCancel={p.onCancelArmed} inline /></div> : (
             <button type="button" onClick={() => { if (!swipe.justDragged()) up(); }} aria-label="Obrir el moll de combat"
               style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: C.bright, minHeight: 38 }}>
               <span style={{ display: 'flex', borderRadius: '50%', padding: 1, boxShadow: `0 0 0 2px ${C.accent}` }}><Avatar info={inf} size={28} /></span>
@@ -412,11 +419,14 @@ function Grip({ onClick }: { onClick: () => void }) {
 }
 
 /** Franja de mentre una acció espera el destí: el mapa queda lliure per tocar l'objectiu. */
-function ArmedBar({ onCancel, inline }: { onCancel: () => void; inline?: boolean }) {
+function ArmedBar({ onCancel, inline, hint }: { onCancel: () => void; inline?: boolean; hint?: string | null }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: inline ? 0 : '0 12px 6px', padding: '6px 6px 6px 12px', borderRadius: RADIUS.md, background: tint(C.accent, 0.1), border: `1px solid ${tint(C.accent, 0.4)}` }}>
       <CrosshairIcon size={15} />
-      <span style={{ flex: 1, color: C.bright, fontSize: FS.sm, fontWeight: 600 }}>Toca l&apos;objectiu al mapa</span>
+      <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
+        <span style={{ color: C.bright, fontSize: FS.sm, fontWeight: 600 }}>Toca l&apos;objectiu al mapa</span>
+        {hint && <span style={{ color: C.dim, fontSize: FS.xs, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{hint}</span>}
+      </span>
       <Button size="sm" variant="secondary" onClick={onCancel}>Cancel·lar</Button>
     </div>
   );
