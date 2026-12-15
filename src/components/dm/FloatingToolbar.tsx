@@ -285,7 +285,9 @@ export function FloatingToolbar({
     </div>
     {/* Sense vel (`modal={false}`): el mapa de sota es continua tocant mentre el full és obert. */}
     {sheet && panels && (
-      <Sheet modal={false} maxHeight="55dvh" onClose={() => { if (showGrid) setGridOpen(false); else onSetDrawTool(() => 'none'); }}>
+      // `peekOnOutsideTap={false}`: aquí el mapa és on es treballa (pintar, posar llums, calibrar), i
+      // plegar el full a cada toc amagaria Pintar · Goma o el radi. La paleta ja es plega sola (TilePalette).
+      <Sheet modal={false} peekOnOutsideTap={false} maxHeight="55dvh" onClose={() => { if (showGrid) setGridOpen(false); else onSetDrawTool(() => 'none'); }}>
         {panels}
       </Sheet>
     )}

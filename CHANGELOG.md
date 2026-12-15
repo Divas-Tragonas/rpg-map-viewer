@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.04 — Panells de construir amb el lliscament comú
+- Al mòbil, els panells de Preparar (paleta, Graella, Llums, Parets, Terreny) es pleguen lliscant la nansa avall i s'obren amunt, com la resta de menús
+- Tocar el mapa no plega aquests panells (s'hi pinta, s'hi posen llums i s'hi calibra la graella): així no s'amaga Pintar · Goma ni el radi de la llum; la paleta continua plegant-se sola
+
 ### v6.03 — Lliscar per amagar menús al mòbil
 - Calaix lateral: lliscar-lo cap a l'esquerra el tanca i lliscar des de la vora esquerra de la pantalla l'obre
 - Finestres: lliscar la capçalera avall les tanca
