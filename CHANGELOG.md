@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.02 — Paleta de Construir més petita i amb lliscament al mòbil
+- Paleta de Construir al mòbil: llisca la fila de dalt avall per plegar-la i amunt per obrir-la; tocar el mapa també la plega
+- La cerca és una lupa a la fila de pestanyes, i «Terreny difícil» i «Paret invisible» van al final d'aquesta fila: dues files menys
+- Menys alçada: la graella de peces ocupa com a molt el 24 % de la pantalla (abans el 30 %)
+- Llums al mòbil: només el control del radi, sense el paràgraf (el full queda d'una fila); Graella sense títol i amb les files més juntes
+
 ### v6.01 — Pantalla del jugador adaptada al mòbil
 - Al mòbil, el jugador pot **pessigar** per fer zoom i **arrossegar** el mapa amb un dit (fora dels tokens); «Seguir el DM» torna a la vista del DM. Abans, amb el mòbil dret, el mapa quedava petit entre dues franges negres. A la TV no canvia res (només amb el dit)
 - Pessigar començant sobre un token ja no el mou: el segon dit converteix el gest en zoom

@@ -366,11 +366,12 @@ export function FloatingToolbar({
                       style={{ flex: 1, minWidth: 80, accentColor: C.accent }} />
                     <span style={{ color: C.bright, fontSize: FS.xs, minWidth: 30, flexShrink: 0, fontWeight: 700 }}>{lightRadiusFt} ft</span>
                   </div>
-                  <div style={{ fontSize: FS.xs, color: C.dim, lineHeight: 1.5, marginTop: 5 }}>
+                  {/* Al mòbil, sense el paràgraf: el full queda d'una fila i es veu el mapa on es posen les llums. */}
+                  {!sheet && <div style={{ fontSize: FS.xs, color: C.dim, lineHeight: 1.5, marginTop: 5 }}>
                     {lightSelected
                       ? <b style={{ color: C.text }}>El radi edita la llum seleccionada.</b>
                       : "Selecciona una llum per canviar-ne el radi; si no, és el radi de les llums noves."}
-                  </div>
+                  </div>}
                 </div>
               )}
             </div>

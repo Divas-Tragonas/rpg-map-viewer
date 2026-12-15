@@ -40,8 +40,8 @@ export function GridPanel({ gridVisible, gridSize, gridSnap, gridAutoSize, gridL
     // Panell flotant (flyout de la barra d'eines): mateix aspecte que la resta de flyouts.
     <div style={compact ? { padding: '4px 2px', pointerEvents: 'auto' } : { padding: '9px 11px', borderRadius: RADIUS.lg, background: C.float, border: `1px solid ${C.border}`, boxShadow: '0 4px 16px rgba(0,0,0,0.5)', width: 250, pointerEvents: 'auto' }}>
       {/* Llenguatge de DM (v5.74): interruptors amb el que fan, en lloc de «Activar», «Imantar» i «Mida». */}
-      <div style={{ fontSize: FS.xs, fontWeight: 700, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 6 }}>Graella</div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: compact ? 12 : 6, marginBottom: gridVisible ? 8 : 0 }}>
+{!compact && <div style={{ fontSize: FS.xs, fontWeight: 700, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 6 }}>Graella</div>}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: compact ? 4 : 6, marginBottom: gridVisible ? 8 : 0 }}>
         <div style={row}>
           <span style={rowLabel}>Mostrar la graella</span>
           <Switch on={gridVisible} label="Mostrar la graella" onChange={() => {
