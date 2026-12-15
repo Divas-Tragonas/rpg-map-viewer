@@ -117,10 +117,11 @@ function Popover({ onClose, width, padding = 6, children }: {
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
-  // Mòbil: el menú ocupa l'amplada de la pantalla, sota la barra, i fa scroll si no hi cap.
+  // Mòbil: el menú s'obre sota la barra, a la dreta, amb l'amplada de la pantalla fins a 380 px
+  // (ajagut no s'estira de punta a punta), i fa scroll si no hi cap.
   const compact = useCompact();
   const place: React.CSSProperties = compact
-    ? { position: 'fixed', top: TOP_BAR_H + 6, left: 8, right: 8, maxHeight: `calc(100dvh - ${TOP_BAR_H + 20}px)`, overflowY: 'auto' }
+    ? { position: 'fixed', top: TOP_BAR_H + 6, right: 'max(8px, env(safe-area-inset-right))', width: 'min(380px, calc(100vw - 16px))', maxHeight: `calc(100dvh - ${TOP_BAR_H + 20}px)`, overflowY: 'auto', overscrollBehavior: 'contain' }
     : { position: 'absolute', top: 'calc(100% + 8px)', right: 0, width, maxHeight: `calc(100dvh - ${TOP_BAR_H + 20}px)`, overflowY: 'auto' };
   return (
     <>
@@ -350,9 +351,10 @@ function ScreensMenu({ open, onToggle, onClose, playerScreens, camAr, onOpenPlay
  * L'etiqueta del botó és l'estat del desat, que es refresca sola perquè «fa 2 min» no es
  * quedi congelat entre desats.
  */
-function GameMenu({ open, onToggle, onClose, hasMap, autosaveEnabled, autosaveAt, autosaveFailing, onToggleAutosave, onSaveNow, onExport, onOpenServer }: {
+function GameMenu({ open, onToggle, onClose, hasMap, autosaveEnabled, autosaveAt, autosaveFailing, onToggleAutosave, onSaveNow, onExport, onImport, onOpenServer }: {
   open: boolean; onToggle: () => void; onClose: () => void; hasMap: boolean;
-} & Pick<Props, 'autosaveEnabled' | 'autosaveAt' | 'autosaveFailing' | 'onToggleAutosave' | 'onSaveNow' | 'onExport' | 'onOpenServer'>) {
+} & Pick<Props, 'autosaveEnabled' | 'autosaveAt' | 'autosaveFailing' | 'onToggleAutosave' | 'onSaveNow' | 'onExport' | 'onImport' | 'onOpenServer'>) {
+  const compact = useCompact();
   const [, tick] = useState(0);
   useEffect(() => {
     const iv = setInterval(() => tick(n => n + 1), 15_000);
@@ -396,6 +398,11 @@ function GameMenu({ open, onToggle, onClose, hasMap, autosaveEnabled, autosaveAt
               )}
               <MenuDivider />
             </>
+          )}
+          {/* Al mòbil «Importar» no cap a la barra (a 360–375 px el ☰ quedava fora de la pantalla): és aquí. */}
+          {compact && (
+            <MenuItem icon={<Upload size={14} />} label="Importar…" title="Obrir un mapa, una partida o una aventura"
+              onClick={() => { onClose(); onImport(); }} />
           )}
           <MenuItem icon={<Download size={14} />} label="Exportar a un fitxer" hint=".json" disabled={!hasMap}
             title={hasMap ? 'Descarrega la partida per guardar-la fora del navegador' : 'Carrega un mapa per poder exportar la partida'}
@@ -451,6 +458,11 @@ function ViewSection({ bgOpacity, onBgOpacityChange, gridVisible, onToggleGrid, 
   );
 }
 
+/** Pista de tecla d'una fila de menú; `kbd-hint` l'amaga al dit (sense teclat no serveix). */
+const Kbd = ({ children }: { children: React.ReactNode }) => (
+  <kbd className="kbd-hint" style={{ fontFamily: 'inherit', border: `1px solid ${C.border}`, borderRadius: RADIUS.sm, padding: '1px 5px' }}>{children}</kbd>
+);
+
 const SectionLabel = ({ children }: { children: React.ReactNode }) => (
   <div style={{ padding: '8px 10px 2px', fontSize: FS.xs, fontWeight: 700, color: C.dim, textTransform: 'uppercase', letterSpacing: 0.4 }}>{children}</div>
 );
@@ -463,6 +475,12 @@ function MainMenu({ open, onToggle, onClose, hasMap, onShowShortcuts, onShowPale
   open: boolean; onToggle: () => void; onClose: () => void; hasMap: boolean; onShowShortcuts: () => void; onShowPalette: () => void;
   pixel: boolean; onSetPixel: (v: boolean) => void; view: Parameters<typeof ViewSection>[0];
 }) {
+  const compact = useCompact();
+  // Al mòbil no hi ha Ctrl+K: «Cercar» és la primera fila del menú (és la porta a totes les ordres).
+  const search = (
+    <MenuItem icon={<SearchIcon size={14} />} label={compact ? 'Cercar una ordre o criatura' : 'Cercar ordres'}
+      hint={<Kbd>Ctrl+K</Kbd>} onClick={() => { onShowPalette(); onClose(); }} />
+  );
   return (
     <div style={{ position: 'relative' }}>
       <BarButton active={open} onClick={onToggle} ariaLabel="Menú principal" title="Menú principal: vista, app, dreceres">
@@ -470,18 +488,19 @@ function MainMenu({ open, onToggle, onClose, hasMap, onShowShortcuts, onShowPale
       </BarButton>
       {open && (
         <Popover onClose={onClose} width={300}>
+          {compact && <>{search}<MenuDivider /></>}
           {hasMap && <><ViewSection {...view} /><MenuDivider /></>}
           <div style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: 10 }}>
             <span style={{ flex: 1, fontSize: FS.md, fontWeight: 600, color: C.text }}>App</span>
             <AppSwitch pixel={pixel} onChange={onSetPixel} />
           </div>
           <MenuDivider />
-          <MenuItem icon={<SearchIcon size={14} />} label="Cercar ordres"
-            hint={<kbd style={{ fontFamily: 'inherit', border: `1px solid ${C.border}`, borderRadius: RADIUS.sm, padding: '1px 5px' }}>Ctrl+K</kbd>}
-            onClick={() => { onShowPalette(); onClose(); }} />
-          <MenuItem icon={<Keyboard size={14} />} label="Dreceres de teclat"
-            hint={<kbd style={{ fontFamily: 'inherit', border: `1px solid ${C.border}`, borderRadius: RADIUS.sm, padding: '1px 5px' }}>?</kbd>}
-            onClick={() => { onShowShortcuts(); onClose(); }} />
+          {!compact && search}
+          {/* Les dreceres són de teclat: al mòbil no hi són. */}
+          {!compact && (
+            <MenuItem icon={<Keyboard size={14} />} label="Dreceres de teclat" hint={<Kbd>?</Kbd>}
+              onClick={() => { onShowShortcuts(); onClose(); }} />
+          )}
           <Link href="/admin" target="_blank" className="dm-menu-item" onClick={onClose}
             style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '8px 10px', borderRadius: RADIUS.md, fontSize: FS.md, fontWeight: 600, color: C.text, textDecoration: 'none' }}>
             <span style={{ display: 'flex', color: C.dim }}><DashboardIcon size={14} /></span>
@@ -507,13 +526,13 @@ function ModeSwitch({ mode, onChange }: { mode: DMMode; onChange: (m: DMMode) =>
     ['jugar', 'Jugar', <SwordsIcon key="j" size={13} />, 'A la taula: regla, dibuix, màgies i torns'],
   ];
   return (
-    <div role="radiogroup" aria-label="Mode" style={{ display: 'flex', gap: 2, padding: 2, borderRadius: RADIUS.md + 2, background: C.bg, border: `1px solid ${C.border}`, flexShrink: 0 }}>
+    <div role="radiogroup" aria-label="Mode" className="ui-seg" style={{ display: 'flex', gap: 2, padding: 2, borderRadius: RADIUS.md + 2, background: C.bg, border: `1px solid ${C.border}`, flexShrink: 0 }}>
       {opts.map(([m, label, icon, title]) => {
         const on = mode === m;
         return (
           <button key={m} role="radio" aria-checked={on} onClick={() => onChange(m)} title={title} aria-label={label}
             style={{
-              height: compact ? 30 : 26, display: 'flex', alignItems: 'center', gap: 6, padding: compact ? '0 9px' : '0 12px', border: 'none', borderRadius: RADIUS.md,
+              height: compact ? 34 : 26, minWidth: compact ? 38 : undefined, justifyContent: 'center', display: 'flex', alignItems: 'center', gap: 6, padding: compact ? '0 9px' : '0 12px', border: 'none', borderRadius: RADIUS.md,
               background: on ? tint(C.accent, 0.16) : 'transparent', color: on ? C.accent : C.dim,
               fontSize: FS.sm, fontWeight: 700, cursor: 'pointer', transition: 'background .15s, color .15s',
             }}>
@@ -535,7 +554,7 @@ function AppSwitch({ pixel, onChange }: { pixel: boolean; onChange: (v: boolean)
     [true, 'Píxel', 'Sprites de pixel art i mapes de caselles (també a les pantalles de jugador)'],
   ];
   return (
-    <div role="radiogroup" aria-label="App" style={{ display: 'flex', gap: 2, padding: 2, borderRadius: RADIUS.md + 2, background: C.bg, border: `1px solid ${C.border}`, flexShrink: 0 }}>
+    <div role="radiogroup" aria-label="App" className="ui-seg" style={{ display: 'flex', gap: 2, padding: 2, borderRadius: RADIUS.md + 2, background: C.bg, border: `1px solid ${C.border}`, flexShrink: 0 }}>
       {opts.map(([v, label, title]) => {
         const on = pixel === v;
         return (
@@ -574,7 +593,7 @@ export function TopBar(p: Props) {
   return (
     <CompactContext.Provider value={compact}>
     <header style={{
-      position: 'relative', zIndex: 1, height: TOP_BAR_H, flexShrink: 0, display: 'flex', alignItems: 'center', gap: compact ? 5 : 8,
+      position: 'relative', zIndex: 1, height: TOP_BAR_H, flexShrink: 0, display: 'flex', alignItems: 'center', gap: compact ? 3 : 8,
       padding: compact ? '0 max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left))' : '0 12px',
       background: C.panel, borderBottom: `1px solid ${C.border}`,
     }}>
@@ -607,13 +626,15 @@ export function TopBar(p: Props) {
       </div>
       )}
 
-      <ModeSwitch mode={p.mode} onChange={p.onModeChange} />
+      {/* Al mòbil sense mapa, el mode i el desfer no fan res: la benvinguda té tot l'espai. */}
+      {(hasMap || !compact) && <ModeSwitch mode={p.mode} onChange={p.onModeChange} />}
 
       <div style={{ flex: 1, minWidth: 0 }} />
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: compact ? 4 : 6, flexShrink: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: compact ? 3 : 6, flexShrink: 0 }}>
         {/* Un sol desfer per a tot (veure `lib/undo.ts`), i diu què desfarà. El refer és només
             una icona al costat: s'hi recorre menys i no ha de fer créixer la barra. */}
+        {(hasMap || !compact) && <>
         <Button size="md" onClick={p.onUndo} disabled={!p.undoLabel}
           title={p.undoLabel ? `Desfer: ${p.undoLabel} (Ctrl+Z)` : 'No hi ha res a desfer'}
           aria-label="Desfer"
@@ -627,12 +648,16 @@ export function TopBar(p: Props) {
           style={{ height: compact ? 36 : 32, width: compact ? 36 : 32, padding: 0, justifyContent: 'center' }}>
           <RedoIcon size={14} />
         </Button>
-        {/* Importar: un sol botó per a tot (mapa, partida, Tiled, Universal VTT, mòdul). */}
-        <BarButton onClick={p.onImport} ariaLabel="Importar"
-          title="Obrir un mapa, una partida o una aventura">
-          <Upload size={14} />
-          <Label>Importar</Label>
-        </BarButton>
+        </>}
+        {/* Importar: un sol botó per a tot (mapa, partida, Tiled, Universal VTT, mòdul). Al mòbil
+            és dins de Partida: amb ell la barra no hi cabia en un telèfon de 360–375 px. */}
+        {!compact && (
+          <BarButton onClick={p.onImport} ariaLabel="Importar"
+            title="Obrir un mapa, una partida o una aventura">
+            <Upload size={14} />
+            <Label>Importar</Label>
+          </BarButton>
+        )}
         <ScreensMenu open={menu === 'screens'} onToggle={toggle('screens')} onClose={close}
           playerScreens={p.playerScreens} camAr={p.camAr} onOpenPlayer={p.onOpenPlayer} onOpenBoard={p.onOpenBoard}
           phosphor={p.phosphor} onTogglePhosphor={p.onTogglePhosphor}
@@ -642,7 +667,7 @@ export function TopBar(p: Props) {
         <GameMenu open={menu === 'game'} onToggle={toggle('game')} onClose={close} hasMap={hasMap}
           autosaveEnabled={p.autosaveEnabled} autosaveAt={p.autosaveAt} autosaveFailing={p.autosaveFailing}
           onToggleAutosave={p.onToggleAutosave} onSaveNow={p.onSaveNow}
-          onExport={p.onExport} onOpenServer={p.onOpenServer} />
+          onExport={p.onExport} onImport={p.onImport} onOpenServer={p.onOpenServer} />
         <MainMenu open={menu === 'more'} onToggle={toggle('more')} onClose={close} hasMap={hasMap}
           onShowShortcuts={p.onShowShortcuts} onShowPalette={p.onShowPalette} pixel={p.pixel} onSetPixel={p.onSetPixel}
           view={{ bgOpacity: p.bgOpacity, onBgOpacityChange: p.onBgOpacityChange, gridVisible: p.gridVisible, onToggleGrid: p.onToggleGrid,

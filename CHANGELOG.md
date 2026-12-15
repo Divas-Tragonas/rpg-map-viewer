@@ -3,6 +3,14 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.97 — Entrada i menús adaptats al mòbil
+- A un telèfon de 360–375 px el menú ☰ quedava fora de la pantalla: «Importar» passa a dins de «Partida» al mòbil i la barra hi cap
+- Sense mapa, al mòbil la barra només porta el lateral, Pantalles, Partida i ☰ (sense mode ni desfer, que no feien res)
+- Al ☰ del mòbil, «Cercar una ordre o criatura» és la primera fila (és la paleta de Ctrl+K, que al dit no tenia accés) i no hi surten les dreceres de teclat
+- La paleta al mòbil surt a dalt, amb files grans, sense les tecles i sense quedar sota el teclat
+- Els menús de la barra, amb el mòbil ajagut, ja no s'estiren de punta a punta
+- Benvinguda: botons de 46 px i enllaços que es poden tocar amb el dit
+
 ### v5.96 — Base visual per al mòbil
 - Al dit (mòbil, tauleta), els botons, les files de menú, les capçaleres plegables i la ✕ de les finestres arriben a la mida tàctil (36–44 px). A l'escriptori no canvia res
 - Al mòbil dret, les finestres (dreceres, diàlegs…) surten com a full a baix a tota l'amplada, amb nansa i la vora de l'iPhone

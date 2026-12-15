@@ -6,7 +6,8 @@ import { C, FS, FONT_SERIF, APP_VERSION } from '@/constants';
 import { agoLabel, type AutosaveMeta } from '@/lib/autosave';
 
 const welcomeLink: React.CSSProperties = {
-  background: 'none', border: 'none', padding: 0, color: C.dim, fontSize: FS.sm,
+  // Padding perquè es pugui tocar amb el dit (abans eren 12 px d'alçada); el marge negatiu el compensa.
+  background: 'none', border: 'none', padding: '10px 8px', margin: '-10px -8px', color: C.dim, fontSize: FS.sm,
   textDecoration: 'underline', textUnderlineOffset: 3, cursor: 'pointer',
 };
 
@@ -34,6 +35,8 @@ interface Props {
 export function WelcomeScreen(p: Props) {
   const { pixel } = p;
   const spritesReady = p.spritesStatus === 'ready';
+  // Al mòbil, els botons grans de 46 px (al dit, ≥ 44).
+  const big: React.CSSProperties = p.compact ? { height: 46 } : {};
 
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', zIndex: 3, overflowY: 'auto', padding: p.compact ? '16px 14px' : 24 }}>
@@ -50,17 +53,17 @@ export function WelcomeScreen(p: Props) {
         {/* App Píxel: el mapa es pinta a casella (o s'importa de Tiled). */}
         {pixel && (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, marginTop: 18 }}>
-            <Button variant="primary" size="lg" disabled={!spritesReady} onClick={p.onCreateTileMap} style={{ gap: 8, width: '100%', maxWidth: 348 }}>
+            <Button variant="primary" size="lg" disabled={!spritesReady} onClick={p.onCreateTileMap} style={{ gap: 8, ...big, width: '100%', maxWidth: 348 }}>
               <TilesIcon size={15} /> {spritesReady ? 'Crear un mapa de caselles' : p.spritesStatus === 'error' ? 'No s\'han pogut carregar els sprites' : 'Carregant els sprites…'}
             </Button>
           </div>
         )}
 
         <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: pixel ? 12 : 18, flexWrap: 'wrap' }}>
-          <Button variant={pixel ? 'secondary' : 'primary'} size="lg" onClick={p.onImport} style={{ gap: 8, flex: '1 1 150px', maxWidth: 170 }}>
+          <Button variant={pixel ? 'secondary' : 'primary'} size="lg" onClick={p.onImport} style={{ gap: 8, ...big, flex: '1 1 150px', maxWidth: 170 }}>
             <Upload size={15} /> Importar
           </Button>
-          <Button variant="secondary" size="lg" onClick={p.onOpenDemo} style={{ gap: 8, flex: '1 1 150px', maxWidth: 170 }}>
+          <Button variant="secondary" size="lg" onClick={p.onOpenDemo} style={{ gap: 8, ...big, flex: '1 1 150px', maxWidth: 170 }}>
             <DieIcon size={15} /> Provar la demo
           </Button>
         </div>
@@ -70,7 +73,7 @@ export function WelcomeScreen(p: Props) {
           <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
             <Button variant="secondary" size="lg" onClick={p.onRecover} disabled={p.recovering}
               title={`Desada automàticament el ${new Date(p.autosaveMeta.savedAt).toLocaleString('ca-ES')}`}
-              style={{ gap: 8, width: '100%', maxWidth: 348 }}>
+              style={{ gap: 8, ...big, width: '100%', maxWidth: 348 }}>
               {!p.recovering && <RotateCcw size={14} />}
               {p.recovering ? 'Recuperant…' : `Recuperar l'última partida · ${agoLabel(p.autosaveMeta.savedAt)}`}
             </Button>
@@ -78,7 +81,7 @@ export function WelcomeScreen(p: Props) {
               {p.autosaveMeta.mapName || 'Sense nom'}
               {' · '}
               <button onClick={p.onDiscardAutosave}
-                style={{ background: 'none', border: 'none', padding: 0, color: C.dim, fontSize: FS.xs, textDecoration: 'underline', cursor: 'pointer' }}>
+                style={{ background: 'none', border: 'none', padding: '8px 6px', margin: '-8px -6px', color: C.dim, fontSize: FS.xs, textDecoration: 'underline', cursor: 'pointer' }}>
                 descartar
               </button>
             </div>
