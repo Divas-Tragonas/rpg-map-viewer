@@ -134,8 +134,9 @@ export function playDialog(o: { stage: HTMLElement; id: string; kind: 'scene' | 
   // de l'escenari i no de la finestra: al DM el lateral en treu un tros).
   const unit = () => Math.max(0.5, Math.min(1.7, Math.min(SW / 1550, SH / 870)));
   const s = (px: number) => Math.round(px * unit());
-  // Píxel: múltiple enter. Per a un escenari de 900 px d'alt, ×3; a 4K, ×8.
-  const pk = () => Math.max(2, Math.min(10, Math.floor(SH / (kind === 'bubble' ? 330 : 250))));
+  // Píxel: múltiple enter. Per a un escenari de 900 px d'alt, ×3; a 4K, ×8. Un mòbil dret
+  // (estret i alt) es mira l'amplada: a ×3 la caixa feia 120 px lògics i el text no hi cabia.
+  const pk = () => Math.max(2, Math.min(10, Math.floor(Math.min(SH / (kind === 'bubble' ? 330 : 250), SW / 200))));
 
   const relayout = () => {
     barH = Math.round(SH * 0.09);
@@ -168,7 +169,8 @@ export function playDialog(o: { stage: HTMLElement; id: string; kind: 'scene' | 
     const textW = maxW - textX - pad - 2;
     const plain = layout.glyphs.map(g => g.ch).join('');
     const lines = pfWrap(plain, textW);
-    const opts = complete ? (d.options ?? []) : [];
+    // Opcions numerades, partides en línies si no hi caben (al mòbil dret la caixa és estreta).
+    const opts = (complete ? (d.options ?? []) : []).flatMap((op, i) => pfWrap(`${i + 1}. ${op}`, textW));
     const textH = lines.length * PF_LINE + (opts.length ? 4 + opts.length * PF_LINE : 0);
     const boxW = bubble ? Math.min(maxW, Math.max(...lines.map(pfMeasure), 24) + pad * 2 + 2) : maxW;
     const boxH = Math.max(P ? P + 12 : 0, textH + 12);
@@ -243,7 +245,7 @@ export function playDialog(o: { stage: HTMLElement; id: string; kind: 'scene' | 
       if (sep === ' ' || sep === '\n') gi++;
     });
     // Opcions de resposta, numerades.
-    opts.forEach((op, i) => pfDraw(g, `${i + 1}. ${op}`, textX, y0 + lines.length * PF_LINE + 4 + i * PF_LINE, NAME_INK));
+    opts.forEach((op, i) => pfDraw(g, op, textX, y0 + lines.length * PF_LINE + 4 + i * PF_LINE, NAME_INK));
     // Indicador de «continua».
     if (blink) { g.fillStyle = ink; const bx = boxW - 12, by = tabH + boxH - 11; g.fillRect(bx, by, 5, 1); g.fillRect(bx + 1, by + 1, 3, 1); g.fillRect(bx + 2, by + 2, 1, 1); }
     // Cua del globus.

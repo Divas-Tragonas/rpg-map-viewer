@@ -1,6 +1,6 @@
 'use client';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Layers } from '@/components/icons';
+import { Layers, CrosshairIcon } from '@/components/icons';
 import { TurnBanner } from '@/components/player/TurnBanner';
 import { SheetCard } from '@/components/player/SheetCard';
 import { SceneOverlay, type SceneController } from '@/components/player/SceneOverlay';
@@ -18,6 +18,8 @@ import { playBossIntro, playPixelIntro, isPixelIntro, bossCamRect, seedFor, newC
 import { createSyncSocket, syncUrl, syncBlockedByMixedContent, hasSyncKey, probeApiReachable } from '@/lib/ws';
 import { relayToParent } from '@/lib/relay';
 import { usePlayerTokenDrag } from '@/hooks/usePlayerTokenDrag';
+import { usePlayerLocalView } from '@/hooks/usePlayerLocalView';
+import { useCoarsePointer } from '@/hooks/useCompact';
 import { advanceTokenSpread } from '@/lib/render/token-geom';
 import { buildMovePath, cellOf } from '@/lib/rooms/pathing';
 import { effectiveWalls } from '@/lib/rooms/doors';
@@ -537,6 +539,22 @@ export function PlayerView() {
   );
   const tokenDragRef = tokenDrag.dragRef;
 
+  // Mòbil: pessigar i arrossegar el mapa (vista pròpia) i «Seguir el DM». Veure el hook.
+  const localView = usePlayerLocalView(
+    canvasRef,
+    () => !isTableRef.current && !embedRef.current.on && !!rMapSize.current,
+    () => {
+      const c = canvasRef.current;
+      const W = c?.clientWidth ?? 0, H = c?.clientHeight ?? 0;
+      if (!W || !H) return null;
+      const { mw, mh } = mapSizeFor(mediaRef.current as HTMLElement | null, rBgSize.current);
+      return { W, H, mw, mh, view: viewRect(W, H, mw, mh, visualZoomRef.current, visualPanRef.current) };
+    },
+    tokenDrag.owns,
+    tokenDrag.cancel,
+  );
+  const localCamRef = localView.localRef, localGestureRef = localView.gestureRef, followDM = localView.follow;
+
   /**
    * El STATE no repeteix la imatge (base64) dels enemics que aquesta pantalla ja té: un enemic
    * que arriba sense el camp `imageData` conserva la que tenia (`null` vol dir «sense imatge»).
@@ -955,7 +973,7 @@ export function PlayerView() {
       const spells = rActiveSpells.current;
       const hot = !!cinematicRef.current || !!cinematicCamRef.current.rect || !!dialogHostRef.current?.active
         || !!activeStrokeAnim.current || strokeQueueRef.current.length > 0
-        || anyKey(rMovePath.current) || !!tokenDragRef.current || embedRef.current.glide
+        || anyKey(rMovePath.current) || !!tokenDragRef.current || embedRef.current.glide || localGestureRef.current
         || !!rEnemyHighlight.current || rHighlightAlpha.current > 0
         || !!rSpellPreview.current || !!rSpellPreviewTarget.current || !!rPointerPos.current
         || (spells.length > 0 && !spellsSettled(spells, now));
@@ -1005,7 +1023,11 @@ export function PlayerView() {
       // perquè la resta del codi (LERP i hit-test del drag) el llegeixi com sempre.
       // Pantalla del tauler en mode tauler: l'enquadrament és el del tauler, no el del DM.
       const tableCam = isTableRef.current ? boardCam(rBoard.current, W, H, rGridSize.current) : null;
-      const camNow = tableCam ?? rCam.current;
+      // Vista pròpia del mòbil (pessigar): mana sobre la del DM, però no sobre el tauler. Si el DM
+      // canvia de mapa, la vista pròpia ja no té sentit i es torna a seguir el DM.
+      let own = localCamRef.current;
+      if (own && (own.mw !== mw || own.mh !== mh)) { own = null; followDM(); }
+      const camNow = tableCam ?? own?.cam ?? rCam.current;
       if (camNow) {
         const t = camToView(camNow, W, H, mw, mh);
         rZoom.current = t.zoom; rPanOffset.current = t.pan;
@@ -1031,6 +1053,9 @@ export function PlayerView() {
         if (Math.abs(dzP) < 0.0005 && Math.abs(dxP) < 0.3 && Math.abs(dyP) < 0.3) {
           visualZoomRef.current = _tgtZ; visualPanRef.current.x = _tgtPan.x; visualPanRef.current.y = _tgtPan.y;
         } else { visualZoomRef.current += dzP * 0.032; visualPanRef.current.x += dxP * 0.032; visualPanRef.current.y += dyP * 0.032; }
+      } else if (localGestureRef.current) {
+        // El dit mana: sense LERP, el mapa es queda enganxat al dit.
+        visualZoomRef.current = _tgtZ; visualPanRef.current.x = _tgtPan.x; visualPanRef.current.y = _tgtPan.y;
       } else {
         const totalDist = Math.abs(dzP) * 40 + Math.sqrt(dxP * dxP + dyP * dyP) / 35;
         const lerpF = Math.min(0.13, 0.05 + 0.045 / (totalDist + 0.05));
@@ -1300,6 +1325,11 @@ export function PlayerView() {
   // iframe (el tauler de missions) no: el pare ja decideix la mida.
   const [inIframe, setInIframe] = useState(false);
   useEffect(() => { setInIframe(window.parent !== window); }, []); // eslint-disable-line react-hooks/set-state-in-effect
+  // L'iPhone no deixa posar una pàgina a pantalla completa (l'iPad sí): sense botó que no fa res.
+  const [canFullscreen, setCanFullscreen] = useState(true);
+  useEffect(() => { setCanFullscreen(!!document.fullscreenEnabled); }, []); // eslint-disable-line react-hooks/set-state-in-effect
+  // Al mòbil no hi ha cap finestra per arrossegar a la TV ni doble clic.
+  const coarse = useCoarsePointer();
   const toggleFullscreen = useCallback(() => {
     if (window.parent !== window) return;
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
@@ -1323,10 +1353,10 @@ export function PlayerView() {
       <div ref={stageRef} style={{ position: 'absolute', inset: 0 }} />
       <canvas
         ref={canvasRef}
-        onPointerDown={tokenDrag.onPointerDown}
-        onPointerMove={tokenDrag.onPointerMove}
-        onPointerUp={tokenDrag.onPointerUp}
-        onPointerCancel={tokenDrag.onPointerUp}
+        onPointerDown={e => { if (localView.onPointerDown(e, true)) return; tokenDrag.onPointerDown(e); localView.onPointerDown(e, false); }}
+        onPointerMove={e => { tokenDrag.onPointerMove(e); localView.onPointerMove(e); }}
+        onPointerUp={e => { tokenDrag.onPointerUp(e); localView.onPointerUp(e); }}
+        onPointerCancel={e => { tokenDrag.onPointerUp(e); localView.onPointerUp(e); }}
         onContextMenu={e => e.preventDefault()}
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', background: 'transparent', touchAction: 'none', cursor: 'grab' }}
       />
@@ -1346,19 +1376,25 @@ export function PlayerView() {
       {!isTable && <TurnBanner data={turnBanner} pixel={pixel} />}
       {isTable && figCalib && <FigCalibOverlay mode={figCalib.mode} />}
       <SheetCard sheet={sheet} />
+      {/* Mòbil amb vista pròpia (pessigar): un botó per tornar a veure el que ensenya el DM. */}
+      {localView.local && playerReady && !isTable && (
+        <button onClick={followDM} className="player-follow">
+          <CrosshairIcon size={16} /> Seguir el DM
+        </button>
+      )}
       {!playerReady && (
         <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.9)', color: '#8b949e', flexDirection: 'column', gap: 16, padding: 24, fontFamily: 'system-ui,sans-serif', textAlign: 'center' }}>
           <Layers size={40} color="#21262d" />
           <div style={{ fontSize: 18, color: '#e6edf3', fontWeight: 600 }}>Esperant el mapa del DM</div>
           {/* Només el que cal fer. El diagnòstic de connexió (per a la xarxa o la API) queda plegat:
               a la TV del mateix PC no cal i, en vermell, semblava que alguna cosa anés malament. */}
-          {!inIframe && (
+          {!inIframe && canFullscreen && (
             <button onClick={toggleFullscreen}
               style={{ padding: '10px 18px', borderRadius: 8, border: '1px solid #30363d', background: 'rgba(255,255,255,0.06)', color: '#e6edf3', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
               Pantalla completa
             </button>
           )}
-          {!inIframe && <div style={{ fontSize: 13 }}>Arrossega aquesta finestra a la TV. Doble clic: pantalla completa.</div>}
+          {!inIframe && !coarse && <div style={{ fontSize: 13 }}>Arrossega aquesta finestra a la TV. Doble clic: pantalla completa.</div>}
           {syncInfo && (
             <details style={{ maxWidth: 460, width: '100%', fontSize: 12 }}>
               <summary style={{ cursor: 'pointer', color: '#6e7681' }}>Connexió</summary>

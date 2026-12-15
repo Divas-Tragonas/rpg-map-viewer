@@ -3,6 +3,16 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.01 — Pantalla del jugador adaptada al mòbil
+- Al mòbil, el jugador pot **pessigar** per fer zoom i **arrossegar** el mapa amb un dit (fora dels tokens); «Seguir el DM» torna a la vista del DM. Abans, amb el mòbil dret, el mapa quedava petit entre dues franges negres. A la TV no canvia res (només amb el dit)
+- Pessigar començant sobre un token ja no el mou: el segon dit converteix el gest en zoom
+- Fitxa de personatge al mòbil: full a baix a tota l'amplada (dret) o més gran (ajagut); abans la lletra feia 7 px
+- Diàleg en estil Píxel al mòbil dret: la caixa ja no surt tallada i les opcions de resposta es parteixen en línies
+- Cinemàtiques de Píxel al mòbil dret: el doble d'ample, els noms i els menús hi caben
+- Pantalla d'espera al mòbil: sense «Arrossega aquesta finestra a la TV» ni el botó de pantalla completa on no funciona (iPhone)
+- Rètol de torn per sota de l'osca (app afegida a la pantalla d'inici)
+- «A LA TV» del DM al telèfon: més compacte (punt vermell i ✕) i ja no tapa els botons de la dreta
+
 ### v6.00 — Combat adaptat al mòbil
 - Al mòbil, el combat és un sol moll a baix, a l'abast del polze: la cua sencera com a fila d'avatars (amb la vida), el token del torn amb vida, estats («+ Estat»), atacs i conjurs, i «Següent» gran. Abans la barra només ensenyava el xip del torn i el panell d'accions tapava mig mapa per dalt
 - Tocar un avatar mostra les seves accions; mantenir-lo premut obre el seu menú. Ajagut, el moll va a la dreta

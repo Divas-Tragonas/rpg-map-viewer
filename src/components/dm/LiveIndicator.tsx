@@ -28,7 +28,7 @@ export interface LiveItem {
 export function LiveIndicator({ items }: { items: LiveItem[] }) {
   if (!items.length) return null;
   return (
-    <div role="status" aria-label="Els jugadors veuen"
+    <div role="status" aria-label="Els jugadors veuen" className="live-indicator"
       style={{
         position: 'absolute', top: 8, left: 12, zIndex: 69, maxWidth: 'calc(100% - 430px)', minWidth: 300,
         display: 'flex', alignItems: 'center', gap: 10, padding: '5px 6px 5px 10px',
@@ -36,7 +36,7 @@ export function LiveIndicator({ items }: { items: LiveItem[] }) {
       }}>
       <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, color: C.enemy, fontSize: FS.xs, fontWeight: 800, letterSpacing: '0.08em' }}>
         <span style={{ width: 8, height: 8, borderRadius: 4, background: C.enemy, boxShadow: `0 0 6px ${C.enemy}` }} />
-        A LA TV
+        <span className="live-wide">A LA TV</span>
       </span>
       {items.map(it => (
         <div key={it.kind} style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
@@ -48,7 +48,7 @@ export function LiveIndicator({ items }: { items: LiveItem[] }) {
             </Button>
           )}
           <Button size="sm" variant="secondary" onClick={it.onRemove} title={`Treure ${it.kind.toLowerCase()} (B: tot)`} style={{ gap: 4, flexShrink: 0 }}>
-            <X size={11} /> Treure
+            <X size={11} /><span className="live-wide">Treure</span>
           </Button>
         </div>
       ))}

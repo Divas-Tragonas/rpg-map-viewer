@@ -349,5 +349,21 @@ export function usePlayerTokenDrag(
     if (preview && preview.id === id) clearTokenSpread();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { onPointerDown, onPointerMove, onPointerUp, dragRef };
+  /**
+   * Deixa córrer el drag (o la pulsació llarga) sense moure res: un segon dit vol dir pessigar
+   * el mapa (`usePlayerLocalView`), encara que el primer hagi caigut sobre un token.
+   */
+  const cancel = useCallback(() => {
+    cancelPress();
+    rDragPreview.current = null;
+    dragRef.current = null;
+    pointerIdRef.current = null;
+    rSelectedToken.current = null;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Aquest dit és del drag d'un token o d'una pulsació llarga (el tacte captura sempre el punter). */
+  const owns = useCallback((pointerId: number) =>
+    pointerIdRef.current === pointerId || pressRef.current?.id === pointerId, []);
+
+  return { onPointerDown, onPointerMove, onPointerUp, cancel, owns, dragRef };
 }

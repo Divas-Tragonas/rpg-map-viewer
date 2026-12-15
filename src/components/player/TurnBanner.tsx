@@ -43,7 +43,7 @@ export function TurnBanner({ data, pixel }: { data: BannerData; pixel?: boolean 
   return (
     <div
       style={{
-        position: 'absolute', top: 0, left: '50%', transform: 'translateX(-50%)',
+        position: 'absolute', top: 'var(--safe-top)', left: '50%', transform: 'translateX(-50%)',
         zIndex: 20, pointerEvents: 'none',
         display: 'flex', alignItems: 'center', gap: s(22),
         padding: `${s(14)} ${s(30)} ${s(16)}`,
@@ -144,7 +144,7 @@ function PixelTurnBanner({ data }: { data: BannerData }) {
   const label: React.CSSProperties = { fontSize: s(12, 0.64, 1.1), letterSpacing: '0.12em', color: PX_DIM, fontWeight: 700, whiteSpace: 'nowrap' };
   return (
     <div style={{
-      position: 'absolute', top: s(14), left: '50%', transform: 'translateX(-50%)', zIndex: 20, pointerEvents: 'none',
+      position: 'absolute', top: `calc(${s(14)} + var(--safe-top))`, left: '50%', transform: 'translateX(-50%)', zIndex: 20, pointerEvents: 'none',
       display: 'flex', alignItems: 'center', gap: s(20), padding: `${s(12)} ${s(24)}`,
       background: PX_BG, boxShadow: pxBorder(PX_EDGE), fontFamily: PX_FONT, maxWidth: '94vw',
       outline: `${s(2, 0.66, 1)} solid ${PX_LIGHT}`, outlineOffset: `-${s(5, 0.66, 1)}`,

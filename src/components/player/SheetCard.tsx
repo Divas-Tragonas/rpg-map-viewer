@@ -6,10 +6,13 @@ import { creatureThumb } from '@/lib/sprites/draw';
 import { useSpritePack } from '@/hooks/useSpritePack';
 import { FONT_SERIF } from '@/constants';
 
-/** Mateixa escala que el rètol de torn: `px` és la mida a 1550 px d'amplada de finestra. */
-const DESIGN_W = 1550;
+/**
+ * Mateixa escala que el rètol de torn: `px` és la mida a 1550 px d'amplada de finestra. La unitat
+ * és la variable `--su` de `.player-sheet` (`globals.css`): `100vw / 1550` a la TV i una de fixa al
+ * mòbil, on la fitxa passa a ser un full a baix (dret) o més gran (ajagut) per poder-la llegir.
+ */
 const s = (px: number, min = 0.5, max = 1.15) =>
-  `clamp(${(px * min).toFixed(1)}px, ${((px / DESIGN_W) * 100).toFixed(3)}vw, ${(px * max).toFixed(1)}px)`;
+  `clamp(${(px * min).toFixed(1)}px, calc(${px} * var(--su)), ${(px * max).toFixed(1)}px)`;
 
 const FADE_MS = 350;
 
@@ -36,7 +39,7 @@ export function SheetCard({ sheet }: { sheet: SheetShow | null }) {
   const frac = d.xpNext === null ? 1 : Math.max(0, Math.min(1, (d.xp - d.xpFrom) / (d.xpNext - d.xpFrom)));
   const muted = '#9aa4b0';
   return (
-    <div aria-live="polite"
+    <div aria-live="polite" className="player-sheet" data-shown={visible ? '1' : '0'}
       style={{
         position: 'absolute', top: s(84), right: s(18), bottom: s(18), zIndex: 21, pointerEvents: 'none',
         width: s(430), maxWidth: '46vw', display: 'flex', flexDirection: 'column', justifyContent: 'flex-start',

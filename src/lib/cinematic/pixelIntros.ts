@@ -916,8 +916,9 @@ export function playPixelIntro(o: PixelIntroOptions): BossIntro {
   const def = PIXEL_INTROS.find(p => p.id === o.style) ?? PIXEL_INTROS[0];
   const scene = SCENES[def.id];
   const SW = o.stage.clientWidth || window.innerWidth, SH = o.stage.clientHeight || window.innerHeight;
-  // Mida del píxel: la pantalla virtual fa uns 200 px d'alt.
-  const P = Math.max(2, Math.round(SH / 200));
+  // Mida del píxel: la pantalla virtual fa uns 200 px d'alt, i almenys uns 320 d'ample (un mòbil
+  // dret: a 200 d'alt en quedaven 100 d'ample i els noms i els menús no hi cabien).
+  const P = Math.max(2, Math.round(Math.min(SH / 200, SW / 320)));
   const W = Math.ceil(SW / P), H = Math.ceil(SH / P);
   const snap = snapshotStage(o.stage, W, H, P);
   const cv = document.createElement('canvas');

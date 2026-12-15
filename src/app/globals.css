@@ -138,3 +138,37 @@ input[type=color] { cursor: pointer; }
 @media (max-width: 760px) {
   .ui-sheet-grip { display: block; width: 36px; height: 4px; border-radius: 999px; background: rgba(201,209,217,.25); margin: 8px auto 0; flex-shrink: 0; }
 }
+
+/* ══ Pantalla de jugador al mòbil (v5.97) ═════════════════════════════════════════════════ */
+/* «Seguir el DM»: surt quan el jugador ha pessigat o arrossegat el mapa (vista pròpia). */
+.player-follow {
+  position: absolute; z-index: 19;
+  right: calc(12px + var(--safe-right)); bottom: calc(14px + var(--safe-bottom));
+  display: flex; align-items: center; gap: 8px; min-height: var(--touch-comfy); padding: 0 16px;
+  border-radius: 999px; border: 1px solid rgba(255,255,255,0.18); background: rgba(13,17,23,0.88);
+  color: #e6edf3; font: 600 14px system-ui, -apple-system, sans-serif; cursor: pointer;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.5); -webkit-tap-highlight-color: transparent;
+}
+/* Fitxa de personatge (`player/SheetCard.tsx`): a la TV, una targeta a la dreta que escala amb
+   l'amplada. Al telèfon dret és un full a baix a tota l'amplada; ajagut, una mica més gran. */
+.player-sheet { --su: calc(100vw / 1550); }
+@media (max-width: 760px) {
+  .player-sheet {
+    --su: 0.9px;
+    top: calc(96px + var(--safe-top)) !important; left: calc(10px + var(--safe-left)) !important; right: calc(10px + var(--safe-right)) !important;
+    bottom: calc(10px + var(--safe-bottom)) !important; width: auto !important; max-width: none !important;
+    justify-content: flex-end !important; /* a baix, per sota del rètol de torn */
+  }
+  .player-sheet[data-shown="0"] { transform: translateY(24px) !important; }
+}
+@media (max-height: 500px) and (min-width: 761px) {
+  .player-sheet { --su: 0.72px; right: calc(10px + var(--safe-right)) !important; }
+}
+/* «A LA TV» del DM (`dm/LiveIndicator.tsx`) en un telèfon: sense els textos «A LA TV» i «Treure»
+   (queden el punt vermell i la ✕), deixant lloc a l'HUD de la dreta, i cada cosa a la seva línia
+   si no hi caben. */
+@media (max-width: 760px), (max-height: 500px) {
+  .live-indicator { left: 8px !important; max-width: calc(100% - 150px) !important; min-width: 0 !important; flex-wrap: wrap; row-gap: 4px !important; }
+  .live-indicator .live-wide { display: none; }
+  .live-indicator > div { flex: 1 1 170px; }
+}
