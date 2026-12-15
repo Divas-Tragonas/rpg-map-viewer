@@ -22,7 +22,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ['Sala + arrossegar', 'Rectangle amb terra a dins i paret a la vora'],
       ['Arrossegar', 'Pintar amb el pinzell triat a la paleta'],
       ['Maj + arrossegar', 'Omplir un rectangle amb el pinzell'],
-      ['Clic dret', 'Sobre un objecte o un decorat: ordre de les capes (porta al davant, envia al fons, darrere de la paret…), moure, girar i esborrar'],
+      ['Clic dret', 'Sobre un objecte: capes, moure, girar i esborrar'],
       ['Clic dret + arrossegar', 'Esborrar (objecte → decorat → porta → paret → terra)'],
       ['Porta', 'Clic a una paret recta entre dues sales'],
       ['Girar + clic · R', 'Girar 90° l\'objecte o el decorat (la R, el de sota el cursor)'],
@@ -50,6 +50,8 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ['Supr', 'Eliminar el token seleccionat, sense confirmació (Ctrl+Z el torna); amb selecció múltiple, els enemics seleccionats'],
       ['Clic dret', 'Menú del token (vida, fitxa, estats, conjurs), la sala o la zona'],
       ['Doble clic', 'Seleccionar tot el grup d\'un token'],
+      ['Ctrl + clic', 'Afegir o treure un token de la selecció'],
+      ['Ctrl + arrossegar', 'Moure tokens, zones i àrees sense canviar d\'eina'],
       ['B', 'Treure el que es mostra (Escena, Diàleg, Fitxa): la TV torna al mapa'],
       ['N', 'Nota ràpida al diari de la sessió'],
       ['?', 'Aquesta finestra'],
@@ -73,9 +75,6 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       [SPELL_MODES.zone.gesture, `${SPELL_MODES.zone.title}: foc, gel, aigua, verí, llamps, màgia`],
       [SPELL_MODES.line.gesture, `${SPELL_MODES.line.title}: projectil, riure, mans ardents, gebre`],
       [SPELL_MODES.area.gesture, `${SPELL_MODES.area.title}: dormir, greix, flama sagrada, beneir…`],
-      ['Ctrl + clic', 'Afegir (o treure) un token de la selecció; un clic normal només selecciona l\'últim'],
-      ['Ctrl + arrossegar', 'Moure tokens, zones i àrees sense canviar d\'eina'],
-      ['Clic dret a un jugador', 'Conjurs del seu grimori, llançats des del token'],
     ],
   },
   {
@@ -84,7 +83,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ['Clic', 'Posar un vèrtex; prop d\'una paret s\'hi enganxa'],
       ['Tancar un recinte', 'Crea una sala fosca i demana la porta (dos clics)'],
       ['Arrossegar un vèrtex', 'Moure\'l (amb totes les parets que hi arriben)'],
-      ['Backspace', 'Desfer l\'última paret de la cadena'],
+      ['Backspace · Ctrl+Z', 'Desfer l\'última paret'],
       ['Esc', 'Acabar la cadena (les parets es queden)'],
       ['Clic dret', 'Eliminar la paret o la porta de sota'],
     ],
@@ -97,7 +96,7 @@ const kbd: React.CSSProperties = {
 };
 
 /**
- * Finestra de dreceres de teclat (tecla ? o menú ⋯ de la barra superior). Una drecera que només existeix
+ * Finestra de dreceres de teclat (tecla ? o menú ☰ de la barra superior). Una drecera que només existeix
  * al teclat no la descobreix ningú: aquí es poden consultar totes.
  */
 export function ShortcutsHelp({ onClose }: Props) {

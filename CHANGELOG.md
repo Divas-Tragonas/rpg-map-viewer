@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.76 — Dreceres al dia
+- La finestra de dreceres (tecla ?) ja no parla dels conjurs al clic dret (són a Accions des de la v5.42) ni del menú ⋯ (ara ☰). Ctrl+clic i Ctrl+arrossegar passen a «Combat i edició», que és on serveixen. Afegida la B
+- Cap canvi a la API ni a les partides desades
+
 ### v5.75 — Menys passos a la Biblioteca, al combat i a la Història
 - Un enemic nou de la Biblioteca va a la casella lliure més propera, no a sobre de l'anterior ni dels jugadors
 - La guia de tirada dels pop-ups d'atac i de conjur surt plegada en una línia; un clic la desplega i se'n recorda
