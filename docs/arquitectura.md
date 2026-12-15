@@ -77,7 +77,7 @@ src/
 │   ├── player/TurnBanner.tsx  # Rètol de torn de la pantalla de jugador (TV i tablet)
 │   ├── player/SheetCard.tsx   # Fitxa d'un personatge a la pantalla de jugador (targeta a la dreta)
 │   ├── dm/                 # Panells i overlays del DM
-│   │   ├── ImportPanel (fons + demo), WelcomeScreen (benvinguda), PlayersPanel (files primes de jugadors)
+│   │   ├── WelcomeScreen (benvinguda), PlayersPanel (files primes de jugadors)
 │   │   ├── TokenFields     # Fitxa d'un token dins del menú del clic dret (resolveToken, camps, NameField)
 │   │   ├── SceneEnemiesPanel   # Tots els enemics i aliats de l'escena, en files com les DIVAS (miniatura + ull)
 │   │   ├── FloatingToolbar, GridPanel, EnemyLibraryPanel (plantilles)
@@ -98,7 +98,7 @@ src/
 │       ├── HpControl       # Control de vida únic (− vida/màx +, clic al número per escriure)
 │       ├── Switch          # Interruptor encès/apagat (role="switch")
 │       ├── RadialMenu      # Roda de selecció única (màgies i zones màgiques)
-│       ├── Chip, DropZone, LayerRow, TreeGroup, SceneImgPicker
+│       ├── Chip, LayerRow, TreeGroup, SceneImgPicker
 │       ├── SidebarSection  # Secció plegable del sidebar (capçalera + comptador + accions)
 │       ├── ScrollArea      # Zona amb scroll i barra pròpia, discreta i amagada en repòs
 │       ├── HoverTip        # Finestreta d'un botó (hover): nom, tecla i UNA línia

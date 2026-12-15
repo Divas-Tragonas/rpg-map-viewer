@@ -1,6 +1,6 @@
 'use client';
 import { MAX_TILE_CELLS, MAX_TILE_SIDE } from '@/lib/tilemap/model';
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { C, FS, RADIUS } from '@/constants';
 import { SidebarSection } from '@/components/ui/SidebarSection';
 import { Button } from '@/components/ui/Button';
@@ -11,7 +11,6 @@ interface Props {
   /** Mida del mapa de caselles obert (null = no n'hi ha). */
   tileMapSize: { cols: number; rows: number } | null;
   onCreate: (cols: number, rows: number) => void;
-  onImportTmx: (f: File) => void;
   onEdit: () => void;
 }
 
@@ -24,9 +23,8 @@ const numStyle: React.CSSProperties = {
  * App Píxel, pestanya Mapa: el mapa de caselles (crear-ne un de nou o importar-lo de Tiled).
  * Els sprites són a `public/sprites/` i es carreguen sols; aquí només es diu si encara no hi són.
  */
-export function PixelMapPanel({ tileMapSize, onCreate, onImportTmx, onEdit }: Props) {
+export function PixelMapPanel({ tileMapSize, onCreate, onEdit }: Props) {
   const pack = useSpritePack();
-  const tmxRef = useRef<HTMLInputElement>(null);
   const [cols, setCols] = useState(32);
   const [rows, setRows] = useState(22);
   const ready = pack.status === 'ready';
@@ -64,11 +62,9 @@ export function PixelMapPanel({ tileMapSize, onCreate, onImportTmx, onEdit }: Pr
             <Button variant="primary" size="md" disabled={!ready || tooBig} onClick={() => onCreate(nCols, nRows)} style={{ gap: 6 }}>
               <TilesIcon size={13} /> Crear un mapa de caselles
             </Button>
-            <Button variant="secondary" size="md" disabled={!ready} onClick={() => tmxRef.current?.click()}>Importar de Tiled (.tmx)</Button>
+            <div style={{ fontSize: FS.xs, color: C.dim, lineHeight: 1.4 }}>Un mapa de Tiled (.tmx) s&apos;obre amb «Importar», a la barra de dalt.</div>
           </div>
         )}
-        <input ref={tmxRef} type="file" accept=".tmx" style={{ display: 'none' }}
-          onChange={e => { const f = e.target.files?.[0]; if (f) onImportTmx(f); e.target.value = ''; }} />
       </SidebarSection>
     </>
   );

@@ -1,7 +1,7 @@
 'use client';
 import React from 'react';
 import { Button } from '@/components/ui/Button';
-import { DieIcon, FolderOpen, MapIcon, RotateCcw, TilesIcon } from '@/components/icons';
+import { DieIcon, MapIcon, RotateCcw, TilesIcon, Upload } from '@/components/icons';
 import { C, FS, FONT_SERIF, APP_VERSION } from '@/constants';
 import { agoLabel, type AutosaveMeta } from '@/lib/autosave';
 
@@ -17,9 +17,8 @@ interface Props {
   spritesStatus: string;
   autosaveMeta: AutosaveMeta | null;
   recovering: boolean;
-  onOpenMap: (f: File) => void;
-  onOpenSession: (f: File) => void;
-  onOpenTmx: (f: File) => void;
+  /** Obre el selector d'«Importar» (el mateix de la barra de dalt: mapa, partida, Tiled, Universal VTT, mòdul). */
+  onImport: () => void;
   onOpenDemo: () => void;
   onCreateTileMap: () => void;
   onRecover: () => void;
@@ -34,13 +33,7 @@ interface Props {
  */
 export function WelcomeScreen(p: Props) {
   const { pixel } = p;
-  const bgInputRef = React.useRef<HTMLInputElement>(null);
-  const sessionInputRef = React.useRef<HTMLInputElement>(null);
-  const tmxInputRef = React.useRef<HTMLInputElement>(null);
   const spritesReady = p.spritesStatus === 'ready';
-  const pick = (cb: (f: File) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0]; if (f) cb(f); e.target.value = '';
-  };
 
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', zIndex: 3, overflowY: 'auto', padding: p.compact ? '16px 14px' : 24 }}>
@@ -48,7 +41,7 @@ export function WelcomeScreen(p: Props) {
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12, color: C.dim, opacity: 0.5 }}><MapIcon size={34} /></div>
         <div style={{ fontFamily: FONT_SERIF, fontSize: 30, fontWeight: 600, lineHeight: 1.1, color: C.bright }}>{pixel ? 'Comença una partida en píxel' : 'Comença una partida'}</div>
         <div style={{ fontSize: FS.md, marginTop: 6, lineHeight: 1.5 }}>
-          Obre el mapa (una imatge o un vídeo) o arrossega&apos;l a qualsevol lloc d&apos;aquesta pantalla.
+          Importa un mapa (imatge, vídeo, Tiled o Universal VTT de Dungeondraft i companyia) o una partida desada, o arrossega&apos;l a qualsevol lloc d&apos;aquesta pantalla.
         </div>
         {/* Guia per a qui arriba de nou: el mateix recorregut que explica el README. */}
 
@@ -58,13 +51,12 @@ export function WelcomeScreen(p: Props) {
             <Button variant="primary" size="lg" disabled={!spritesReady} onClick={p.onCreateTileMap} style={{ gap: 8, width: '100%', maxWidth: 348 }}>
               <TilesIcon size={15} /> {spritesReady ? 'Crear un mapa de caselles' : p.spritesStatus === 'error' ? 'No s\'han pogut carregar els sprites' : 'Carregant els sprites…'}
             </Button>
-            <button onClick={() => tmxInputRef.current?.click()} disabled={!spritesReady} style={welcomeLink}>Importar un mapa de Tiled (.tmx)</button>
           </div>
         )}
 
         <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: pixel ? 12 : 18, flexWrap: 'wrap' }}>
-          <Button variant={pixel ? 'secondary' : 'primary'} size="lg" onClick={() => bgInputRef.current?.click()} style={{ gap: 8, flex: '1 1 150px', maxWidth: 170 }}>
-            <FolderOpen size={15} /> Obrir mapa
+          <Button variant={pixel ? 'secondary' : 'primary'} size="lg" onClick={p.onImport} style={{ gap: 8, flex: '1 1 150px', maxWidth: 170 }}>
+            <Upload size={15} /> Importar
           </Button>
           <Button variant="secondary" size="lg" onClick={p.onOpenDemo} style={{ gap: 8, flex: '1 1 150px', maxWidth: 170 }}>
             <DieIcon size={15} /> Provar la demo
@@ -92,15 +84,11 @@ export function WelcomeScreen(p: Props) {
         )}
 
         <div style={{ marginTop: 16, fontSize: FS.sm, display: 'flex', gap: '6px 14px', justifyContent: 'center', flexWrap: 'wrap' }}>
-          <button onClick={() => sessionInputRef.current?.click()} style={welcomeLink}>Carregar una partida (.json)</button>
           <button onClick={p.onTogglePixel} style={welcomeLink}>{pixel ? 'Passar a l\'app Clàssica' : 'Passar a l\'app Píxel'}</button>
         </div>
 
         <div style={{ fontSize: FS.lg, marginTop: 16, color: '#fff', fontWeight: 700, letterSpacing: '0.06em' }}>{APP_VERSION}</div>
       </div>
-      <input ref={bgInputRef} type="file" accept="image/*,video/*" style={{ display: 'none' }} onChange={pick(p.onOpenMap)} />
-      <input ref={sessionInputRef} type="file" accept=".json" style={{ display: 'none' }} onChange={pick(p.onOpenSession)} />
-      <input ref={tmxInputRef} type="file" accept=".tmx" style={{ display: 'none' }} onChange={pick(p.onOpenTmx)} />
     </div>
   );
 }

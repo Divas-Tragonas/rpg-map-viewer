@@ -9,6 +9,15 @@
 - Les partides desades amb PSD (camps `psdStruct`, `layerImageUrls`, `vis`, `psdEnemyOverrides`) es carreguen igualment: aquests camps s'ignoren i només es conserva el fons, els jugadors, els enemics de la biblioteca, les sales, etc.
 - **Regla**: qualsevol codi nou que necessiti saber si hi ha mapa ha de mirar `rMapSize.current`, no un camp d'«estructura».
 
+## Universal VTT (`.dd2vtt`, `.uvtt`, `.df2vtt`, v5.70)
+- El format obert que exporten Dungeondraft, Dungeon Alchemist, DungeonFog, Arkenforge… i que llegeixen Foundry, Roll20, Encounter+, Owlbear. Un JSON amb la imatge (base64), la graella, les parets, les portes i les llums. S'importa amb el botó «Importar» (veure `ui-dm.md`); també si ve amb extensió `.json` (es reconeix pel contingut).
+- **Conversió** (`uvttToSession`, `lib/import/uvtt.ts`): les coordenades del fitxer són en caselles → píxels del mapa (`(x − map_origin) × pixels_per_grid`). Surt un objecte amb forma de partida que carrega `applySessionState` (fons, `mapSize`, graella amb `gridSize = pixels_per_grid` i origen 0, parets, portes, llums, sales; treu el mapa de caselles i el terreny difícil). Jugadors i enemics de la biblioteca es queden.
+  - **Parets**: `line_of_sight` i `objects_line_of_sight` (columnes, roques), cada polilínia partida en trams; fora els de < 1 px i els repetits.
+  - **Portes**: al format un portal és un **forat** entre parets; aquí una porta és un tram **sobre** una paret. Per això cada portal afegeix la paret (`bounds[0]`–`bounds[1]`) i la porta a sobre (`open = closed === false`).
+  - **Llums**: `range` és en caselles → `radiusFt = range × 5`. El color i la intensitat no s'usen.
+  - **Sales**: `detectRooms` + `reconcileRooms([])`, com si el DM hagués dibuixat les parets: neixen fosques.
+  - La imatge pot ser PNG, WebP o JPEG: `sniffImageMime` en mira els primers bytes. Sense imatge (Dungeondraft la pot exportar a part) avisa i no carrega res.
+
 ## Panell de sales (`src/components/dm/RoomsPanel.tsx`)
 - Les sales i els llums del mapa dibuixat a l'app. Es mostra sempre que `bgLoaded`.
 - **Sales i llums van cadascuna dins d'una `SidebarSection` plegada per defecte** amb el comptador a la capçalera (`Sales · 12`) i un resum de quantes són fosques i quantes revelades. Amb un mapa de moltes sales, la llista sencera se'n menjava el panell.

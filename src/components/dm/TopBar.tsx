@@ -1,9 +1,9 @@
 'use client';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Monitor, Maximize2, Copy, SaveIcon, ChevronDown, MenuIcon, Keyboard,
-  ExternalLink, AlertTriangle, Download, FolderOpen, Cloud, CheckIcon, TargetIcon, LockIcon, UnlockIcon, DieIcon,
+  ExternalLink, AlertTriangle, Download, Upload, Cloud, CheckIcon, TargetIcon, LockIcon, UnlockIcon, DieIcon,
   HammerIcon, SwordsIcon, GridIcon, RotateCcw, RedoIcon, PanelLeftIcon, MapIcon, DashboardIcon,
 } from '@/components/icons';
 import { Button, IconButton } from '@/components/ui/Button';
@@ -60,7 +60,9 @@ interface Props {
   /** El desat automàtic porta fallades seguides (quota plena, finestra privada). */
   autosaveFailing: boolean;
   onToggleAutosave: () => void; onSaveNow: () => void;
-  onExport: () => void; onImport: (file: File) => void;
+  onExport: () => void;
+  /** Obre el selector d'«Importar»: tots els fitxers que l'app accepta (veure `lib/import/detect.ts`). */
+  onImport: () => void;
   /** Partides al servidor (només si hi ha API configurada). */
   onOpenServer?: () => void;
   bgOpacity: number; onBgOpacityChange: (v: number) => void;
@@ -359,15 +361,14 @@ function ScreensMenu({ open, onToggle, onClose, playerScreens, camAr, onOpenPlay
  * L'etiqueta del botó és l'estat del desat, que es refresca sola perquè «fa 2 min» no es
  * quedi congelat entre desats.
  */
-function GameMenu({ open, onToggle, onClose, hasMap, autosaveEnabled, autosaveAt, autosaveFailing, onToggleAutosave, onSaveNow, onExport, onImport, onOpenServer }: {
+function GameMenu({ open, onToggle, onClose, hasMap, autosaveEnabled, autosaveAt, autosaveFailing, onToggleAutosave, onSaveNow, onExport, onOpenServer }: {
   open: boolean; onToggle: () => void; onClose: () => void; hasMap: boolean;
-} & Pick<Props, 'autosaveEnabled' | 'autosaveAt' | 'autosaveFailing' | 'onToggleAutosave' | 'onSaveNow' | 'onExport' | 'onImport' | 'onOpenServer'>) {
+} & Pick<Props, 'autosaveEnabled' | 'autosaveAt' | 'autosaveFailing' | 'onToggleAutosave' | 'onSaveNow' | 'onExport' | 'onOpenServer'>) {
   const [, tick] = useState(0);
   useEffect(() => {
     const iv = setInterval(() => tick(n => n + 1), 15_000);
     return () => clearInterval(iv);
   }, []);
-  const fileRef = useRef<HTMLInputElement>(null);
 
   // Quan el desat falla, el botó ho ha de dir: l'única pista que hi havia era que l'etiqueta
   // deixava d'avançar, i te n'assabentaves en perdre la partida.
@@ -388,8 +389,6 @@ function GameMenu({ open, onToggle, onClose, hasMap, autosaveEnabled, autosaveAt
         <StateDot color={hasMap && !autosaveEnabled ? C.warn : null} />
         <Label><ChevronDown size={12} color={C.dim} /></Label>
       </BarButton>
-      <input ref={fileRef} type="file" accept=".json" style={{ display: 'none' }}
-        onChange={e => { const f = e.target.files?.[0]; if (f) onImport(f); e.target.value = ''; onClose(); }} />
       {open && (
         <Popover onClose={onClose} width={300}>
           {hasMap && (
@@ -412,8 +411,6 @@ function GameMenu({ open, onToggle, onClose, hasMap, autosaveEnabled, autosaveAt
           <MenuItem icon={<Download size={14} />} label="Exportar a un fitxer" hint=".json" disabled={!hasMap}
             title={hasMap ? 'Descarrega la partida per guardar-la fora del navegador' : 'Carrega un mapa per poder exportar la partida'}
             onClick={() => { onExport(); onClose(); }} />
-          <MenuItem icon={<FolderOpen size={14} />} label="Obrir un fitxer de partida…" hint=".json"
-            onClick={() => fileRef.current?.click()} />
           {onOpenServer && (
             <>
               <MenuDivider />
@@ -638,6 +635,12 @@ export function TopBar(p: Props) {
           style={{ height: compact ? 36 : 32, width: compact ? 36 : 32, padding: 0, justifyContent: 'center' }}>
           <RedoIcon size={14} />
         </Button>
+        {/* Importar: un sol botó per a tot (mapa, partida, Tiled, Universal VTT, mòdul). */}
+        <BarButton onClick={p.onImport} ariaLabel="Importar"
+          title="Importar un fitxer: mapa (imatge, vídeo, Tiled .tmx o Universal VTT .dd2vtt/.uvtt), partida (.json) o mòdul. També es poden deixar anar a sobre del mapa.">
+          <Upload size={14} />
+          <Label>Importar</Label>
+        </BarButton>
         <ScreensMenu open={menu === 'screens'} onToggle={toggle('screens')} onClose={close}
           playerScreens={p.playerScreens} camAr={p.camAr} onOpenPlayer={p.onOpenPlayer} onOpenBoard={p.onOpenBoard}
           phosphor={p.phosphor} onTogglePhosphor={p.onTogglePhosphor}
@@ -647,7 +650,7 @@ export function TopBar(p: Props) {
         <GameMenu open={menu === 'game'} onToggle={toggle('game')} onClose={close} hasMap={hasMap}
           autosaveEnabled={p.autosaveEnabled} autosaveAt={p.autosaveAt} autosaveFailing={p.autosaveFailing}
           onToggleAutosave={p.onToggleAutosave} onSaveNow={p.onSaveNow}
-          onExport={p.onExport} onImport={p.onImport} onOpenServer={p.onOpenServer} />
+          onExport={p.onExport} onOpenServer={p.onOpenServer} />
         <MainMenu open={menu === 'more'} onToggle={toggle('more')} onClose={close} hasMap={hasMap}
           onShowShortcuts={p.onShowShortcuts} pixel={p.pixel} onSetPixel={p.onSetPixel}
           view={{ bgOpacity: p.bgOpacity, onBgOpacityChange: p.onBgOpacityChange, gridVisible: p.gridVisible, onToggleGrid: p.onToggleGrid,

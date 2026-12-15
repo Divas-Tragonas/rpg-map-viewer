@@ -1,9 +1,9 @@
 'use client';
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { C, FS, RADIUS, tint } from '@/constants';
 import { Button } from '@/components/ui/Button';
 import { ScrollArea } from '@/components/ui/ScrollArea';
-import { PenLine, Upload, X } from '@/components/icons';
+import { PenLine, X } from '@/components/icons';
 import { ModuleEditor } from './ModuleEditor';
 import { deleteModuleCapsules } from '@/lib/capsules';
 import type { StoryActions } from '@/hooks/useStory';
@@ -23,7 +23,6 @@ const statusColor = (s: ModuleStatus) => (s === 'en-joc' ? C.accent : s === 'jug
 
 /** La biblioteca de mòduls: importar paquets (fitxer o text enganxat), triar-ne un i canviar-ne l'estat. */
 export function ModuleLibrary({ lib, story, onOpened }: { lib: ModulesData; story: StoryActions; onOpened: () => void }) {
-  const fileRef = useRef<HTMLInputElement>(null);
   const [paste, setPaste] = useState(false);
   const [text, setText] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -40,11 +39,6 @@ export function ModuleLibrary({ lib, story, onOpened }: { lib: ModulesData; stor
     setMsg({ ok: !r.errors.length || r.added.length + r.updated.length > 0, text: parts.join(' ') });
     return r.added.length + r.updated.length > 0;
   };
-  const onFiles = async (files: FileList | null) => {
-    if (!files?.length) return;
-    for (const f of Array.from(files)) run(await f.text());
-    if (fileRef.current) fileRef.current.value = '';
-  };
 
   const mods = sortedModules(lib);
   if (editing) {
@@ -56,9 +50,7 @@ export function ModuleLibrary({ lib, story, onOpened }: { lib: ModulesData; stor
       <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8, borderBottom: `1px solid ${C.border}` }}>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <Button size="md" variant="primary" onClick={() => setEditing('new')}>+ Nou mòdul</Button>
-          <Button size="md" onClick={() => fileRef.current?.click()}><Upload size={12} /> Importar fitxer…</Button>
           <Button size="md" active={paste} onClick={() => setPaste(v => !v)}>Enganxar JSON</Button>
-          <input ref={fileRef} type="file" accept=".json,application/json" multiple hidden onChange={e => void onFiles(e.target.files)} />
         </div>
         {paste && (
           <>
@@ -75,7 +67,7 @@ export function ModuleLibrary({ lib, story, onOpened }: { lib: ModulesData; stor
 
       {mods.length === 0 ? (
         <div style={{ padding: 16, fontSize: FS.sm, color: C.dim, lineHeight: 1.5 }}>
-          Cap mòdul encara. Crea un mòdul amb «Nou mòdul» o importa un paquet.
+          Cap mòdul encara. Crea un mòdul amb «Nou mòdul» o importa’n un fitxer amb «Importar», a la barra de dalt.
         </div>
       ) : (
         <ScrollArea style={{ flex: 1, minHeight: 0 }}>

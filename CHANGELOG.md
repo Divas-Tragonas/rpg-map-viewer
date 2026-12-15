@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.70 — Un sol botó per importar
+- Nou botó **Importar** a la barra de dalt: obre qualsevol fitxer que l'app accepta i el carrega on toca. També es poden deixar anar a sobre del mapa
+- Accepta: imatge o vídeo (mapa), partida (.json), mapa de Tiled (.tmx), mòduls de la història i, nou, **Universal VTT** (.dd2vtt, .uvtt, .df2vtt)
+- Universal VTT és el format que exporten Dungeondraft, Dungeon Alchemist, DungeonFog i companyia: el mapa arriba amb la graella, les parets, les portes i les llums ja posades, i les sales hi surten soles (fosques)
+- Fora els botons d'abans: «Obrir mapa», «Carregar una partida», «Importar de Tiled», «Obrir un fitxer de partida…», la caixa d'importar del lateral i «Importar fitxer…» dels mòduls (enganxar el text d'un mòdul encara hi és)
+- Cap canvi a la API ni a les partides desades
+
 ### v5.69 — El mapa sura sobre el buit
 - On no hi ha res pintat, el fons ja no és negre sinó gris fosc, i el castell hi fa ombra, com si surés. Fora del mapa també és gris: ja no es veu la caixa negra
 - Treu l'apagat de l'exterior pintat de la v5.68: el terreny que pintes es queda com és. Si vols l'efecte, deixa l'exterior sense pintar

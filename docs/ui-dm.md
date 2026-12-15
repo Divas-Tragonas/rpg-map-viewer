@@ -6,15 +6,15 @@
 ## Finestra lateral esquerra — pestanyes per funció
 - **Escena · Mapa · Biblioteca** (`sidebarTab` a `DMView`). Abans eren «Mapa / Enemics» i els enemics vivien en una pestanya a part: per seguir un combat calia saltar-hi.
   - **Escena** (per defecte): `PlayersPanel` (jugadors en files primes, veure «Panell de jugadors») + `SceneEnemiesPanel` — **tots** els enemics a l'escena (els de la biblioteca), en files **del mateix format que les DIVAS** (32 px, v4.96): miniatura (figureta a l'app Píxel; imatge o inicials a la Clàssica) amb la vora del seu color, l'**ull** just al costat, nom en negreta i `HpControl` `sm`. Clic a una fila = seleccionar el token al canvas; **clic dret = el mateix menú que al mapa** (`openTokenMenu`). Treure'l de l'escena surt en passar-hi el cursor.
-  - **Mapa**: `ImportPanel` (el fons i la demo) i `RoomsPanel` (sales i llums).
+  - **Mapa**: `RoomsPanel` (sales i llums). Importar ja no és aquí: és el botó «Importar» de la barra de dalt (v5.70).
   - **Biblioteca**: `EnemyLibraryPanel`, secció «Bestiari» única (plantilles + Oryx amb cerca i grups) per **afegir** (i la BD si hi ha API, agrupada per projecte o categoria — veure «Enemics de la BD agrupats»). Cada plantilla diu quants n'hi ha a l'escena (`×N`, per `templateId`).
 - **Regla**: el que és *a l'escena* va a Escena, el que és *del mapa* va a Mapa. Un panell nou s'ha de posar on toca per funció, no per origen de les dades.
 
 ## Finestra lateral esquerra — seccions plegables (`src/components/ui/SidebarSection.tsx`)
 - Totes les seccions del sidebar del DM comparteixen `SidebarSection`: capçalera amb **fletxa, icona, títol, comptador i botons d'acció** (fletxa i icona vectorials d'`icons.tsx`, mai emojis; el comptador sempre neutre, `C.dim`) (`SectionButton`, amb `stopPropagation` perquè no pleguin la secció) i cos que s'anima amb el truc `grid-template-rows: 0fr → 1fr` (sense mesurar alçades, igual que el desplegable de configuració del jugador).
 - `maxBodyHeight` dóna **scroll propi** a una secció (amb `ScrollArea`): les llistes llargues (sales, llums) no empenyen la resta del panell fora de la pantalla.
-- L'usen `ImportPanel`, `RoomsPanel`, `PlayersPanel` i `EnemyLibraryPanel`.
-- **`defaultOpen` només s'aplica en muntar.** Per fer que una secció es plegui sola quan canvia una condició, cal remuntar-la amb un `key` (ho fa `ImportPanel`: `key={bgLoaded ? 'loaded' : 'empty'}`).
+- L'usen `RoomsPanel`, `PlayersPanel` i `EnemyLibraryPanel`.
+- **`defaultOpen` només s'aplica en muntar.** Per fer que una secció es plegui sola quan canvia una condició, cal remuntar-la amb un `key` (p. ex. `key={bgLoaded ? 'loaded' : 'empty'}`).
 
 ## El DM al mòbil (`useCompact` + `useCanvasPointer`, v4.60)
 - **Pantalla compacta** = `(max-width: 760px), (max-height: 500px)` (`COMPACT_QUERY`): un telèfon dret o ajagut. `useCompactLayout()` la llegeix amb `useSyncExternalStore` (al servidor, `false`: res d'error d'hidratació). Dins de la barra, els components la llegeixen del context (`CompactContext`/`useCompact`), sense props.
@@ -49,7 +49,7 @@
 
 ## Textos i icones (v4.78)
 - **Poc text tutorial**: l'explicació d'un control va al `title` (o a `ShortcutsHelp`), no com a paràgraf visible. Els buits diuen només «Cap jugador», «Cap enemic», «Cap sala».
-- **Icones úniques per concepte** (`icons.tsx`): Història `ScrollIcon`, Preparar `HammerIcon`, Mostrar `PresentIcon`, Base de dades `DatabaseIcon`, back office `DashboardIcon`, menú `MenuIcon`; Enemics (Escena) `SkullIcon`, Aliats `Shield`; Desar ara `SaveIcon`; Importar mapa `ImageIcon`. No reutilitzar una icona per a dos conceptes veïns.
+- **Icones úniques per concepte** (`icons.tsx`): Història `ScrollIcon`, Preparar `HammerIcon`, Mostrar `PresentIcon`, Base de dades `DatabaseIcon`, back office `DashboardIcon`, menú `MenuIcon`; Enemics (Escena) `SkullIcon`, Aliats `Shield`; Desar ara `SaveIcon`; Importar `Upload`. No reutilitzar una icona per a dos conceptes veïns.
 
 ## Eines de dibuix (barra flotant)
 - `FloatingToolbar` (`src/components/dm/FloatingToolbar.tsx`) — columna de botons flotants tipus Photoshop a baix a l'esquerra del canvas (dins del `stageRef`, no a la finestra lateral). Les eines depenen del mode (`PLAY_TOOLS` / `PREP_TOOLS`, veure «Modes Preparar · Jugar»).
@@ -195,3 +195,10 @@
 - ⚠️ **Teclat en fase de captura** (`stopImmediatePropagation`): 1…N trien i Esc tanca. Si no, les xifres canviarien d'eina (1–6) i l'Esc tornaria a l'eina de selecció.
 - La roda es recol·loca perquè no surti de la finestra. Clic al centre o fora = tancar.
 - Noms de màgies (`SPELL_TYPES.title`, amb `SPELL_BY_TYPE`) i d'elements (`ELEMENTS.label`) en català: són els mateixos que surten al menú contextual («💤 Dormir», «🔥 Zona de foc»).
+
+## Importar (un sol botó, v5.70)
+- **Un sol lloc** per carregar qualsevol fitxer: el botó **Importar** de la barra de dalt (`TopBar`, icona `Upload`), el mateix que el botó gran de la benvinguda, i deixar anar el fitxer a sobre del canvas. Tots criden `importFile` (`DMView`), amb un sol `<input type="file" multiple>` (`IMPORT_ACCEPT`). Abans hi havia «Obrir mapa», «Carregar una partida (.json)», «Importar un mapa de Tiled (.tmx)» (benvinguda i `PixelMapPanel`), «Obrir un fitxer de partida…» (menú Partida), la caixa «Imatge o vídeo» (`ImportPanel`, esborrat) i «Importar fitxer…» dels mòduls.
+- **Què és cada fitxer** (`lib/import/detect.ts`): per l'extensió (`kindByName`) i, si és un `.json`, pel contingut (`jsonKind`): Universal VTT (té `resolution.pixels_per_grid`), mòdul (`format: 'rpg-module'`, una llista o `{ modules }`) o, si no, partida.
+  - Imatge o vídeo → `openNewMap` (mapa nou, mode Preparar). `.tmx` → passa a l'app Píxel i `openTmx`. Partida → mode Jugar i `applySessionState`. Mòdul → `importModules` i un avís amb els que s'han afegit. Universal VTT → veure «Universal VTT» a `mapa-sales-llum.md`.
+  - Un fitxer que no és de cap tipus conegut avisa amb `notify` (no es queda sense fer res).
+- Els mòduls també es poden **enganxar** com a text a la biblioteca de mòduls (això no és importar un fitxer i s'hi queda).

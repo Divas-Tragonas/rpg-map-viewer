@@ -34,7 +34,9 @@ import { TILE, usedBounds } from '@/lib/tilemap/model';
 import { camToView } from '@/lib/camera';
 import { setForcedPreview } from '@/lib/render/forced';
 import { naturalInvisible, sightAdv } from '@/lib/rules/invisibility';
-import { ImportPanel } from '@/components/dm/ImportPanel';
+import { IMPORT_ACCEPT, IMPORT_FORMATS, jsonKind, kindByName } from '@/lib/import/detect';
+import { uvttToSession } from '@/lib/import/uvtt';
+import { importModules } from '@/lib/modules';
 import { RoomsPanel } from '@/components/dm/RoomsPanel';
 import { PlayersPanel } from '@/components/dm/PlayersPanel';
 import { FloatingToolbar } from '@/components/dm/FloatingToolbar';
@@ -368,7 +370,7 @@ export function DMView() {
   const {
     _broadcastState, _sendFullState, loadBg, loadDemo, snapAllTokens, sizeAllTokens,
     addPlayer, removePlayer, adjustPlayerHp, setPlayerHpMax, setPlayerSpeed, setPlayerCharacter, syncPlayersHpMax, setPlayerVision, setPlayerDarkvision, fillPlayersDarkvision, setPlayerCanMove, setPlayerLook, replaceBgImage, shiftWorld, extendLastUndo, renamePlayer, loadParty, clearDrawing,
-    saveSession, loadSession, serverSaveSession, serverLoadSession, addSpell,
+    saveSession, serverSaveSession, serverLoadSession, addSpell,
     buildAutosaveRecord, applySessionState, _pushMapEdit,
     undo, redo, commitStroke, beginTokenDrag, beginMapGesture, beginZoneDrag, endUndoGesture,
     tokensCmd, _record, _recordTokens, setRoomRevealed,
@@ -1255,7 +1257,6 @@ export function DMView() {
     if (R.rDrawTool.current === 'tiles') setDrawTool('none');
   }, [R, setDrawTool]);
   const openNewMap = useCallback((f: File) => { switchMode('preparar'); dropTileMap(); return loadBg(f); }, [switchMode, loadBg, dropTileMap]);
-  const openSession = useCallback((f: File) => { switchMode('jugar'); return loadSession(f); }, [switchMode, loadSession]);
   const openServerSession = useCallback((id: string) => { switchMode('jugar'); return serverLoadSession(id); }, [switchMode, serverLoadSession]);
   const openDemo = useCallback(() => { switchMode('jugar'); dropTileMap(); return loadDemo(); }, [switchMode, loadDemo, dropTileMap]);
   const openTileMap = useCallback(async (cols: number, rows: number) => {
@@ -1268,12 +1269,52 @@ export function DMView() {
     try { await importTmx(f); } catch (err) { console.error('Error important el .tmx:', err); }
   }, [switchMode, importTmx]);
 
-  const loadAnyFile = useCallback((f: File) => {
-    const name = f.name.toLowerCase();
-    if (name.endsWith('.tmx')) { setPixel(true); void openTmx(f); return; }
-    if (name.endsWith('.json')) void openSession(f);
-    else if (f.type.startsWith('image/') || f.type.startsWith('video/')) void openNewMap(f);
-  }, [openSession, openNewMap, openTmx, setPixel]);
+  // ── Importar: un sol botó (i deixar anar a sobre del canvas) per a tots els fitxers ─────
+  // Es mira què és el fitxer (`lib/import/detect.ts`) i es carrega on toca. Abans hi havia
+  // un botó per a cada cosa: mapa, partida, Tiled i mòduls.
+  const openUvtt = useCallback(async (raw: unknown, name: string) => {
+    let state;
+    try { state = uvttToSession(raw, name); } catch (err) {
+      notify(`«${name}» no s'ha pogut importar: ${err instanceof Error ? err.message : 'fitxer no vàlid'}.`);
+      return;
+    }
+    switchMode('preparar'); dropTileMap();
+    await applySessionState(state);
+    notify(`Mapa importat: ${state.walls.length} parets, ${state.doors.length} portes, ${state.lights.length} llums i ${state.rooms.length} sales.`, 'info');
+  }, [switchMode, dropTileMap, applySessionState, notify]);
+
+  const importFile = useCallback(async (f: File) => {
+    const byName = kindByName(f.name, f.type);
+    if (!byName) { notify(`«${f.name}» no és un fitxer que es pugui importar. S'accepta: ${IMPORT_FORMATS}.`); return; }
+    let raw: unknown, text = '';
+    if (byName === 'json' || byName === 'uvtt') {
+      try { text = await f.text(); raw = JSON.parse(text); } catch {
+        notify(`«${f.name}» no es pot llegir (no és un JSON vàlid).`);
+        return;
+      }
+    }
+    const kind = byName === 'json' ? jsonKind(raw) : byName;
+    if (!kind) { notify(`«${f.name}» no és cap fitxer que l'app conegui.`); return; }
+    switch (kind) {
+      case 'map': await openNewMap(f); return;
+      case 'tmx': setPixel(true); await openTmx(f); return;
+      case 'uvtt': await openUvtt(raw, f.name); return;
+      case 'session': switchMode('jugar'); await applySessionState(raw as Record<string, unknown>); return;
+      case 'module': {
+        const r = importModules(text);
+        const n = r.added.length + r.updated.length;
+        notify(n ? `Mòduls importats: ${[...r.added, ...r.updated].join(', ')}.${r.errors.length ? ` ${r.errors.join(' ')}` : ''}` : r.errors.join(' '), n ? 'info' : 'error');
+        return;
+      }
+    }
+  }, [notify, openNewMap, setPixel, openTmx, openUvtt, switchMode, applySessionState]);
+  const importInputRef = useRef<HTMLInputElement>(null);
+  const openImportPicker = useCallback(() => importInputRef.current?.click(), []);
+  const onImportPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []); e.target.value = '';
+    for (const f of files) await importFile(f);
+  };
+
   const isFileDrag = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
   const onStageDragEnter = (e: React.DragEvent) => {
     if (!isFileDrag(e)) return;
@@ -1289,7 +1330,7 @@ export function DMView() {
     e.preventDefault();
     fileDragDepth.current = 0; setFileOver(false);
     const f = e.dataTransfer.files[0];
-    if (f) loadAnyFile(f);
+    if (f) void importFile(f);
   };
 
   // ── Canvas-level callbacks ────────────────────────────────────────────────
@@ -1626,7 +1667,7 @@ export function DMView() {
         onOpenBoard={() => { if (!openBoard()) notify("El navegador no ha deixat obrir el tauler de missions: permet les finestres emergents d'aquesta pàgina."); }}
         autosaveEnabled={autosaveEnabled} autosaveAt={autosaveAt} autosaveFailing={autosaveFailing}
         onToggleAutosave={toggleAutosave} onSaveNow={() => void autosaveNow()}
-        onExport={saveSession} onImport={f => void openSession(f)}
+        onExport={saveSession} onImport={openImportPicker}
         onOpenServer={serverSessionsEnabled ? () => setShowServerSessions(true) : undefined}
         bgOpacity={bgOpacity} onBgOpacityChange={onBgOpacityChange}
         gridVisible={gridVisible} onToggleGrid={toggleGridVisible}
@@ -1696,13 +1737,9 @@ export function DMView() {
             <>
               {pixel && (
                 <PixelMapPanel tileMapSize={tileMapSize}
-                  onCreate={(c, r) => void openTileMap(c, r)} onImportTmx={f => void openTmx(f)}
+                  onCreate={(c, r) => void openTileMap(c, r)}
                   onEdit={() => setDrawTool('tiles')} />
               )}
-              <ImportPanel
-                bgLoaded={bgLoaded} bgName={bgName}
-                onLoadBg={f => void openNewMap(f)} onLoadDemo={() => void openDemo()}
-              />
               {bgLoaded && (
                 <RoomsPanel
                   rooms={rooms} lights={lights} wallsCount={walls.length}
@@ -1857,11 +1894,12 @@ export function DMView() {
           <DialogControls ui={dlg.ui} onAdvance={dlg.advance} onBack={dlg.back} onChoose={dlg.choose} onEnd={dlg.end} />
         )}
 
+        <input ref={importInputRef} type="file" accept={IMPORT_ACCEPT} multiple hidden aria-label="Importar fitxers" onChange={e => void onImportPicked(e)} />
         {!bgLoaded && (
           <WelcomeScreen
             pixel={pixel} compact={compact} spritesStatus={pack.status}
             autosaveMeta={autosaveMeta} recovering={recovering}
-            onOpenMap={f => void openNewMap(f)} onOpenSession={f => void openSession(f)} onOpenTmx={f => void openTmx(f)}
+            onImport={openImportPicker}
             onOpenDemo={() => void openDemo()}
             onCreateTileMap={() => void openTileMap(32, 22)}
             onRecover={() => void recoverAutosave()} onDiscardAutosave={() => void discardAutosave()}
@@ -1875,7 +1913,7 @@ export function DMView() {
             <div style={{ background: C.float, border: `1px solid ${C.accent}`, borderRadius: RADIUS.lg, padding: '12px 18px', color: C.bright, fontSize: FS.lg, fontWeight: 700, textAlign: 'center' }}>
               Deixa anar per carregar-lo
               <div style={{ fontSize: FS.sm, color: C.dim, fontWeight: 500, marginTop: 4 }}>
-                Imatge o vídeo → mapa{bgLoaded ? ' (substitueix l\'actual)' : ''} · .json → partida · .tmx → caselles
+                Mapa (imatge, vídeo, Tiled o Universal VTT){bgLoaded ? ', substitueix l\'actual' : ''} · partida · mòdul
               </div>
             </div>
           </div>
