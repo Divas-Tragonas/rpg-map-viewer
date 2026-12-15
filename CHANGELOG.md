@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.85 — Totes les finestres iguals
+- Component comú `Dialog`: mateixa capçalera (icona, títol, ✕), Esc i clic fora per tancar
+- Ara el fan servir Dreceres de teclat, Experiència del combat (que no tenia ✕), Partides al servidor, la tria de figureta i retrat, i Iniciar combat
+
 ### v5.84 — Arrossegar criatures de la Biblioteca al mapa
 - Les criatures de la Biblioteca (plantilles, bestiari, base de dades i Forja) es poden arrossegar al mapa i cauen on es deixen anar, a la casella lliure més propera. El clic continua afegint-les al centre
 - Text d'ajuda de cada plantilla més curt

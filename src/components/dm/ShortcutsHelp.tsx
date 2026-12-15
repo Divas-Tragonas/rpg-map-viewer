@@ -1,7 +1,7 @@
 'use client';
-import React, { useEffect } from 'react';
-import { X } from '@/components/icons';
-import { C, FS, RADIUS, SHADOW, SPELL_MODES, FONT_SERIF } from '@/constants';
+import React from 'react';
+import { Dialog } from '@/components/ui/Dialog';
+import { C, FS, RADIUS, SPELL_MODES } from '@/constants';
 
 interface Props { onClose: () => void }
 
@@ -102,26 +102,8 @@ const kbd: React.CSSProperties = {
  * al teclat no la descobreix ningú: aquí es poden consultar totes.
  */
 export function ShortcutsHelp({ onClose }: Props) {
-  useEffect(() => {
-    // Captura: que l'Esc tanqui aquesta finestra i no arribi a canviar l'eina activa.
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === '?') { e.stopImmediatePropagation(); e.preventDefault(); onClose(); }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
-
   return (
-    <div onClick={onClose}
-      style={{ position: 'fixed', inset: 0, zIndex: 300, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div onClick={e => e.stopPropagation()}
-        style={{ width: 'min(960px, 100%)', maxHeight: '86vh', overflowY: 'auto', background: C.panel, border: `1px solid ${C.border}`, borderRadius: RADIUS.lg, boxShadow: SHADOW.menu }}>
-        <div style={{ display: 'flex', alignItems: 'center', padding: '12px 16px', borderBottom: `1px solid ${C.border}` }}>
-          <span style={{ flex: 1, color: C.bright, fontFamily: FONT_SERIF, fontWeight: 600, fontSize: 20 }}>Dreceres de teclat</span>
-          <button onClick={onClose} title="Tancar (Esc)" style={{ background: 'none', border: 'none', color: C.dim, cursor: 'pointer', display: 'flex', padding: 2 }}>
-            <X size={15} />
-          </button>
-        </div>
+    <Dialog title="Dreceres de teclat" width="min(960px, 100%)" onClose={onClose} closeKeys={['?']}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 18, padding: 16 }}>
           {GROUPS.map(g => (
             <div key={g.title}>
@@ -137,7 +119,6 @@ export function ShortcutsHelp({ onClose }: Props) {
             </div>
           ))}
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

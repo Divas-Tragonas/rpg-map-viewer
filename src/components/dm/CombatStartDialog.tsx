@@ -3,6 +3,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { createPortal } from 'react-dom';
 import { C, FS, RADIUS } from '@/constants';
 import { Button } from '@/components/ui/Button';
+import { DialogHeader } from '@/components/ui/Dialog';
 import { CheckIcon, EyeOff, SkullIcon, SwordsIcon } from '@/components/icons';
 import type { Player, LibEnemy, DefeatedMap } from '@/types';
 import type { ApiCharacter } from '@/lib/api';
@@ -225,15 +226,10 @@ export function CombatStartDialog(props: Props) {
       <div role="dialog" aria-label="Iniciar combat"
         style={{
           width: 'min(560px, 100%)', maxHeight: 'min(86dvh, 860px)', display: 'flex', flexDirection: 'column',
-          background: 'rgba(13,17,23,0.98)', border: `1px solid ${C.border}`, borderRadius: RADIUS.lg, boxShadow: '0 12px 48px rgba(0,0,0,0.8)',
+          background: C.panel, border: `1px solid ${C.border}`, borderRadius: RADIUS.lg, boxShadow: '0 12px 48px rgba(0,0,0,0.8)',
         }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px 12px 18px', borderBottom: `1px solid ${C.border}` }}>
-          <SwordsIcon size={18} />
-          <span style={{ flex: 1, color: C.bright, fontWeight: 700, fontSize: FS.lg }}>Iniciar combat</span>
-          {enemyKeys.length > 0 && <Button size="sm" variant="ghost" onClick={toggleEnemies} style={{ color: C.text }}>{allEnemies ? 'Cap enemic' : 'Tots els enemics'}</Button>}
-          <button type="button" onClick={onCancel} aria-label="Tancar"
-            style={{ width: 28, height: 28, border: 'none', borderRadius: RADIUS.sm, background: 'transparent', color: C.dim, cursor: 'pointer', fontSize: 16 }}>✕</button>
-        </div>
+        <DialogHeader icon={<SwordsIcon size={18} />} title="Iniciar combat" onClose={onCancel}
+          actions={enemyKeys.length > 0 && <Button size="sm" variant="ghost" onClick={toggleEnemies} style={{ color: C.text }}>{allEnemies ? 'Cap enemic' : 'Tots els enemics'}</Button>} />
 
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '10px 14px' }}>
           {entries.length === 0 && <div style={{ color: C.dim }}>No hi ha cap token a l&apos;escena.</div>}

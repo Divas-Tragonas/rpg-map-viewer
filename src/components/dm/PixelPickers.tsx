@@ -1,10 +1,10 @@
 'use client';
+import { Dialog } from '@/components/ui/Dialog';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { C, FS, RADIUS, SHADOW, FONT_SERIF, tint } from '@/constants';
+import { C, FS, RADIUS, tint } from '@/constants';
 import { Button } from '@/components/ui/Button';
 import { ScrollArea } from '@/components/ui/ScrollArea';
-import { X, DieIcon } from '@/components/icons';
+import { DieIcon } from '@/components/icons';
 import { useSpritePack } from '@/hooks/useSpritePack';
 import { CP_INFO } from '@/lib/sprites/cp-creatures';
 import { creatureNames, creatureThumb, drawFace, FACE_COUNT, parseSprite } from '@/lib/sprites/draw';
@@ -17,26 +17,7 @@ import { drawPortraitPart } from '@/lib/sprites/draw';
  * aquesta finestra).
  */
 function Modal({ title, width, onClose, children }: { title: string; width: number; onClose: () => void; children: React.ReactNode }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); onClose(); } };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
-  // Al `body` (portal): dins del menú del clic dret, que fa scroll, Safari d'iOS retallava la
-  // finestra a la mida del menú en lloc de la pantalla.
-  return createPortal(
-    <div data-ctxmenu style={{ position: 'fixed', inset: 0, zIndex: 10000, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-      onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div style={{ width, maxWidth: 'calc(100vw - 24px)', maxHeight: 'calc(100dvh - 48px)', display: 'flex', flexDirection: 'column', background: C.panel, border: `1px solid ${C.border}`, borderRadius: RADIUS.lg, boxShadow: SHADOW.menu }}>
-        <div style={{ display: 'flex', alignItems: 'center', padding: '8px 10px 8px 14px', borderBottom: `1px solid ${C.border}` }}>
-          <span style={{ flex: 1, fontFamily: FONT_SERIF, fontSize: 18, fontWeight: 600, color: C.bright }}>{title}</span>
-          <button onClick={onClose} aria-label="Tancar" style={{ background: 'none', border: 'none', color: C.dim, cursor: 'pointer', display: 'flex' }}><X size={14} /></button>
-        </div>
-        {children}
-      </div>
-    </div>,
-    document.body,
-  );
+  return <Dialog title={title} width={width} onClose={onClose} keepMenu>{children}</Dialog>;
 }
 
 const nice = (n: string) => (CP_INFO[n]?.[0].toLowerCase()) ?? n.replace(/_/g, ' ');

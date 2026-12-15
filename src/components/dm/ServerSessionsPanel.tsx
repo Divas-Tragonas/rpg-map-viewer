@@ -1,8 +1,9 @@
 'use client';
+import { Dialog } from '@/components/ui/Dialog';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Cloud, X, Trash2 } from '@/components/icons';
+import { Cloud, Trash2 } from '@/components/icons';
 import Link from 'next/link';
-import { C, FS, RADIUS, FONT_SERIF } from '@/constants';
+import { C, FS, RADIUS } from '@/constants';
 import { api, isAdminLoggedIn, type ApiSessionMeta } from '@/lib/api';
 
 interface Props {
@@ -90,16 +91,7 @@ export function ServerSessionsPanel({ onClose, onSaveNew, onOverwrite, onLoad }:
   }, [refresh, withBusy]);
 
   return (
-    <div onClick={onClose}
-      style={{ position: 'fixed', inset: 0, zIndex: 200, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <div onClick={e => e.stopPropagation()}
-        style={{ width: 'min(560px, 92vw)', maxHeight: '82vh', display: 'flex', flexDirection: 'column', background: C.panel, border: `1px solid ${C.border}`, borderRadius: RADIUS.lg, boxShadow: '0 12px 40px rgba(0,0,0,0.5)', overflow: 'hidden' }}>
-
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px', borderBottom: `1px solid ${C.border}` }}>
-          <span style={{ color: C.bright, fontFamily: FONT_SERIF, fontWeight: 600, fontSize: 20, display: 'flex', alignItems: 'center', gap: 8 }}><Cloud size={16} /> Partides al servidor</span>
-          <button onClick={onClose} title="Tancar" aria-label="Tancar" style={{ background: 'none', border: 'none', color: C.dim, cursor: 'pointer', display: 'flex', padding: 2 }}><X size={16} /></button>
-        </div>
-
+    <Dialog title="Partides al servidor" icon={<Cloud size={16} />} width="min(560px, 92vw)" onClose={onClose}>
         {!loggedIn ? (
           <div style={{ padding: 24, color: C.dim, fontSize: FS.lg, lineHeight: 1.6 }}>
             Per desar i carregar partides al servidor has d&apos;iniciar sessió al Back Office.
@@ -171,7 +163,6 @@ export function ServerSessionsPanel({ onClose, onSaveNew, onOverwrite, onLoad }:
             </div>
           </>
         )}
-      </div>
-    </div>
+    </Dialog>
   );
 }

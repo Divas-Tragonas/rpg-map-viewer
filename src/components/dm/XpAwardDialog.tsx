@@ -1,6 +1,7 @@
 'use client';
-import React, { useEffect, useMemo, useState } from 'react';
-import { C, FS, RADIUS, SHADOW, FONT_SERIF, tint } from '@/constants';
+import React, { useMemo, useState } from 'react';
+import { C, FS, RADIUS, tint } from '@/constants';
+import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
 import { StarIcon } from '@/components/icons';
 import { splitXp } from '@/lib/characters';
@@ -32,24 +33,12 @@ export function XpAwardDialog({ award, busy, onConfirm, onClose }: {
   const t = Math.max(0, Math.round(Number(total) || 0));
   const shares = useMemo(() => splitXp(t, picked.length), [t, picked.length]);
 
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) { e.stopImmediatePropagation(); onClose(); } };
-    window.addEventListener('keydown', esc, true);
-    return () => window.removeEventListener('keydown', esc, true);
-  }, [busy, onClose]);
-
   const confirm = () => onConfirm(picked.map((p, i) => ({ id: p.characterId!, amount: shares[i] })), t);
 
   return (
-    <div style={{ position: 'absolute', inset: 0, zIndex: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.45)', padding: 16 }}
-      onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose(); }}>
-      <div role="dialog" aria-label="Experiència del combat"
-        style={{ width: 380, maxWidth: '100%', maxHeight: '100%', overflowY: 'auto', background: C.panel, border: `1px solid ${C.border}`, borderRadius: RADIUS.lg, boxShadow: SHADOW.menu, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <StarIcon size={16} color={C.magicBright} />
-          <span style={{ fontFamily: FONT_SERIF, fontSize: 20, fontWeight: 600, color: C.bright }}>Experiència del combat</span>
-        </div>
-
+    <Dialog title="Experiència del combat" icon={<StarIcon size={16} color={C.magicBright} />} width={380}
+      onClose={onClose} canClose={!busy}>
+      <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: FS.sm }}>
           {award.enemies.map((e, i) => (
             <div key={i} style={{ display: 'flex', gap: 8 }}>
@@ -91,6 +80,6 @@ export function XpAwardDialog({ award, busy, onConfirm, onClose }: {
           </Button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }
