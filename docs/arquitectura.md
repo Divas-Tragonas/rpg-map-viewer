@@ -54,6 +54,7 @@ d'`exhaustive-deps` són els de sempre).
     contrasenya tanca totes les sessions.
 - **Cookie** `site_session`: httpOnly, `SameSite=Lax`, `Secure` amb https, 30 dies (`SITE_SESSION_DAYS`).
   Porta `<caducitat>.<HMAC-SHA256>`, res llegible. Sortir: `DELETE /api/site-login`.
+- **Back office al mòbil (v5.95)**: referència iPhone 17 (402×874). Les media queries són a `app/admin/layout.tsx` (classes `adm-*`: `adm-overlay`/`adm-sheet`/`adm-sheet-foot` per als diàlegs a pantalla completa amb els botons enganxats a baix, `adm-g2/4/6/8` i `adm-attack` per a les graelles de camps, `adm-desk` per amagar textos al mòbil; camps a 16 px perquè l'iPhone no faci zoom). `AdminSidebar` i la llista d'enemics fan servir `useCompactLayout`: barra de pestanyes a baix (Enemics · Personatges · Vista DM · Sortir) i una targeta per enemic (tocar-la l'edita; Eliminar és al diàleg). Per provar-ho sense servidor: `NEXT_PUBLIC_API_URL` falsa + `JWT_SECRET`, una cookie `admin_token` signada i les respostes de la API simulades amb Playwright (`page.route`).
 - **Back office**: `/admin/*` demana a més el JWT de la API (`admin_token`), com abans. Next 16:
   `middleware.ts` és obsolet i el fitxer es diu `proxy.ts` (funció `proxy`).
 - ⚠️ Una pàgina pública nova (com `/player`) s'ha d'afegir a `isPublicPath`; un fitxer que la

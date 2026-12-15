@@ -3,21 +3,50 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { C } from '@/constants';
-import { SwordsIcon, ScrollIcon } from '@/components/icons';
+import { SwordsIcon, ScrollIcon, MapIcon, DoorIcon } from '@/components/icons';
+import { useCompactLayout } from '@/hooks/useCompact';
 
 // v5.89: icones vectorials com al DM (abans emojis) i fora les entrades «aviat» que no feien res.
 const NAV_ITEMS = [
-  { href: '/admin/enemics', label: 'Enemics', icon: <SwordsIcon size={15} /> },
-  { href: '/admin/personatges', label: 'Personatges', icon: <ScrollIcon size={15} /> },
+  { href: '/admin/enemics', label: 'Enemics', Icon: SwordsIcon },
+  { href: '/admin/personatges', label: 'Personatges', Icon: ScrollIcon },
 ];
 
 export function AdminSidebar() {
   const pathname = usePathname();
   const router = useRouter();
 
+  const compact = useCompactLayout();
+
   function handleLogout() {
     document.cookie = 'admin_token=; path=/; max-age=0; samesite=strict';
     router.push('/admin/login');
+  }
+
+  // Mòbil (v5.95): barra de pestanyes a baix, com les apps d'iPhone (icona a sobre del nom).
+  if (compact) {
+    const tab = (active: boolean): React.CSSProperties => ({
+      flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
+      minHeight: 50, padding: '6px 0 4px', fontSize: 10, fontWeight: 600, textDecoration: 'none',
+      color: active ? C.accent : C.dim, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit',
+    });
+    return (
+      <nav aria-label="Back office" style={{
+        display: 'flex', flexShrink: 0, background: C.panel, borderTop: `1px solid ${C.border}`,
+        paddingBottom: 'env(safe-area-inset-bottom)',
+      }}>
+        {NAV_ITEMS.map(item => {
+          const active = pathname.startsWith(item.href);
+          return (
+            <Link key={item.href} href={item.href} aria-current={active ? 'page' : undefined} style={tab(active)}>
+              <item.Icon size={22} />{item.label}
+            </Link>
+          );
+        })}
+        <Link href="/" style={tab(false)}><MapIcon size={22} />Vista DM</Link>
+        <button type="button" onClick={handleLogout} style={tab(false)}><DoorIcon size={22} />Sortir</button>
+      </nav>
+    );
   }
 
   return (
@@ -55,7 +84,7 @@ export function AdminSidebar() {
                   borderRight: active ? `2px solid ${C.accent}` : '2px solid transparent',
                   transition: 'background 0.15s',
                 }}>
-                  <span style={{ display: 'flex', color: active ? C.accent : C.dim }}>{item.icon}</span>
+                  <span style={{ display: 'flex', color: active ? C.accent : C.dim }}><item.Icon size={15} /></span>
                   {item.label}
                 </Link>
             </div>

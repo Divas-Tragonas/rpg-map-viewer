@@ -11,6 +11,7 @@ import type { EnemyGroupField } from '@/lib/enemy-groups';
 import { DAMAGE_TYPES, foldExtraDamage, type DamageType, type SheetAttack, type AttackKind } from '@/lib/characters';
 import { MONSTERS, ABILITY_ORDER, type Monster } from '@/lib/monsters';
 import { XP_BY_CR, SIZE_TOKEN } from '@/lib/bestiary';
+import { useCompactLayout } from '@/hooks/useCompact';
 
 /** Mida de 5e a partir de l'escala (`sm`) que desa la API; `null` si no és cap de les de 5e. */
 const SIZES = ['T', 'S', 'M', 'L', 'H', 'G'] as const;
@@ -51,6 +52,7 @@ export default function EnemicsPage() {
   const [saving, setSaving] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
   const apiOk = isApiConfigured();
+  const compact = useCompactLayout();
   const grouping = useEnemyGrouping('admin');
   const groupsOk = apiSupportsGroups(enemies);
   const groups = grouping.by === 'none' ? null : groupEnemies(enemies, grouping.by);
@@ -234,6 +236,30 @@ export default function EnemicsPage() {
     );
   }
 
+  /** Mòbil (v5.95): una targeta per enemic en lloc de la fila de 10 columnes. Tocar-la l'edita. */
+  function renderCard(enemy: ApiEnemy) {
+    const on = selected.has(enemy.id);
+    const tags = [grouping.by !== 'project' && enemy.project?.trim(), grouping.by !== 'category' && enemy.category?.trim()].filter(Boolean) as string[];
+    return (
+      <div key={enemy.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderTop: `1px solid ${C.border}`, background: on ? tint(C.accent, 0.06) : undefined }}>
+        <Checkbox size={22} checked={on} onPick={() => pickRow(enemy.id, false)} label={`Seleccionar ${enemy.name}`} />
+        <button type="button" onClick={() => openEdit(enemy)} style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 12, background: 'none', border: 'none', padding: 0, textAlign: 'left', color: 'inherit', cursor: 'pointer', fontFamily: 'inherit', minHeight: 44 }}>
+          {enemy.imageData
+            ? <img src={enemy.imageData} alt="" style={{ width: 40, height: 40, objectFit: 'contain', borderRadius: 8, background: '#080c12', border: `2px solid ${enemy.color}`, flexShrink: 0 }} />
+            : <span style={{ width: 40, height: 40, borderRadius: 8, background: tint(enemy.color, 0.25), border: `2px solid ${enemy.color}`, flexShrink: 0 }} />}
+          <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <span style={{ color: C.bright, fontWeight: 600, fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{enemy.name}</span>
+            <span style={{ fontSize: 12, color: C.dim, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span style={{ color: C.hpHigh }}>PV {enemy.hpMax}</span><span>XP {enemy.xp ?? 0}</span><span>{sizeLabel(enemy.sm)}</span>
+              {tags.map(t => <GroupTag key={t} value={t} />)}
+            </span>
+          </span>
+          <span aria-hidden style={{ color: C.dim, fontSize: 20 }}>›</span>
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div>
       {/* Header */}
@@ -243,7 +269,7 @@ export default function EnemicsPage() {
           {!loading && <p style={{ fontSize: FS.sm, color: C.dim, margin: '3px 0 0' }}>{enemies.length} a la base de dades</p>}
         </div>
         <Button variant="primary" onClick={openCreate} disabled={!apiOk} style={{ marginLeft: 'auto' }}>
-          + Nou enemic
+          {compact ? '+ Nou' : '+ Nou enemic'}
         </Button>
       </div>
 
@@ -296,27 +322,27 @@ export default function EnemicsPage() {
 
       {/* Edició en bloc. Sempre hi és (apagada sense selecció): si aparegués en marcar el
           primer enemic, la taula baixaria i la casella següent ja no seria sota el cursor. */}
-      {!loading && enemies.length > 0 && (
+      {!loading && enemies.length > 0 && (!compact || picked.length > 0) && (
         <div style={{
           position: 'sticky', top: 0, zIndex: 5, marginBottom: 12,
           display: 'flex', alignItems: 'center', gap: '8px 16px', flexWrap: 'wrap',
           padding: '9px 14px', background: C.panel, borderRadius: 8,
           border: `1px solid ${picked.length ? tint(C.accent, 0.55) : C.border}`,
         }}>
-          <span style={{ fontSize: FS.md, fontWeight: 700, color: picked.length ? C.bright : C.dim, minWidth: 180 }}>
+          <span style={{ fontSize: FS.md, fontWeight: 700, color: picked.length ? C.bright : C.dim, minWidth: compact ? '100%' : 180 }}>
             {picked.length ? `${picked.length} de ${enemies.length} seleccionats` : 'Cap seleccionat'}
           </span>
           {(['category', 'project'] as const).map(field => {
             const off = !picked.length || !groupsOk || !!bulkBusy;
             const value = bulk[field].trim();
             return (
-              <div key={field} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <label htmlFor={`bulk-${field}`} style={{ fontSize: FS.sm, color: C.dim }}>{FIELD_LABEL[field]}</label>
+              <div key={field} style={{ display: 'flex', alignItems: 'center', gap: 6, ...(compact ? { width: '100%' } : {}) }}>
+                <label htmlFor={`bulk-${field}`} style={{ fontSize: FS.sm, color: C.dim, minWidth: compact ? 70 : undefined }}>{FIELD_LABEL[field]}</label>
                 <input id={`bulk-${field}`} type="text" list={`enemy-${field}-options`} maxLength={60}
                   value={bulk[field]} disabled={off} placeholder={FIELD_HINT[field]}
                   onChange={e => setBulk(b => ({ ...b, [field]: e.target.value }))}
                   onKeyDown={e => { if (e.key === 'Enter') applyBulk(field); }}
-                  style={{ ...inputStyle, width: 170, padding: '6px 9px', fontSize: FS.md, opacity: off ? 0.5 : 1 }} />
+                  style={{ ...inputStyle, width: compact ? undefined : 170, flex: compact ? 1 : undefined, minWidth: 0, padding: '6px 9px', fontSize: FS.md, opacity: off ? 0.5 : 1 }} />
                 <Button variant={field === 'category' && value ? 'primary' : 'secondary'} disabled={off} onClick={() => applyBulk(field)}
                   title={value
                     ? `Posar «${value}» a tots els seleccionats`
@@ -327,7 +353,7 @@ export default function EnemicsPage() {
             );
           })}
           {/* Una sola línia (el text llarg s'escurça): si la barra creixés, la taula es mouria */}
-          <span title={bulkMsg?.text} style={{
+          <span title={bulkMsg?.text} className={bulkMsg ? undefined : 'adm-desk'} style={{
             flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
             fontSize: FS.sm, color: bulkMsg ? (bulkMsg.ok ? C.hpHigh : C.enemy) : C.dim,
           }}>
@@ -344,6 +370,30 @@ export default function EnemicsPage() {
       {/* Table */}
       {loading ? (
         <div style={{ color: C.dim, fontSize: 13, padding: 20 }}>Carregant...</div>
+      ) : compact ? (
+        <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 10, overflow: 'hidden' }}>
+          {enemies.length === 0 && <div style={{ padding: '32px 14px', textAlign: 'center', color: C.dim, fontSize: 13 }}>{apiOk ? 'Sense enemics. Crea el primer!' : '—'}</div>}
+          {groups
+            ? groups.map((g, gi) => {
+              const open = !grouping.isCollapsed(g.key);
+              const inGroup = g.items.filter(e => selected.has(e.id)).length;
+              return (
+                <React.Fragment key={`g:${g.key}`}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, paddingLeft: 12, borderTop: gi === 0 ? 'none' : `1px solid ${C.border}`, background: 'rgba(255,255,255,0.025)' }}>
+                    <Checkbox size={22} checked={inGroup === g.items.length} indeterminate={inGroup > 0 && inGroup < g.items.length}
+                      onPick={() => setPicked(g.items.map(e => e.id), inGroup < g.items.length)}
+                      label={inGroup < g.items.length ? `Seleccionar tot el grup «${g.label}»` : `Deseleccionar el grup «${g.label}»`} />
+                    <div style={{ flex: 1 }}>
+                      <GroupHeader label={g.label} count={g.items.length} open={open} unnamed={!g.key}
+                        onToggle={() => grouping.toggle(g.key)} padding="13px 12px 13px 0" fontSize={14} />
+                    </div>
+                  </div>
+                  {open && g.items.map(renderCard)}
+                </React.Fragment>
+              );
+            })
+            : enemies.map(renderCard)}
+        </div>
       ) : (
         <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 8, overflow: 'hidden' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
@@ -401,7 +451,7 @@ export default function EnemicsPage() {
 
       {/* Modal */}
       {modal && (
-        <div style={{
+        <div className="adm-overlay" style={{
           position: 'fixed',
           inset: 0,
           background: 'rgba(0,0,0,0.7)',
@@ -412,7 +462,7 @@ export default function EnemicsPage() {
         }}
           onClick={e => { if (e.target === e.currentTarget) setModal(null); }}
         >
-          <div style={{
+          <div className="adm-sheet" style={{
             background: C.panel,
             border: `1px solid ${C.border}`,
             borderRadius: 10,
@@ -522,7 +572,11 @@ export default function EnemicsPage() {
               </Field>
             </div>
 
-            <div style={{ display: 'flex', gap: 8, marginTop: 22, justifyContent: 'flex-end' }}>
+            <div className="adm-sheet-foot" style={{ display: 'flex', gap: 8, marginTop: 22, justifyContent: 'flex-end' }}>
+              {/* Al mòbil no hi ha columna d'accions: s'elimina des d'aquí */}
+              {compact && modal.mode === 'edit' && modal.id && (deleteConfirm === modal.id
+                ? <button onClick={() => { void handleDelete(modal.id!); setModal(null); }} style={{ padding: '8px 12px', border: '1px solid #f85149', borderRadius: 6, background: '#f8514922', color: '#f85149', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Eliminar-lo</button>
+                : <button onClick={() => setDeleteConfirm(modal.id!)} style={{ padding: '8px 12px', border: '1px solid #f8514940', borderRadius: 6, background: 'transparent', color: '#f85149', fontSize: 13, cursor: 'pointer' }}>Eliminar</button>)}
               <button onClick={() => setModal(null)} style={{ padding: '8px 16px', border: `1px solid ${C.border}`, borderRadius: 6, background: 'transparent', color: C.text, fontSize: 12, cursor: 'pointer' }}>
                 Cancel·lar
               </button>
@@ -624,8 +678,9 @@ function ImageUpload({ value, onChange }: { value: string; onChange: (v: string)
  * Casella de selecció de la taula. `indeterminate` (grup o capçalera amb només una part
  * marcada) no és un atribut d'HTML: s'ha d'escriure a la propietat de l'element.
  */
-function Checkbox({ checked, indeterminate = false, onPick, label }: {
+function Checkbox({ checked, indeterminate = false, onPick, label, size = 15 }: {
   checked: boolean;
+  size?: number;
   indeterminate?: boolean;
   /** `shift`: Maj premuda (al clic, React dispara el `change` des del `click`). */
   onPick: (shift: boolean) => void;
@@ -636,7 +691,7 @@ function Checkbox({ checked, indeterminate = false, onPick, label }: {
   return (
     <input ref={ref} type="checkbox" checked={checked} aria-label={label} title={label}
       onChange={e => onPick((e.nativeEvent as MouseEvent).shiftKey === true)}
-      style={{ width: 15, height: 15, margin: 0, display: 'block', cursor: 'pointer', accentColor: C.accent }} />
+      style={{ width: size, height: size, flexShrink: 0, margin: 0, display: 'block', cursor: 'pointer', accentColor: C.accent }} />
   );
 }
 
@@ -927,7 +982,7 @@ function StatBlockEditor({ data, onChange, onFill }: {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, borderTop: `1px solid ${C.border}`, paddingTop: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <span style={{ ...sectionLabel, flex: 1 }}>Bloc de 5e</span>
-        <select value="" onChange={e => { const mo = MONSTERS[e.target.value]; if (mo) onFill(fromMonster(mo)); }} style={{ ...small, width: 260 }}>
+        <select value="" onChange={e => { const mo = MONSTERS[e.target.value]; if (mo) onFill(fromMonster(mo)); }} style={{ ...small, width: 260, maxWidth: '100%' }}>
           <option value="">Omplir des del bestiari…</option>
           {Object.entries(MONSTERS).sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([id, mo]) => <option key={id} value={id}>{mo.name} · VD {mo.cr}</option>)}
         </select>
@@ -974,7 +1029,7 @@ function StatBlockEditor({ data, onChange, onFill }: {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <span style={sectionLabel}>Atacs (surten al menú del token, amb l&apos;abast)</span>
         {attacks.map((a, i) => (
-          <div key={i} style={{ display: 'grid', gridTemplateColumns: '2fr 1.2fr 0.7fr 0.7fr 0.7fr 0.7fr 1fr 1.1fr auto', gap: 5, alignItems: 'center' }}>
+          <div key={i} className="adm-attack" style={{ display: 'grid', gridTemplateColumns: '2fr 1.2fr 0.7fr 0.7fr 0.7fr 0.7fr 1fr 1.1fr auto', gap: 5, alignItems: 'center' }}>
             <input value={a.name} placeholder="Nom" maxLength={80} onChange={e => setAttack(i, { name: e.target.value })} style={small} />
             <select value={a.kind} onChange={e => setAttack(i, { kind: e.target.value as AttackKind })} style={small}>
               {(Object.keys(KIND_LABEL) as AttackKind[]).map(k => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}

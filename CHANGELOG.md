@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.95 — Back office adaptat al mòbil
+- Al mòbil, el lateral passa a una barra de pestanyes a baix (Enemics · Personatges · Vista DM · Sortir) i respecta l'osca i la barra de l'iPhone
+- Enemics: una targeta per enemic (imatge, nom, PV, XP, mida i grup); tocar-la l'obre. La barra d'edició en bloc només surt quan n'hi ha de marcats
+- Els formularis d'enemic i de personatge ocupen tota la pantalla, amb Desar i Cancel·lar sempre visibles a baix; les graelles de camps i els atacs es reparteixen en menys columnes
+- Els camps fan 16 px al mòbil, perquè l'iPhone no faci zoom en tocar-los. A l'ordinador no canvia res
+
 ### v5.94 — Tracker de figuretes amb menys text
 - Cada pas de l'assistent (Connexió, Càmera, Tauler, Figuretes, Jugar) passa d'un paràgraf a una línia curta. Els avisos per fer coses al DM només surten quan falta alguna cosa
 - L'explicació de «Gravar» passa a la pista del botó

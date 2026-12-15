@@ -114,10 +114,10 @@ export default function PersonatgesPage() {
 
   return (
     <div style={{ maxWidth: 1100 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
-        <div style={{ flex: 1 }}>
+      <div className="adm-wrap" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
+        <div style={{ flex: 1, minWidth: 160 }}>
           <h1 style={{ margin: 0, fontSize: 22, fontWeight: 600, color: C.bright, fontFamily: FONT_SERIF }}>Personatges</h1>
-          <div style={{ fontSize: 12, color: C.dim, marginTop: 4 }}>Fitxes de les DIVAS. L&apos;experiència del combat s&apos;hi suma sola des del visor del DM.</div>
+          <div className="adm-desk" style={{ fontSize: 12, color: C.dim, marginTop: 4 }}>Fitxes de les DIVAS. L&apos;experiència del combat s&apos;hi suma sola des del visor del DM.</div>
         </div>
         {missingSeeds.length > 0 && !loading && !error && (
           <Button variant="secondary" disabled={saving} onClick={() => void importSeeds()}
@@ -133,7 +133,7 @@ export default function PersonatgesPage() {
       {msg && <div style={{ color: C.ok, fontSize: 13, marginBottom: 12 }}>{msg}</div>}
       {loading && <div style={{ color: C.dim, fontSize: 13 }}>Carregant…</div>}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(320px, 100%), 1fr))', gap: 12 }}>
         {list.map(c => {
           const { next, frac } = xpProgress(c.xp, c.level);
           const up = levelUpTo(c);
@@ -192,8 +192,8 @@ export default function PersonatgesPage() {
 
       {history && (
         <div onMouseDown={e => { if (e.target === e.currentTarget) setHistory(null); }}
-          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 20 }}>
-          <div style={{ width: 520, maxWidth: '100%', maxHeight: '80vh', overflowY: 'auto', background: C.panel, border: `1px solid ${C.border}`, borderRadius: 10, padding: 18 }}>
+          className="adm-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 20 }}>
+          <div className="adm-sheet" style={{ width: 520, maxWidth: '100%', maxHeight: '80vh', overflowY: 'auto', background: C.panel, border: `1px solid ${C.border}`, borderRadius: 10, padding: 18 }}>
             <div style={{ display: 'flex', alignItems: 'center', marginBottom: 12 }}>
               <span style={{ flex: 1, color: C.bright, fontWeight: 700 }}>Experiència de {history.name} · {history.xp} XP</span>
               <Button variant="ghost" onClick={() => setHistory(null)}>Tancar</Button>
@@ -233,21 +233,21 @@ function CharacterForm({ modal, saving, onChange, onSave, onClose }: {
   };
   return (
     <div onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}
-      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', zIndex: 50, padding: 20, overflowY: 'auto' }}>
-      <div style={{ width: 760, maxWidth: '100%', background: C.panel, border: `1px solid ${C.border}`, borderRadius: 10, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
+      className="adm-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', zIndex: 50, padding: 20, overflowY: 'auto' }}>
+      <div className="adm-sheet" style={{ width: 760, maxWidth: '100%', background: C.panel, border: `1px solid ${C.border}`, borderRadius: 10, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ color: C.bright, fontWeight: 700, fontSize: 16 }}>{modal.id ? `Editar ${d.name}` : 'Nou personatge'}</div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12 }}>
+        <div className="adm-g2" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12 }}>
           <Field label="Nom"><input value={d.name} maxLength={80} onChange={e => set('name', e.target.value)} style={inputStyle} /></Field>
           <Field label="Jugador"><input value={d.player} maxLength={60} onChange={e => set('player', e.target.value)} style={inputStyle} /></Field>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+        <div className="adm-g4" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
           <Field label="Classe"><input value={d.className} maxLength={60} onChange={e => set('className', e.target.value)} placeholder="Mag 1" style={inputStyle} /></Field>
           <Field label="Raça"><input value={d.race} maxLength={60} onChange={e => set('race', e.target.value)} style={inputStyle} /></Field>
           <Field label="Trasfons"><input value={sh.background ?? ''} onChange={e => setSheet({ background: e.target.value })} style={inputStyle} /></Field>
           <Field label="Alineament"><input value={sh.alignment ?? ''} onChange={e => setSheet({ alignment: e.target.value })} style={inputStyle} /></Field>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: 10 }}>
+        <div className="adm-g8" style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: 10 }}>
           <Field label="Nivell"><input type="number" min={1} max={20} value={d.level} onChange={e => set('level', Math.min(20, num(e.target.value, 1)))} style={inputStyle} /></Field>
           <Field label="PV màx"><input type="number" min={1} value={d.hpMax} onChange={e => set('hpMax', num(e.target.value, 1))} style={inputStyle} /></Field>
           <Field label="CA"><input type="number" min={0} value={d.ac} onChange={e => set('ac', num(e.target.value, 0))} style={inputStyle} /></Field>
@@ -260,7 +260,7 @@ function CharacterForm({ modal, saving, onChange, onSave, onClose }: {
 
         <div>
           <span style={{ display: 'block', marginBottom: 5, fontSize: 10, fontWeight: 700, color: '#8b949e', textTransform: 'uppercase', letterSpacing: '0.1em' }}>Característiques (marca les salvacions amb competència)</span>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 10 }}>
+          <div className="adm-g6" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 10 }}>
             {ABILITIES.map(a => {
               const v = sh.abilities?.[a.id] ?? 10;
               return (
@@ -299,11 +299,11 @@ function CharacterForm({ modal, saving, onChange, onSave, onClose }: {
 
         <Field label="Enllaç a Notion"><input value={d.notionUrl} onChange={e => set('notionUrl', e.target.value)} style={inputStyle} /></Field>
 
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <div className="adm-sheet-foot" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
           <Button variant="secondary" onClick={onClose}>Cancel·la</Button>
           <Button variant="primary" disabled={saving || !d.name.trim()} onClick={onSave}>{saving ? 'Desant…' : 'Desar'}</Button>
         </div>
-        <div style={{ fontSize: 11, color: C.dim }}>L&apos;experiència no es canvia aquí: es dona amb el botó «Experiència» (queda a l&apos;historial).</div>
+        <div className="adm-desk" style={{ fontSize: 11, color: C.dim }}>L&apos;experiència no es canvia aquí: es dona amb el botó «Experiència» (queda a l&apos;historial).</div>
       </div>
     </div>
   );
@@ -365,7 +365,7 @@ function AttacksEditor({ sheet, onChange }: { sheet: CharacterSheet; onChange: (
       )}
       {own?.map((a, i) => (
         <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1.3fr 0.8fr 0.8fr 0.8fr 0.8fr 1fr 1.2fr 1.1fr auto', gap: 6, alignItems: 'end' }}>
+        <div className="adm-attack" style={{ display: 'grid', gridTemplateColumns: '2fr 1.3fr 0.8fr 0.8fr 0.8fr 0.8fr 1fr 1.2fr 1.1fr auto', gap: 6, alignItems: 'end' }}>
           <Field label="Nom"><input value={a.name} onChange={e => setRow(i, { name: e.target.value })} style={small} /></Field>
           <Field label="Tipus">
             <select value={a.kind} onChange={e => setRow(i, { kind: e.target.value as AttackKind })} style={small}>
