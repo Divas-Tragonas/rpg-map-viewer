@@ -113,3 +113,13 @@ export function removeFromTurn(
 
   return { ...t, order, turnIndex, remaining, activeRemainingFt, ...(together ? { together } : {}) };
 }
+
+/**
+ * Afegeix un token a la cua amb el combat començat (reforços, v5.82). Va **al final** de la cua
+ * (juga l'últim d'aquesta ronda); el DM el pot moure arrossegant la fila. El token del torn no
+ * canvia. Retorna `null` si no hi ha combat o el token ja hi era.
+ */
+export function addToTurn(t: TurnState, id: number | string): TurnState | null {
+  if (!t.active || t.order.some(o => String(o) === String(id))) return null;
+  return { ...t, order: [...t.order, id] };
+}

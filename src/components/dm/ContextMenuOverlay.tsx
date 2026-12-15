@@ -55,6 +55,9 @@ interface Props {
   onResetExplored: (id: string) => void;
   /** Obre el panell d'accions (atacs, poders, conjurs) amb aquest token. */
   onOpenActions?: (tokenKey: string) => void;
+  /** Amb el combat començat: ¿el token és a la cua? (`null` = no hi ha combat) i afegir-lo o treure'l. */
+  combatHas?: (tokenKey: string) => boolean | null;
+  onToggleInCombat?: (tokenKey: string) => void;
   /** Moure el token a la força (empènyer, estirar, l'Empenta): el ratolí tria la direcció. */
   onForceMove?: (tokenKey: string, ft: number) => void;
   /** Token invisible: una ona a les pantalles on és (fa soroll, deixa petjades). */
@@ -211,7 +214,7 @@ export function ContextMenuOverlay({
   setDefeated, setConditions,
   removeLibEnemy,
   onCreateGroup, onDissolveGroup, onLeaveGroup,
-  onSetRoomDark, onToggleRoomReveal, onRenameRoom, onDeleteRoom, onAddDoor, onResetExplored, onOpenActions, onForceMove, onRipple,
+  onSetRoomDark, onToggleRoomReveal, onRenameRoom, onDeleteRoom, onAddDoor, onResetExplored, onOpenActions, combatHas, onToggleInCombat, onForceMove, onRipple,
   dialogs, onSpeak, onPlayDialog, onEditDialogs, floatPos, onFloat, characters,
 }: Props) {
   // Confirmació d'eliminar sala: esborrar una sala també n'esborra les parets exclusives,
@@ -453,14 +456,28 @@ export function ContextMenuOverlay({
       </div>
 
       {/* Atacs, poders i conjurs: al panell d'accions de la dreta (v5.42). Aquí, un botó per obrir-lo. */}
-      {contextMenu.canAttack && onOpenActions && (
-        <div style={{ padding: '6px 8px', borderTop: `1px solid ${C.border}` }}>
-          <Button size="sm" block variant="secondary" title="Veure'n les accions a la columna de la dreta"
-            onMouseDown={e => { e.stopPropagation(); onOpenActions(t.key); onClose(); }}>
-            <SwordsIcon size={12} /> Accions
-          </Button>
-        </div>
-      )}
+      {(() => {
+        const has = (pl || lib) && combatHas ? combatHas(t.key) : null;
+        const showActions = contextMenu.canAttack && onOpenActions;
+        if (!showActions && has === null) return null;
+        return (
+          <div style={{ padding: '6px 8px', borderTop: `1px solid ${C.border}`, display: 'flex', gap: 6 }}>
+            {showActions && (
+              <Button size="sm" variant="secondary" style={{ flex: 1 }} title="Veure'n les accions a la columna de la dreta"
+                onMouseDown={e => { e.stopPropagation(); onOpenActions!(t.key); onClose(); }}>
+                <SwordsIcon size={12} /> Accions
+              </Button>
+            )}
+            {has !== null && onToggleInCombat && (
+              <Button size="sm" variant="secondary" style={{ flex: 1 }}
+                title={has ? 'Treure\'l de la cua d\'iniciativa' : 'Afegir-lo al final de la cua d\'iniciativa'}
+                onMouseDown={e => { e.stopPropagation(); onToggleInCombat(t.key); }}>
+                {has ? 'Treure del combat' : '+ Afegir al combat'}
+              </Button>
+            )}
+          </div>
+        );
+      })()}
 
       {onForceMove && (pl || lib) && (
         <div style={{ padding: '6px 8px', borderTop: `1px solid ${C.border}`, display: 'flex', alignItems: 'center', gap: 4 }}

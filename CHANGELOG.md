@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.82 — Afegir al combat amb el combat començat
+- Menú del token, en combat: «+ Afegir al combat» (va al final de la cua, el torn no canvia) o «Treure del combat». Ja no cal acabar el combat i tornar-lo a començar quan arriben reforços
+- Tests nous de la cua d'iniciativa
+
 ### v5.81 — Estats amb nom a la fila del torn
 - A la columna de combat, els estats del token del torn surten com a xips amb el nom («Tombat ✕») i hi ha un botó «+ Estat» amb una llista curta i cerca (escriure «tom» i Enter). Ja no cal el clic dret ni endevinar isotips
 - Els sis més usats (Tombat, Agafat, Enverinat, Espantat, Inconscient, Encisat) van a dalt

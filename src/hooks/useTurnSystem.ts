@@ -10,7 +10,7 @@ import { terrainCost } from '@/lib/rules/terrain';
 import { effectiveWalls } from '@/lib/rooms/doors';
 import { computeReachableCells, segmentBlocked, buildMovePath } from '@/lib/rooms/pathing';
 import { tileBlocker } from '@/lib/tilemap/render';
-import { budgetFor, firstActive, isTurnToken, nextActive } from '@/lib/turn';
+import { addToTurn, budgetFor, firstActive, isTurnToken, nextActive, removeFromTurn } from '@/lib/turn';
 import type { PosMap, TurnState } from '@/types';
 
 type Actions = ReturnType<typeof useDMActions>;
@@ -117,6 +117,17 @@ export function useTurnSystem(R: DMRefs, deps: {
     const restored = remaining[String(id)] ?? _budgetFor(id);
     _applyTurn({ ...t, turnIndex: idx, remaining, activeRemainingFt: restored });
   }, [R, _applyTurn, _budgetFor]);
+
+  // Afegir o treure un token de la cua amb el combat començat (menú del token, v5.82).
+  const toggleInCombat = useCallback((key: string) => {
+    const t = R.rTurn.current;
+    if (!t.active) return;
+    const id: number | string = key;
+    const nt = t.order.some(o => String(o) === key)
+      ? removeFromTurn(t, key, R.rPlayers.current, R.rDefeated.current)
+      : addToTurn(t, id);
+    if (nt) _applyTurn(nt);
+  }, [R, _applyTurn]);
 
   // Reordena la cua de torns (mode edició de la barra) mantenint actiu el mateix token.
   const reorderTurn = useCallback((newOrder: (number | string)[]) => {
@@ -298,7 +309,7 @@ export function useTurnSystem(R: DMRefs, deps: {
   }, [setPhysPending]);
 
   return {
-    _applyTurn, startTurnCombat, endTurnCombat, advanceTurn, advanceRound, recoverTurn, reorderTurn,
+    _applyTurn, startTurnCombat, endTurnCombat, advanceTurn, advanceRound, recoverTurn, reorderTurn, toggleInCombat,
     handlePlayerTokenMove, acceptPhys, ignorePhys,
   };
 }

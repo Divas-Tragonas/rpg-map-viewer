@@ -243,6 +243,8 @@
 - **Acció armada**: com al panell flotant, es llegeix dels refs cada 150 ms (`getArmedAction`) per ressaltar-la; es desarma en aplicar.
 
 ## Sistema per torns (iniciativa) — barra inferior (al mòbil; a l'escriptori, la columna de combat)
+
+- **Afegir o treure amb el combat començat** (v5.82): menú del token → «+ Afegir al combat» / «Treure del combat» (`toggleInCombat` a `useTurnSystem`, primitives `addToTurn`/`removeFromTurn` de `lib/turn.ts`, amb tests a `lib/__tests__/turn.test.ts`). Els reforços van al final de la cua; el torn actual no canvia.
 - **Estat**: `TurnState` (`types/index.ts`) `{ active, order, turnIndex, round, activeRemainingFt }`. Mirall `rTurn` (`useDMRefs.ts`), estat React `turn` (`DMView.tsx`). El DM és la font de veritat; viatja al jugador dins `STATE`/`STRUCT` (camp lleuger `turn`, sempre enviat) i persisteix a la sessió (save/load).
 - **Component**: `TurnTracker` (`src/components/dm/TurnTracker.tsx`) — barra flotant a baix al centre del `stageRef`. Inactiu: botó "⚔️ Iniciar torns" que obre el **diàleg d'iniciar** (`CombatStartDialog`, v5.42; veure «Iniciar un combat» més avall) (abans un popover petit: tots els jugadors s'afegeixen automàticament; es trien enemics visibles de la biblioteca i **grups** llegits de `rTokenGroups`). Actiu: badge de ronda + fila de chips en ordre de torn + botó "⏭ Ronda" + "✕".
 - **Ordre** (`startTurnCombat` a `DMView.tsx`): `order` = els ids que envia el diàleg d'iniciar, **ja en l'ordre de torn** que ha triat el DM (v5.42; abans `[...tots els jugadors, ...selecció]`). Dedup; els grups s'expandeixen als seus tokens i els membres queden contigus al lloc del primer.

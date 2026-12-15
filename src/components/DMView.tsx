@@ -571,7 +571,7 @@ export function DMView() {
 
   // ── Sistema per torns (veure `useTurnSystem`) ───────────────────────────────────
   const {
-    startTurnCombat, endTurnCombat, advanceTurn, advanceRound, recoverTurn, reorderTurn,
+    startTurnCombat, endTurnCombat, advanceTurn, advanceRound, recoverTurn, reorderTurn, toggleInCombat,
     handlePlayerTokenMove, acceptPhys, ignorePhys,
   } = useTurnSystem(R, { setTurn, setPos, setPhysPending, _broadcastState, refreshUndo, tokensCmd, _record });
 
@@ -2253,7 +2253,9 @@ export function DMView() {
         onRenameRoom={renameRoom} onDeleteRoom={deleteRoom}
         onAddDoor={handleAddDoorToRoom}
         onResetExplored={onResetExplored}
-        onOpenActions={openActionsFor} onForceMove={startForced} onRipple={invisRipple}
+        onOpenActions={openActionsFor}
+        combatHas={k => (turn.active ? turn.order.some(o => String(o) === k) : null)} onToggleInCombat={toggleInCombat}
+        onForceMove={startForced} onRipple={invisRipple}
         dialogs={dlg.dialogs}
         onSpeak={dlg.speak}
         onPlayDialog={dlg.playSaved}
