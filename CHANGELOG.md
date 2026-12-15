@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.87 — Paleta de construcció més clara
+- Fila fixa a dalt de la paleta: **Pintar · Goma · Moure · Girar** (la goma ja és un botó, no només el clic dret)
+- Cerca per nom a totes les peces («cofre», «torxa», «aigua»)
+- De 8 pestanyes a 5: Sales (Sala · Paret · Porta), Terra i aigua, Objectes (amb el botí), Decorat i Món
+- Fora el peu amb instruccions
+
 ### v5.86 — Boira: un sol menú de sala
 - Es parla de **boira** en lloc de «sala fosca»: «Revelar», «Tornar a tapar», «Tapar el que s'ha explorat», «Posar boira» i «Treure la boira»
 - El menú de la sala és una llista d'icona + verb, com els altres; el desplegable de Sales del lateral fa servir les mateixes files
