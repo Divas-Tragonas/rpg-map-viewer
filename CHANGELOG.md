@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.98 — Aventura, Narració i criatures adaptades al mòbil
+- Al mòbil només hi ha un panell obert alhora: obrir Mostrar (també des de «Llegir» d'un moment) tanca l'Aventura i les accions, i a l'inrevés (abans quedaven l'un sobre l'altre)
+- L'Aventura ja no queda per sota del botó «Iniciar combat»; pestanyes i ✕ més grans, i les icones d'editar, eliminar i esborrar del diari, de les escenes i dels moments es poden tocar amb el dit
+- Narració al mòbil: «Mostrar» en lloc de «Mostrar als jugadors» (no es partia en dues línies), botons de 40 px, la ✕ per treure una imatge surt a la que es veu ara (no hi ha «hover») i el text de l'escenari buit ja no diu «Arrossega»
+- Biblioteca al dit: botons de criatura de 40 px amb la figureta més gran, cerca de 40 px i una sola llista que fa scroll amb el calaix (abans una caixa amb scroll propi a dins); tocar-la l'afegeix (arrossegar només amb el ratolí)
+- «En joc» al dit: files de 44 px, vida amb botons més grans i un botó ⋯ a cada jugador i enemic que obre el seu menú (a l'iPhone mantenir premuda una fila no l'obria i la paperera només sortia amb el ratolí a sobre)
+
 ### v5.97 — Entrada i menús adaptats al mòbil
 - A un telèfon de 360–375 px el menú ☰ quedava fora de la pantalla: «Importar» passa a dins de «Partida» al mòbil i la barra hi cap
 - Sense mapa, al mòbil la barra només porta el lateral, Pantalles, Partida i ☰ (sense mode ni desfer, que no feien res)

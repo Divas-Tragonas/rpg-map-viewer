@@ -36,15 +36,14 @@ function Row({ e }: { e: JournalEntry }) {
         <span style={{ fontSize: FS.xs, color: tone, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase' }}>{KIND_LABEL[e.kind]}</span>
         <span style={{ fontSize: FS.md, color: C.text, lineHeight: 1.4, wordBreak: 'break-word' }}>{e.text}</span>
       </div>
-      <button onClick={() => removeEntry(e.id)} aria-label="Esborrar l'anotació" title="Esborrar"
-        style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 3, display: 'flex', color: C.dim }}>
+      <button onClick={() => removeEntry(e.id)} aria-label="Esborrar l'anotació" title="Esborrar" className="ui-icon-btn" style={iconBtn}>
         <X size={12} />
       </button>
     </div>
   );
 }
 
-const iconBtn: React.CSSProperties = { background: 'none', border: 'none', cursor: 'pointer', padding: 3, display: 'flex', color: C.dim };
+const iconBtn: React.CSSProperties = { background: 'none', border: 'none', cursor: 'pointer', padding: 3, display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.dim };
 
 /**
  * Un combat sencer en una sola fila: el resum de com ha acabat i, desplegat, el detall (l'historial
@@ -68,7 +67,7 @@ function CombatRow({ g }: { g: Extract<JournalItem, { type: 'combat' }> }) {
           </span>
           <span style={{ fontSize: FS.md, color: C.text, lineHeight: 1.4, wordBreak: 'break-word' }}>{end.text}</span>
         </button>
-        <button onClick={() => removeEntries([start.id, end.id, ...inner.map(e => e.id)])} aria-label="Esborrar el combat" title="Esborrar el combat" style={iconBtn}>
+        <button onClick={() => removeEntries([start.id, end.id, ...inner.map(e => e.id)])} aria-label="Esborrar el combat" title="Esborrar el combat" className="ui-icon-btn" style={iconBtn}>
           <X size={12} />
         </button>
       </div>

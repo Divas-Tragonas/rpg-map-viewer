@@ -98,15 +98,15 @@ export function ModuleLibrary({ lib, story, onOpened, startNew = false, onStartN
                     style={{ ...field, padding: '3px 4px' }}>
                     {STATUS_ORDER.map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
                   </select>
-                  <button onClick={() => setEditing(m.pack.id)} aria-label={`Editar ${m.pack.title}`} title="Editar"
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.dim, display: 'flex', padding: 3 }}>
+                  <button onClick={() => setEditing(m.pack.id)} aria-label={`Editar ${m.pack.title}`} title="Editar" className="ui-icon-btn"
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.dim, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 3 }}>
                     <PenLine size={12} />
                   </button>
                   {confirmDel === m.pack.id ? (
                     <Button size="sm" variant="danger" onClick={() => { removeModule(m.pack.id); void deleteModuleCapsules(m.pack.id); setConfirmDel(null); }} onBlur={() => setConfirmDel(null)} autoFocus>Eliminar</Button>
                   ) : (
-                    <button onClick={() => setConfirmDel(m.pack.id)} aria-label={`Eliminar ${m.pack.title} de la biblioteca`} title="Eliminar de la biblioteca"
-                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.dim, display: 'flex', padding: 3 }}>
+                    <button onClick={() => setConfirmDel(m.pack.id)} aria-label={`Eliminar ${m.pack.title} de la biblioteca`} title="Eliminar de la biblioteca" className="ui-icon-btn"
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.dim, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 3 }}>
                       <X size={12} />
                     </button>
                   )}

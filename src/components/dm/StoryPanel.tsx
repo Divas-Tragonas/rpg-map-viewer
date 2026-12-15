@@ -28,7 +28,7 @@ const TURN_BAR_GAP = 104;
  * la biblioteca de mòduls importats i el diari de la sessió. Va a la dreta del mapa, sota el
  * zoom, i és DM-only (no es sincronitza res).
  */
-export function StoryPanel({ tab, onTab, onClose, story, notify, noteFocus, onGoLibrary, avoidTurnBar }: {
+export function StoryPanel({ tab, onTab, onClose, story, notify, noteFocus, onGoLibrary, avoidTurnBar, bottomGap = 0 }: {
   tab: StoryTab;
   onTab: (t: StoryTab) => void;
   onClose: () => void;
@@ -39,6 +39,8 @@ export function StoryPanel({ tab, onTab, onClose, story, notify, noteFocus, onGo
   onGoLibrary: () => void;
   /** Hi ha combat a la vista: el panell s'acaba on comença la barra de torns (si no, en tapa els botons). */
   avoidTurnBar: boolean;
+  /** Mòbil sense combat: el botó «Iniciar combat» flota a baix i el panell no hi ha d'arribar. */
+  bottomGap?: number;
 }) {
   const compact = useCompactLayout();
   // Al mòbil la barra d'eines és horitzontal a dalt (`top: 56`): el panell hi va a sota.
@@ -53,7 +55,7 @@ export function StoryPanel({ tab, onTab, onClose, story, notify, noteFocus, onGo
       style={{
         position: 'absolute', top, right: compact ? 12 : 12 + RAIL_W, zIndex: 11, width: STORY_PANEL_W, maxWidth: 'calc(100% - 24px)',
         ...(compact ? { left: 12, width: 'auto' } : {}),
-        maxHeight: `calc(100% - ${top + 12 + (avoidTurnBar ? TURN_BAR_GAP : 0)}px)`, display: 'flex', flexDirection: 'column', overflow: 'hidden',
+        maxHeight: `calc(100% - ${top + 12 + (avoidTurnBar ? TURN_BAR_GAP : bottomGap)}px)`, display: 'flex', flexDirection: 'column', overflow: 'hidden',
         background: C.float, border: `1px solid ${C.border}`, borderRadius: RADIUS.lg, boxShadow: SHADOW.float,
       }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '0 6px 0 12px', borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
@@ -62,7 +64,7 @@ export function StoryPanel({ tab, onTab, onClose, story, notify, noteFocus, onGo
           {TABS.map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => onTab(id)}
               style={{
-                display: 'flex', alignItems: 'center', gap: 6, padding: '10px 9px 8px', border: 'none', background: 'transparent',
+                display: 'flex', alignItems: 'center', gap: 6, padding: compact ? '14px 9px 12px' : '10px 9px 8px', border: 'none', background: 'transparent',
                 borderBottom: `2px solid ${tab === id ? C.accent : 'transparent'}`, color: tab === id ? C.accent : C.dim,
                 fontSize: FS.sm, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
               }}>
@@ -72,8 +74,8 @@ export function StoryPanel({ tab, onTab, onClose, story, notify, noteFocus, onGo
           ))}
         </div>
         <span style={{ flex: 1 }} />
-        <button onClick={onClose} aria-label="Tancar el panell" title="Tancar"
-          style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.dim, padding: '6px', display: 'flex' }}>
+        <button onClick={onClose} aria-label="Tancar el panell" title="Tancar" className="ui-close"
+          style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.dim, padding: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <X size={14} />
         </button>
       </div>

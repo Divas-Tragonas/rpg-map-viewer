@@ -1,12 +1,28 @@
 'use client';
 import React, { useState } from 'react';
-import { Eye, EyeOff, Trash2, SkullIcon, Shield } from '@/components/icons';
+import { Eye, EyeOff, Trash2, SkullIcon, Shield, MoreHorizontal } from '@/components/icons';
 import { C, FS, RADIUS, tint } from '@/constants';
 import { SidebarSection, SectionButton } from '@/components/ui/SidebarSection';
 import { HpControl } from '@/components/ui/HpControl';
 import type { DefeatedMap, LibEnemy } from '@/types';
 import { creatureThumb } from '@/lib/sprites/draw';
 import { useSpritePack } from '@/hooks/useSpritePack';
+import { useCoarsePointer } from '@/hooks/useCompact';
+
+/**
+ * Al dit (v5.97): botó ⋯ al final de la fila que obre el mateix menú que el clic dret. A l'iPhone
+ * mantenir premut una fila no dispara `contextmenu` i el «hover» de la paperera no existeix, així
+ * que sense això no es podia editar ni treure res des de la llista. També el fa servir `PlayersPanel`.
+ */
+export function RowMenuButton({ onMenu, label }: { onMenu: (x: number, y: number) => void; label: string }) {
+  return (
+    <button className="ui-icon-btn" aria-label={label} title={label}
+      onClick={e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); onMenu(r.left, r.bottom); }}
+      style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: C.dim, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, margin: '0 -4px 0 -2px' }}>
+      <MoreHorizontal size={16} />
+    </button>
+  );
+}
 
 interface Props {
   libEnemies: LibEnemy[];
@@ -37,6 +53,7 @@ function EnemyRow({ en, pixel, visible, defeated, selected, hp, hpMax, onSelect,
   onRemove: () => void; removeTitle: string;
 }) {
   const [hover, setHover] = useState(false);
+  const touch = useCoarsePointer();
   const thumb = pixel && en.sprite ? creatureThumb(en.sprite) : null;
   const img = thumb ?? en.imageData;
   return (
@@ -44,7 +61,7 @@ function EnemyRow({ en, pixel, visible, defeated, selected, hp, hpMax, onSelect,
       onContextMenu={e => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
       title="Clic per seleccionar-lo · clic dret per editar-lo"
       style={{
-        display: 'flex', alignItems: 'center', gap: 7, minHeight: 32, padding: '2px 6px 2px 4px',
+        display: 'flex', alignItems: 'center', gap: 7, minHeight: touch ? 44 : 32, padding: '2px 6px 2px 4px',
         cursor: 'pointer', borderRadius: RADIUS.sm,
         background: selected ? tint(C.room, 0.12) : hover ? 'rgba(255,255,255,0.03)' : 'transparent',
       }}>
@@ -59,7 +76,8 @@ function EnemyRow({ en, pixel, visible, defeated, selected, hp, hpMax, onSelect,
       </span>
       <button onClick={e => { e.stopPropagation(); onToggleVis(); }}
         title={visible ? 'Els jugadors el veuen · clic per amagar-lo' : 'Amagat als jugadors · clic per mostrar-lo'}
-        style={{ background: 'none', border: 'none', padding: 1, margin: '0 -3px', cursor: 'pointer', color: visible ? C.text : C.dim, display: 'flex', flexShrink: 0 }}>
+        className={touch ? 'ui-icon-btn' : undefined}
+        style={{ background: 'none', border: 'none', padding: 1, margin: touch ? '0 -8px' : '0 -3px', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: visible ? C.text : C.dim, display: 'flex', flexShrink: 0 }}>
         {visible ? <Eye size={12} /> : <EyeOff size={12} />}
       </button>
       <span title={en.name} style={{
@@ -67,19 +85,20 @@ function EnemyRow({ en, pixel, visible, defeated, selected, hp, hpMax, onSelect,
         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
         textDecoration: defeated ? 'line-through' : 'none',
       }}>{en.name}</span>
-      {hover && (
+      {hover && !touch && (
         <button onClick={e => { e.stopPropagation(); onRemove(); }} title={removeTitle}
           style={{ background: 'none', border: 'none', cursor: 'pointer', color: tint(C.enemy, 0.75), padding: 1, display: 'flex', flexShrink: 0 }}>
           <Trash2 size={11} />
         </button>
       )}
       {/* Amplada fixa: les vides queden alineades en columna encara que els noms variïn. */}
-      <div onClick={e => e.stopPropagation()} style={{ width: 104, flexShrink: 0, display: 'flex', opacity: !visible || defeated ? 0.6 : 1 }}>
+      <div onClick={e => e.stopPropagation()} style={{ width: touch ? 118 : 104, flexShrink: 0, display: 'flex', opacity: !visible || defeated ? 0.6 : 1 }}>
         {hpMax > 0 && onAdjustHp
-          ? <HpControl hp={hp} hpMax={hpMax} onAdjust={onAdjustHp} size="sm" />
+          ? <HpControl hp={hp} hpMax={hpMax} onAdjust={onAdjustHp} size={touch ? 'md' : 'sm'} />
           : <span title="Sense vida: clic dret a la fila i posa-li vida màxima"
               style={{ flex: 1, textAlign: 'center', fontSize: FS.xs, color: tint(C.dim, 0.6) }}>—</span>}
       </div>
+      {touch && <RowMenuButton onMenu={onMenu} label={`Opcions de ${en.name}`} />}
     </div>
   );
 }

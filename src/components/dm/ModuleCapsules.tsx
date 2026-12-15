@@ -15,7 +15,7 @@ const field: React.CSSProperties = {
   background: C.dark, color: C.bright, border: `1px solid ${C.border}`, borderRadius: RADIUS.sm,
   fontSize: FS.sm, padding: '5px 7px', minWidth: 0, boxSizing: 'border-box', width: '100%',
 };
-const iconBtn: React.CSSProperties = { background: 'none', border: 'none', cursor: 'pointer', color: C.dim, display: 'flex', padding: 3 };
+const iconBtn: React.CSSProperties = { background: 'none', border: 'none', cursor: 'pointer', color: C.dim, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 3 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -120,13 +120,13 @@ export function ModuleCapsules({ moduleId, story }: { moduleId: string; story: S
             )}
             <span style={{ fontSize: FS.xs, color: C.dim }}>{describe(m)}{m.mapName && m.enemyCount ? ` · ${m.mapName}` : ''}</span>
           </div>
-          <button onClick={() => setRenaming({ id: m.id, name: m.name })} aria-label={`Canviar el nom de ${m.name}`} title="Canviar el nom" style={iconBtn}>
+          <button onClick={() => setRenaming({ id: m.id, name: m.name })} aria-label={`Canviar el nom de ${m.name}`} title="Canviar el nom" className="ui-icon-btn" style={iconBtn}>
             <PenLine size={12} />
           </button>
           {confirmDel === m.id ? (
             <Button size="sm" variant="danger" onClick={() => { void deleteCapsule(m.id); setConfirmDel(null); }} onBlur={() => setConfirmDel(null)} autoFocus>Eliminar</Button>
           ) : (
-            <button onClick={() => setConfirmDel(m.id)} aria-label={`Eliminar ${m.name}`} title="Eliminar el moment" style={iconBtn}>
+            <button onClick={() => setConfirmDel(m.id)} aria-label={`Eliminar ${m.name}`} title="Eliminar el moment" className="ui-icon-btn" style={iconBtn}>
               <X size={12} />
             </button>
           )}

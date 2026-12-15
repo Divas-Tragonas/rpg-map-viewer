@@ -9,6 +9,8 @@ import type { DefeatedMap, Player } from '@/types';
 import { creatureThumb } from '@/lib/sprites/draw';
 import { useSpritePack } from '@/hooks/useSpritePack';
 import { PortraitBuilder } from '@/components/dm/PixelPickers';
+import { RowMenuButton } from '@/components/dm/SceneEnemiesPanel';
+import { useCoarsePointer } from '@/hooks/useCompact';
 
 interface Props {
   players: Player[];
@@ -42,13 +44,14 @@ function PlayerRow({ pl, selected, defeated, onSelect, onMenu, onAdjustHp, pixel
 }) {
   const [hover, setHover] = useState(false);
   const [portraitOpen, setPortraitOpen] = useState(false);
+  const touch = useCoarsePointer();
   const hp = pl.hp ?? pl.hpMax;
   return (
     <div onClick={onSelect} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
       onContextMenu={e => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
       title="Clic per seleccionar-lo · clic dret per editar-lo"
       style={{
-        display: 'flex', alignItems: 'center', gap: 7, minHeight: 32, padding: '2px 6px 2px 4px', cursor: 'pointer',
+        display: 'flex', alignItems: 'center', gap: 7, minHeight: touch ? 44 : 32, padding: '2px 6px 2px 4px', cursor: 'pointer',
         borderRadius: RADIUS.sm, background: selected ? tint(C.room, 0.12) : hover ? 'rgba(255,255,255,0.03)' : 'transparent',
         opacity: defeated ? 0.55 : 1,
       }}>
@@ -73,9 +76,10 @@ function PlayerRow({ pl, selected, defeated, onSelect, onMenu, onAdjustHp, pixel
       }}>{pl.name}</span>
       {pl.canMove === false && <span title="No es pot moure des de la pantalla de jugador" style={{ display: 'flex', color: C.dim, flexShrink: 0 }}><LockIcon size={11} /></span>}
       {/* Mateixa amplada que la vida de les files d'enemics: totes les vides queden en columna. */}
-      <div onClick={e => e.stopPropagation()} style={{ width: 104, flexShrink: 0, display: 'flex' }}>
-        <HpControl hp={hp} hpMax={pl.hpMax} onAdjust={onAdjustHp} size="sm" />
+      <div onClick={e => e.stopPropagation()} style={{ width: touch ? 118 : 104, flexShrink: 0, display: 'flex' }}>
+        <HpControl hp={hp} hpMax={pl.hpMax} onAdjust={onAdjustHp} size={touch ? 'md' : 'sm'} />
       </div>
+      {touch && <RowMenuButton onMenu={onMenu} label={`Opcions de ${pl.name}`} />}
     </div>
   );
 }

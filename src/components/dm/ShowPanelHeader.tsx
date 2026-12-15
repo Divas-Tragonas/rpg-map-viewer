@@ -1,6 +1,7 @@
 'use client';
 import React from 'react';
 import { C, FS } from '@/constants';
+import { useCompactLayout } from '@/hooks/useCompact';
 
 export type ShowTab = 'escena' | 'dialeg' | 'fitxa';
 
@@ -23,15 +24,16 @@ export function ShowPanelHeader({ tab, onTab, sceneActive = false, dialogActive 
   hint: string;
   onClose: () => void;
 }) {
+  const compact = useCompactLayout();
   const active: Record<ShowTab, boolean> = { escena: sceneActive, dialeg: dialogActive, fitxa: sheetActive };
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '0 6px 0 12px', borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
-      <span style={{ color: C.bright, fontWeight: 700, fontSize: FS.md, marginRight: 10, whiteSpace: 'nowrap' }}>Mostrar als jugadors</span>
+      <span style={{ color: C.bright, fontWeight: 700, fontSize: FS.md, marginRight: 10, whiteSpace: 'nowrap' }}>{compact ? 'Mostrar' : 'Mostrar als jugadors'}</span>
       <div role="tablist" style={{ display: 'flex' }}>
         {TABS.map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => onTab(id)}
             style={{
-              display: 'flex', alignItems: 'center', gap: 6, padding: '10px 10px 8px', border: 'none', background: 'transparent',
+              display: 'flex', alignItems: 'center', gap: 6, padding: compact ? '14px 10px 12px' : '10px 10px 8px', border: 'none', background: 'transparent',
               borderBottom: `2px solid ${tab === id ? C.accent : 'transparent'}`, color: tab === id ? C.accent : C.dim,
               fontSize: FS.sm, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
             }}>
@@ -42,8 +44,8 @@ export function ShowPanelHeader({ tab, onTab, sceneActive = false, dialogActive 
       </div>
       <span style={{ flex: 1, minWidth: 8 }} />
       {/* Les dreceres, al `title` (abans una línia tallada amb «…» a la capçalera). */}
-      <span title={hint} style={{ color: C.dim, fontSize: FS.xs, cursor: 'help', padding: '0 4px' }}>⌨</span>
-      <button onClick={onClose} aria-label="Tancar el panell" title="Tancar"
+      <span title={hint} className="kbd-hint" style={{ color: C.dim, fontSize: FS.xs, cursor: 'help', padding: '0 4px' }}>⌨</span>
+      <button onClick={onClose} aria-label="Tancar el panell" title="Tancar" className="ui-close"
         style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.dim, fontSize: FS.xl, lineHeight: 1, padding: '0 6px', marginLeft: 4 }}>×</button>
     </div>
   );

@@ -1460,11 +1460,13 @@ export function DMView() {
 
   // ── Panell «Mostrar als jugadors» (pestanyes Escena / Diàleg / Fitxa) ───────
   const openShowTab = useCallback((t: ShowTab) => {
+    // Al mòbil només hi cap un panell: Mostrar (també des de «Llegir» d'un moment) tanca l'Aventura i les accions.
+    if (compact) { setStoryOpen(false); setActionsOpen(false); }
     setShowTab(t);
     setSceneOpen(t === 'escena');
     setDialogOpen(t === 'dialeg');
     setSheetOpen(t === 'fitxa');
-  }, [setSceneOpen]);
+  }, [setSceneOpen, compact]);
   const closeShowPanel = useCallback(() => { setSceneOpen(false); setDialogOpen(false); setSheetOpen(false); }, [setSceneOpen]);
   useEffect(() => { closeShowRef.current = closeShowPanel; }, [closeShowPanel]);
   const showPanelOpen = scene.open || dialogOpen || sheetOpen;
@@ -1497,9 +1499,9 @@ export function DMView() {
   }, [dlg, closeShowPanel]);
 
   const toggleShowPanel = useCallback(() => {
-    if (showPanelOpen) closeShowPanel();
+    if (showPanelOpen) { closeShowPanel(); return; }
     // Si ara mateix s'està mostrant alguna cosa, s'obre per aquella pestanya.
-    else openShowTab(dlg.ui ? 'dialeg' : scene.active ? 'escena' : sheetShowId ? 'fitxa' : showTab);
+    openShowTab(dlg.ui ? 'dialeg' : scene.active ? 'escena' : sheetShowId ? 'fitxa' : showTab);
   }, [showPanelOpen, closeShowPanel, openShowTab, scene.active, showTab, dlg.ui, sheetShowId]);
 
   // ── Fitxa a les pantalles de jugador (camp pesat `sheet` del STATE) ────────
@@ -1918,11 +1920,11 @@ export function DMView() {
         <RightRail
           canShow={mode === 'jugar' || showPanelOpen || scene.active || !!dlg.ui || !!sheetShowId}
           showOpen={showPanelOpen} showActive={scene.active || !!dlg.ui || !!sheetShowId} onToggleShow={toggleShowPanel}
-          storyOpen={storyOpen} onToggleStory={() => setStoryOpen(v => { if (!v) setActionsOpen(false); return !v; })}
+          storyOpen={storyOpen} onToggleStory={() => { if (!storyOpen) { setActionsOpen(false); if (compact) closeShowPanel(); } setStoryOpen(!storyOpen); }}
           canActions={bgLoaded && (compact || mode === 'jugar')}
           actionsOpen={compact ? actionsOpen && !storyOpen : colVisible}
           onToggleActions={compact
-            ? () => { const open = !(actionsOpen && !storyOpen); setActionsOpen(open); if (open) setStoryOpen(false); }
+            ? () => { const open = !(actionsOpen && !storyOpen); setActionsOpen(open); if (open) { setStoryOpen(false); closeShowPanel(); } }
             : () => setColOpen(!colOpen)} />
         {compact && bgLoaded && actionsOpen && !storyOpen && (
           <CombatActionsPanel
@@ -2026,7 +2028,8 @@ export function DMView() {
         {/* Història: mòdul actiu, biblioteca de mòduls i diari de la sessió (només DM) */}
         {storyOpen && (
           <StoryPanel tab={storyTab} onTab={setStoryTab} onClose={() => setStoryOpen(false)} story={story} notify={notify}
-            noteFocus={noteFocus} onGoLibrary={() => setStoryTab('moduls')} avoidTurnBar={turn.active && mode === 'jugar' && compact} />
+            noteFocus={noteFocus} onGoLibrary={() => setStoryTab('moduls')} avoidTurnBar={turn.active && mode === 'jugar' && compact}
+            bottomGap={compact && bgLoaded && mode === 'jugar' ? 72 : 0} />
         )}
         {/* En directe: què veuen els jugadors davant del mapa (Narració, Fitxa), amb Treure. El
             Diàleg té la seva barra; amb el panell Mostrar obert, el panell ja ho diu. */}

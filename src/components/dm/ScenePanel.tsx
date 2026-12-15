@@ -6,6 +6,7 @@ import { SceneStage } from '@/components/scene/SceneStage';
 import { speedLabel, smoothLabel } from '@/lib/textreveal';
 import { useStoredFlag } from '@/hooks/useStoredFlag';
 import type { SceneShowApi, SceneMedia } from '@/hooks/useSceneShow';
+import { useCoarsePointer } from '@/hooks/useCompact';
 import { textZoneBand, zoneAt, type SceneOpts, type SceneZone } from '@/lib/scene';
 
 // ── Controls de la configuració ──────────────────────────────────────────────
@@ -98,6 +99,8 @@ function Thumb({ m, i, cur, onGo, onRemove, onMove }: {
   onGo: (i: number) => void; onRemove: (i: number) => void; onMove: (from: number, to: number) => void;
 }) {
   const [hover, setHover] = useState(false);
+  // Al dit no hi ha «hover»: la × és sempre a la imatge d'ara (la que s'ha tocat).
+  const touch = useCoarsePointer();
   const isCur = i === cur;
   const isNext = i === cur + 1;
   return (
@@ -125,9 +128,9 @@ function Thumb({ m, i, cur, onGo, onRemove, onMove }: {
         ? <video src={`${m.url}#t=0.1`} muted preload="metadata" playsInline style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', pointerEvents: 'none' }} />
         // eslint-disable-next-line @next/next/no-img-element
         : <img src={m.url} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', pointerEvents: 'none' }} />}
-      {hover && (
+      {(hover || (touch && isCur)) && (
         <button onClick={e => { e.stopPropagation(); onRemove(i); }} aria-label="Treure aquesta imatge" title="Treure"
-          style={{ position: 'absolute', top: 1, right: 1, width: 13, height: 13, lineHeight: '11px', padding: 0, borderRadius: '50%', border: 'none', background: 'rgba(0,0,0,0.75)', color: '#fff', fontSize: 11, cursor: 'pointer' }}>×</button>
+          style={{ position: 'absolute', top: 1, right: 1, width: touch ? 18 : 13, height: touch ? 18 : 13, lineHeight: touch ? '16px' : '11px', padding: 0, borderRadius: '50%', border: 'none', background: 'rgba(0,0,0,0.75)', color: '#fff', fontSize: 11, cursor: 'pointer' }}>×</button>
       )}
     </div>
   );
@@ -160,6 +163,7 @@ export function ScenePanel({ sc, header, width, onFileDropped }: {
   const stripRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const [hoverZone, setHoverZone] = useState<SceneZone | null>(null);
+  const touch = useCoarsePointer();
   // Els refs de l'escenari a part: si no, la regla `react-hooks/refs` pren tot `sc` per un ref.
   const { mediaInnerRef, boxRef, textRef, sizeRef, counterRef, progRef, playBtnRef } = sc.refs;
   const hasMedia = !!sc.media;
@@ -323,7 +327,7 @@ export function ScenePanel({ sc, header, width, onFileDropped }: {
             )}
             {!hasMedia && !sc.text.trim() && (
               <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', color: 'rgba(255,255,255,0.32)', fontSize: FS.sm, lineHeight: 1.6, pointerEvents: 'none', padding: 20 }}>
-                Arrossega imatges aquí o escriu el text a sota
+                {touch ? 'Afegeix imatges o escriu el text a sota' : 'Arrossega imatges aquí o escriu el text a sota'}
               </div>
             )}
             {/* Progrés del text: una línia a la vora de baix de l'escenari */}
@@ -362,20 +366,20 @@ export function ScenePanel({ sc, header, width, onFileDropped }: {
       {/* ── Botons (amb l'estat del text) ── */}
       <div style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, borderTop: `1px solid ${C.border}` }}>
         <button ref={playBtnRef} onClick={sc.primary}
-          style={{ padding: '7px 12px', borderRadius: RADIUS.md, border: `1px solid ${C.border}`, background: 'rgba(255,255,255,0.03)', color: C.text, cursor: 'pointer', fontWeight: 700, fontSize: FS.sm }}>
+          style={{ padding: '7px 12px', minHeight: touch ? 40 : undefined, borderRadius: RADIUS.md, border: `1px solid ${C.border}`, background: 'rgba(255,255,255,0.03)', color: C.text, cursor: 'pointer', fontWeight: 700, fontSize: FS.sm }}>
           Comença
         </button>
         <button onClick={sc.reset}
-          style={{ padding: '7px 10px', borderRadius: RADIUS.md, border: `1px solid ${C.border}`, background: 'transparent', color: C.dim, cursor: 'pointer', fontSize: FS.sm }}>
+          style={{ padding: '7px 10px', minHeight: touch ? 40 : undefined, borderRadius: RADIUS.md, border: `1px solid ${C.border}`, background: 'transparent', color: C.dim, cursor: 'pointer', fontSize: FS.sm }}>
           Reinicia
         </button>
         <span ref={counterRef} style={{ flex: 1, minWidth: 0, fontSize: FS.xs, color: C.dim, textAlign: 'center', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>—</span>
         <button onClick={sc.show} disabled={!canShow}
-          style={{ padding: '7px 12px', borderRadius: RADIUS.md, border: 'none', background: canShow ? C.accent : 'rgba(255,255,255,0.05)', color: canShow ? C.onAccent : C.dim, cursor: canShow ? 'pointer' : 'default', fontWeight: 700, fontSize: FS.sm, display: 'flex', alignItems: 'center', gap: 6 }}>
-          {sc.active ? <><CheckIcon size={13} /> A la TV</> : <><PlayIcon size={12} /> Mostrar als jugadors</>}
+          style={{ padding: '7px 12px', minHeight: touch ? 40 : undefined, borderRadius: RADIUS.md, border: 'none', background: canShow ? C.accent : 'rgba(255,255,255,0.05)', color: canShow ? C.onAccent : C.dim, cursor: canShow ? 'pointer' : 'default', fontWeight: 700, fontSize: FS.sm, display: 'flex', alignItems: 'center', gap: 6 }}>
+          {sc.active ? <><CheckIcon size={13} /> A la TV</> : <><PlayIcon size={12} /> {touch ? 'Mostrar' : 'Mostrar als jugadors'}</>}
         </button>
         <button onClick={sc.hide} disabled={!sc.active}
-          style={{ padding: '7px 10px', borderRadius: RADIUS.md, border: `1px solid ${C.border}`, background: 'transparent', cursor: sc.active ? 'pointer' : 'default', color: sc.active ? C.dim : 'rgba(255,255,255,0.15)', fontSize: FS.sm }}>
+          style={{ padding: '7px 10px', minHeight: touch ? 40 : undefined, borderRadius: RADIUS.md, border: `1px solid ${C.border}`, background: 'transparent', cursor: sc.active ? 'pointer' : 'default', color: sc.active ? C.dim : 'rgba(255,255,255,0.15)', fontSize: FS.sm }}>
           Treure
         </button>
       </div>
