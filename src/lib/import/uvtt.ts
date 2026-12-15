@@ -9,7 +9,8 @@
  * `applySessionState` el pugui carregar tal qual.
  */
 import type { Door, LightSource, Point, Room, Wall } from '@/types';
-import { detectRooms, reconcileRooms } from '@/lib/rooms/detect';
+import { detectRooms, reconcileRooms, roomMinArea } from '@/lib/rooms/detect';
+import { gapClosures } from '@/lib/rooms/gaps';
 
 interface UvttPoint { x: number; y: number }
 interface UvttPortal { position?: UvttPoint; bounds?: UvttPoint[]; closed?: boolean }
@@ -119,7 +120,7 @@ export function uvttToSession(raw: unknown, fileName: string): UvttSession {
     lights.push({ id: `light_uvtt_${i}`, x: p.x, y: p.y, radiusFt: Math.round(range * FT_PER_CELL) });
   });
 
-  const rooms = reconcileRooms([], detectRooms(walls));
+  const rooms = reconcileRooms([], detectRooms([...walls, ...gapClosures(walls, ppg)], roomMinArea(ppg)));
   return {
     bgData: image,
     bgMimeType: sniffImageMime(image),

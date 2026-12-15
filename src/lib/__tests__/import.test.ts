@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { jsonKind, kindByName } from '@/lib/import/detect';
 import { isUvtt, sniffImageMime, uvttToSession } from '@/lib/import/uvtt';
+import { detectRooms, roomMinArea } from '@/lib/rooms/detect';
+import { gapClosures } from '@/lib/rooms/gaps';
 
 // Una sala de 4×3 caselles amb una porta a la paret de baix i una llum al mig.
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -54,5 +56,29 @@ describe('importar', () => {
   });
   it('sense imatge avisa', () => {
     expect(() => uvttToSession({ ...room, image: '' }, 'x.dd2vtt')).toThrow(/imatge/);
+  });
+});
+
+describe('forats que tanquen sala', () => {
+  const W = (a: number, b: number, c: number, d: number) => ({ a: { x: a, y: b }, b: { x: c, y: d } });
+  // Una sala de 4×4 caselles (50 px) amb una arcada d'1 casella a la paret de baix.
+  const open = [W(0, 0, 200, 0), W(200, 0, 200, 200), W(200, 200, 125, 200), W(75, 200, 0, 200), W(0, 200, 0, 0)];
+  it('una arcada curta tanca la sala', () => {
+    expect(detectRooms(open)).toHaveLength(0);
+    const gaps = gapClosures(open, 50);
+    expect(gaps).toEqual([{ a: { x: 125, y: 200 }, b: { x: 75, y: 200 } }]);
+    expect(detectRooms([...open, ...gaps])).toHaveLength(1);
+  });
+  it('un forat massa ample no', () => {
+    expect(gapClosures(open, 20)).toHaveLength(0);
+  });
+  it('la punta de la cadena en curs no tanca res', () => {
+    expect(gapClosures(open, 50, { x: 75, y: 200 })).toHaveLength(0);
+  });
+  it('les escletxes de menys de mitja casella no són sales', () => {
+    // 40×40 px: més de mitja casella de 50 px, menys de mitja de 60.
+    const tiny = [W(0, 0, 40, 0), W(40, 0, 40, 40), W(40, 40, 0, 40), W(0, 40, 0, 0)];
+    expect(detectRooms(tiny, roomMinArea(60))).toHaveLength(0);
+    expect(detectRooms(tiny, roomMinArea(50))).toHaveLength(1);
   });
 });

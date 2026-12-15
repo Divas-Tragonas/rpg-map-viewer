@@ -3,6 +3,7 @@ import type { Room, Wall, Door, Point } from '@/types';
 import { C, DEFAULT_VISION_FT } from '@/constants';
 import { visibilityPolygon } from '@/lib/rooms/visibility';
 import { effectiveWalls, effectiveWallsAnimated } from '@/lib/rooms/doors';
+import { gapClosures } from '@/lib/rooms/gaps';
 import { TILE } from '@/lib/tilemap/model';
 import type { TileLive } from '@/lib/tilemap/render';
 import { wake } from './wake';
@@ -1582,6 +1583,16 @@ function drawDoorMark(ctx: CanvasRenderingContext2D, d: { a: { x: number; y: num
  * El traç sòlid usa les parets EFECTIVES (amb el forat de cada porta retallat) i cada
  * porta es dibuixa amb la seva marca (rectangle groc buit; tancada → farciment tènue).
  */
+// Tancaments dels forats, recalculats només quan canvien les parets o la graella.
+// Amb mapa de caselles no n'hi ha: les seves sales es detecten pel seu camí (`tileRoomFaces`).
+let _gapsCache: { walls: Wall[]; gs: number; skip: Point | null; gaps: Wall[] } | null = null;
+function gapsOf(walls: Wall[], gs: number, skip: Point | null): Wall[] {
+  if (!_gapsCache || _gapsCache.walls !== walls || _gapsCache.gs !== gs || _gapsCache.skip !== skip) {
+    _gapsCache = { walls, gs, skip, gaps: walls.some(w => w.tile) ? [] : gapClosures(walls, gs, skip) };
+  }
+  return _gapsCache.gaps;
+}
+
 export function renderWalls(ctx: CanvasRenderingContext2D, fc: FrameContext): void {
   const rWalls = fc.rWalls; if (!rWalls) return;
   // El traç daurat de les parets i els punts dels vèrtexs són d'editar: només surten amb l'eina
@@ -1616,6 +1627,18 @@ export function renderWalls(ctx: CanvasRenderingContext2D, fc: FrameContext): vo
   ctx.beginPath();
   for (const w of walls) { ctx.moveTo(w.a.x, w.a.y); ctx.lineTo(w.b.x, w.b.y); }
   ctx.stroke();
+  // Forats que tanquen sala (`gapClosures`): amb punts, perquè el DM vegi on acaba la sala.
+  const gaps = gapsOf(rWalls.current, fc.rGridSize.current, fc.rWallPenLast?.current ?? null);
+  if (gaps.length) {
+    ctx.save();
+    ctx.setLineDash([0, 9 / sc]);
+    ctx.lineWidth = 5 / sc;
+    ctx.strokeStyle = 'rgba(255,220,90,0.95)';
+    ctx.beginPath();
+    for (const w of gaps) { ctx.moveTo(w.a.x, w.a.y); ctx.lineTo(w.b.x, w.b.y); }
+    ctx.stroke();
+    ctx.restore();
+  }
   // Vèrtexs (de les parets originals: els extrems de porta no són vèrtexs editables).
   // Amb l'eina Parets i sense cap cadena en curs es pinten més grossos: són nanses que
   // es poden agafar i moure, i si no es veuen ningú no ho endevina.

@@ -33,7 +33,7 @@ interface KBOpts {
   /** Supr amb un token seleccionat: l'elimina sense confirmació (es pot desfer amb Ctrl+Z). */
   onDeleteToken?: (key: string) => void;
   removeLastWall?: () => void;
-  cancelWallChain?: () => void;
+  finishWallChain?: () => void;
   /** Passa el torn al següent (Enter, amb combat actiu). El mateix que el botó «Següent». */
   advanceTurn?: () => void;
   /** Obre/tanca la finestra de dreceres (tecla ?). */
@@ -50,7 +50,7 @@ interface KBOpts {
 const TAP_MS = 450;
 
 export function useKeyboardHandlers(R: DMRefs, opts: KBOpts) {
-  const { setDrawTool, undo, redo, skipBossIntro, toggleCtrlPan, toggleShiftPan, toggleAreaSelect, onDeleteSelection, onDeleteToken, removeLastWall, cancelWallChain, advanceTurn, toggleShortcuts, setSpaceHeld, onQuickNote, onTileRotate } = opts;
+  const { setDrawTool, undo, redo, skipBossIntro, toggleCtrlPan, toggleShiftPan, toggleAreaSelect, onDeleteSelection, onDeleteToken, removeLastWall, finishWallChain, advanceTurn, toggleShortcuts, setSpaceHeld, onQuickNote, onTileRotate } = opts;
 
   // CTRL i MAJ commuten els modes de vista (CTRL: vista compartida; MAJ: vista privada del DM)
   // només amb un TOC NET: prémer i deixar anar la tecla sola, sense cap altra tecla ni clic
@@ -161,7 +161,7 @@ export function useKeyboardHandlers(R: DMRefs, opts: KBOpts) {
       }
       // Eina Parets: Esc en mode porta. Si ja s'ha fet el primer clic (inici marcat),
       // el desfà per tornar a triar-lo; si no, omet la col·locació de porta pendent.
-      // (Després, Esc cancel·la la cadena de parets; Backspace/Delete desfà l'última paret.)
+      // (Després, Esc acaba la cadena de parets i les deixa; Backspace/Delete desfà l'última paret.)
       if (e.key === 'Escape' && R.rDoorPlacement.current) {
         const dp = R.rDoorPlacement.current;
         if (dp.anchor) {
@@ -174,7 +174,7 @@ export function useKeyboardHandlers(R: DMRefs, opts: KBOpts) {
         return;
       }
       if (e.key === 'Escape' && R.rDrawTool.current === 'wall' && (R.rWallPenLast.current || R.rWallChain.current.length > 0 || R.rWallCursor.current)) {
-        cancelWallChain?.();
+        finishWallChain?.();
         return;
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && R.rDrawTool.current === 'wall') {
@@ -223,5 +223,5 @@ export function useKeyboardHandlers(R: DMRefs, opts: KBOpts) {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [undo, redo, skipBossIntro, onDeleteSelection, onDeleteToken, toggleAreaSelect, removeLastWall, cancelWallChain, advanceTurn, toggleShortcuts, onQuickNote, onTileRotate]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [undo, redo, skipBossIntro, onDeleteSelection, onDeleteToken, toggleAreaSelect, removeLastWall, finishWallChain, advanceTurn, toggleShortcuts, onQuickNote, onTileRotate]); // eslint-disable-line react-hooks/exhaustive-deps
 }

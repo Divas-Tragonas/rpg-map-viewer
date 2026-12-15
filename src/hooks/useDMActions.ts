@@ -3,8 +3,9 @@ import { useCallback, useRef } from 'react';
 import { pushUndo, stepUndo, clearHistory, snapCmd, type UndoCmd, type UndoDir } from '@/lib/undo';
 import { replayStroke } from '@/lib/render/drawing';
 import { getBBox, simplifyPolygon } from '@/lib/geometry';
-import { detectRooms, reconcileRooms } from '@/lib/rooms/detect';
+import { detectRooms, reconcileRooms, roomMinArea } from '@/lib/rooms/detect';
 import { pruneDoors } from '@/lib/rooms/doors';
+import { gapClosures } from '@/lib/rooms/gaps';
 import { addEnemyNumbered } from '@/lib/enemy-naming';
 import { removeFromTurn } from '@/lib/turn';
 import { nextHpHit } from '@/lib/sprites/hitfx';
@@ -1377,7 +1378,9 @@ export function useDMActions(R: DMRefs, S: Setters) {
     // Amb mapa de caselles, el mateix camí que en pintar: les parets de les caselles es refan,
     // les dibuixades a mà es conserven i les cares passen pel filtre de sales (`tileRoomFaces`).
     if (R.rTileMap.current) { R.rTileRegen.current(); return; }
-    const faces = detectRooms(rWalls.current);
+    // Els forats curts entre parets també tanquen sala (`gapClosures`): una arcada sense porta.
+    const gs = rGridSize.current;
+    const faces = detectRooms([...rWalls.current, ...gapClosures(rWalls.current, gs, rWallPenLast.current)], roomMinArea(gs));
     const rooms = reconcileRooms(rRooms.current, faces);
     rRooms.current = rooms; S.setRooms(rooms);
     // Les portes que han perdut la seva paret (esborrada/modificada) cauen soles.
@@ -1495,13 +1498,13 @@ export function useDMActions(R: DMRefs, S: Setters) {
 
   // Cancel·la la cadena de parets en curs (Esc): treu del graf les parets afegides des
   // de l'últim cop que es va abaixar la ploma i que encara no formen cap geometria.
-  const cancelWallChain = useCallback(() => {
-    const chain = new Set(rWallChain.current);
+  // Esc amb una cadena de parets a mig fer: l'acaba i les parets es queden (abans les esborrava
+  // totes i no hi havia manera de deixar una paret oberta sense canviar d'eina). Cada tram ja és
+  // al «Desfer». En acabar, la punta deixa de ser «en curs» i pot tancar un forat (`gapClosures`).
+  const finishWallChain = useCallback(() => {
+    const had = !!rWallPenLast.current || rWallChain.current.length > 0;
     rWallPenLast.current = null; rWallCursor.current = null; rWallChain.current = [];
-    if (chain.size === 0) return;
-    const keep = rWalls.current.filter(w => !chain.has(w));
-    rWalls.current = keep; S.setWalls(keep);
-    redetectRooms();
+    if (had) redetectRooms();
   }, [redetectRooms]);
 
   const clearWalls = useCallback(() => {
@@ -1523,7 +1526,7 @@ export function useDMActions(R: DMRefs, S: Setters) {
     addPaintedZone, deletePaintedZone, deleteAreaSpell, clearPaintedZones, toggleCondition, openPlayerWindow,
     addLibEnemy, addDbEnemy, adjustLibEnemyHp, setLibEnemyProps,
     removeLibEnemy, toggleLibEnemyVisibility, setTokenSize,
-    redetectRooms, setRoomDark, toggleRoomReveal, renameRoom, deleteRoom, clearWalls, cancelWallChain,
+    redetectRooms, setRoomDark, toggleRoomReveal, renameRoom, deleteRoom, clearWalls, finishWallChain,
     addDoor, removeDoor, toggleDoor, startDoorPlacement,
   };
 }

@@ -84,7 +84,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ['Tancar un recinte', 'Crea una sala fosca i demana la porta (dos clics)'],
       ['Arrossegar un vèrtex', 'Moure\'l (amb totes les parets que hi arriben)'],
       ['Backspace', 'Desfer l\'última paret de la cadena'],
-      ['Esc', 'Cancel·lar la cadena'],
+      ['Esc', 'Acabar la cadena (les parets es queden)'],
       ['Clic dret', 'Eliminar la paret o la porta de sota'],
     ],
   },

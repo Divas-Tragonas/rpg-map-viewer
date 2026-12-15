@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.71 — Sales amb forats i parets obertes
+- Un forat de fins a 2 caselles entre dues parets ara tanca la sala, com una arcada sense porta: la sala surt i es pot enfosquir. Amb l'eina Parets el forat es veu amb punts. La llum i els jugadors hi passen
+- Esc ja no esborra les parets que estàs dibuixant: acaba la línia i les deixa. Així es pot fer una paret oberta (per desfer, Ctrl+Z o Backspace)
+- Ja no surten sales minúscules a les escletxes de les parets (menys de mitja casella), ni dibuixant ni en importar un Universal VTT
+- Cap canvi a la API ni a les partides desades
+
 ### v5.70 — Un sol botó per importar
 - Nou botó **Importar** a la barra de dalt: obre qualsevol fitxer que l'app accepta i el carrega on toca. També es poden deixar anar a sobre del mapa
 - Accepta: imatge o vídeo (mapa), partida (.json), mapa de Tiled (.tmx), mòduls de la història i, nou, **Universal VTT** (.dd2vtt, .uvtt, .df2vtt)

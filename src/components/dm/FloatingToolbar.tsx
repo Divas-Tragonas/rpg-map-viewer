@@ -90,7 +90,7 @@ const PLAY_TOOLS: ToolDef[] = [
 /** Eines del mode Preparar (construir el mapa). La Graella és un botó a part (obre un panell). */
 const PREP_TOOLS: ToolDef[] = [
   SELECT_TOOL,
-  { tool: 'wall', label: 'Parets i portes', hint: '5', icon: <WallIcon size={15} />, desc: 'Dibuixa parets; tancar-les crea una sala.' },
+  { tool: 'wall', label: 'Parets i portes', hint: '5', icon: <WallIcon size={15} />, desc: 'Dibuixa parets; tancar-les crea una sala (un forat de fins a 2 caselles també tanca). Esc acaba.' },
   { tool: 'light', label: 'Llums', hint: '6', icon: <SunIcon size={15} />, desc: "Torxes que s'encenen quan hi entra un jugador." },
   { tool: 'terrain', label: 'Terreny difícil', hint: '8', icon: <TerrainIcon size={15} />, desc: 'Pinta caselles que costen el doble (clic dret esborra).' },
 ];

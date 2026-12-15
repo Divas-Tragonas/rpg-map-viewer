@@ -290,6 +290,9 @@ export function DMView() {
     }
   }, [modeRef]);
 
+  // Es omple quan hi ha `useDMActions` (més avall): `setDrawTool` el necessita abans.
+  const redetectRef = useRef<() => void>(() => {});
+
   // ── setDrawTool wrapper (updates ref + state synchronously) ───────────────
   const setDrawTool = useCallback((fn: DrawTool | ((t: DrawTool) => DrawTool)) => {
     setDrawToolState(prev => {
@@ -306,7 +309,12 @@ export function DMView() {
         R.bcRef.current?.postMessage({ type: 'POINTER', pos: null }); R.wsRef.current?.send(JSON.stringify({ type: 'POINTER', pos: null }));
         R.bcRef.current?.postMessage({ type: 'MEASURE', a: null, b: null }); R.wsRef.current?.send(JSON.stringify({ type: 'MEASURE', a: null, b: null }));
       }
-      if (prev === 'wall' && next !== 'wall') { R.rWallPenLast.current = null; R.rWallChain.current = []; R.rWallCursor.current = null; R.rHoveredRoomId.current = null; }
+      if (prev === 'wall' && next !== 'wall') {
+        // Deixar l'eina acaba la cadena igual que Esc (la punta ja pot tancar un forat).
+        const had = !!R.rWallPenLast.current || R.rWallChain.current.length > 0;
+        R.rWallPenLast.current = null; R.rWallChain.current = []; R.rWallCursor.current = null; R.rHoveredRoomId.current = null;
+        if (had) queueMicrotask(() => redetectRef.current());
+      }
       if (prev === 'light' && next !== 'light') { R.rLightSelected.current = null; setLightSelectedId(null); R.rLightDrag.current = null; }
       if (next === 'shape') setCanvasCursor(WAND_CURSOR);
       else if (next === 'wall' || next === 'light' || next === 'tiles' || next === 'terrain') setCanvasCursor('crosshair');
@@ -377,9 +385,10 @@ export function DMView() {
     addPaintedZone, deletePaintedZone, deleteAreaSpell, clearPaintedZones, toggleCondition, openPlayerWindow,
     addLibEnemy, addDbEnemy, adjustLibEnemyHp, setLibEnemyProps,
     removeLibEnemy, toggleLibEnemyVisibility, setTokenSize,
-    redetectRooms, setRoomDark, toggleRoomReveal, renameRoom, deleteRoom, cancelWallChain,
+    redetectRooms, setRoomDark, toggleRoomReveal, renameRoom, deleteRoom, finishWallChain,
     addDoor, removeDoor, toggleDoor, startDoorPlacement,
   } = useDMActions(R, S);
+  useEffect(() => { redetectRef.current = redetectRooms; }, [redetectRooms]);
 
 
   // ── App Píxel ──────────────────────────────────────────────────────────────
@@ -396,7 +405,6 @@ export function DMView() {
     R.rAppStyle.current = pixel ? 'pixel' : 'classic';
     _broadcastState({});
     // L'eina Caselles no existeix a l'app Clàssica.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- l'eina Caselles no existeix a la Clàssica
     if (!pixel && R.rDrawTool.current === 'tiles') setDrawTool('none');
   }, [pixel, _broadcastState]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1241,7 +1249,7 @@ export function DMView() {
     toggleCtrlPan, toggleShiftPan, toggleAreaSelect,
     onDeleteSelection, onDeleteToken,
     removeLastWall,
-    cancelWallChain,
+    finishWallChain,
     advanceTurn: advanceTurnIfPlaying, toggleShortcuts, setSpaceHeld, onTileRotate: rotateTile,
   });
 

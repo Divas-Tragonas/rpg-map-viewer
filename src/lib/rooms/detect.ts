@@ -6,6 +6,15 @@ const NODE_TOL = 7;
 // Cares més petites que això (px²) s'ignoren: soroll, triangles accidentals, trams penjants.
 const MIN_AREA = 400;
 
+/**
+ * Àrea mínima d'una sala (px²) segons la graella: mitja casella. Les parets irregulars (coves,
+ * roques d'un mapa importat) deixen escletxes tancades d'una fracció de casella que no són cap
+ * sala i només embruten la llista. Sense graella, el mínim de sempre.
+ */
+export function roomMinArea(gridSize: number): number {
+  return gridSize > 0 ? Math.max(MIN_AREA, 0.5 * gridSize * gridSize) : MIN_AREA;
+}
+
 function findOrAddNode(nodes: Point[], p: Point, tol: number): number {
   for (let i = 0; i < nodes.length; i++) {
     if (Math.hypot(nodes[i].x - p.x, nodes[i].y - p.y) <= tol) return i;
@@ -30,7 +39,7 @@ function signedArea(poly: Point[]): number {
  *
  * Retorna els polígons (en coordenades de mapa, sentit consistent) de les sales detectades.
  */
-export function detectRooms(walls: Wall[]): Point[][] {
+export function detectRooms(walls: Wall[], minArea = MIN_AREA): Point[][] {
   if (walls.length < 3) return [];
   const tol = NODE_TOL;
   const nodes: Point[] = [];
@@ -111,7 +120,7 @@ export function detectRooms(walls: Wall[]): Point[][] {
       }
       if (face.length >= 3) {
         const poly = face.map(i => ({ x: nodes[i].x, y: nodes[i].y }));
-        if (signedArea(poly) > MIN_AREA) faces.push(poly);
+        if (signedArea(poly) > minArea) faces.push(poly);
       }
     }
   }
