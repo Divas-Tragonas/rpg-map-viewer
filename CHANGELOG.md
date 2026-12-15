@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.77 — Primers passos: mapa, jugadors i TV
+- Amb el mapa obert surt una targeta petita a baix amb els tres passos (Mapa · Jugadors · Pantalla de la TV). Cada pas es marca sol i el següent porta el seu botó («Afegir el grup», «Obrir-la»). Quan estan fets, o la tanques, no torna a sortir
+- La demo ja porta el grup de jugadors
+- La benvinguda diu els tres passos i una sola frase. Sense mapa, la barra d'eines no surt
+- Cap canvi a la API ni a les partides desades
+
 ### v5.76 — Dreceres al dia
 - La finestra de dreceres (tecla ?) ja no parla dels conjurs al clic dret (són a Accions des de la v5.42) ni del menú ⋯ (ara ☰). Ctrl+clic i Ctrl+arrossegar passen a «Combat i edició», que és on serveixen. Afegida la B
 - Cap canvi a la API ni a les partides desades

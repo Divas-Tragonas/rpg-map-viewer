@@ -81,6 +81,7 @@ import { relayBoards, openBoard } from '@/lib/relay';
 import { addEnemyNumbered } from '@/lib/enemy-naming';
 import type { TileBrush } from '@/lib/tilemap/editor';
 import { WelcomeScreen } from '@/components/dm/WelcomeScreen';
+import { FirstSteps } from '@/components/dm/FirstSteps';
 import { useCharacters } from '@/hooks/useCharacters';
 import { XpAwardDialog, type XpAward } from '@/components/dm/XpAwardDialog';
 import { GroupNamePopup } from '@/components/dm/GroupNamePopup';
@@ -170,6 +171,15 @@ export function DMView() {
   const [sidebarTab, setSidebarTab] = useState<'escena' | 'mapa' | 'biblioteca'>('escena');
   // Lateral plegable (botó a la barra superior): més mapa quan no cal la llista. Es recorda.
   const [sidebarOpen, setSidebarOpen] = useStoredFlag('rpg_sidebar_open', true);
+  /** Primers passos (`FirstSteps`): un cop fets o tancats, no tornen a sortir. */
+  const [firstStepsDone, setFirstStepsDone] = useStoredFlag('rpg_first_steps_done', false);
+  const hasPlayerScreen = Object.values(playerScreens).some(sc => !sc.tauler);
+  // Tots tres fets: es veuen marcats un moment i la targeta se'n va per sempre.
+  useEffect(() => {
+    if (firstStepsDone || !bgLoaded || !players.length || !hasPlayerScreen) return;
+    const t = setTimeout(() => setFirstStepsDone(true), 2500);
+    return () => clearTimeout(t);
+  }, [firstStepsDone, bgLoaded, players.length, hasPlayerScreen, setFirstStepsDone]);
   // Mòbil (veure `useCompact`): el lateral és un calaix que comença tancat i no es recorda.
   const compact = useCompactLayout();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -1277,7 +1287,13 @@ export function DMView() {
   }, [R, setDrawTool]);
   const openNewMap = useCallback((f: File) => { switchMode('preparar'); dropTileMap(); return loadBg(f); }, [switchMode, loadBg, dropTileMap]);
   const openServerSession = useCallback((id: string) => { switchMode('jugar'); return serverLoadSession(id); }, [switchMode, serverLoadSession]);
-  const openDemo = useCallback(() => { switchMode('jugar'); dropTileMap(); return loadDemo(); }, [switchMode, loadDemo, dropTileMap]);
+  // La demo porta el grup: així es pot provar tot el camí (mapa → jugadors → TV) sense preparar res.
+  const openDemo = useCallback(async () => {
+    switchMode('jugar'); dropTileMap();
+    await loadDemo();
+    // Un moment després: el fons acaba d'entrar i el grup s'ha de centrar al mapa nou.
+    setTimeout(() => { if (!R.rPlayers.current.length) loadParty(); }, 400);
+  }, [R, switchMode, loadDemo, dropTileMap, loadParty]);
   const openTileMap = useCallback(async (cols: number, rows: number) => {
     switchMode('preparar');
     await createTileMap(cols, rows);
@@ -1843,7 +1859,8 @@ export function DMView() {
           privateView={shiftPanActive} tempShared={ctrlPanActive}
           onSetPrivate={setPrivateView} onSendView={sendPrivateView} onEndTemp={toggleCtrlPan}
         />
-        <FloatingToolbar
+        {/* Sense mapa, les eines no hi són (abans es veien apagades i distreien de la benvinguda). */}
+        {bgLoaded && <FloatingToolbar
           mode={mode}
           drawTool={drawToolState} drawColor={drawColor} setDrawColor={setDrawColor}
           drawSize={drawSize} setDrawSize={setDrawSize}
@@ -1866,7 +1883,7 @@ export function DMView() {
             onSnapAll: snapAllTokens, onSizeAll: sizeAllTokens, onBroadcast: _broadcastState,
             gridCalibRef: R.gridCalibRef, gridCalibCurrRef: R.gridCalibCurrRef,
           }}
-        />
+        />}
         {/* Els torns són de la partida: a Preparar no surten (el combat continua igual). */}
         {bgLoaded && mode === 'jugar' && compact && <TurnTracker
           turn={turn}
@@ -1940,6 +1957,12 @@ export function DMView() {
             onRecover={() => void recoverAutosave()} onDiscardAutosave={() => void discardAutosave()}
             onTogglePixel={() => setPixel(!pixel)}
           />
+        )}
+
+        {/* Primers passos (mapa → jugadors → TV): fins que es fan tots o el DM la tanca. */}
+        {bgLoaded && !firstStepsDone && !turn.active && !compact && (
+          <FirstSteps hasMap hasPlayers={players.length > 0} hasScreen={hasPlayerScreen}
+            onAddParty={loadParty} onOpenScreen={() => openPlayerWindow()} onClose={() => setFirstStepsDone(true)} />
         )}
 
         {/* Fitxer arrossegant-se per sobre: tot el canvas és zona de deixar-lo anar. */}

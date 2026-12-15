@@ -40,9 +40,11 @@ export function WelcomeScreen(p: Props) {
       <div style={{ textAlign: 'center', color: C.dim, maxWidth: 440, width: '100%', margin: 'auto' }}>
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12, color: C.dim, opacity: 0.5 }}><MapIcon size={34} /></div>
         <div style={{ fontFamily: FONT_SERIF, fontSize: 30, fontWeight: 600, lineHeight: 1.1, color: C.bright }}>{pixel ? 'Comença una partida en píxel' : 'Comença una partida'}</div>
-        <div style={{ fontSize: FS.md, marginTop: 6, lineHeight: 1.5 }}>
-          Importa un mapa (imatge, vídeo, Tiled o Universal VTT de Dungeondraft i companyia) o una partida desada, o arrossega&apos;l a qualsevol lloc d&apos;aquesta pantalla.
+        {/* Els tres passos (es marquen sols a la targeta de primers passos, ja amb el mapa obert). */}
+        <div style={{ fontSize: FS.md, marginTop: 8, lineHeight: 1.5, display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <b style={{ color: C.accent }}>1 Mapa</b><span>·</span><span>2 Jugadors</span><span>·</span><span>3 Pantalla de la TV</span>
         </div>
+        <div style={{ fontSize: FS.sm, marginTop: 4 }}>Obre un mapa o una partida, o arrossega&apos;ls aquí.</div>
         {/* Guia per a qui arriba de nou: el mateix recorregut que explica el README. */}
 
         {/* App Píxel: el mapa es pinta a casella (o s'importa de Tiled). */}
