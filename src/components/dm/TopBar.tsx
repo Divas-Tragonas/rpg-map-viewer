@@ -8,6 +8,7 @@ import {
 } from '@/components/icons';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Switch } from '@/components/ui/Switch';
+import { MenuItem, MenuDivider } from '@/components/ui/MenuItem';
 import { C, FS, RADIUS, SHADOW, APP_VERSION, FONT_SERIF, tint } from '@/constants';
 import { extraSeen } from '@/lib/camera';
 import { boardCells } from '@/lib/board';
@@ -135,27 +136,9 @@ function Popover({ onClose, width, padding = 6, children }: {
   );
 }
 
-function MenuItem({ icon, label, hint, onClick, disabled, title }: {
-  icon: React.ReactNode; label: string; hint?: React.ReactNode; onClick: () => void; disabled?: boolean; title?: string;
-}) {
-  return (
-    <button className="dm-menu-item" onClick={onClick} disabled={disabled} title={title}
-      style={{
-        display: 'flex', alignItems: 'center', gap: 9, width: '100%', padding: '8px 10px', border: 'none',
-        borderRadius: RADIUS.md, background: 'transparent', textAlign: 'left', fontSize: FS.md, fontWeight: 600,
-        color: disabled ? tint(C.dim, 0.5) : C.text, cursor: disabled ? 'default' : 'pointer',
-      }}>
-      <span style={{ display: 'flex', color: disabled ? tint(C.dim, 0.5) : C.dim, flexShrink: 0 }}>{icon}</span>
-      <span style={{ flex: 1 }}>{label}</span>
-      {hint && <span style={{ fontSize: FS.xs, color: C.dim, fontWeight: 500 }}>{hint}</span>}
-    </button>
-  );
-}
 
 /** Text d'un botó de la barra: al mòbil (barra compacta) només hi queda la icona. */
 const Label = ({ children }: { children: React.ReactNode }) => (useCompact() ? null : <>{children}</>);
-
-const MenuDivider = () => <div style={{ height: 1, background: C.border, margin: '4px 4px' }} />;
 
 const Dot = ({ color }: { color: string }) => (
   <span style={{ width: 7, height: 7, borderRadius: '50%', background: color, boxShadow: `0 0 6px ${color}`, flexShrink: 0 }} />

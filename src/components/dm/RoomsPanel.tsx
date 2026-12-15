@@ -1,8 +1,9 @@
 'use client';
 import React, { useState } from 'react';
-import { Eye, EyeOff, Trash2, WallIcon, SunIcon, MoonIcon, DoorIcon, ChevronRight } from '@/components/icons';
+import { Eye, EyeOff, Trash2, WallIcon, SunIcon, MoonIcon, DoorIcon, ChevronRight, RotateCcw } from '@/components/icons';
 import { C, FS, RADIUS, tint } from '@/constants';
 import { SidebarSection } from '@/components/ui/SidebarSection';
+import { MenuItem } from '@/components/ui/MenuItem';
 import type { Room, LightSource } from '@/types';
 
 interface Props {
@@ -42,13 +43,13 @@ function RoomRow({
       onMouseLeave={() => { if (hoveredRoomRef.current === room.id) hoveredRoomRef.current = null; }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '2px 6px 2px 10px', background: open ? 'rgba(100,210,255,.08)' : 'transparent' }}>
         <button onClick={() => onSetRoomDark(room.id, !room.dark)}
-          title={room.dark ? 'Sala fosca (clic per treure)' : 'Marcar com a sala fosca'}
+          title={room.dark ? 'Amb boira (clic per treure-la)' : 'Sense boira (clic per posar-ne)'}
           style={{ background: 'none', border: 'none', padding: 1, cursor: 'pointer', color: room.dark ? C.text : tint(C.dim, 0.5), display: 'flex', flexShrink: 0 }}>
           <MoonIcon size={11} />
         </button>
         {room.dark ? (
           <button onClick={() => onToggleRoomReveal(room.id)}
-            title={room.revealed ? 'Revelada: amagar als jugadors' : 'Amagada: revelar als jugadors'}
+            title={room.revealed ? 'Revelada (clic per tornar a tapar)' : 'Tapada (clic per revelar)'}
             style={{ background: 'none', border: 'none', padding: 1, cursor: 'pointer', color: room.revealed ? C.room : C.dim, display: 'flex', flexShrink: 0 }}>
             {room.revealed ? <Eye size={11} /> : <EyeOff size={11} />}
           </button>
@@ -73,33 +74,23 @@ function RoomRow({
       {/* Desplegable d'accions (mateixes que el menú contextual de la sala) */}
       <div style={{ display: 'grid', gridTemplateRows: open ? '1fr' : '0fr', transition: 'grid-template-rows .18s ease' }}>
         <div style={{ overflow: 'hidden' }}>
-          <div style={{ padding: '3px 8px 6px 28px', display: 'flex', flexDirection: 'column', gap: 3 }}>
-            <button onClick={() => onAddDoor(room.id)}
-              style={{ padding: '4px 7px', borderRadius: RADIUS.md, border: `1px solid ${tint(C.ok, 0.45)}`, background: tint(C.ok, 0.12), color: C.ok, cursor: 'pointer', fontSize: FS.sm, fontWeight: 600, textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <DoorIcon size={12} /> Afegir porta
-            </button>
-            {room.dark && (
-              <button onClick={() => onResetExplored(room.id)}
-                style={{ padding: '4px 7px', borderRadius: RADIUS.md, border: `1px solid ${C.border}`, background: 'rgba(255,255,255,0.04)', color: C.text, cursor: 'pointer', fontSize: FS.sm, fontWeight: 600, textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <MoonIcon size={12} /> Resetejar explorat
-              </button>
-            )}
+          <div style={{ padding: '2px 6px 6px 20px', display: 'flex', flexDirection: 'column' }}>
+            {/* Les mateixes files que el menú del clic dret de la sala (v5.86). */}
+            {room.dark && <MenuItem icon={<RotateCcw size={13} />} label="Tapar el que s'ha explorat" onClick={() => onResetExplored(room.id)} />}
+            <MenuItem icon={<DoorIcon size={13} />} label="Afegir una porta" onClick={() => onAddDoor(room.id)} />
             {confirmDel ? (
-              <div style={{ display: 'flex', gap: 5 }}>
+              <div style={{ display: 'flex', gap: 5, padding: '2px 4px' }}>
                 <button onClick={() => { onDeleteRoom(room.id); setConfirmDel(null); onToggleOpen(); }}
                   style={{ flex: 1, padding: '4px 7px', borderRadius: RADIUS.md, border: `1px solid ${tint(C.enemy, 0.5)}`, background: tint(C.enemy, 0.18), color: C.enemy, cursor: 'pointer', fontSize: FS.sm, fontWeight: 700 }}>
-                  Sí, eliminar
+                  Eliminar
                 </button>
                 <button onClick={() => setConfirmDel(null)}
                   style={{ flex: 1, padding: '4px 7px', borderRadius: RADIUS.md, border: `1px solid ${C.border}`, background: 'transparent', color: C.dim, cursor: 'pointer', fontSize: FS.sm }}>
-                  No
+                  Cancel·lar
                 </button>
               </div>
             ) : (
-              <button onClick={() => setConfirmDel(room.id)}
-                style={{ padding: '4px 7px', borderRadius: RADIUS.md, border: `1px solid ${C.border}`, background: 'transparent', color: C.enemy, cursor: 'pointer', fontSize: FS.sm, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 5 }}>
-                <Trash2 size={10} /> Eliminar sala
-              </button>
+              <MenuItem danger icon={<Trash2 size={13} />} label="Eliminar la sala" onClick={() => setConfirmDel(room.id)} />
             )}
           </div>
         </div>
@@ -145,7 +136,7 @@ export function RoomsPanel({
           <>
             {darkCount > 0 && (
               <div style={{ padding: '0 10px 4px', fontSize: FS.xs, color: C.dim }}>
-                {darkCount} {darkCount === 1 ? 'fosca' : 'fosques'} · {revealedCount} {revealedCount === 1 ? 'revelada' : 'revelades'}
+                {darkCount} amb boira · {revealedCount} {revealedCount === 1 ? 'revelada' : 'revelades'}
               </div>
             )}
             {rooms.map(room => (

@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.86 — Boira: un sol menú de sala
+- Es parla de **boira** en lloc de «sala fosca»: «Revelar», «Tornar a tapar», «Tapar el que s'ha explorat», «Posar boira» i «Treure la boira»
+- El menú de la sala és una llista d'icona + verb, com els altres; el desplegable de Sales del lateral fa servir les mateixes files
+- Fila de menú comuna (`MenuItem`) per al menú ☰, Pantalles i els menús curts del clic dret
+
 ### v5.85 — Totes les finestres iguals
 - Component comú `Dialog`: mateixa capçalera (icona, títol, ✕), Esc i clic fora per tancar
 - Ara el fan servir Dreceres de teclat, Experiència del combat (que no tenia ✕), Partides al servidor, la tria de figureta i retrat, i Iniciar combat

@@ -1491,7 +1491,7 @@ export function useDMActions(R: DMRefs, S: Setters) {
   }, []);
 
   const setRoomDark = useCallback((id: string, dark: boolean) => {
-    _recordRoomFlags(dark ? 'marcar sala fosca' : 'treure la foscor', id);
+    _recordRoomFlags(dark ? 'posar boira' : 'treure la boira', id);
     const nr = rRooms.current.map(r => r.id === id ? { ...r, dark, revealed: dark ? r.revealed : false } : r);
     rRooms.current = nr; S.setRooms(nr); _broadcastState({});
   }, [_broadcastState, _recordRoomFlags]);

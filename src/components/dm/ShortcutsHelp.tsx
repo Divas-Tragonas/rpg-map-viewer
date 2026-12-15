@@ -82,7 +82,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
     title: 'Parets i portes (eina 5)',
     rows: [
       ['Clic', 'Posar un vèrtex; prop d\'una paret s\'hi enganxa'],
-      ['Tancar un recinte', 'Crea una sala fosca i demana la porta (dos clics)'],
+      ['Tancar un recinte', 'Crea una sala amb boira i demana la porta (dos clics)'],
       ['Arrossegar un vèrtex', 'Moure\'l (amb totes les parets que hi arriben)'],
       ['Backspace · Ctrl+Z', 'Desfer l\'última paret'],
       ['Esc', 'Acabar la cadena (les parets es queden)'],

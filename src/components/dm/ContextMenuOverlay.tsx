@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { X, GripIcon, MoonIcon, Eye, EyeOff, DoorIcon, RotateCcw, Trash2, UnlinkIcon, LinkIcon, SkullIcon, ZapIcon, SpeechIcon, PlayIcon, SwordsIcon } from '@/components/icons';
 import { ConditionPicker } from '@/components/ui/ConditionPicker';
 import { HpControl } from '@/components/ui/HpControl';
+import { MenuItem, MenuDivider } from '@/components/ui/MenuItem';
 import { Button } from '@/components/ui/Button';
 import { NameField, TokenFields, resolveToken, type TokenEditProps } from '@/components/dm/TokenFields';
 import { CharacterSection, type CharacterMenuProps } from '@/components/dm/CharacterSection';
@@ -281,51 +282,38 @@ export function ContextMenuOverlay({
     return (
       <div data-ctxmenu="1" style={box(contextMenu.x, contextMenu.y, 300)}>
         <MenuHeader title="Sala" {...head}>
-          <span style={{ color: C.dim, fontSize: FS.xs }}>{dark ? (revealed ? 'fosca · revelada' : 'fosca · amagada') : 'normal'}</span>
+          <span style={{ color: C.dim, fontSize: FS.xs }}>{dark ? (revealed ? 'boira · revelada' : 'amb boira') : 'sense boira'}</span>
         </MenuHeader>
         <div style={{ padding: '6px 8px', borderBottom: `1px solid ${C.border}` }}>
-          <div style={sectionLabel}>Nom</div>
-          <input
+          <input aria-label="Nom de la sala"
             defaultValue={contextMenu.name}
             onKeyDown={e => { if (e.key === 'Enter') { onRenameRoom(rid, (e.target as HTMLInputElement).value); onClose(); } }}
             onBlur={e => onRenameRoom(rid, e.target.value)}
             style={fieldStyle}
           />
         </div>
-        <div style={{ padding: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <Button block active={dark} variant="secondary" onMouseDown={e => { e.stopPropagation(); onSetRoomDark(rid, !dark); }}>
-            <MoonIcon size={13} /> {dark ? 'És una sala fosca (treure)' : 'Marcar com a sala fosca'}
-          </Button>
-          {dark && (
-            <Button block variant="tint" color={C.room} onMouseDown={e => { e.stopPropagation(); onToggleRoomReveal(rid); }}>
-              {revealed ? <><EyeOff size={13} /> Amagar als jugadors</> : <><Eye size={13} /> Revelar als jugadors</>}
-            </Button>
-          )}
-          <Button block variant="tint" color={C.ok} onMouseDown={e => { e.stopPropagation(); onAddDoor(rid); }}>
-            <DoorIcon size={13} /> Afegir porta (clic sobre una paret)
-          </Button>
-          {dark && (
-            <Button block variant="secondary" onMouseDown={e => { e.stopPropagation(); onResetExplored(rid); }}>
-              <RotateCcw size={13} /> Resetejar explorat (torna a negra)
-            </Button>
-          )}
+        {/* Llista d'icona + verb (v5.86), com la resta de menús: «boira» en lloc de «sala fosca». */}
+        <div style={{ padding: 4, display: 'flex', flexDirection: 'column' }}>
+          {dark && <MenuItem icon={revealed ? <EyeOff size={14} /> : <Eye size={14} />} label={revealed ? 'Tornar a tapar' : 'Revelar'}
+            onClick={() => onToggleRoomReveal(rid)} />}
+          {dark && <MenuItem icon={<RotateCcw size={14} />} label="Tapar el que s'ha explorat" onClick={() => onResetExplored(rid)} />}
+          <MenuItem icon={<DoorIcon size={14} />} label="Afegir una porta" hint="clic a la paret" onClick={() => onAddDoor(rid)} />
+          <MenuItem icon={<MoonIcon size={14} />} label={dark ? 'Treure la boira' : 'Posar boira'} onClick={() => onSetRoomDark(rid, !dark)} />
+          <MenuDivider />
           {confirmDelRoomId === rid ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 5, padding: '7px 8px', borderRadius: RADIUS.md, background: tint(C.enemy, 0.1), border: `1px solid ${tint(C.enemy, 0.35)}` }}>
-              <span style={{ color: C.enemy, fontSize: FS.sm, fontWeight: 700 }}>Eliminar «{contextMenu.name}»?</span>
-              <span style={{ color: C.dim, fontSize: FS.xs, lineHeight: 1.35 }}>També s&apos;esborraran les parets que només pertanyen a aquesta sala.</span>
+              <span style={{ color: C.enemy, fontSize: FS.sm, fontWeight: 700 }}>Eliminar «{contextMenu.name}» i les seves parets?</span>
               <div style={{ display: 'flex', gap: 6, marginTop: 2 }}>
                 <Button style={{ flex: 1, background: C.enemy, borderColor: C.enemy, color: '#fff' }} onMouseDown={e => { e.stopPropagation(); onDeleteRoom(rid); onClose(); }}>
-                  Sí, eliminar
+                  Eliminar
                 </Button>
                 <Button style={{ flex: 1 }} onMouseDown={e => { e.stopPropagation(); setConfirmDelRoomId(null); }}>
-                  Cancel·la
+                  Cancel·lar
                 </Button>
               </div>
             </div>
           ) : (
-            <Button block variant="danger" onMouseDown={e => { e.stopPropagation(); setConfirmDelRoomId(rid); }}>
-              <Trash2 size={13} /> Eliminar sala (esborra les seves parets)
-            </Button>
+            <MenuItem danger icon={<Trash2 size={14} />} label="Eliminar la sala" onClick={() => setConfirmDelRoomId(rid)} />
           )}
         </div>
       </div>
@@ -390,12 +378,10 @@ export function ContextMenuOverlay({
         <MenuHeader title={contextMenu.name} {...head}>
           {contextMenu.kindLabel && <span style={{ color: C.dim, fontSize: FS.xs }}>{contextMenu.kindLabel}</span>}
         </MenuHeader>
-        <div style={{ padding: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ padding: 4, display: 'flex', flexDirection: 'column' }}>
           {contextMenu.items.map(it => (
-            <Button key={it.label} block variant={it.danger ? 'danger' : 'secondary'}
-              onMouseDown={e => { e.stopPropagation(); it.run(); onClose(); }}>
-              {it.danger && <Trash2 size={13} />} {it.label}
-            </Button>
+            <MenuItem key={it.label} danger={it.danger} icon={it.danger ? <Trash2 size={14} /> : undefined} label={it.label}
+              onClick={() => { it.run(); onClose(); }} />
           ))}
         </div>
       </div>
