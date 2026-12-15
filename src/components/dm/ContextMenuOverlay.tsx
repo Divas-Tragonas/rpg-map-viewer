@@ -2,6 +2,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { X, GripIcon, MoonIcon, Eye, EyeOff, DoorIcon, RotateCcw, Trash2, UnlinkIcon, LinkIcon, SkullIcon, ZapIcon, SpeechIcon, PlayIcon, SwordsIcon } from '@/components/icons';
 import { ConditionPicker } from '@/components/ui/ConditionPicker';
+import { ConditionChips } from '@/components/ui/ConditionChips';
+import { useStoredFlag } from '@/hooks/useStoredFlag';
 import { HpControl } from '@/components/ui/HpControl';
 import { MenuItem, MenuDivider } from '@/components/ui/MenuItem';
 import { Button } from '@/components/ui/Button';
@@ -225,6 +227,8 @@ export function ContextMenuOverlay({
   const [confirmDelRoomId, setConfirmDelRoomId] = useState<string | null>(null);
   // Mateix criteri per eliminar un jugador (treu el jugador de la partida, no només del mapa).
   const [confirmDelPlayer, setConfirmDelPlayer] = useState<string | null>(null);
+  // «Fitxa i dades» del menú del token (v5.91): plegat per defecte; es recorda.
+  const [sheetOpen, setSheetOpen] = useStoredFlag('rpg_token_sheet_open', false);
   // Tancar = primer aplicar el camp a mig editar (nom, vida màxima…), després desmuntar.
   const onClose = useCallback(() => { blurActive(); closeMenu(); }, [closeMenu]);
   // ✕ i Esc tanquen del tot: també deixa de ser flotant (el pròxim s'obre al costat del cursor).
@@ -433,12 +437,11 @@ export function ContextMenuOverlay({
         </Button>
       </MenuHeader>
 
-      {/* Ordre: Dades (vida i camps del token), Conjurs, Estats, Parla i Nivell (fitxa del
-          personatge); al final, les accions de gestió. */}
-      <div style={{ padding: '7px 8px 8px', borderBottom: `1px solid ${C.border}`, display: 'flex', flexDirection: 'column', gap: 7 }}>
-        <div style={sectionLabel}>Dades</div>
+      {/* Menú curt (v5.91): a la vista, la vida, els estats amb nom, les accions ràpides i Parlar.
+          La fitxa i els camps del token, plegats a «Fitxa i dades» (i també a la columna de la dreta). */}
+      <div style={{ padding: '7px 8px 8px', display: 'flex', flexDirection: 'column', gap: 7 }}>
         {t.hpMax > 0 && <div style={{ display: 'flex' }}><HpControl hp={t.hp} hpMax={t.hpMax} onAdjust={t.adjustHp} size="md" /></div>}
-        <TokenFields t={t} p={edit} />
+        <ConditionChips active={conditions[id] || []} onToggle={condId => onToggleCondition(id, condId)} />
       </div>
 
       {/* Atacs, poders i conjurs: al panell d'accions de la dreta (v5.42). Aquí, un botó per obrir-lo. */}
@@ -485,29 +488,25 @@ export function ContextMenuOverlay({
         </div>
       )}
 
-      {pl && <RestButtons onRest={k => characters.onRest(pl.id, k)} />}
-
-      {lib && <MonsterBlock monster={monsterForEnemy(lib)} defenses={enemyDefenses(lib)} />}
-      {pl && (() => {
-        const ch = characterFor(pl, characters.characters);
-        return ch ? <MonsterBlock player monster={monsterFromCharacter(ch)} /> : null;
-      })()}
-
-      <ConditionPicker
-        active={conditions[id] || []}
-        onToggle={condId => onToggleCondition(id, condId)}
-        onClear={() => {
-          const nc = { ...rConditions.current }; delete nc[id];
-          rConditions.current = nc; setConditions({ ...nc }); onBroadcast();
-        }}
-      />
-
       <TokenSpeech tokenKey={t.key} dialogs={dialogs[t.key] ?? []}
         onSpeak={(text, kind) => { onSpeak(t.key, text, kind); onClose(); }}
         onPlay={dlgId => { onPlayDialog(t.key, dlgId); onClose(); }}
         onEdit={() => { onEditDialogs(t.key); onClose(); }} />
 
-      {pl && <CharacterSection player={pl} p={{ ...characters, onShowSheet: (cid, key) => { characters.onShowSheet(cid, key); onClose(); } }} />}
+      <details open={sheetOpen} onToggle={e => setSheetOpen((e.currentTarget as HTMLDetailsElement).open)}
+        style={{ borderTop: `1px solid ${C.border}` }}>
+        <summary style={{ padding: '7px 10px', cursor: 'pointer', fontSize: FS.xs, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700 }}>Fitxa i dades</summary>
+        <div style={{ padding: '0 8px 8px', display: 'flex', flexDirection: 'column', gap: 7 }}>
+          <TokenFields t={t} p={edit} />
+        </div>
+        {pl && <RestButtons onRest={k => characters.onRest(pl.id, k)} />}
+        {lib && <MonsterBlock monster={monsterForEnemy(lib)} defenses={enemyDefenses(lib)} />}
+        {pl && (() => {
+          const ch = characterFor(pl, characters.characters);
+          return ch ? <MonsterBlock player monster={monsterFromCharacter(ch)} /> : null;
+        })()}
+  {pl && <CharacterSection player={pl} p={{ ...characters, onShowSheet: (cid, key) => { characters.onShowSheet(cid, key); onClose(); } }} />}
+      </details>
 
       <div style={{ borderTop: `1px solid ${C.border}`, padding: '6px 8px 8px' }}>
         {pl && confirmDelPlayer === t.key ? (

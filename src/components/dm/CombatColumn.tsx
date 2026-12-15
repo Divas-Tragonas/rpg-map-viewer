@@ -4,7 +4,9 @@ import { SwordsIcon, StepForward, GearIcon, FastForwardIcon, ScrollIcon, CheckIc
 import { Button } from '@/components/ui/Button';
 import { HpControl, hpColor } from '@/components/ui/HpControl';
 import { C, FS, RADIUS, tint, CONDITIONS_BY_ID } from '@/constants';
-import { resolveToken, type TokenEditProps } from '@/components/dm/TokenFields';
+import { resolveToken, TokenFields, type TokenEditProps } from '@/components/dm/TokenFields';
+import { MonsterBlock } from '@/components/dm/MonsterBlock';
+import { enemyDefenses } from '@/lib/rules/damage';
 import { TokenActions, type TokenActionsProps } from '@/components/dm/TokenActions';
 import { CombatStartDialog } from '@/components/dm/CombatStartDialog';
 import { LOG_TONE } from '@/components/dm/TurnTracker';
@@ -93,6 +95,12 @@ function TokenDetail({ tokenKey, edit, conditions, onToggleCondition, armed, act
         <ConditionChips active={conds} onToggle={id => onToggleCondition(t.key, id)} />
       </div>
       <TokenActions tokenKey={t.key} player={t.player} lib={t.lib} armed={armed} {...actions} />
+      {/* Inspector (v5.91): la fitxa i els camps del token, també aquí (el menú del clic dret és curt). */}
+      <details style={{ borderTop: `1px solid ${C.border}` }}>
+        <summary style={{ padding: '7px 8px', cursor: 'pointer', ...label, fontWeight: 700 }}>Fitxa i dades</summary>
+        <div style={{ padding: '0 8px 8px' }}><TokenFields t={t} p={edit} /></div>
+        {mo && <MonsterBlock player={!!t.player} monster={mo} defenses={t.lib ? enemyDefenses(t.lib) : undefined} />}
+      </details>
     </div>
   );
 }
