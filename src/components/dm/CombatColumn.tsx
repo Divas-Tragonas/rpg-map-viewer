@@ -10,6 +10,7 @@ import { CombatStartDialog } from '@/components/dm/CombatStartDialog';
 import { LOG_TONE } from '@/components/dm/TurnTracker';
 import { characterFor, monsterFromCharacter } from '@/lib/characters';
 import { monsterForEnemy } from '@/lib/db-enemies';
+import { ConditionChips } from '@/components/ui/ConditionChips';
 import { movementLimit } from '@/lib/rules/conditions';
 import { budgetFor, isTurnToken } from '@/lib/turn';
 import { creatureThumb } from '@/lib/sprites/draw';
@@ -30,6 +31,7 @@ interface Props {
   libEnemies: LibEnemy[];
   defeated: DefeatedMap;
   conditions: ConditionsMap;
+  onToggleCondition: (key: string, id: string) => void;
   pixel?: boolean;
   log: CombatLogEntry[];
   characters: ApiCharacter[];
@@ -71,8 +73,8 @@ function Avatar({ info, size, dim }: { info: Info; size: number; dim?: boolean }
 const label: React.CSSProperties = { fontSize: FS.xs, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.08em' };
 
 /** Vida, CA, peus, estats i accions d'un token (el cos desplegat d'una fila, o la part de baix). */
-function TokenDetail({ tokenKey, edit, conditions, armed, actions, feet }: {
-  tokenKey: string; edit: TokenEditProps; conditions: ConditionsMap; armed: string | null;
+function TokenDetail({ tokenKey, edit, conditions, onToggleCondition, armed, actions, feet }: {
+  tokenKey: string; edit: TokenEditProps; conditions: ConditionsMap; onToggleCondition: Props['onToggleCondition']; armed: string | null;
   actions: Props['actions']; feet?: { left: number; total: number };
 }) {
   const t = resolveToken(tokenKey, edit);
@@ -87,14 +89,9 @@ function TokenDetail({ tokenKey, edit, conditions, armed, actions, feet }: {
         {mo?.ac ? <span title="Classe d'armadura" style={{ color: C.text, fontSize: FS.sm, fontWeight: 700 }}>CA {mo.ac}</span> : null}
         {feet && <span title="Peus que li queden aquest torn" style={{ color: C.dim, fontSize: FS.sm }}>{feet.left}/{feet.total} ft</span>}
       </div>
-      {conds.length > 0 && (
-        <div style={{ padding: '0 8px 6px', display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-          {conds.map(id => {
-            const c = CONDITIONS_BY_ID.get(id);
-            return <span key={id} style={{ fontSize: FS.xs, padding: '1px 6px', borderRadius: RADIUS.sm, color: c?.color ?? C.text, background: tint(c?.color ?? C.text, 0.12), border: `1px solid ${tint(c?.color ?? C.text, 0.35)}` }}>{c?.label ?? id}</span>;
-          })}
-        </div>
-      )}
+      <div style={{ padding: '0 8px 6px' }}>
+        <ConditionChips active={conds} onToggle={id => onToggleCondition(t.key, id)} />
+      </div>
       <TokenActions tokenKey={t.key} player={t.player} lib={t.lib} armed={armed} {...actions} />
     </div>
   );
@@ -156,7 +153,7 @@ export function CombatColumn(p: Props) {
     return { left: movementLimit(turn.activeRemainingFt, conditions[key]).ft, total: budgetFor(key, players) };
   };
   const detail = (key: string) => (
-    <TokenDetail tokenKey={key} edit={edit} conditions={conditions} armed={armed} actions={actions} feet={feetFor(key)} />
+    <TokenDetail tokenKey={key} edit={edit} conditions={conditions} onToggleCondition={p.onToggleCondition} armed={armed} actions={actions} feet={feetFor(key)} />
   );
 
   // ── Capçalera ──────────────────────────────────────────────────────────────

@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.81 — Estats amb nom a la fila del torn
+- A la columna de combat, els estats del token del torn surten com a xips amb el nom («Tombat ✕») i hi ha un botó «+ Estat» amb una llista curta i cerca (escriure «tom» i Enter). Ja no cal el clic dret ni endevinar isotips
+- Els sis més usats (Tombat, Agafat, Enverinat, Espantat, Inconscient, Encisat) van a dalt
+
 ### v5.80 — Ctrl+K: cercar qualsevol ordre
 - Ctrl+K (o ☰ → «Cercar ordres») obre una paleta: s'escriu el que es vol fer i Enter. Hi ha les eines, els modes, la TV (obrir, mostrar, treure), afegir el grup, la història, importar/exportar, la graella, la vista i totes les criatures del bestiari («Afegir Goblin»)
 - Cerca sense accents ni majúscules, per paraules; ↑↓ per triar, Esc per tancar

@@ -1686,7 +1686,7 @@ export function DMView() {
   const colVisible = bgLoaded && mode === 'jugar' && colOpen;
   const combatColumn = bgLoaded && mode === 'jugar' ? (
     <CombatColumn
-      turn={turn} players={players} libEnemies={libEnemies} defeated={defeated} conditions={conditions}
+      turn={turn} players={players} libEnemies={libEnemies} defeated={defeated} conditions={conditions} onToggleCondition={toggleCondition}
       pixel={pixel} log={combatLog} characters={chars.characters}
       tokenGroupsRef={R.rTokenGroups} groupNamesRef={R.rGroupNames}
       onStart={startTurnCombat} onEnd={finishCombat} onAdvance={advanceTurn} onAdvanceRound={advanceRound}
