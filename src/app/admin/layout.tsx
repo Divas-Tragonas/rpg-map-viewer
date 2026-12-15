@@ -28,6 +28,10 @@ const CSS = `
   .adm-g6{grid-template-columns:repeat(3,1fr)!important}
   .adm-attack{grid-template-columns:repeat(3,1fr)!important;padding:8px;border:1px solid #21262d;border-radius:8px}
   .adm-attack>:first-child{grid-column:1/-1}
+  .adm-fold>summary::-webkit-details-marker{display:none}
+  .adm-fold[open] .adm-fold-arrow{transform:rotate(90deg)}
+  .adm-fold-arrow{display:inline-block;transition:transform .15s}
+  .adm-main{padding-bottom:calc(76px + env(safe-area-inset-bottom))!important}
   .adm-wrap{flex-wrap:wrap}
   .adm-desk{display:none!important}
 }

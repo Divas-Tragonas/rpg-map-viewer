@@ -1,8 +1,8 @@
 'use client';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { C } from '@/constants';
+import { C, tint } from '@/constants';
 import { SwordsIcon, ScrollIcon, MapIcon, DoorIcon } from '@/components/icons';
 import { useCompactLayout } from '@/hooks/useCompact';
 
@@ -17,6 +17,22 @@ export function AdminSidebar() {
   const router = useRouter();
 
   const compact = useCompactLayout();
+  // Mòbil (v6.05): la barra s'amaga en lliscar cap avall i torna en lliscar cap amunt (com Safari).
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    if (!compact) return;
+    const el = document.querySelector('.adm-main');
+    if (!el) return;
+    let last = el.scrollTop;
+    const onScroll = () => {
+      const y = el.scrollTop, dy = y - last;
+      if (Math.abs(dy) < 6) return;
+      setHidden(dy > 0 && y > 40 && y + el.clientHeight < el.scrollHeight - 4);
+      last = y;
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, [compact, pathname]);
 
   function handleLogout() {
     document.cookie = 'admin_token=; path=/; max-age=0; samesite=strict';
@@ -27,13 +43,15 @@ export function AdminSidebar() {
   if (compact) {
     const tab = (active: boolean): React.CSSProperties => ({
       flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
-      minHeight: 50, padding: '6px 0 4px', fontSize: 10, fontWeight: 600, textDecoration: 'none',
+      minHeight: 46, padding: '5px 0 3px', fontSize: 10, fontWeight: 600, textDecoration: 'none',
       color: active ? C.accent : C.dim, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit',
     });
     return (
       <nav aria-label="Back office" style={{
-        display: 'flex', flexShrink: 0, background: C.panel, borderTop: `1px solid ${C.border}`,
-        paddingBottom: 'env(safe-area-inset-bottom)',
+        position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 40,
+        display: 'flex', background: tint(C.panel, 0.94), backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)',
+        borderTop: `1px solid ${C.border}`, paddingBottom: 'env(safe-area-inset-bottom)',
+        transform: hidden ? 'translateY(100%)' : 'none', transition: 'transform .22s ease',
       }}>
         {NAV_ITEMS.map(item => {
           const active = pathname.startsWith(item.href);

@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.05 — Back office més compacte al mòbil
+- La barra de pestanyes de baix s'amaga en lliscar cap avall i torna en lliscar cap amunt; és més baixa i translúcida
+- Enemics: capçalera en una línia i targetes més baixes (caben unes 10 a la pantalla)
+- Personatges: targetes més curtes (l'XP va a la línia de les dades) i botons petits: Editar · + XP · Historial
+- Formularis: al mòbil, «Bloc de 5e» i «Defenses» (enemics) i «Característiques», «Atacs», «Munició» i «Seccions» (personatges) es pleguen amb un resum; la previsualització a la graella només surt a l'ordinador
+
 ### v6.04 — Panells de construir amb el lliscament comú
 - Al mòbil, els panells de Preparar (paleta, Graella, Llums, Parets, Terreny) es pleguen lliscant la nansa avall i s'obren amunt, com la resta de menús
 - Tocar el mapa no plega aquests panells (s'hi pinta, s'hi posen llums i s'hi calibra la graella): així no s'amaga Pintar · Goma ni el radi de la llum; la paleta continua plegant-se sola

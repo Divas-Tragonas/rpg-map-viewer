@@ -5,6 +5,8 @@ import { api, isApiConfigured, type ApiCharacter, type ApiCharacterInput } from 
 import { Button } from '@/components/ui/Button';
 import { ABILITIES, DEFAULT_SECTIONS, DAMAGE_TYPES, abilityMod, attacksOf, parseRolls, rollsInput, rollsText, type DamageRoll, levelUpTo, parseAttacks, sameCharacter, sheetOf, signed, xpProgress, type AbilityId, type AmmoStack, type AttackKind, type CharacterSheet, type DamageType, type SheetAttack } from '@/lib/characters';
 import { CHARACTER_SEED } from '@/lib/characters-seed';
+import { useCompactLayout } from '@/hooks/useCompact';
+import { Fold } from '@/components/admin/Fold';
 
 type Form = ApiCharacterInput & { sheet: CharacterSheet };
 
@@ -37,6 +39,7 @@ function Field({ label, children, style }: { label: string; children: React.Reac
 const apiOk_ = () => isApiConfigured();
 
 export default function PersonatgesPage() {
+  const compact = useCompactLayout();
   const [list, setList] = useState<ApiCharacter[]>([]);
   const [loading, setLoading] = useState(apiOk_());
   const [error, setError] = useState('');
@@ -114,18 +117,18 @@ export default function PersonatgesPage() {
 
   return (
     <div style={{ maxWidth: 1100 }}>
-      <div className="adm-wrap" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
+      <div className="adm-wrap" style={{ display: 'flex', alignItems: 'center', gap: compact ? 8 : 12, marginBottom: compact ? 12 : 18 }}>
         <div style={{ flex: 1, minWidth: 160 }}>
-          <h1 style={{ margin: 0, fontSize: 22, fontWeight: 600, color: C.bright, fontFamily: FONT_SERIF }}>Personatges</h1>
+          <h1 style={{ margin: 0, fontSize: compact ? 20 : 22, fontWeight: 600, color: C.bright, fontFamily: FONT_SERIF }}>Personatges</h1>
           <div className="adm-desk" style={{ fontSize: 12, color: C.dim, marginTop: 4 }}>Fitxes de les DIVAS. L&apos;experiència del combat s&apos;hi suma sola des del visor del DM.</div>
         </div>
         {missingSeeds.length > 0 && !loading && !error && (
           <Button variant="secondary" disabled={saving} onClick={() => void importSeeds()}
             title={missingSeeds.map(s => s.name).join(', ')}>
-            Importar les fitxes de Notion ({missingSeeds.length})
+            {compact ? 'Importar' : 'Importar les fitxes de Notion'} ({missingSeeds.length})
           </Button>
         )}
-        <Button variant="primary" disabled={!apiOk} onClick={() => setModal({ id: null, data: structuredClone(EMPTY) })}>Nou personatge</Button>
+        <Button variant="primary" disabled={!apiOk} onClick={() => setModal({ id: null, data: structuredClone(EMPTY) })}>{compact ? '+ Nou' : 'Nou personatge'}</Button>
       </div>
 
       {!apiOk && <div style={{ color: C.warn, fontSize: 13 }}>Sense connexió amb el servidor de la base de dades.</div>}
@@ -133,20 +136,20 @@ export default function PersonatgesPage() {
       {msg && <div style={{ color: C.ok, fontSize: 13, marginBottom: 12 }}>{msg}</div>}
       {loading && <div style={{ color: C.dim, fontSize: 13 }}>Carregant…</div>}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(320px, 100%), 1fr))', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(320px, 100%), 1fr))', gap: compact ? 8 : 12 }}>
         {list.map(c => {
           const { next, frac } = xpProgress(c.xp, c.level);
           const up = levelUpTo(c);
           const sh = sheetOf(c);
           return (
-            <div key={c.id} style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 10, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div key={c.id} style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 10, padding: compact ? '10px 12px' : 14, display: 'flex', flexDirection: 'column', gap: compact ? 6 : 10 }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
                 <span style={{ color: C.bright, fontWeight: 700, fontSize: 15, flex: 1 }}>{c.name}</span>
                 <span style={{ color: C.text, fontSize: 13 }}>Nivell {c.level}</span>
               </div>
               <div style={{ fontSize: 12, color: C.dim }}>{[c.className, c.race, c.player && `jugador: ${c.player}`].filter(Boolean).join(' · ')}</div>
               <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.dim, marginBottom: 4 }}>
+                <div className="adm-desk" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.dim, marginBottom: 4 }}>
                   <span>Experiència</span><span style={{ color: C.text }}>{c.xp}{next !== null ? ` / ${next}` : ''} XP</span>
                 </div>
                 <div style={{ height: 6, borderRadius: 6, background: C.dark, overflow: 'hidden' }}>
@@ -154,8 +157,9 @@ export default function PersonatgesPage() {
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 10, fontSize: 12, color: C.text, flexWrap: 'wrap' }}>
+                {compact && <span style={{ color: C.magicBright }}>{c.xp}{next !== null ? `/${next}` : ''} XP</span>}
                 <span>CA {c.ac}</span><span>PV {c.hpMax}</span><span>{c.speed} ft</span><span>PP {c.passivePerception}</span>
-                {sh.abilities && ABILITIES.map(a => typeof sh.abilities?.[a.id] === 'number' && (
+                {!compact && sh.abilities && ABILITIES.map(a => typeof sh.abilities?.[a.id] === 'number' && (
                   <span key={a.id} style={{ color: C.dim }}>{a.label} {signed(abilityMod(sh.abilities[a.id]!))}</span>
                 ))}
               </div>
@@ -177,12 +181,12 @@ export default function PersonatgesPage() {
                 </div>
               ) : (
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  <Button variant="secondary" onClick={() => edit(c)}>Editar la fitxa</Button>
-                  <Button variant="secondary" onClick={() => { setXpFor(c.id); setXpAmount(''); setXpReason(''); }}>Experiència</Button>
-                  <Button variant="ghost" onClick={() => void openHistory(c.id)}>Historial</Button>
+                  <Button variant="secondary" size={compact ? 'sm' : undefined} onClick={() => edit(c)}>{compact ? 'Editar' : 'Editar la fitxa'}</Button>
+                  <Button variant="secondary" size={compact ? 'sm' : undefined} onClick={() => { setXpFor(c.id); setXpAmount(''); setXpReason(''); }}>{compact ? '+ XP' : 'Experiència'}</Button>
+                  <Button variant="ghost" size={compact ? 'sm' : undefined} onClick={() => void openHistory(c.id)}>Historial</Button>
                   <span style={{ flex: 1 }} />
                   {c.notionUrl && <a href={c.notionUrl} target="_blank" rel="noreferrer" style={{ fontSize: 12, color: C.dim, alignSelf: 'center' }}>Notion</a>}
-                  <Button variant="danger" onClick={() => setDelConfirm(c.id)}>Eliminar</Button>
+                  <Button variant="danger" size={compact ? 'sm' : undefined} onClick={() => setDelConfirm(c.id)}>Eliminar</Button>
                 </div>
               )}
             </div>
@@ -258,8 +262,9 @@ function CharacterForm({ modal, saving, onChange, onSave, onClose }: {
           <Field label="Dau de vida"><input value={sh.hitDie ?? ''} onChange={e => setSheet({ hitDie: e.target.value })} style={inputStyle} /></Field>
         </div>
 
+        <Fold title="Característiques" summary={ABILITIES.map(a => sh.abilities?.[a.id] ?? 10).join(' · ')}>
         <div>
-          <span style={{ display: 'block', marginBottom: 5, fontSize: 10, fontWeight: 700, color: '#8b949e', textTransform: 'uppercase', letterSpacing: '0.1em' }}>Característiques (marca les salvacions amb competència)</span>
+          <span className="adm-desk" style={{ display: 'block', marginBottom: 5, fontSize: 10, fontWeight: 700, color: '#8b949e', textTransform: 'uppercase', letterSpacing: '0.1em' }}>Característiques (marca les salvacions amb competència)</span>
           <div className="adm-g6" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 10 }}>
             {ABILITIES.map(a => {
               const v = sh.abilities?.[a.id] ?? 10;
@@ -277,9 +282,16 @@ function CharacterForm({ modal, saving, onChange, onSave, onClose }: {
           </div>
         </div>
 
-        <AttacksEditor sheet={sh} onChange={attacks => setSheet({ attacks })} />
-        <AmmoEditor ammo={sh.ammo ?? []} onChange={ammo => setSheet({ ammo: ammo.length ? ammo : undefined })} />
+        </Fold>
 
+        <Fold title="Atacs" summary={sh.attacks ? `${sh.attacks.length}` : 'del text'}>
+          <AttacksEditor sheet={sh} onChange={attacks => setSheet({ attacks })} />
+        </Fold>
+        <Fold title="Munició" summary={sh.ammo?.length ? sh.ammo.map(a => `${a.name} ${a.count}`).join(' · ') : '—'}>
+          <AmmoEditor ammo={sh.ammo ?? []} onChange={ammo => setSheet({ ammo: ammo.length ? ammo : undefined })} />
+        </Fold>
+
+        <Fold title="Seccions" summary={`${sections.length}`}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <span style={{ fontSize: 10, fontWeight: 700, color: '#8b949e', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
             Seccions · una línia amb «- » és una llista i **text** va en negreta
@@ -296,6 +308,7 @@ function CharacterForm({ modal, saving, onChange, onSave, onClose }: {
           ))}
           <div><Button variant="secondary" onClick={() => setSheet({ sections: [...sections, { title: 'Secció nova', text: '' }] })}>Afegir una secció</Button> <span style={{ fontSize: 12, color: C.dim }}>Una secció que es digui «Només DM…» no surt mai a les pantalles de jugador.</span></div>
         </div>
+        </Fold>
 
         <Field label="Enllaç a Notion"><input value={d.notionUrl} onChange={e => set('notionUrl', e.target.value)} style={inputStyle} /></Field>
 

@@ -12,6 +12,7 @@ import { DAMAGE_TYPES, foldExtraDamage, type DamageType, type SheetAttack, type 
 import { MONSTERS, ABILITY_ORDER, type Monster } from '@/lib/monsters';
 import { XP_BY_CR, SIZE_TOKEN } from '@/lib/bestiary';
 import { useCompactLayout } from '@/hooks/useCompact';
+import { Fold } from '@/components/admin/Fold';
 
 /** Mida de 5e a partir de l'escala (`sm`) que desa la API; `null` si no és cap de les de 5e. */
 const SIZES = ['T', 'S', 'M', 'L', 'H', 'G'] as const;
@@ -241,14 +242,14 @@ export default function EnemicsPage() {
     const on = selected.has(enemy.id);
     const tags = [grouping.by !== 'project' && enemy.project?.trim(), grouping.by !== 'category' && enemy.category?.trim()].filter(Boolean) as string[];
     return (
-      <div key={enemy.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderTop: `1px solid ${C.border}`, background: on ? tint(C.accent, 0.06) : undefined }}>
+      <div key={enemy.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 10px', borderTop: `1px solid ${C.border}`, background: on ? tint(C.accent, 0.06) : undefined }}>
         <Checkbox size={22} checked={on} onPick={() => pickRow(enemy.id, false)} label={`Seleccionar ${enemy.name}`} />
-        <button type="button" onClick={() => openEdit(enemy)} style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 12, background: 'none', border: 'none', padding: 0, textAlign: 'left', color: 'inherit', cursor: 'pointer', fontFamily: 'inherit', minHeight: 44 }}>
+        <button type="button" onClick={() => openEdit(enemy)} style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', background: 'none', border: 'none', padding: 0, textAlign: 'left', color: 'inherit', cursor: 'pointer', fontFamily: 'inherit', minHeight: 40, gap: 10 }}>
           {enemy.imageData
-            ? <img src={enemy.imageData} alt="" style={{ width: 40, height: 40, objectFit: 'contain', borderRadius: 8, background: '#080c12', border: `2px solid ${enemy.color}`, flexShrink: 0 }} />
-            : <span style={{ width: 40, height: 40, borderRadius: 8, background: tint(enemy.color, 0.25), border: `2px solid ${enemy.color}`, flexShrink: 0 }} />}
-          <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
-            <span style={{ color: C.bright, fontWeight: 600, fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{enemy.name}</span>
+            ? <img src={enemy.imageData} alt="" style={{ width: 34, height: 34, objectFit: 'contain', borderRadius: 7, background: '#080c12', border: `2px solid ${enemy.color}`, flexShrink: 0 }} />
+            : <span style={{ width: 34, height: 34, borderRadius: 8, background: tint(enemy.color, 0.25), border: `2px solid ${enemy.color}`, flexShrink: 0 }} />}
+          <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+            <span style={{ color: C.bright, fontWeight: 600, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{enemy.name}</span>
             <span style={{ fontSize: 12, color: C.dim, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <span style={{ color: C.hpHigh }}>PV {enemy.hpMax}</span><span>XP {enemy.xp ?? 0}</span><span>{sizeLabel(enemy.sm)}</span>
               {tags.map(t => <GroupTag key={t} value={t} />)}
@@ -263,10 +264,10 @@ export default function EnemicsPage() {
   return (
     <div>
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
-        <div>
-          <h1 style={{ fontSize: 22, fontWeight: 600, color: C.bright, margin: 0, fontFamily: FONT_SERIF }}>Enemics</h1>
-          {!loading && <p style={{ fontSize: FS.sm, color: C.dim, margin: '3px 0 0' }}>{enemies.length} a la base de dades</p>}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: compact ? 12 : 24 }}>
+        <div style={compact ? { display: 'flex', alignItems: 'baseline', gap: 8 } : undefined}>
+          <h1 style={{ fontSize: compact ? 20 : 22, fontWeight: 600, color: C.bright, margin: 0, fontFamily: FONT_SERIF }}>Enemics</h1>
+          {!loading && <p style={{ fontSize: FS.sm, color: C.dim, margin: compact ? 0 : '3px 0 0' }}>{compact ? enemies.length : `${enemies.length} a la base de dades`}</p>}
         </div>
         <Button variant="primary" onClick={openCreate} disabled={!apiOk} style={{ marginLeft: 'auto' }}>
           {compact ? '+ Nou' : '+ Nou enemic'}
@@ -301,7 +302,7 @@ export default function EnemicsPage() {
 
       {/* Agrupació */}
       {!loading && enemies.length > 0 && (
-        <div style={{ marginBottom: 12 }}>
+        <div style={{ marginBottom: compact ? 8 : 12 }}>
           <EnemyGroupToolbar size="md" by={grouping.by} onBy={grouping.setBy}
             allFolded={!!groups && groups.every(g => grouping.isCollapsed(g.key))}
             onFoldAll={fold => grouping.foldAll(groups?.map(g => g.key) ?? [], fold)} />
@@ -379,13 +380,13 @@ export default function EnemicsPage() {
               const inGroup = g.items.filter(e => selected.has(e.id)).length;
               return (
                 <React.Fragment key={`g:${g.key}`}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, paddingLeft: 12, borderTop: gi === 0 ? 'none' : `1px solid ${C.border}`, background: 'rgba(255,255,255,0.025)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, paddingLeft: 10, borderTop: gi === 0 ? 'none' : `1px solid ${C.border}`, background: 'rgba(255,255,255,0.025)' }}>
                     <Checkbox size={22} checked={inGroup === g.items.length} indeterminate={inGroup > 0 && inGroup < g.items.length}
                       onPick={() => setPicked(g.items.map(e => e.id), inGroup < g.items.length)}
                       label={inGroup < g.items.length ? `Seleccionar tot el grup «${g.label}»` : `Deseleccionar el grup «${g.label}»`} />
                     <div style={{ flex: 1 }}>
                       <GroupHeader label={g.label} count={g.items.length} open={open} unnamed={!g.key}
-                        onToggle={() => grouping.toggle(g.key)} padding="13px 12px 13px 0" fontSize={14} />
+                        onToggle={() => grouping.toggle(g.key)} padding="10px 10px 10px 0" fontSize={13} />
                     </div>
                   </div>
                   {open && g.items.map(renderCard)}
@@ -551,18 +552,22 @@ export default function EnemicsPage() {
                 </select>
               </Field>
 
-              <StatBlockEditor data={modal.data} onFill={patch => setModal(m => m ? { ...m, data: { ...m.data, ...patch } } : m)} onChange={(k, v) => updateField(k, v)} />
+              <Fold title="Bloc de 5e" summary={[modal.data.cr && `VD ${modal.data.cr}`, modal.data.attacks?.length && `${modal.data.attacks.length} atacs`].filter(Boolean).join(' · ') || 'buit'}>
+                <StatBlockEditor data={modal.data} onFill={patch => setModal(m => m ? { ...m, data: { ...m.data, ...patch } } : m)} onChange={(k, v) => updateField(k, v)} />
+              </Fold>
 
-              <DefensesEditor data={modal.data} onChange={(k, v) => updateField(k, v)} />
+              <Fold title="Defenses" summary={defenseSummary(modal.data)}>
+                <DefensesEditor data={modal.data} onChange={(k, v) => updateField(k, v)} />
+              </Fold>
 
-              <Field label="Previsualització al grid">
+              {!compact && <Field label="Previsualització al grid">
                 <GridTokenPreview
                   color={modal.data.color}
                   sm={modal.data.sm}
                   imageData={modal.data.imageData ?? ''}
                   name={modal.data.name}
                 />
-              </Field>
+              </Field>}
 
               <Field label="Imatge (opcional)">
                 <ImageUpload
@@ -870,6 +875,12 @@ function drawPreviewToken(
   ctx.lineWidth = Math.max(1.5, r * 0.07);
   ctx.stroke();
   ctx.restore();
+}
+
+/** Resum curt de les defenses per a la secció plegada del mòbil («5 ft · 2 resistències»). */
+function defenseSummary(d: Omit<ApiEnemy, 'id'>): string {
+  const n = DEFENSE_ROWS.reduce((k, r) => k + (d[r.key]?.length ?? 0), 0);
+  return `${d.reachFt ?? 5} ft${n ? ` · ${n} tipus de dany` : ''}`;
 }
 
 type DefenseKey = 'resistances' | 'vulnerabilities' | 'immunities' | 'nonMagicResistances' | 'nonMagicImmunities';
