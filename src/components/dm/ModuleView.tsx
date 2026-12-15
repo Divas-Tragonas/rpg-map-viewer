@@ -28,18 +28,20 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 const preview = (t: string, n = 110) => { const s = t.replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n).trimEnd()}…` : s; };
 
 /** El mòdul actiu: tot el que cal tenir a mà mentre es juga. */
-export function ModuleView({ mod, lib, story, onGoLibrary }: {
-  mod: StoredModule | undefined; lib: ModulesData; story: StoryActions; onGoLibrary: () => void;
+export function ModuleView({ mod, lib, story, onGoLibrary, onNew }: {
+  mod: StoredModule | undefined; lib: ModulesData; story: StoryActions; onGoLibrary: () => void; onNew: () => void;
 }) {
   const [notesOpen, setNotesOpen] = useState(false);
   if (!mod) {
     return (
       <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start' }}>
+        {/* Estat buit amb una sola acció (v5.75). Importar és al botó Importar de la barra. */}
         <span style={{ color: C.text, fontSize: FS.md, lineHeight: 1.45 }}>
-          {lib.order.length ? 'Cap mòdul triat. Obre\'n un de la biblioteca per tenir-ne el disparador, els textos i els enemics a mà.'
-            : 'Encara no hi ha cap mòdul. Importa un paquet (JSON) de la pestanya Mòduls: es genera des de la pàgina de Notion.'}
+          {lib.order.length ? 'Cap mòdul obert.' : 'Encara no hi ha cap mòdul preparat.'}
         </span>
-        <Button size="md" onClick={onGoLibrary}><BookIcon size={13} /> Anar a Mòduls</Button>
+        {lib.order.length
+          ? <Button size="md" onClick={onGoLibrary}><BookIcon size={13} /> Triar-ne un</Button>
+          : <Button size="md" variant="primary" onClick={onNew}>+ Nou mòdul</Button>}
       </div>
     );
   }

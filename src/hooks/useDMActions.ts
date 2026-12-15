@@ -1288,6 +1288,46 @@ export function useDMActions(R: DMRefs, S: Setters) {
     window.open(tauler ? '/player?tauler=1' : '/player', '_blank', 'width=1280,height=720');
   }, []);
 
+  /**
+   * Lloc lliure per a un enemic nou (v5.75): el més a prop de (cx, cy) on no toca cap token.
+   * Abans tots queien exactament al centre de la vista, apilats damunt dels jugadors. Amb
+   * graella busca caselles (i, si s'imanta, el centre de la casella); sense, en anells.
+   */
+  const _freeSpot = useCallback((cx: number, cy: number, r: number): { x: number; y: number } => {
+    const bodies: { x: number; y: number; r: number }[] = [];
+    for (const p of rPlayers.current) {
+      const k = `pl_${p.id}`, at = rPos.current[k]; if (!at) continue;
+      const pr = rTokenSizeOverride.current[k] ?? 22;
+      bodies.push({ x: at.x + pr, y: at.y + pr, r: pr });
+    }
+    for (const e of rLibEnemies.current) {
+      const k = `lib_${e.id}`, at = rPos.current[k]; if (!at) continue;
+      bodies.push({ x: at.x, y: at.y, r: rTokenSizeOverride.current[k] ?? e.R ?? 22 });
+    }
+    const gs = rGridSize.current;
+    const step = gs > 0 ? gs : r * 2 + 6;
+    const snap = (x: number, y: number) => {
+      if (!(gs > 0 && rGridSnap.current)) return { x, y };
+      const gox = ((R.rGridOriginX.current % gs) + gs) % gs, goy = ((R.rGridOriginY.current % gs) + gs) % gs;
+      return { x: gox + (Math.floor((x - gox) / gs) + 0.5) * gs, y: goy + (Math.floor((y - goy) / gs) + 0.5) * gs };
+    };
+    const free = (pt: { x: number; y: number }) => bodies.every(b => Math.hypot(b.x - pt.x, b.y - pt.y) >= (b.r + r) * 0.9);
+    const c0 = snap(cx, cy);
+    if (free(c0)) return c0;
+    for (let ring = 1; ring <= 12; ring++) {
+      // Anell quadrat: primer els del mateix costat (més a prop), en ordre de distància.
+      const cands: { x: number; y: number }[] = [];
+      for (let i = -ring; i <= ring; i++) for (let j = -ring; j <= ring; j++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue;
+        cands.push(snap(c0.x + i * step, c0.y + j * step));
+      }
+      cands.sort((a, b) => Math.hypot(a.x - c0.x, a.y - c0.y) - Math.hypot(b.x - c0.x, b.y - c0.y));
+      const hit = cands.find(free);
+      if (hit) return hit;
+    }
+    return c0;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const addLibEnemy = useCallback((tmpl: EnemyTemplate) => {
     const canvas = R.canvasRef.current;
     let cx = 480, cy = 360;
@@ -1308,10 +1348,10 @@ export function useDMActions(R: DMRefs, S: Setters) {
     // passa a "Goblin 1" i el nou a "Goblin 2" (i així ascendint).
     const ns = addEnemyNumbered(rLibEnemies.current, newEn);
     rLibEnemies.current = ns; S.setLibEnemies(ns);
-    const np = { ...rPos.current, [`lib_${newEn.id}`]: { x: cx, y: cy } };
+    const np = { ...rPos.current, [`lib_${newEn.id}`]: _freeSpot(cx, cy, _libR) };
     rPos.current = np; S.setPos(np);
     _broadcastState({});
-  }, [_broadcastState]);
+  }, [_broadcastState, _freeSpot]);
 
   const addDbEnemy = useCallback((enemy: ApiEnemy) => {
     const canvas = R.canvasRef.current;
@@ -1331,10 +1371,10 @@ export function useDMActions(R: DMRefs, S: Setters) {
       ...(monsterFromApi(enemy) ? { block: monsterFromApi(enemy)! } : {}) };
     const ns = addEnemyNumbered(rLibEnemies.current, newEn);
     rLibEnemies.current = ns; S.setLibEnemies(ns);
-    const np = { ...rPos.current, [`lib_${newEn.id}`]: { x: cx, y: cy } };
+    const np = { ...rPos.current, [`lib_${newEn.id}`]: _freeSpot(cx, cy, _libR) };
     rPos.current = np; S.setPos(np);
     _broadcastState({});
-  }, [_broadcastState]);
+  }, [_broadcastState, _freeSpot]);
 
   const adjustLibEnemyHp = useCallback((id: number, delta: number, kind?: import('@/types').HitKind, by?: string) => {
     _recordTokens(`PV de ${_tokName(`lib_${id}`)}`, [`lib_${id}`], `hp:lib_${id}`);

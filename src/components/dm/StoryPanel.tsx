@@ -1,5 +1,5 @@
 'use client';
-import React from 'react';
+import React, { useState } from 'react';
 import { C, FS, RADIUS, SHADOW } from '@/constants';
 import { X } from '@/components/icons';
 import { useCompactLayout } from '@/hooks/useCompact';
@@ -46,6 +46,8 @@ export function StoryPanel({ tab, onTab, onClose, story, notify, noteFocus, onGo
   const lib = useJsonStore(modulesStore);
   const journal = useJsonStore(journalStore);
   const active = lib.active ? lib.library[lib.active] : undefined;
+  // «+ Nou mòdul» des de l'estat buit: obre la biblioteca amb el formulari ja obert.
+  const [newPending, setNewPending] = useState(false);
   return (
     <div role="dialog" aria-label="Història"
       style={{
@@ -75,8 +77,10 @@ export function StoryPanel({ tab, onTab, onClose, story, notify, noteFocus, onGo
           <X size={14} />
         </button>
       </div>
-      {tab === 'modul' && <ModuleView mod={active} lib={lib} story={story} onGoLibrary={onGoLibrary} />}
-      {tab === 'moduls' && <ModuleLibrary lib={lib} story={story} onOpened={() => onTab('modul')} />}
+      {tab === 'modul' && <ModuleView mod={active} lib={lib} story={story} onGoLibrary={onGoLibrary}
+        onNew={() => { setNewPending(true); onTab('moduls'); }} />}
+      {tab === 'moduls' && <ModuleLibrary lib={lib} story={story} onOpened={() => onTab('modul')}
+        startNew={newPending} onStartNewHandled={() => setNewPending(false)} />}
       {tab === 'diari' && <JournalView journal={journal} lib={lib} story={story} notify={notify} noteFocus={noteFocus} />}
     </div>
   );

@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.75 — Menys passos a la Biblioteca, al combat i a la Història
+- Un enemic nou de la Biblioteca va a la casella lliure més propera, no a sobre de l'anterior ni dels jugadors
+- La guia de tirada dels pop-ups d'atac i de conjur surt plegada en una línia; un clic la desplega i se'n recorda
+- Narració: l'estil (velocitat, posició, ajust…) queda plegat a «Estil» i les dreceres, a la icona ⌨ de la capçalera
+- Història sense cap mòdul: un sol botó «+ Nou mòdul». El formulari té a dalt només el que cal (títol, disparador, descripció, text per llegir i enemics) i la resta a «Més». En desar un mòdul nou, queda obert
+- Cap canvi a la API ni a les partides desades
+
 ### v5.74 — Construir sense sorpreses
 - «Afegir porta» (menú de la sala o lateral) en un mapa de caselles posa la porta pintada de la paleta, no una porta daurada que no hi casava
 - El terreny difícil entra al Desfer: cada arrossegament es desfà d'un cop

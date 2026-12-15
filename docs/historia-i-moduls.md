@@ -61,7 +61,7 @@ Un fitxer `.json` pot contenir un mòdul, una llista o `{ "modules": [...] }`.
 rebutja un mòdul sense `title`. Els errors surten sota el botó d'importar.
 
 ### Editor de mòduls (`ModuleEditor.tsx`, `saveModule`)
-Pestanya **Mòduls** → **+ Nou mòdul**, o el llapis de cada fila. El formulari té els mateixos camps que el
+Pestanya **Mòduls** → **+ Nou mòdul**, o el llapis de cada fila. Sense cap mòdul, la pestanya **Mòdul** té el mateix botó (estat buit d'una acció; obre la biblioteca amb el formulari, `newPending` a `StoryPanel`). **Dos nivells (v5.75)**: a dalt Títol, Disparador, Descripció, Text per llegir i Enemics; la resta (Tipus, Nivell, Durada, Estat, Diàlegs, Sortides, PNJ, Notes, Missions, Notion) dins de «Més» (obert en editar-ne un d'existent). Un mòdul **nou** queda obert en desar-lo (`story.open`). El formulari té els mateixos camps que el
 paquet; el que es desa passa per `parseModulePacks` (mateixa normalització que una importació) i entra a
 la biblioteca amb `saveModule(draft, editingId?)`:
 - Mòdul nou: `id` = `slugify(títol)`, amb `-2`, `-3`… si ja existeix.

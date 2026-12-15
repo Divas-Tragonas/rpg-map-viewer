@@ -108,22 +108,13 @@ export function ModuleEditor({ initial, lib, onDone }: { initial?: ModulePack; l
           <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
             <Label>Títol</Label>
             <input style={field} value={d.title} autoFocus onChange={e => set('title', e.target.value)} placeholder="Emboscada de goblins" />
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 70px 1fr', gap: 6 }}>
-              <div><Label>Tipus</Label><input style={field} value={d.kind} onChange={e => set('kind', e.target.value)} placeholder="Encontre" /></div>
-              <div><Label>Nivell</Label><input style={field} inputMode="numeric" value={d.level} onChange={e => set('level', e.target.value)} /></div>
-              <div><Label>Durada</Label><input style={field} value={d.duration} onChange={e => set('duration', e.target.value)} placeholder="30 min" /></div>
-            </div>
-            <Label>Estat</Label>
-            <select style={field} value={d.status} onChange={e => set('status', e.target.value as ModuleStatus)}>
-              {STATUS_ORDER.map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-            </select>
             <Label>Disparador (quan comença)</Label>
             <textarea style={{ ...field, resize: 'vertical' }} rows={2} value={d.trigger} onChange={e => set('trigger', e.target.value)} />
-            <Label>Escena (una frase per línia)</Label>
+            <Label>Descripció</Label>
             <textarea style={{ ...field, resize: 'vertical' }} rows={3} value={d.scene} onChange={e => set('scene', e.target.value)} />
           </div>
 
-          <Section title="Text per llegir" addLabel="Text" hint="El que es llegeix en veu alta. «Llegir» el deixa a l'Escena i tu el mostres als jugadors."
+          <Section title="Text per llegir" addLabel="Text" hint="El que es llegeix en veu alta."
             onAdd={() => add('readAloud', { id: '', label: `Text ${d.readAloud.length + 1}`, text: '' })}>
             {d.readAloud.map((r, i) => (
               <Row key={i} label="Treure el text" onRemove={() => del('readAloud', i)}>
@@ -133,7 +124,7 @@ export function ModuleEditor({ initial, lib, onDone }: { initial?: ModulePack; l
             ))}
           </Section>
 
-          <Section title="Enemics" addLabel="Enemic" hint="«Col·locar» els deixa al centre de la vista. Tria una criatura de la llista o escriu-ne el nom (llavors, posa-hi PV i XP)."
+          <Section title="Enemics" addLabel="Enemic" hint="Tria una criatura o escriu-ne el nom."
             onAdd={() => add('foes', { creature: '', count: '1', name: '', hp: '', xp: '' })}>
             <datalist id="module-creatures">{creatures.map(c => <option key={c} value={c} />)}</datalist>
             {d.foes.map((f, i) => (
@@ -151,7 +142,22 @@ export function ModuleEditor({ initial, lib, onDone }: { initial?: ModulePack; l
             ))}
           </Section>
 
-          <Section title="Diàlegs" addLabel="Diàleg" hint="Format teatre, una rèplica per línia: «Nom: text». El nom ha de coincidir amb un token de l'escena."
+          {/* Segon nivell (v5.75): el que no cal per crear un mòdul ràpid. */}
+          <details open={!!initial} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <summary style={{ cursor: 'pointer', fontSize: FS.sm, fontWeight: 600, color: C.dim }}>Més (tipus, diàlegs, sortides, PNJ, notes)</summary>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 10 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 70px 1fr', gap: 6 }}>
+              <div><Label>Tipus</Label><input style={field} value={d.kind} onChange={e => set('kind', e.target.value)} placeholder="Encontre" /></div>
+              <div><Label>Nivell</Label><input style={field} inputMode="numeric" value={d.level} onChange={e => set('level', e.target.value)} /></div>
+              <div><Label>Durada</Label><input style={field} value={d.duration} onChange={e => set('duration', e.target.value)} placeholder="30 min" /></div>
+            </div>
+            <Label>Estat</Label>
+            <select style={field} value={d.status} onChange={e => set('status', e.target.value as ModuleStatus)}>
+              {STATUS_ORDER.map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+            </select>
+          </div>
+          <Section title="Diàlegs" addLabel="Diàleg" hint="Una rèplica per línia: «Nom: text»."
             onAdd={() => add('dialogs', { id: '', title: `Diàleg ${d.dialogs.length + 1}`, script: '' })}>
             {d.dialogs.map((g, i) => (
               <Row key={i} label="Treure el diàleg" onRemove={() => del('dialogs', i)}>
@@ -162,7 +168,7 @@ export function ModuleEditor({ initial, lib, onDone }: { initial?: ModulePack; l
             ))}
           </Section>
 
-          <Section title="Sortides" addLabel="Sortida" hint="Cap a on pot anar la història. «Anar-hi» marca aquest mòdul com a jugat i obre el de destí."
+          <Section title="Sortides" addLabel="Sortida" hint="Cap a on pot anar la història."
             onAdd={() => add('exits', { id: '', label: '', text: '', to: '' })}>
             {d.exits.map((x, i) => (
               <Row key={i} label="Treure la sortida" onRemove={() => del('exits', i)}>
@@ -194,6 +200,8 @@ export function ModuleEditor({ initial, lib, onDone }: { initial?: ModulePack; l
             <Label>Enllaç a Notion (opcional)</Label>
             <input style={field} value={d.notionUrl} onChange={e => set('notionUrl', e.target.value)} />
           </div>
+            </div>
+          </details>
         </div>
       </ScrollArea>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 10, borderTop: `1px solid ${C.border}` }}>

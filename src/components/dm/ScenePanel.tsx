@@ -4,6 +4,7 @@ import { C, FS, RADIUS, FONT_SERIF } from '@/constants';
 import { ImageIcon, CheckIcon, PlayIcon } from '@/components/icons';
 import { SceneStage } from '@/components/scene/SceneStage';
 import { speedLabel, smoothLabel } from '@/lib/textreveal';
+import { useStoredFlag } from '@/hooks/useStoredFlag';
 import type { SceneShowApi, SceneMedia } from '@/hooks/useSceneShow';
 import { textZoneBand, zoneAt, type SceneOpts, type SceneZone } from '@/lib/scene';
 
@@ -199,6 +200,8 @@ export function ScenePanel({ sc, header, width, onFileDropped }: {
     sc.addFiles(e.dataTransfer.files);
   };
 
+  // L'estil (velocitat, posició, ajust…) és d'ús ocasional: plegat darrere «Estil» (v5.75).
+  const [styleOpen, setStyleOpen] = useStoredFlag('rpg_scene_style_open', false);
   const canShow = hasMedia || sc.text.trim().length > 0;
   const [bandA, bandB] = textZoneBand(o.place);
   const imageHint = !n ? 'Clic: afegir imatges' : sc.cur < n - 1 ? `Clic: imatge següent · ${sc.cur + 1}/${n}` : sc.loop ? `Clic: tornar a la primera · ${n}/${n}` : `Última imatge · ${n}/${n}`;
@@ -219,7 +222,13 @@ export function ScenePanel({ sc, header, width, onFileDropped }: {
       {/* Columna central: si falta alçada, s'encongeix la caixa de text (no surt scroll). */}
       <div style={{ overflowY: 'auto', minHeight: 0, flex: '1 1 auto', display: 'flex', flexDirection: 'column' }}>
         {/* ── Configuració: dos grups (Text · Imatge) en una graella de tres columnes ── */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '7px 12px 8px', borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '5px 12px', borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
+          <button type="button" onClick={() => setStyleOpen(!styleOpen)} aria-expanded={styleOpen}
+            style={{ border: 'none', background: 'transparent', color: styleOpen ? C.accent : C.dim, cursor: 'pointer', fontSize: FS.sm, fontWeight: 600, padding: '2px 0', display: 'flex', alignItems: 'center', gap: 5 }}>
+            <span style={{ fontSize: FS.xs }}>{styleOpen ? '▾' : '▸'}</span> Estil
+          </button>
+        </div>
+        {styleOpen && <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '7px 12px 8px', borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
           <Group title="Text">
             <Cell label="Velocitat" value={speedLabel(sc.speed)}>
               <input type="range" min={1} max={100} value={sc.speed} onChange={e => sc.setSpeed(+e.target.value)} aria-label="Velocitat" style={{ width: '100%', margin: 0, accentColor: C.accent }} />
@@ -257,7 +266,7 @@ export function ScenePanel({ sc, header, width, onFileDropped }: {
               <Btn onClick={sc.clearSlides} disabled={!n} title="Treure totes les imatges: el text passa a pantalla completa">Buida</Btn>
             </Cell>
           </Group>
-        </div>
+        </div>}
 
         {/* ── Escenari: bloc de la imatge + bloc del text ── */}
         <div
@@ -314,7 +323,7 @@ export function ScenePanel({ sc, header, width, onFileDropped }: {
             )}
             {!hasMedia && !sc.text.trim() && (
               <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', color: 'rgba(255,255,255,0.32)', fontSize: FS.sm, lineHeight: 1.6, pointerEvents: 'none', padding: 20 }}>
-                Arrossega aquí una o més imatges o vídeos de fons<br />i escriu el text a sota.<br />Sense imatge, el text surt a pantalla completa.
+                Arrossega imatges aquí o escriu el text a sota
               </div>
             )}
             {/* Progrés del text: una línia a la vora de baix de l'escenari */}

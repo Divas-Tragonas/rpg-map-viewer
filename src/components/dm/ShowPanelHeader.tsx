@@ -41,7 +41,8 @@ export function ShowPanelHeader({ tab, onTab, sceneActive = false, dialogActive 
         ))}
       </div>
       <span style={{ flex: 1, minWidth: 8 }} />
-      <span style={{ color: C.dim, fontSize: FS.xs, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{hint}</span>
+      {/* Les dreceres, al `title` (abans una línia tallada amb «…» a la capçalera). */}
+      <span title={hint} style={{ color: C.dim, fontSize: FS.xs, cursor: 'help', padding: '0 4px' }}>⌨</span>
       <button onClick={onClose} aria-label="Tancar el panell" title="Tancar"
         style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.dim, fontSize: FS.xl, lineHeight: 1, padding: '0 6px', marginLeft: 4 }}>×</button>
     </div>

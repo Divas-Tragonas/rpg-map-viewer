@@ -1,5 +1,5 @@
 'use client';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { C, FS, RADIUS, tint } from '@/constants';
 import { Button } from '@/components/ui/Button';
 import { ScrollArea } from '@/components/ui/ScrollArea';
@@ -22,13 +22,16 @@ const field: React.CSSProperties = {
 const statusColor = (s: ModuleStatus) => (s === 'en-joc' ? C.accent : s === 'jugat' ? C.ok : C.dim);
 
 /** La biblioteca de mòduls: importar paquets (fitxer o text enganxat), triar-ne un i canviar-ne l'estat. */
-export function ModuleLibrary({ lib, story, onOpened }: { lib: ModulesData; story: StoryActions; onOpened: () => void }) {
+export function ModuleLibrary({ lib, story, onOpened, startNew = false, onStartNewHandled }: {
+  lib: ModulesData; story: StoryActions; onOpened: () => void; startNew?: boolean; onStartNewHandled?: () => void;
+}) {
   const [paste, setPaste] = useState(false);
   const [text, setText] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   /** `'new'` = mòdul nou; un `id` = editar aquell mòdul; null = veure la llista. */
-  const [editing, setEditing] = useState<string | 'new' | null>(null);
+  const [editing, setEditing] = useState<string | 'new' | null>(() => (startNew ? 'new' : null));
+  useEffect(() => { if (startNew) onStartNewHandled?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = (source: string) => {
     const r = importModules(source);
@@ -43,7 +46,11 @@ export function ModuleLibrary({ lib, story, onOpened }: { lib: ModulesData; stor
   const mods = sortedModules(lib);
   if (editing) {
     const initial = editing === 'new' ? undefined : lib.library[editing]?.pack;
-    return <ModuleEditor key={editing} initial={initial} lib={lib} onDone={() => setEditing(null)} />;
+    // Un mòdul nou, en desar-lo, queda obert (abans tornava a la llista i calia obrir-lo).
+    return <ModuleEditor key={editing} initial={initial} lib={lib} onDone={savedId => {
+      setEditing(null);
+      if (editing === 'new' && savedId) { story.open(savedId); onOpened(); }
+    }} />;
   }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
@@ -67,7 +74,7 @@ export function ModuleLibrary({ lib, story, onOpened }: { lib: ModulesData; stor
 
       {mods.length === 0 ? (
         <div style={{ padding: 16, fontSize: FS.sm, color: C.dim, lineHeight: 1.5 }}>
-          Cap mòdul encara. Crea un mòdul amb «Nou mòdul» o importa’n un fitxer amb «Importar», a la barra de dalt.
+          Cap mòdul encara.
         </div>
       ) : (
         <ScrollArea style={{ flex: 1, minHeight: 0 }}>
