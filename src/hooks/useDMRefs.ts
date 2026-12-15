@@ -44,6 +44,8 @@ export function useDMRefs() {
   // Terreny difícil: caselles "col,fila" (immutable: una llista nova a cada canvi, perquè el STATE ho detecti)
   const rDifficult      = useRef<readonly string[]>([]);
   const rTerrainDrag    = useRef<{ erase: boolean } | null>(null);
+  // Mòbil: el dit no té botó dret; l'interruptor «Esborrar» del panell del terreny en fa les vegades.
+  const rTerrainErase   = useRef(false);
   // Atac triat al menú d'un token, esperant l'objectiu (`aimAttack`).
   const rAttackPending  = useRef<import('@/types').AttackPending | null>(null);
   // Moviment forçat triat al menú d'un token (v5.44): el ratolí tria la direcció, el clic l'aplica.
@@ -263,7 +265,7 @@ export function useDMRefs() {
     stageRef, canvasRef, mediaRef,
     rPos, rZoom, rPlayers, rLibEnemies, rDrawTool, rDrawColor, rDrawSize,
     rConditions, rPaintedZones, rContextMenu, rDefeated,
-    rWalls, rRooms, rDoors, rLights, rDifficult, rTerrainDrag, rAttackPending, rForcedPending, rTimedEffects, rDmMode, rLightSelected, rNewLightRadiusFt, rLightDrag, rDoorPlacement, rDoorPreview, rHoveredDoorId, rWallPenLast, rWallChain, rWallCursor, rWallVertexHover, rWallVertexDrag, rHoveredRoomId, roomRevealAnimRef,
+    rWalls, rRooms, rDoors, rLights, rDifficult, rTerrainDrag, rTerrainErase, rAttackPending, rForcedPending, rTimedEffects, rDmMode, rLightSelected, rNewLightRadiusFt, rLightDrag, rDoorPlacement, rDoorPreview, rHoveredDoorId, rWallPenLast, rWallChain, rWallCursor, rWallVertexHover, rWallVertexDrag, rHoveredRoomId, roomRevealAnimRef,
     rGridVisible, rGridSize, rGridSnap, rGridAutoSize, rTokenSizeOverride, rGridLineWidth,
     rGridOriginX, rGridOriginY, rGridCalibrating, rEnemyHighlight, rHighlightLocked,
     rSelectedToken, rMultiSelected, rTokenGroups, rGroupNames, rGroupSeq, rTurn, rUndo, rTurnGen, rUndoGesture, rAutosaveDirty, rAreaSelectMode, rAreaSelectRect, groupDragRef, pendingDeselectRef, rHighlightAlpha, rGridDmAlpha, rBgDmOpacity, rActiveSpells, rMapSize,

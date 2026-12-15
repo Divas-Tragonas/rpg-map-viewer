@@ -6,6 +6,7 @@ import { useCompactLayout } from '@/hooks/useCompact';
 import { GridPanel } from '@/components/dm/GridPanel';
 import { Button } from '@/components/ui/Button';
 import { HoverTip } from '@/components/ui/HoverTip';
+import { Sheet } from '@/components/ui/Sheet';
 import type { DrawTool, PaintedZone, TokenSizeMap } from '@/types';
 import type { SyncSocket } from '@/lib/ws';
 import type { DMMode } from '@/lib/dm-mode';
@@ -70,6 +71,12 @@ interface Props {
   /** Tipus de màgia de l'eina Màgies (v5.88): 'auto' = el gest decideix. */
   spellKind: SpellKind;
   onSetSpellKind: (k: SpellKind) => void;
+  /** Mòbil (sense Esc ni retrocés): acabar el traç de paret (o la porta a mig posar) i treure l'última paret. */
+  onWallFinish?: () => void;
+  onWallUndo?: () => void;
+  /** Mòbil (sense botó dret): el dit esborra el terreny difícil en lloc de pintar-lo. */
+  terrainErase?: boolean;
+  onSetTerrainErase?: (v: boolean) => void;
 }
 
 interface ToolDef {
@@ -148,7 +155,7 @@ function ToolButton({ id, hover, setHover, onClick, active, disabled, style, tip
     <div style={{ position: 'relative', display: 'flex' }}
       onMouseEnter={() => setHover(() => id)}
       onMouseLeave={() => setHover(h => (h === id ? null : h))}>
-      <button onClick={onClick} disabled={disabled}
+      <button onClick={onClick} disabled={disabled} aria-label={tip.title} aria-pressed={active}
         style={{
           ...btnBase,
           // Una sola manera de dir «actiu» per a totes les eines: el daurat. Abans cada eina
@@ -172,6 +179,7 @@ export function FloatingToolbar({
   onSetDrawTool, onClearDraw, onClearPaintedZones, bcRef, wsRef,
   lightRadiusFt, lightSelected, onSetLightRadius,
   areaSelectMode, onToggleAreaSelect, grid, disabled, pixel, tilesAvailable, tilePanel, spellKind, onSetSpellKind,
+  onWallFinish, onWallUndo, terrainErase, onSetTerrainErase,
 }: Props) {
   const [gridOpen, setGridOpen] = React.useState(false);
   // Botó sobre el qual hi ha el cursor: en surt la finestreta d'explicació enganxada a la dreta.
@@ -188,6 +196,16 @@ export function FloatingToolbar({
   const showTiles = drawTool === 'tiles' && !!tilePanel;
   // El panell de la graella només existeix a Preparar (la visibilitat, al menú Vista).
   const showGrid = prep && gridOpen;
+  // Mòbil: les accions que a l'escriptori són tecles o el botó dret (Esc i retrocés a les parets,
+  // clic dret al terreny), com a botons. A l'escriptori no surten.
+  const showWallBar = compact && drawTool === 'wall';
+  const showTerrainBar = compact && drawTool === 'terrain';
+  // Dins de Construir (Píxel), les parets de segment i el terreny no tenen paleta: un botó hi torna.
+  const backToTiles = pixel && tilesAvailable && prep ? () => onSetDrawTool(() => 'tiles') : undefined;
+  // Mòbil, Preparar: els panells van a baix de tot, a l'amplada de la pantalla (full inferior), i
+  // no sota la barra: la paleta de Construir hi tapava tot el mapa i no s'hi podia pintar.
+  // Jugant els panells (Dibuix, Màgies) són petits i es queden a dalt: a baix hi ha la barra de torns.
+  const sheet = compact && prep;
 
   // Tornar a clicar l'eina activa la deixa (torna a la selecció). Dibuix compta com a activa
   // amb la ploma o amb la goma: el seu botó encén la ploma.
@@ -206,6 +224,7 @@ export function FloatingToolbar({
   });
 
   const hoverProps = { hover, setHover, noTip: compact };
+  const panels = renderPanels();
   const sep = compact ? { width: 1, alignSelf: 'stretch' as const, background: C.border, margin: '2px 2px' } : { height: 1, background: C.border, margin: '2px 2px' };
 
   // pointerEvents 'none' al contenidor perquè el seu box (columna + gap + espai buit
@@ -215,6 +234,7 @@ export function FloatingToolbar({
   return (
     // zIndex per sobre de la barra de torns (12): les finestretes i els panells de la barra
     // d'eines s'obren cap a la dreta, a la mateixa alçada, i quedaven tapats per la barra de torns.
+    <>
     <div style={compact
       ? { position: 'absolute', top: 56, left: 'max(12px, env(safe-area-inset-left))', zIndex: 13, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8, pointerEvents: 'none', maxWidth: 'calc(100% - 24px)' }
       : { position: 'absolute', bottom: 12, left: 12, zIndex: 13, display: 'flex', alignItems: 'flex-end', gap: 8, pointerEvents: 'none' }}>
@@ -261,12 +281,43 @@ export function FloatingToolbar({
         </fieldset>
       </div>
 
-      {!disabled && (showDrawFlyout || showGrid || showTiles) && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, ...(compact ? { maxWidth: '100%', maxHeight: 'calc(100dvh - 260px)', overflowY: 'auto', pointerEvents: 'auto' } : {}) }}>
+      {!sheet && panels}
+    </div>
+    {/* Sense vel (`modal={false}`): el mapa de sota es continua tocant mentre el full és obert. */}
+    {sheet && panels && (
+      <Sheet modal={false} maxHeight="55dvh" onClose={() => { if (showGrid) setGridOpen(false); else onSetDrawTool(() => 'none'); }}>
+        {panels}
+      </Sheet>
+    )}
+    </>
+  );
+
+  function renderPanels() {
+    if (disabled || !(showDrawFlyout || showGrid || showTiles || showWallBar || showTerrainBar)) return null;
+    return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, ...(sheet ? { padding: '0 8px 8px' } : compact ? { maxWidth: '100%', maxHeight: 'calc(100dvh - 260px)', overflowY: 'auto', pointerEvents: 'auto' } : {}) }}>
           {showTiles && tilePanel}
           {showGrid && <GridPanel {...grid} />}
+          {showWallBar && (
+            <ActionBar>
+              {onWallFinish && <Button size="sm" onClick={onWallFinish} style={touchBtn} title="Acaba el traç de paret (Esc)">Acabar el traç</Button>}
+              {onWallUndo && <Button size="sm" onClick={onWallUndo} style={touchBtn} title="Treu l'última paret (retrocés)">Treure l&apos;última</Button>}
+              {backToTiles && <Button size="sm" variant="ghost" onClick={backToTiles} style={touchBtn}>Paleta</Button>}
+            </ActionBar>
+          )}
+          {showTerrainBar && (
+            <ActionBar>
+              <div role="radiogroup" aria-label="Terreny difícil" style={{ display: 'flex', gap: 4, flex: 2 }}>
+                {([[false, 'Pintar', <PenLine key="p" size={13} />], [true, 'Esborrar', <Eraser key="e" size={13} />]] as const).map(([v, label, icon]) => (
+                  <Button key={label} size="sm" role="radio" aria-checked={!!terrainErase === v} active={!!terrainErase === v}
+                    onClick={() => onSetTerrainErase?.(v)} style={{ ...touchBtn, gap: 5 }}>{icon} {label}</Button>
+                ))}
+              </div>
+              {backToTiles && <Button size="sm" variant="ghost" onClick={backToTiles} style={touchBtn}>Paleta</Button>}
+            </ActionBar>
+          )}
           {showDrawFlyout && (
-            <div style={{ padding: '8px 10px', borderRadius: RADIUS.lg, background: C.float, border: `1px solid ${C.border}`, boxShadow: '0 4px 16px rgba(0,0,0,0.5)', minWidth: 150, pointerEvents: 'auto' }}>
+            <div style={sheet ? { padding: '4px 2px' } : { padding: '8px 10px', borderRadius: RADIUS.lg, background: C.float, border: `1px solid ${C.border}`, boxShadow: '0 4px 16px rgba(0,0,0,0.5)', minWidth: 150, pointerEvents: 'auto' }}>
               {drawing && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: compact ? 'min(236px, calc(100vw - 48px))' : 236 }}>
                   <div role="radiogroup" aria-label="Ploma o goma" style={{ display: 'flex', gap: 4 }}>
@@ -325,7 +376,17 @@ export function FloatingToolbar({
             </div>
           )}
         </div>
-      )}
+    );
+  }
+}
+
+/** Fila de botons grans per al dit (accions que a l'escriptori són tecles). */
+const touchBtn: React.CSSProperties = { flex: 1, height: 36 };
+function ActionBar({ children }: { children: React.ReactNode }) {
+  // Només surt al mòbil, dins del full inferior: sense marc propi.
+  return (
+    <div style={{ display: 'flex', gap: 6, padding: '2px 0' }}>
+      {children}
     </div>
   );
 }

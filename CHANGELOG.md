@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.99 — Eines i construcció adaptades al mòbil
+- Al mòbil, els panells de Preparar (paleta de Construir, Graella, Llums) surten al full inferior, a tota l'amplada: abans la paleta tapava tot el mapa d'un iPhone dret i no s'hi podia pintar
+- La paleta de Construir es plega sola en triar una peça: queda la fila Pintar · Goma · Moure · Girar i la peça triada (tocar-la la torna a obrir); peces de 44 px, pestanyes en una fila que llisca
+- Parets amb el dit: botons «Acabar el traç» i «Treure l'última» (eren Esc i retrocés); terreny difícil amb «Pintar · Esborrar» (era el clic dret); i «Paleta» per tornar a Construir
+- Graella: botons −/+ de 36 px al mòbil; els botons de la barra d'eines diuen el seu nom als lectors de pantalla
+
 ### v5.98 — Aventura, Narració i criatures adaptades al mòbil
 - Al mòbil només hi ha un panell obert alhora: obrir Mostrar (també des de «Llegir» d'un moment) tanca l'Aventura i les accions, i a l'inrevés (abans quedaven l'un sobre l'altre)
 - L'Aventura ja no queda per sota del botó «Iniciar combat»; pestanyes i ✕ més grans, i les icones d'editar, eliminar i esborrar del diari, de les escenes i dels moments es poden tocar amb el dit

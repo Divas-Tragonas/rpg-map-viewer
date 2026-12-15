@@ -289,7 +289,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
       e.preventDefault();
       if (R.rGridSize.current <= 0) { S.notify('El terreny difícil va per caselles: primer cal configurar la graella.', 'warn'); return; }
       const { mx: tmx, my: tmy } = mc(e);
-      const erase = e.button === 2;
+      const erase = e.button === 2 || R.rTerrainErase.current;
       R.rTerrainDrag.current = { erase };
       S.beginTerrainGesture?.();
       if (paintTerrainAt(R, tmx, tmy, erase)) _broadcastState({});

@@ -7,7 +7,8 @@ import { useSpritePack } from '@/hooks/useSpritePack';
 import { FLOORS, WATERS, WALL_SETS, DECOR, OBJECT_KEYS, LOOT_KEYS, OBJECTS, PACK_OBJECT_GROUPS, objectDef, wallPiece } from '@/lib/tilemap/palette';
 import { tileThumb, worldTiles } from '@/lib/tilemap/render';
 import type { TileBrush } from '@/lib/tilemap/editor';
-import { Move, RedoIcon, Eraser, PenLine } from '@/components/icons';
+import { Move, RedoIcon, Eraser, PenLine, ChevronDown } from '@/components/icons';
+import { useCompactLayout } from '@/hooks/useCompact';
 
 // v5.87: de 8 pestanyes a 5 (Sales amb les parets i la porta; Terra i aigua; Objectes amb el botí).
 type Tab = 'sala' | 'terra' | 'objectes' | 'decorat' | 'mon';
@@ -25,13 +26,15 @@ interface Props {
 
 /** Una peça de la paleta (miniatura del full, a pixel art). */
 function Swatch({ thumb, label, active, onClick }: { thumb: string | null; label: string; active: boolean; onClick: () => void }) {
+  // Al dit, 44 px (la mida mínima de toc d'Apple): set per fila a l'amplada d'un iPhone.
+  const big = useCompactLayout();
   return (
     <button onClick={onClick} title={label} aria-label={label} aria-pressed={active}
       style={{
-        width: 40, height: 40, padding: 3, borderRadius: RADIUS.sm, cursor: 'pointer', flexShrink: 0,
+        width: big ? 44 : 40, height: big ? 44 : 40, padding: big ? 4 : 3, borderRadius: RADIUS.sm, cursor: 'pointer', flexShrink: 0,
         border: `1px solid ${active ? C.accent : C.border}`, background: active ? tint(C.accent, 0.14) : C.dark,
       }}>
-      {thumb && <img src={thumb} alt="" style={{ width: 32, height: 32, imageRendering: 'pixelated', display: 'block' }} />}
+      {thumb && <img src={thumb} alt="" style={{ width: '100%', height: '100%', imageRendering: 'pixelated', display: 'block' }} />}
     </button>
   );
 }
@@ -40,7 +43,7 @@ function Swatch({ thumb, label, active, onClick }: { thumb: string | null; label
  * Fila fixa de la paleta (v5.87), com les eines de Tiled o Photoshop: **Pintar** (la peça triada),
  * **Goma**, **Moure** (un objecte ja posat, fora de la graella) i **Girar** (90° el de sota).
  */
-function ModeBar({ brush, onBrush, lastPaint }: { brush: TileBrush; onBrush: (b: TileBrush) => void; lastPaint: TileBrush }) {
+function ModeBar({ brush, onBrush, lastPaint, big }: { brush: TileBrush; onBrush: (b: TileBrush) => void; lastPaint: TileBrush; big?: boolean }) {
   const modes: [TileBrush['kind'] | 'paint', string, React.ReactNode, () => void][] = [
     ['paint', 'Pintar', <PenLine key="p" size={13} />, () => onBrush(lastPaint)],
     ['erase', 'Goma', <Eraser key="e" size={13} />, () => onBrush({ kind: 'erase' })],
@@ -49,17 +52,31 @@ function ModeBar({ brush, onBrush, lastPaint }: { brush: TileBrush; onBrush: (b:
   ];
   const cur = brush.kind === 'erase' || brush.kind === 'move' || brush.kind === 'rotate' ? brush.kind : 'paint';
   return (
-    <div role="radiogroup" aria-label="Què fa el clic" style={{ display: 'flex', gap: 2, padding: 2, margin: '6px 6px 0', borderRadius: RADIUS.md, background: C.dark, border: `1px solid ${C.border}` }}>
+    <div role="radiogroup" aria-label="Què fa el clic" style={{ flex: 1, display: 'flex', gap: 2, padding: 2, margin: big ? 0 : '6px 6px 0', borderRadius: RADIUS.md, background: C.dark, border: `1px solid ${C.border}` }}>
       {modes.map(([id, label, icon, run]) => (
         <button key={id} role="radio" aria-checked={cur === id} onClick={run}
           title={id === 'rotate' ? 'Girar 90° (R)' : id === 'move' ? 'Maj: a la casella' : undefined}
-          style={{ flex: 1, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, border: 'none', borderRadius: RADIUS.sm, cursor: 'pointer',
+          style={{ flex: 1, height: big ? 36 : 26, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, border: 'none', borderRadius: RADIUS.sm, cursor: 'pointer',
             background: cur === id ? tint(C.accent, 0.18) : 'transparent', color: cur === id ? C.bright : C.dim, fontSize: FS.sm, fontWeight: 600, fontFamily: 'inherit' }}>
           {icon}{label}
         </button>
       ))}
     </div>
   );
+}
+
+/** Miniatura i nom de la peça amb què es pinta (la fila plegada de la paleta al mòbil). */
+function brushThumb(b: TileBrush): { thumb: string | null; label: string } {
+  switch (b.kind) {
+    case 'room': { const f = FLOORS.find(x => x.id === b.floor); return { thumb: f ? tileThumb(f.tiles[0]) : null, label: `Sala · ${f?.label ?? ''}` }; }
+    case 'floor': { const f = FLOORS.find(x => x.id === b.floor); return { thumb: f ? tileThumb(f.tiles[0]) : null, label: f?.label ?? 'Terra' }; }
+    case 'water': { const w = WATERS.find(x => x.id === b.water); return { thumb: w ? tileThumb(w.base) : null, label: w?.label ?? 'Aigua' }; }
+    case 'wall': { const w = WALL_SETS.find(x => x.id === b.wall); return { thumb: w ? tileThumb(wallPiece(w, 1, 2)) : null, label: `Paret · ${w?.label ?? ''}` }; }
+    case 'object': return { thumb: tileThumb(b.key), label: objectDef(b.key)?.label ?? b.key };
+    case 'decor': case 'world': return { thumb: tileThumb(b.tile), label: 'Decorat' };
+    case 'door': return { thumb: null, label: 'Porta' };
+    default: return { thumb: null, label: '' };
+  }
 }
 
 const Grid = ({ children }: { children: React.ReactNode }) => (
@@ -96,6 +113,12 @@ const Label = ({ children }: { children: React.ReactNode }) => (
  */
 export function TilePalette({ brush, onBrush, onTool }: Props) {
   const pack = useSpritePack();
+  // Mòbil (v5.97): la paleta va al full inferior i es plega sola en triar una peça, perquè es
+  // vegi el mapa per pintar-hi. Plegada només queda la fila Pintar · Goma · Moure · Girar i la
+  // peça triada (tocar-la la torna a obrir). Abans tapava tot el mapa d'un iPhone dret.
+  const compact = useCompactLayout();
+  const [open, setOpen] = useState(true);
+  const folded = compact && !open;
   const [tab, setTab] = useState<Tab>('sala');
   const [q, setQ] = useState('');
   // Terra i paret triats per a l'eina Sala (es recorden encara que es pinti amb un altre pinzell).
@@ -108,7 +131,10 @@ export function TilePalette({ brush, onBrush, onTool }: Props) {
   const world = useMemo(() => (ready && tab === 'mon' ? worldTiles() : []), [ready, tab]);
 
   const is = (b: TileBrush) => JSON.stringify(b) === JSON.stringify(brush);
-  const pick = (b: TileBrush) => { setLastPaint(b); onBrush(b); };
+  // `keep`: la tria no plega la paleta al mòbil (el tipus de pinzell, o la paret d'una sala, que
+  // encara demana el terra).
+  const pick = (b: TileBrush, keep = false) => { setLastPaint(b); onBrush(b); if (!keep) setOpen(false); };
+  const cur = brushThumb(brush.kind === 'erase' || brush.kind === 'move' || brush.kind === 'rotate' ? lastPaint : brush);
 
   // Cerca: totes les peces amb nom (terres, aigües, parets, objectes, botí, paquets, decorat).
   const found = useMemo(() => {
@@ -127,15 +153,30 @@ export function TilePalette({ brush, onBrush, onTool }: Props) {
   }, [q, ready]);
 
   return (
-    <div style={{ width: 312, borderRadius: RADIUS.lg, background: C.float, border: `1px solid ${C.border}`, boxShadow: SHADOW.float, pointerEvents: 'auto', display: 'flex', flexDirection: 'column', maxHeight: 'min(560px, calc(100vh - 140px))' }}>
-      <ModeBar brush={brush} onBrush={onBrush} lastPaint={lastPaint} />
+    <div style={compact
+      ? { width: '100%', display: 'flex', flexDirection: 'column', pointerEvents: 'auto' }
+      : { width: 312, borderRadius: RADIUS.lg, background: C.float, border: `1px solid ${C.border}`, boxShadow: SHADOW.float, pointerEvents: 'auto', display: 'flex', flexDirection: 'column', maxHeight: 'min(560px, calc(100vh - 140px))' }}>
+      {compact ? (
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <button onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label={open ? 'Plegar la paleta' : `Canviar la peça (${cur.label})`} title={cur.label}
+            style={{ height: 40, display: 'flex', alignItems: 'center', gap: 4, padding: '0 6px 0 3px', borderRadius: RADIUS.md, cursor: 'pointer', flexShrink: 0,
+              border: `1px solid ${open ? C.border : C.accent}`, background: C.dark, color: C.dim }}>
+            <span style={{ width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: FS.xs, color: C.text }}>
+              {cur.thumb ? <img src={cur.thumb} alt="" style={{ width: 32, height: 32, imageRendering: 'pixelated', display: 'block' }} /> : cur.label.slice(0, 5)}
+            </span>
+            <ChevronDown size={14} style={{ transform: open ? 'none' : 'rotate(180deg)', transition: 'transform .15s' }} />
+          </button>
+          <ModeBar brush={brush} onBrush={b => { onBrush(b); setOpen(false); }} lastPaint={lastPaint} big />
+        </div>
+      ) : <ModeBar brush={brush} onBrush={onBrush} lastPaint={lastPaint} />}
+      {!folded && <>
       <input value={q} onChange={e => setQ(e.target.value)} placeholder="Cercar (cofre, torxa, aigua…)" aria-label="Cercar una peça"
         onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') setQ(''); }}
-        style={{ margin: '6px 6px 0', height: 28, padding: '0 8px', borderRadius: RADIUS.sm, border: `1px solid ${C.border}`, background: C.bg, color: C.bright, fontSize: FS.sm, outline: 'none', fontFamily: 'inherit' }} />
+        style={{ margin: compact ? '8px 0 0' : '6px 6px 0', height: compact ? 36 : 28, padding: '0 8px', borderRadius: RADIUS.sm, border: `1px solid ${C.border}`, background: C.bg, color: C.bright, fontSize: FS.sm, outline: 'none', fontFamily: 'inherit' }} />
       {!found && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 2, padding: 6, borderBottom: `1px solid ${C.border}` }}>
+        <div style={{ display: 'flex', flexWrap: compact ? 'nowrap' : 'wrap', overflowX: compact ? 'auto' : undefined, gap: 2, padding: compact ? '6px 0' : 6, borderBottom: `1px solid ${C.border}` }}>
           {TABS.map(([id, label]) => (
-            <Button key={id} size="sm" active={tab === id} variant="ghost" onClick={() => setTab(id)} style={{ height: 24, padding: '0 7px' }}>{label}</Button>
+            <Button key={id} size="sm" active={tab === id} variant="ghost" onClick={() => setTab(id)} style={{ height: compact ? 32 : 24, padding: '0 7px', flexShrink: 0 }}>{label}</Button>
           ))}
         </div>
       )}
@@ -144,8 +185,8 @@ export function TilePalette({ brush, onBrush, onTool }: Props) {
           Cal el paquet de sprites. Carrega&apos;l a la pestanya <b style={{ color: C.text }}>Mapa</b> del lateral.
         </div>
       ) : (
-        <ScrollArea style={{ flex: 1, minHeight: 0 }}>
-          <div style={{ padding: '4px 10px 10px' }}>
+        <ScrollArea style={compact ? { maxHeight: '30dvh' } : { flex: 1, minHeight: 0 }}>
+          <div style={{ padding: compact ? '0 0 8px' : '4px 10px 10px' }}>
             {found && (
               <>
                 <Label>{found.length ? `${found.length}${found.length === 120 ? '+' : ''} peces` : 'Cap peça'}</Label>
@@ -155,18 +196,18 @@ export function TilePalette({ brush, onBrush, onTool }: Props) {
             {!found && tab === 'sala' && (
               <>
                 <div style={{ display: 'flex', gap: 4, marginTop: 8 }}>
-                  <Button size="sm" active={brush.kind === 'room'} onClick={() => pick({ kind: 'room', floor: roomFloor, wall: roomWall })} style={{ flex: 1, height: 28 }}
+                  <Button size="sm" active={brush.kind === 'room'} onClick={() => pick({ kind: 'room', floor: roomFloor, wall: roomWall }, true)} style={{ flex: 1, height: compact ? 36 : 28 }}
                     title="Arrossega un rectangle: terra a dins i paret a la vora">Sala</Button>
-                  <Button size="sm" active={brush.kind === 'wall'} onClick={() => pick({ kind: 'wall', wall: roomWall })} style={{ flex: 1, height: 28 }}
+                  <Button size="sm" active={brush.kind === 'wall'} onClick={() => pick({ kind: 'wall', wall: roomWall }, true)} style={{ flex: 1, height: compact ? 36 : 28 }}
                     title="Paret casella a casella (s'ajusta sola)">Paret</Button>
-                  <Button size="sm" active={brush.kind === 'door'} onClick={() => pick({ kind: 'door' })} style={{ flex: 1, height: 28 }}
+                  <Button size="sm" active={brush.kind === 'door'} onClick={() => pick({ kind: 'door' })} style={{ flex: 1, height: compact ? 36 : 28 }}
                     title="Clica una paret recta entre dues sales">Porta</Button>
                 </div>
                 <Label>Paret</Label>
                 <Grid>
                   {WALL_SETS.map(w => (
                     <Swatch key={w.id} thumb={tileThumb(wallPiece(w, 1, 2))} label={w.label} active={roomWall === w.id}
-                      onClick={() => { setRoomWall(w.id); if (brush.kind === 'wall') pick({ kind: 'wall', wall: w.id }); else { setRoomFloor(w.floor); pick({ kind: 'room', floor: w.floor, wall: w.id }); } }} />
+                      onClick={() => { setRoomWall(w.id); if (brush.kind === 'wall') pick({ kind: 'wall', wall: w.id }); else { setRoomFloor(w.floor); pick({ kind: 'room', floor: w.floor, wall: w.id }, true); } }} />
                   ))}
                 </Grid>
                 <Label>Terra de la sala</Label>
@@ -215,11 +256,12 @@ export function TilePalette({ brush, onBrush, onTool }: Props) {
         </ScrollArea>
       )}
       {onTool && (
-        <div style={{ display: 'flex', gap: 4, padding: 6, borderTop: `1px solid ${C.border}` }}>
-          <Button size="sm" variant="ghost" onClick={() => onTool('terrain')} style={{ flex: 1, height: 26 }} title="Caselles que costen el doble de moviment (8)">Terreny difícil</Button>
-          <Button size="sm" variant="ghost" onClick={() => onTool('wall')} style={{ flex: 1, height: 26 }} title="Paret de segment que no es dibuixa: vidre, penya-segat… (5)">Paret invisible</Button>
+        <div style={{ display: 'flex', gap: 4, padding: compact ? '6px 0 0' : 6, borderTop: `1px solid ${C.border}` }}>
+          <Button size="sm" variant="ghost" onClick={() => onTool('terrain')} style={{ flex: 1, height: compact ? 36 : 26 }} title="Caselles que costen el doble de moviment (8)">Terreny difícil</Button>
+          <Button size="sm" variant="ghost" onClick={() => onTool('wall')} style={{ flex: 1, height: compact ? 36 : 26 }} title="Paret de segment que no es dibuixa: vidre, penya-segat… (5)">Paret invisible</Button>
         </div>
       )}
+      </>}
     </div>
   );
 }

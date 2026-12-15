@@ -199,6 +199,8 @@ export function DMView() {
   const [showShortcuts, setShowShortcuts] = useState(false);
   /** Paleta d'ordres (Ctrl+K). */
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // Mòbil: l'interruptor Pintar · Esborrar del terreny difícil (el dit no té botó dret).
+  const [terrainErase, setTerrainErase] = useState(false);
   const [spellKind, setSpellKind] = useState<SpellKind>('auto');
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1951,6 +1953,13 @@ export function DMView() {
         {bgLoaded && <FloatingToolbar
           mode={mode}
           spellKind={spellKind} onSetSpellKind={k => { R.rSpellKind.current = k; setSpellKind(k); }}
+          onWallFinish={() => {
+            // Com l'Esc: primer la porta a mig posar, després el traç de paret.
+            if (R.rDoorPlacement.current) { R.rDoorPlacement.current = null; R.rDoorPreview.current = null; return; }
+            finishWallChain();
+          }}
+          onWallUndo={removeLastWall}
+          terrainErase={terrainErase} onSetTerrainErase={v => { R.rTerrainErase.current = v; setTerrainErase(v); }}
           drawTool={drawToolState} drawColor={drawColor} setDrawColor={setDrawColor}
           drawSize={drawSize} setDrawSize={setDrawSize}
           paintedZones={paintedZones}
