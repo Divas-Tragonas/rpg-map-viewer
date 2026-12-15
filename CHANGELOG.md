@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.12 — Una sola targeta per resoldre atacs i conjurs
+- Atacs, poders i conjurs es resolen amb la mateixa targeta: a dalt, les xifres clau en gran («toca amb 10+», «CD 13 DES · meitat», «1d6+3 perforant»); a sota, el dany, una fila per objectiu amb el resultat i els botons de sempre. Abans eren dues finestres diferents
+- En un atac ja es pot triar l'estat que queda («Si toca, queda: + Estat», p. ex. Tombat): s'aplica amb el dany i surt a l'historial, sense passar pel menú del token
+- La guia de tirada continua plegada; caselles i camps més grans al dit
+
 ### v6.11 — Cinemàtica com a pestanya de Mostrar
 - El panell «Mostrar als jugadors» té una quarta pestanya, **Cinemàtica**: es tria el boss entre els enemics del mapa, l'estil, qui entra amb ell i la imatge, i es llança (o «Veure-la» només al DM). També a l'ordinador i al mòbil, i a Ctrl+K
 - El botó «Cinemàtica» del menú d'un token obre aquesta pestanya amb el token ja triat, en lloc de la finestreta flotant d'abans

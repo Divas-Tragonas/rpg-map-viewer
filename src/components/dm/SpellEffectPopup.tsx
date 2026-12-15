@@ -1,15 +1,11 @@
 'use client';
 import React, { useEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui/Button';
-import { X } from '@/components/icons';
 import { PixelIcon } from '@/components/ui/PixelIcon';
 import { isUiIcon } from '@/lib/sprites/uiicon';
-import { C, FS, RADIUS, CONDITIONS_BY_ID, SPELL_BY_TYPE } from '@/constants';
-import { anchoredBox, phoneSheet } from '@/components/dm/ContextMenuOverlay';
-import { useSwipeDismiss } from '@/hooks/useSwipe';
-import { DAMAGE_TYPES, critDice, rollsText, type DamageType } from '@/lib/characters';
-import { RollGuide } from '@/components/dm/RollGuide';
-import { advLine, hitLine, saveNeed, saveNeedShort } from '@/lib/rules/roll-guide';
+import { C, FS, CONDITIONS_BY_ID, SPELL_BY_TYPE } from '@/constants';
+import { critDice, rollsText, type DamageType } from '@/lib/characters';
+import { advLine, advShort, hitLine, hitShort, saveNeed, saveNeedShort } from '@/lib/rules/roll-guide';
+import { ResolveCard, AmountRow, CritToggle, Check, TargetRow, RowChip } from '@/components/dm/ResolveCard';
 import { applyDefenses, type Defenses } from '@/lib/rules/damage';
 import { SAVE_LABEL, cantripDice, effectFor, needsAttackRoll } from '@/lib/rules/spell-effects';
 import { forcedImpactStore } from '@/lib/rules/forced-move';
@@ -46,11 +42,6 @@ export interface SpellOutcome {
 }
 
 interface Row { include: boolean; saved: boolean; conds: string[]; push: boolean }
-
-const field: React.CSSProperties = {
-  height: 30, boxSizing: 'border-box', background: C.bg, border: `1px solid ${C.border}`,
-  borderRadius: RADIUS.sm, padding: '0 8px', color: C.bright, fontSize: FS.lg, outline: 'none',
-};
 
 /** Dany final d'un afectat: primer la salvació (meitat o res), després les defenses (és màgia). */
 export function spellDamageFor(amount: number, type: DamageType | undefined, saved: boolean, half: boolean, d?: Defenses) {
@@ -124,17 +115,6 @@ export function SpellEffectPopup({ spellType, anchor, targets, onApply, onCastOn
     previewRef.current?.(pushSig ? pushSig.split(',') : null);
     return () => previewRef.current?.(null);
   }, [pushSig]);
-  const closeRef = useRef(onClose);
-  useEffect(() => { closeRef.current = onClose; });
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closeRef.current(); } };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, []);
-
-  // Mòbil dret: lliscar la capçalera avall tanca el full (com el menú del token).
-  const phone = !!phoneSheet();
-  const sd = useSwipeDismiss('down', onClose, { enabled: phone });
 
   if (!fx) return null;
   const outcomeOf = (t: SpellTarget) => {
@@ -160,7 +140,6 @@ export function SpellEffectPopup({ spellType, anchor, targets, onApply, onCastOn
       push: !!fx.push && rows[t.key].push,
     })), { endInvis: !!endInvis && endInv });
   };
-  const saveText = fx.save ? `Salvació ${SAVE_LABEL[fx.save]}${fx.damageType ? (fx.half ? ' · meitat si la supera' : ' · res si la supera') : ''}` : null;
   // ── Guia de tirada ──
   const attackRoll = needsAttackRoll(fx);
   const baseDice = guide.dice ?? fx.dice;
@@ -189,38 +168,27 @@ export function SpellEffectPopup({ spellType, anchor, targets, onApply, onCastOn
     attackRoll && dmgText && !crit ? `Un 20 al dau = crític: ${rollsText(rolls, true)}` : null,
   ];
 
+  const factsList = [
+    attackRoll ? hitShort(guide.attack, single?.ac) : fx.autoHit ? 'toca sempre' : null,
+    fx.save ? `${guide.dc ? `CD ${guide.dc} ` : 'salvació '}${SAVE_LABEL[fx.save]}${fx.damageType ? (fx.half ? ' · meitat' : ' · res') : ''}` : null,
+    fx.heal ? (dice ? `cura ${dice}` : 'cura') : dmgText ? `${dmgText}${crit ? ' (crític)' : ''}` : dice && !fx.damageType ? dice : null,
+    attackRoll ? advShort(guide.adv ?? [], guide.dis ?? []) : null,
+    info,
+  ];
+
   return (
-    <div data-ctxmenu="1" onMouseDown={e => e.stopPropagation()}
-      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); apply(); } }}
-      style={{ ...anchoredBox(anchor, 120 + targets.length * 58), padding: 10, display: 'flex', flexDirection: 'column', gap: 8, ...sd.style }}>
-      <div {...sd.handlers} style={{ display: 'flex', alignItems: 'center', gap: 6, touchAction: phone ? 'none' : undefined }}>
-        {isUiIcon(spellType) && <PixelIcon name={spellType} size={32} />}
-        <span style={{ flex: 1, minWidth: 0, fontSize: FS.md, color: C.bright, fontWeight: 700 }}>
-          {isUiIcon(spellType) ? null : meta?.emoji} {title ?? meta?.title ?? spellType} <span style={{ color: C.dim, fontWeight: 400 }}>· {targets.length} {targets.length === 1 ? 'afectat' : 'afectats'}</span>
-        </span>
-        <Button size="sm" variant="ghost" title="Cancel·lar (Esc)" onClick={onClose}><X size={12} /></Button>
-      </div>
-      {(saveText || info) && <div style={{ fontSize: FS.sm, color: C.dim }}>{[info, saveText].filter(Boolean).join(' · ')}</div>}
-      <RollGuide steps={steps} notes={notes} />
+    <ResolveCard anchor={anchor} estH={140 + targets.length * 58} onClose={onClose} onApply={apply} onCastOnly={onCastOnly}
+      icon={isUiIcon(spellType) ? <PixelIcon name={spellType} size={28} /> : undefined}
+      title={<>{isUiIcon(spellType) ? null : meta?.emoji} {title ?? meta?.title ?? spellType} <span style={{ color: C.dim, fontWeight: 400 }}>· {targets.length} {targets.length === 1 ? 'afectat' : 'afectats'}</span></>}
+      facts={factsList}
+      guide={{ steps, notes }}>
       {hasAmount && parts.slice(0, fx.heal ? 1 : parts.length).map((p, i) => {
         const pd = i === 0 ? dice : fx.extra?.[i - 1]?.dice;
         return (
-          <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <input autoFocus={i === 0} inputMode="numeric" placeholder={pd ? (crit ? critDice(pd) : pd) : fx.heal ? 'Cura' : 'Dany'} value={p.raw}
-              onChange={e => setPart(i, { raw: e.target.value.replace(/[^\d]/g, '') })}
-              style={{ ...field, width: 80, fontWeight: 700, textAlign: 'center', color: fx.heal ? C.ok : C.bright }} />
-            {!fx.heal && (
-              <select value={p.type} onChange={e => setPart(i, { type: e.target.value as DamageType | '' })} style={{ ...field, flex: 1, fontSize: FS.md }}>
-                <option value="">Sense tipus</option>
-                {DAMAGE_TYPES.map(d => <option key={d.id} value={d.id}>{d.label}</option>)}
-              </select>
-            )}
-            {i === 0 && attackRoll && !fx.heal && (
-              <label style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: FS.sm, color: crit ? C.bright : C.dim }} title="Crític: es doblen els daus">
-                <input type="checkbox" checked={crit} onChange={e => setCrit(e.target.checked)} /> Crític
-              </label>
-            )}
-          </div>
+          <AmountRow key={i} value={p.raw} onValue={v => setPart(i, { raw: v })} autoFocus={i === 0} heal={!!fx.heal}
+            placeholder={pd ? (crit ? critDice(pd) : pd) : fx.heal ? 'Cura' : 'Dany'}
+            type={p.type} onType={fx.heal ? undefined : t => setPart(i, { type: t })}
+            trailing={i === 0 && attackRoll && !fx.heal ? <CritToggle on={crit} onChange={setCrit} /> : undefined} />
         );
       })}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -228,85 +196,51 @@ export function SpellEffectPopup({ spellType, anchor, targets, onApply, onCastOn
           const row = rows[t.key];
           const o = outcomeOf(t);
           const hpAfter = Math.max(0, Math.min(t.hpMax, t.hp - o.delta));
+          const need = guide.dc ? saveNeedShort(t.saveBonus, guide.dc) : null;
           return (
-            <div key={t.key} style={{ borderTop: `1px solid ${C.border}`, paddingTop: 6, opacity: row.include ? 1 : 0.45 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: FS.md }}>
-                <input type="checkbox" checked={row.include} title="Afectat" autoFocus={!hasAmount && i === 0}
-                  onChange={e => setRow(t.key, { include: e.target.checked })} />
-                <span style={{ flex: 1, minWidth: 0, color: C.bright, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.name}</span>
-                {fx.save && (
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: FS.sm, color: row.saved ? C.ok : C.dim }}>
-                    <input type="checkbox" checked={row.saved}
-                      onChange={e => setRow(t.key, { saved: e.target.checked, conds: e.target.checked ? [] : [...(fx.conditions ?? [])],
-                        ...(fx.push && (fx.push.on ?? 'fail') === 'fail' ? { push: !e.target.checked && fits(t) } : {}) })} />
-                    <span title={guide.dc ? `Supera la salvació si treu ${saveNeed(t.saveBonus, guide.dc)}` : undefined}>supera{guide.dc && saveNeedShort(t.saveBonus, guide.dc) ? ` amb ${saveNeedShort(t.saveBonus, guide.dc)}` : t.saveBonus !== undefined && t.saveBonus !== null ? ` (${t.saveBonus >= 0 ? '+' : ''}${t.saveBonus})` : ''}</span>
-                  </label>
-                )}
-                {hasAmount && t.hpMax > 0 && (
-                  <span style={{ fontSize: FS.sm, color: C.dim, whiteSpace: 'nowrap' }}>
-                    {fx.heal ? '+' : '−'}<b style={{ color: o.reasons.length > (row.saved ? 1 : 0) ? C.warn : C.bright }}>{Math.abs(o.delta)}</b> · {t.hp}→<b style={{ color: hpAfter === 0 ? C.enemy : C.text }}>{hpAfter}</b>
-                  </span>
-                )}
-              </div>
-              {(fx.conditions?.length ?? 0) > 0 && (
-                <div style={{ display: 'flex', gap: 4, marginTop: 4, marginLeft: 20, flexWrap: 'wrap' }}>
-                  {fx.conditions!.map(cid => {
-                    const c = CONDITIONS_BY_ID.get(cid);
-                    const immune = !!t.defenses?.conditionImmunities?.includes(cid);
-                    const on = !immune && row.conds.includes(cid), already = t.conditions.includes(cid);
-                    return (
-                      <button key={cid} type="button" disabled={already || immune}
-                        onClick={() => setRow(t.key, { conds: on ? row.conds.filter(x => x !== cid) : [...row.conds, cid] })}
-                        title={immune ? 'Hi és immune: no se li posarà' : already ? 'Ja el té' : on ? 'Se li posarà en aplicar' : 'No se li posarà'}
-                        style={{ fontSize: FS.xs, padding: '2px 7px', borderRadius: 10, cursor: already ? 'default' : 'pointer',
-                          textDecoration: immune ? 'line-through' : undefined,
-                          border: `1px solid ${on || already ? c?.color ?? C.accent : C.border}`,
-                          background: on || already ? `${c?.color ?? C.accent}33` : 'transparent', color: on || already ? C.bright : C.dim }}>
-                        {c?.label ?? cid}{already ? ' ✓' : immune ? ' · immune' : ''}
-                      </button>
-                    );
-                  })}
-                </div>
+            <TargetRow key={t.key} first={i === 0} name={t.name}
+              include={{ on: row.include, onChange: v => setRow(t.key, { include: v }), autoFocus: !hasAmount && i === 0 }}
+              save={fx.save ? {
+                on: row.saved,
+                onChange: v => setRow(t.key, { saved: v, conds: v ? [] : [...(fx.conditions ?? [])], ...(fx.push && (fx.push.on ?? 'fail') === 'fail' ? { push: !v && fits(t) } : {}) }),
+                text: `supera${need ? ` amb ${need}` : t.saveBonus !== undefined && t.saveBonus !== null ? ` (${t.saveBonus >= 0 ? '+' : ''}${t.saveBonus})` : ''}`,
+                title: guide.dc ? `Supera la salvació si treu ${saveNeed(t.saveBonus, guide.dc)}` : undefined,
+              } : undefined}
+              result={hasAmount && t.hpMax > 0 ? { sign: fx.heal ? '+' : '−', amount: Math.abs(o.delta), hp: t.hp, after: hpAfter, warn: o.reasons.length > (row.saved ? 1 : 0) } : null}
+              reasons={o.reasons}>
+              {(fx.conditions ?? []).map(cid => {
+                const c = CONDITIONS_BY_ID.get(cid);
+                const immune = !!t.defenses?.conditionImmunities?.includes(cid);
+                const on = !immune && row.conds.includes(cid), already = t.conditions.includes(cid);
+                return (
+                  <RowChip key={cid} on={on || already} disabled={already || immune} strike={immune} color={c?.color ?? C.accent}
+                    onClick={() => setRow(t.key, { conds: on ? row.conds.filter(x => x !== cid) : [...row.conds, cid] })}
+                    title={immune ? 'Hi és immune: no se li posarà' : already ? 'Ja el té' : on ? 'Se li posarà en aplicar' : 'No se li posarà'}>
+                    {c?.label ?? cid}{already ? ' ✓' : immune ? ' · immune' : ''}
+                  </RowChip>
+                );
+              })}
+              {fx.push && (
+                <RowChip on={row.push} disabled={!fits(t)} color={C.bright} onClick={() => setRow(t.key, { push: !row.push })}
+                  title={!fits(t) ? 'Massa gran: no es mou' : row.push ? 'Es mourà en aplicar (al mapa, on acabarà)' : 'No es mourà'}>
+                  {fx.push.ft > 0 ? `↗ Empès ${fx.push.ft} ft` : `↙ Estirat ${-fx.push.ft} ft`}{!fits(t) ? ' · massa gran' : ''}
+                </RowChip>
               )}
-              {fx.push && row.include && (
-                <div style={{ display: 'flex', gap: 4, marginTop: 4, marginLeft: 20 }}>
-                  <button type="button" disabled={!fits(t)}
-                    onClick={() => setRow(t.key, { push: !row.push })}
-                    title={!fits(t) ? 'Massa gran: no es mou' : row.push ? 'Es mourà en aplicar (al mapa, on acabarà)' : 'No es mourà'}
-                    style={{ fontSize: FS.xs, padding: '2px 7px', borderRadius: 10, cursor: fits(t) ? 'pointer' : 'default',
-                      border: `1px solid ${row.push ? C.bright : C.border}`, background: row.push ? `${C.bright}22` : 'transparent', color: row.push ? C.bright : C.dim }}>
-                    {fx.push.ft > 0 ? `↗ Empès ${fx.push.ft} ft` : `↙ Estirat ${-fx.push.ft} ft`}{!fits(t) ? ' · massa gran' : ''}
-                  </button>
-                </div>
-              )}
-              {fx.buff && row.include && (
-                <div style={{ marginLeft: 20, marginTop: 3, fontSize: FS.sm, color: C.ok }}>{buffText(fx.buff, t)}</div>
-              )}
-              {o.reasons.length > 0 && row.include && (
-                <div style={{ marginLeft: 20, marginTop: 2, fontSize: FS.xs, color: C.warn }}>{o.reasons.join(' · ')}</div>
-              )}
-            </div>
+              {fx.buff && <span style={{ fontSize: FS.sm, color: C.ok }}>{buffText(fx.buff, t)}</span>}
+            </TargetRow>
           );
         })}
       </div>
       {endInvis && (
-        <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: FS.sm, color: endInv ? C.text : C.dim }}
-          title="L'encanteri Invisibilitat s'acaba quan ataca o llança un conjur. La Invisibilitat superior i la natural no">
-          <input type="checkbox" checked={endInv} onChange={e => setEndInv(e.target.checked)} /> S&apos;acaba la invisibilitat de {endInvis.name}
-        </label>
+        <Check on={endInv} onChange={setEndInv} title="L'encanteri Invisibilitat s'acaba quan ataca o llança un conjur. La Invisibilitat superior i la natural no">
+          S&apos;acaba la invisibilitat de {endInvis.name}
+        </Check>
       )}
       {fx.push && (
-        <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: FS.xs, color: C.dim }}
-          title="1d6 contundent per cada 10 ft que no ha pogut fer">
-          <input type="checkbox" checked={impact} onChange={e => forcedImpactStore.set(e.target.checked)} /> Cops en estampar-se (regla de la casa)
-        </label>
+        <Check on={impact} onChange={v => forcedImpactStore.set(v)} title="1d6 contundent per cada 10 ft que no ha pogut fer">
+          <span style={{ fontSize: FS.xs }}>Cops en estampar-se (regla de la casa)</span>
+        </Check>
       )}
-      <div style={{ display: 'flex', gap: 6 }}>
-        <Button variant="primary" onClick={apply} style={{ flex: 1 }}
->Aplicar ↵</Button>
-        <Button variant="secondary" onClick={onCastOnly} title="Llança l'efecte sense tocar vida ni estats">{"Només l'efecte"}</Button>
-        <Button variant="ghost" onClick={onClose} title="No es llança el conjur (Esc)">Cancel·lar</Button>
-      </div>
-    </div>
+    </ResolveCard>
   );
 }

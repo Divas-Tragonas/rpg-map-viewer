@@ -2294,8 +2294,8 @@ export function DMView() {
         const k = damagePrompt.targetKey;
         const pl = k.startsWith('pl_') ? players.find(p => `pl_${p.id}` === k) : undefined;
         const en = k.startsWith('lib_') ? libEnemies.find(e => `lib_${e.id}` === k) : undefined;
-        const tgt = pl ? { name: pl.name, hp: pl.hp, hpMax: pl.hpMax, ac: characterFor(pl, chars.characters)?.ac }
-          : en ? { name: en.name, hp: en.hp ?? en.hpMax, hpMax: en.hpMax, defenses: enemyDefenses(en), ac: monsterForEnemy(en)?.ac } : null;
+        const tgt = pl ? { name: pl.name, hp: pl.hp, hpMax: pl.hpMax, ac: characterFor(pl, chars.characters)?.ac, conditions: conditions[k] ?? [] }
+          : en ? { name: en.name, hp: en.hp ?? en.hpMax, hpMax: en.hpMax, defenses: enemyDefenses(en), ac: monsterForEnemy(en)?.ac, conditions: conditions[k] ?? [] } : null;
         if (!tgt) return null;
         const atkKey = damagePrompt.attackerKey;
         const sight = sightAdv(conditions, atkKey, k);
@@ -2318,7 +2318,10 @@ export function DMView() {
               const detail = info.parts.length > 1 ? `${amount} (${partsText(info.parts)})` : partsText(info.parts) || String(amount);
               const out = damagePrompt.outOfRange ? " · fora d'abast" : '';
               const falls = tgt.hp > 0 && tgt.hp - amount <= 0 ? ` · ${tgt.name} cau` : '';
-              const hitLog = logCombat(`${who} ataca ${tgt.name} amb ${damagePrompt.label}: ${detail}${out}${falls}`, 'hit');
+              // Estats triats a la targeta (si toca, queda tombat…): com els d'un conjur.
+              for (const c of info.addConditions) toggleCondition(k, c);
+              const condTxt = info.addConditions.length ? ` · queda ${info.addConditions.map(c => (CONDITIONS_BY_ID.get(c)?.label ?? c).toLowerCase()).join(' i ')}` : '';
+              const hitLog = logCombat(`${who} ataca ${tgt.name} amb ${damagePrompt.label}: ${amount > 0 || !info.addConditions.length ? detail : 'sense dany'}${condTxt}${out}${falls}`, 'hit');
               if (amount > 0) attachUndoSide(undoLogSide(hitLog, falls && pl ? tgt.name : undefined, hitAt));
               closeDamage();
             }} />

@@ -56,3 +56,26 @@ export function saveNeedShort(saveBonus: number | null | undefined, dc: number |
   const need = dc - saveBonus;
   return need <= 2 ? '2+' : need > 20 ? 'només 20' : `${need}+`;
 }
+
+/**
+ * Xifra clau per tocar, per a la capçalera de la targeta de resolució (v6.10): «toca amb 10+»
+ * (amb bonus i CA), «+5 per tocar» (sense CA), «CA 15» (sense bonus) o `null`.
+ */
+export function hitShort(bonus: string | number | undefined | null, ac: number | undefined | null): string | null {
+  const b = parseBonus(bonus);
+  if (b !== null && ac) {
+    const need = ac - b;
+    return need <= 2 ? 'toca amb 2+' : need > 20 ? 'toca només amb 20' : `toca amb ${need}+`;
+  }
+  if (b !== null) return `${sgn(b)} per tocar`;
+  if (ac) return `CA ${ac}`;
+  return null;
+}
+
+/** Avantatge o desavantatge en una paraula (es compensen); `null` si no n'hi ha o s'anul·len. */
+export function advShort(adv: readonly string[], dis: readonly string[]): string | null {
+  if (adv.length && dis.length) return null;
+  if (adv.length) return `avantatge (${adv.join(', ')})`;
+  if (dis.length) return `desavantatge (${dis.join(', ')})`;
+  return null;
+}
