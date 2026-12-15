@@ -1,6 +1,7 @@
 'use client';
 import React, { useState } from 'react';
-import { C } from '@/constants';
+import { C, FONT_SERIF } from '@/constants';
+import { SwordsIcon } from '@/components/icons';
 
 export default function LoginPage() {
   const [password, setPassword] = useState('');
@@ -45,7 +46,7 @@ export default function LoginPage() {
       alignItems: 'center',
       justifyContent: 'center',
       background: C.bg,
-      fontFamily: 'ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, monospace',
+      fontFamily: 'system-ui, sans-serif',
     }}>
       <form onSubmit={handleSubmit} style={{
         background: C.panel,
@@ -55,8 +56,8 @@ export default function LoginPage() {
         width: 320,
       }}>
         <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          <div style={{ fontSize: 28, marginBottom: 8 }}>🗡️</div>
-          <div style={{ fontSize: 15, fontWeight: 700, color: C.bright }}>Back Office</div>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8, color: C.accent }}><SwordsIcon size={26} /></div>
+          <div style={{ fontSize: 20, fontWeight: 600, color: C.bright, fontFamily: FONT_SERIF }}>Back Office</div>
           <div style={{ fontSize: 11, color: C.dim, marginTop: 3 }}>RPG Map Viewer</div>
         </div>
 

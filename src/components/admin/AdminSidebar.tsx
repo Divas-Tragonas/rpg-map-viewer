@@ -3,12 +3,12 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { C } from '@/constants';
+import { SwordsIcon, ScrollIcon } from '@/components/icons';
 
+// v5.89: icones vectorials com al DM (abans emojis) i fora les entrades «aviat» que no feien res.
 const NAV_ITEMS = [
-  { href: '/admin/enemics', label: 'Enemics', icon: '⚔️' },
-  { href: '/admin/personatges', label: 'Personatges', icon: '📜' },
-  { href: '/admin/mapes',   label: 'Mapes',   icon: '🗺️', soon: true },
-  { href: '/admin/zones',   label: 'Zones',   icon: '🔮', soon: true },
+  { href: '/admin/enemics', label: 'Enemics', icon: <SwordsIcon size={15} /> },
+  { href: '/admin/personatges', label: 'Personatges', icon: <ScrollIcon size={15} /> },
 ];
 
 export function AdminSidebar() {
@@ -43,24 +43,6 @@ export function AdminSidebar() {
           const active = pathname.startsWith(item.href);
           return (
             <div key={item.href} style={{ position: 'relative' }}>
-              {item.soon ? (
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '9px 16px',
-                  color: C.dim,
-                  fontSize: 13,
-                  cursor: 'default',
-                  opacity: 0.5,
-                }}>
-                  <span style={{ fontSize: 15 }}>{item.icon}</span>
-                  {item.label}
-                  <span style={{ marginLeft: 'auto', fontSize: 9, color: C.dim, background: C.dark, padding: '1px 5px', borderRadius: 4, border: `1px solid ${C.border}` }}>
-                    aviat
-                  </span>
-                </div>
-              ) : (
                 <Link href={item.href} style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -73,10 +55,9 @@ export function AdminSidebar() {
                   borderRight: active ? `2px solid ${C.accent}` : '2px solid transparent',
                   transition: 'background 0.15s',
                 }}>
-                  <span style={{ fontSize: 15 }}>{item.icon}</span>
+                  <span style={{ display: 'flex', color: active ? C.accent : C.dim }}>{item.icon}</span>
                   {item.label}
                 </Link>
-              )}
             </div>
           );
         })}

@@ -1,6 +1,6 @@
 'use client';
 import React, { useCallback, useEffect, useState } from 'react';
-import { C, FS, tint } from '@/constants';
+import { C, FS, tint, FONT_SERIF } from '@/constants';
 import { api, isApiConfigured } from '@/lib/api';
 import type { ApiEnemy } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
@@ -10,7 +10,12 @@ import { apiSupportsGroups, distinctValues, groupEnemies, groupKey } from '@/lib
 import type { EnemyGroupField } from '@/lib/enemy-groups';
 import { DAMAGE_TYPES, foldExtraDamage, type DamageType, type SheetAttack, type AttackKind } from '@/lib/characters';
 import { MONSTERS, ABILITY_ORDER, type Monster } from '@/lib/monsters';
-import { XP_BY_CR } from '@/lib/bestiary';
+import { XP_BY_CR, SIZE_TOKEN } from '@/lib/bestiary';
+
+/** Mida de 5e a partir de l'escala (`sm`) que desa la API; `null` si no és cap de les de 5e. */
+const SIZES = ['T', 'S', 'M', 'L', 'H', 'G'] as const;
+const sizeOf = (sm: number) => SIZES.find(k => Math.abs(SIZE_TOKEN[k].sm - sm) < 0.03) ?? null;
+const sizeLabel = (sm: number) => { const k = sizeOf(sm); return k ? SIZE_TOKEN[k].label.replace(/ \(.*\)/, '') : `${sm}×`; };
 import { CONDITIONS } from '@/constants';
 
 const EMPTY_FORM: Omit<ApiEnemy, 'id'> = {
@@ -32,7 +37,7 @@ const FIELD_HINT: Record<EnemyGroupField, string> = { project: 'p.ex. La cripta'
 const COLUMNS: { key: string; label: string; field?: EnemyGroupField }[] = [
   { key: 'sel', label: '' }, { key: 'img', label: '' }, { key: 'color', label: 'Color' }, { key: 'name', label: 'Nom' },
   { key: 'project', label: 'Projecte', field: 'project' }, { key: 'category', label: 'Categoria', field: 'category' },
-  { key: 'hp', label: 'HP màx' }, { key: 'xp', label: 'XP' }, { key: 'R', label: 'Radi (R)' }, { key: 'sm', label: 'Escala (sm)' }, { key: 'actions', label: 'Accions' },
+  { key: 'hp', label: 'HP màx' }, { key: 'xp', label: 'XP' }, { key: 'size', label: 'Mida' }, { key: 'actions', label: 'Accions' },
 ];
 
 // Edició en bloc: quants PUT van alhora (la API no té cap endpoint de lots).
@@ -200,8 +205,7 @@ export default function EnemicsPage() {
         {grouping.by !== 'category' && <td style={{ padding: '10px 14px' }}><GroupTag value={enemy.category} /></td>}
         <td style={{ padding: '10px 14px', color: C.hpHigh }}>{enemy.hpMax}</td>
         <td style={{ padding: '10px 14px', color: C.text }}>{enemy.xp ?? 0}</td>
-        <td style={{ padding: '10px 14px', color: C.text }}>{enemy.R}px</td>
-        <td style={{ padding: '10px 14px', color: C.text }}>{enemy.sm}×</td>
+        <td style={{ padding: '10px 14px', color: C.text }}>{sizeLabel(enemy.sm)}</td>
         <td style={{ padding: '10px 14px' }}>
           <div style={{ display: 'flex', gap: 6 }}>
             <button
@@ -235,43 +239,18 @@ export default function EnemicsPage() {
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
         <div>
-          <h1 style={{ fontSize: 20, fontWeight: 700, color: C.bright, margin: 0 }}>⚔️ Enemics</h1>
-          <p style={{ fontSize: 11, color: C.dim, margin: '3px 0 0' }}>
-            {apiOk ? `${process.env.NEXT_PUBLIC_API_URL}/enemies` : 'API no configurada'}
-          </p>
+          <h1 style={{ fontSize: 22, fontWeight: 600, color: C.bright, margin: 0, fontFamily: FONT_SERIF }}>Enemics</h1>
+          {!loading && <p style={{ fontSize: FS.sm, color: C.dim, margin: '3px 0 0' }}>{enemies.length} a la base de dades</p>}
         </div>
-        <button
-          onClick={openCreate}
-          disabled={!apiOk}
-          style={{
-            marginLeft: 'auto',
-            padding: '8px 16px',
-            background: apiOk ? C.accent : C.border,
-            border: 'none',
-            borderRadius: 7,
-            color: apiOk ? '#000' : C.dim,
-            fontSize: 12,
-            fontWeight: 700,
-            cursor: apiOk ? 'pointer' : 'default',
-          }}
-        >
+        <Button variant="primary" onClick={openCreate} disabled={!apiOk} style={{ marginLeft: 'auto' }}>
           + Nou enemic
-        </button>
+        </Button>
       </div>
 
       {/* API not configured */}
       {!apiOk && (
-        <div style={{
-          background: '#78350f22',
-          border: '1px solid #78350f',
-          borderRadius: 8,
-          padding: '16px 20px',
-          fontSize: 13,
-          color: C.warn,
-          marginBottom: 20,
-        }}>
-          <strong>Configura l&apos;API</strong> per activar el CRUD.
-          Afegeix <code style={{ background: C.dark, padding: '1px 5px', borderRadius: 4, fontSize: 12 }}>NEXT_PUBLIC_API_URL=https://la-teva-api.com</code> al fitxer <code style={{ background: C.dark, padding: '1px 5px', borderRadius: 4, fontSize: 12 }}>.env.local</code> i reinicia el servidor.
+        <div style={{ padding: '10px 14px', borderRadius: 8, fontSize: FS.sm, color: C.warn, background: tint(C.warn, 0.1), border: `1px solid ${tint(C.warn, 0.4)}`, marginBottom: 16 }}>
+          Sense connexió amb el servidor de la base de dades.
         </div>
       )}
 
@@ -289,7 +268,7 @@ export default function EnemicsPage() {
           alignItems: 'center',
           gap: 10,
         }}>
-          <span>⚠️ {error}</span>
+          <span>{error}</span>
           <button onClick={loadEnemies} style={{ marginLeft: 'auto', padding: '4px 10px', border: `1px solid #f85149`, borderRadius: 5, background: 'transparent', color: '#f85149', fontSize: 11, cursor: 'pointer' }}>Reintentar</button>
         </div>
       )}
@@ -304,8 +283,7 @@ export default function EnemicsPage() {
       )}
       {!groupsOk && (
         <div style={{ background: tint(C.warn, 0.12), border: `1px solid ${tint(C.warn, 0.5)}`, borderRadius: 8, padding: '10px 14px', fontSize: 12, color: C.warn, marginBottom: 12 }}>
-          ⚠️ La API no retorna el projecte ni la categoria dels enemics: el servidor encara no executa la versió nova.
-          Reinicia-la. Fins llavors no es poden desar aquests camps i tots els enemics surten sense grup.
+          Aquest servidor encara no desa el projecte ni la categoria: els enemics surten sense grup.
         </div>
       )}
 
@@ -514,29 +492,14 @@ export default function EnemicsPage() {
                 </Field>
               </div>
 
-              <div style={{ display: 'flex', gap: 12 }}>
-                <Field label="Radi (R) — px" style={{ flex: 1 }}>
-                  <input
-                    type="number"
-                    value={modal.data.R}
-                    min={8}
-                    max={200}
-                    onChange={e => updateField('R', parseInt(e.target.value) || 8)}
-                    style={inputStyle}
-                  />
-                </Field>
-                <Field label="Escala (sm) — multiplicador" style={{ flex: 1 }}>
-                  <input
-                    type="number"
-                    value={modal.data.sm}
-                    min={0.1}
-                    max={5}
-                    step={0.05}
-                    onChange={e => updateField('sm', parseFloat(e.target.value) || 0.1)}
-                    style={inputStyle}
-                  />
-                </Field>
-              </div>
+              {/* Mida de 5e (v5.89): es desa com sempre (R i sm), perquè la API no canvia. */}
+              <Field label="Mida">
+                <select value={sizeOf(modal.data.sm) ?? 'custom'} style={inputStyle}
+                  onChange={e => { const z = SIZE_TOKEN[e.target.value as keyof typeof SIZE_TOKEN]; if (z) setModal(m => m ? { ...m, data: { ...m.data, R: z.R, sm: z.sm } } : m); }}>
+                  {SIZES.map(k => <option key={k} value={k}>{SIZE_TOKEN[k].label}</option>)}
+                  {!sizeOf(modal.data.sm) && <option value="custom">Personalitzada ({modal.data.sm}×)</option>}
+                </select>
+              </Field>
 
               <StatBlockEditor data={modal.data} onFill={patch => setModal(m => m ? { ...m, data: { ...m.data, ...patch } } : m)} onChange={(k, v) => updateField(k, v)} />
 

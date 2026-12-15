@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.89 — Back office amb el llenguatge del DM
+- Enemics: la mida es tria com a 5e (Petita, Mitjana, Gran…) en lloc de «Radi (R) px» i «Escala (sm)»; es desa igual que abans, la API no canvia
+- Fora l'adreça de l'API, els avisos tècnics (ara una línia: «Sense connexió amb el servidor»), els emojis i les entrades «aviat» que no feien res
+- Mateixa lletra, títols i botons que el DM, també a l'entrada del back office
+
 ### v5.88 — Màgies: els tipus a la vista
 - L'eina Màgies ensenya els tipus al costat: Auto (el gest decideix, com abans), Trajectòria, Direccional, Zona i Àrea. Ja no cal saber que Alt+clic és Àrea o Maj és Direccional
 - La barra de la dreta té sempre les tres icones (les que no toquen, apagades): Història ja no salta de lloc

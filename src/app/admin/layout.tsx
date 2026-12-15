@@ -8,7 +8,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       position: 'fixed',
       inset: 0,
       display: 'flex',
-      fontFamily: 'ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, monospace',
+      fontFamily: 'system-ui, sans-serif',
       background: '#0d1117',
       color: '#c9d1d9',
     }}>

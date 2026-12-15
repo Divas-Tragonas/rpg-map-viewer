@@ -1,6 +1,6 @@
 'use client';
 import React, { useEffect, useState } from 'react';
-import { C, tint } from '@/constants';
+import { C, tint, FONT_SERIF } from '@/constants';
 import { api, isApiConfigured, type ApiCharacter, type ApiCharacterInput } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 import { ABILITIES, DEFAULT_SECTIONS, DAMAGE_TYPES, abilityMod, attacksOf, parseRolls, rollsInput, rollsText, type DamageRoll, levelUpTo, parseAttacks, sameCharacter, sheetOf, signed, xpProgress, type AbilityId, type AmmoStack, type AttackKind, type CharacterSheet, type DamageType, type SheetAttack } from '@/lib/characters';
@@ -116,7 +116,7 @@ export default function PersonatgesPage() {
     <div style={{ maxWidth: 1100 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
         <div style={{ flex: 1 }}>
-          <h1 style={{ margin: 0, fontSize: 20, color: C.bright }}>Personatges</h1>
+          <h1 style={{ margin: 0, fontSize: 22, fontWeight: 600, color: C.bright, fontFamily: FONT_SERIF }}>Personatges</h1>
           <div style={{ fontSize: 12, color: C.dim, marginTop: 4 }}>Fitxes de les DIVAS. L&apos;experiència del combat s&apos;hi suma sola des del visor del DM.</div>
         </div>
         {missingSeeds.length > 0 && !loading && !error && (
@@ -128,7 +128,7 @@ export default function PersonatgesPage() {
         <Button variant="primary" disabled={!apiOk} onClick={() => setModal({ id: null, data: structuredClone(EMPTY) })}>Nou personatge</Button>
       </div>
 
-      {!apiOk && <div style={{ color: C.warn, fontSize: 13 }}>NEXT_PUBLIC_API_URL no configurat.</div>}
+      {!apiOk && <div style={{ color: C.warn, fontSize: 13 }}>Sense connexió amb el servidor de la base de dades.</div>}
       {error && <div style={{ color: C.enemy, fontSize: 13, marginBottom: 12 }}>{error}</div>}
       {msg && <div style={{ color: C.ok, fontSize: 13, marginBottom: 12 }}>{msg}</div>}
       {loading && <div style={{ color: C.dim, fontSize: 13 }}>Carregant…</div>}
