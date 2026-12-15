@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { hpColor } from '@/components/ui/HpControl';
 import { C, FS, RADIUS, SHADOW, tint, BP } from '@/constants';
 import { useMediaQuery } from '@/hooks/useCompact';
+import { useSwipe as useBaseSwipe } from '@/hooks/useSwipe';
 import { resolveToken, type TokenEditProps } from '@/components/dm/TokenFields';
 import { type TokenActionsProps } from '@/components/dm/TokenActions';
 import { RAIL_TOP } from '@/components/dm/RightRail';
@@ -68,8 +69,9 @@ interface Props {
 }
 
 const PRESS_MS = 450;
-const CHIP = 38;        // avatar d'un participant
-const CHIP_ON = 44;     // avatar del que té el torn
+const CHIP = 32;        // avatar d'un participant
+const CHIP_ON = 38;     // avatar del que té el torn
+const SWIPE = 36;       // px de lliscament per canviar d'alçada
 
 export function CombatDock(p: Props) {
   const { turn, players, libEnemies, defeated, conditions, pixel, log, edit, getArmed, actions, open, onOpenChange } = p;
@@ -81,6 +83,9 @@ export function CombatDock(p: Props) {
   const [starting, setStarting] = useState<null | { groups: Map<number | string, string>; names: Map<string, string> }>(null);
   const [pop, setPop] = useState<null | 'round' | 'end' | 'log'>(null);
   const [editMode, setEditMode] = useState(false);
+  // Alçada del moll (v6.02): 0 = mínim (només el torn i «Següent»), 1 = la cua i els controls,
+  // 2 = també el detall del token. Es canvia lliscant amunt o avall (o tocant la nansa).
+  const [mini, setMini] = useState(false);
   // Mòbil ajagut: no hi ha alçada per a un full a baix; el moll va a la dreta, com la columna de l'escriptori.
   const side = useMediaQuery(`(min-width: ${BP.phone + 1}px)`);
   const activeKey = turn.active ? String(turn.order[turn.turnIndex] ?? '') : '';
@@ -126,6 +131,20 @@ export function CombatDock(p: Props) {
     <TokenDetail tokenKey={key} edit={edit} conditions={conditions} onToggleCondition={p.onToggleCondition} armed={armed} actions={actions} feet={feetFor(key)} />
   );
 
+  const swipe = useSwipe(side);
+  // Tocar el mapa amb el dit plega el detall (queda la cua): el mapa recupera la pantalla sense
+  // haver de lliscar. Només en combat, al full de baix.
+  const openRef = useRef(open);
+  const toggleRef = useRef(onOpenChange);
+  useEffect(() => { openRef.current = open && turn.active && !side; toggleRef.current = onOpenChange; });
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' && openRef.current && e.target instanceof HTMLCanvasElement) toggleRef.current(false);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, []);
+
   const shell = (children: React.ReactNode) => (
     <div ref={rootRef} data-combat-dock="1" style={{
       position: 'absolute', right: 0, bottom: 0, zIndex: 13, display: 'flex', flexDirection: 'column', pointerEvents: 'none',
@@ -148,7 +167,7 @@ export function CombatDock(p: Props) {
     ...(side ? { maxHeight: '100%', borderLeft: `1px solid ${C.border}`, borderRadius: `${RADIUS.lg + 4}px 0 0 0`, borderTop: `1px solid ${C.border}` } : {}),
   };
   // Alçada del cos (detall, ordre, historial): al full de baix, una part de la pantalla; ajagut, el que quedi.
-  const bodyMax = side ? 'none' : '36dvh';
+  const bodyMax = side ? 'none' : '32dvh';
   const openStart = () => setStarting({ groups: new Map(p.tokenGroupsRef.current), names: new Map(p.groupNamesRef.current) });
 
   // ── Fora de combat ─────────────────────────────────────────────────────────
@@ -163,19 +182,20 @@ export function CombatDock(p: Props) {
       <div style={{ display: 'flex', justifyContent: 'center', padding: '0 8px calc(8px + var(--safe-bottom, env(safe-area-inset-bottom)))', pointerEvents: 'auto', alignSelf: 'center' }}>{startBtn}</div>,
     );
     return shell(
-      <div style={sheet}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px 6px' }}>
+      <div style={{ ...sheet, ...swipe.style }} {...swipe.bind(() => {}, () => onOpenChange(false))}>
+        <Grip onClick={() => onOpenChange(false)} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 12px 4px' }}>
           <span style={{ ...label, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             Accions{viewKey ? <> · <b style={{ color: C.bright, textTransform: 'none', letterSpacing: 0, fontSize: FS.md }}>{info(viewKey).name}</b></> : null}
           </span>
           <CloseBtn onClick={() => onOpenChange(false)} />
         </div>
         {armed ? <ArmedBar onCancel={p.onCancelArmed} /> : (
-          <div style={{ flex: '0 1 auto', minHeight: 0, maxHeight: bodyMax, overflowY: 'auto', overscrollBehavior: 'contain' }}>
+          <div data-dock-body style={{ flex: '0 1 auto', minHeight: 0, maxHeight: bodyMax, overflowY: 'auto', overscrollBehavior: 'contain', touchAction: 'pan-y' }}>
             {viewKey ? detail(viewKey) : <div style={{ padding: '4px 12px 10px', color: C.dim, fontSize: FS.sm }}>Toca un token del mapa per veure les seves accions.</div>}
           </div>
         )}
-        <div style={{ padding: '8px 12px' }}>{startBtn}</div>
+        <div style={{ padding: '6px 12px 8px' }}>{startBtn}</div>
       </div>,
     );
   }
@@ -194,7 +214,7 @@ export function CombatDock(p: Props) {
 
   // Cua horitzontal: un avatar per entrada, amb la vida a sota.
   const strip = (
-    <div ref={stripRef} style={{ flexShrink: 0, display: 'flex', gap: 8, overflowX: 'auto', padding: '8px 12px 6px', scrollbarWidth: 'none', alignItems: 'flex-end' }}>
+    <div ref={stripRef} style={{ flexShrink: 0, display: 'flex', gap: 6, overflowX: 'auto', padding: '2px 12px 4px', scrollbarWidth: 'none', alignItems: 'flex-end', touchAction: 'pan-x' }}>
       {slots.map(s => {
         const active = slotActive(s);
         const grouped = s.ids.length > 1;
@@ -213,11 +233,12 @@ export function CombatDock(p: Props) {
             onContextMenu={e => { e.preventDefault(); p.onTokenMenu(String(lead), e.clientX, e.clientY); }}
             onClick={() => {
               if (press.current?.fired) { press.current = null; return; }
+              if (swipe.justDragged()) return;
               if (seen && !active) p.onPick(null);
               else { p.onPick(String(lead)); p.onSelectToken(String(lead)); onOpenChange(true); }
             }}
             style={{
-              flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, padding: 0, background: 'none', border: 'none', cursor: 'pointer',
+              flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, padding: 0, background: 'none', border: 'none', cursor: 'pointer',
               WebkitTouchCallout: 'none', userSelect: 'none', touchAction: 'pan-x',
             }}>
             <span style={{
@@ -238,11 +259,11 @@ export function CombatDock(p: Props) {
 
   // Capçalera del token vist (toca-la per plegar o desplegar el detall).
   const head = viewKey && (
-    <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8, padding: '4px 12px 6px', minHeight: 40 }}>
+    <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8, padding: '0 12px 2px', minHeight: 34 }}>
       <button type="button" onClick={() => onOpenChange(!open)} aria-expanded={open} aria-label={open ? 'Plegar' : 'Desplegar'}
-        style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', color: C.bright, minHeight: 36 }}>
+        style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', color: C.bright, minHeight: 32 }}>
         <span style={{ ...label, flexShrink: 0, color: viewActive ? C.accent : C.dim }}>{viewActive ? 'Torn de' : 'Mirant'}</span>
-        <span style={{ fontWeight: 700, fontSize: FS.lg, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{info(viewKey).name}</span>
+        <span style={{ fontWeight: 700, fontSize: FS.md, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{info(viewKey).name}</span>
         <span style={{ marginLeft: 'auto', display: 'flex', color: C.dim, transform: open ? undefined : 'rotate(180deg)', transition: 'transform .2s' }}><ChevronDown size={16} /></span>
       </button>
       {!viewActive && viewSlot && !viewSlot.ids.some(k => isTurnToken(turn, String(k))) && (
@@ -252,9 +273,9 @@ export function CombatDock(p: Props) {
   );
 
   let body: React.ReactNode = null;
-  if (pop === 'log') body = <div style={{ flex: '0 1 auto', minHeight: 0, maxHeight: bodyMax, display: 'flex', flexDirection: 'column' }}><LogList log={log} listRef={logRef} /></div>;
+  if (pop === 'log') body = <div data-dock-body style={{ flex: '0 1 auto', minHeight: 0, maxHeight: bodyMax, display: 'flex', flexDirection: 'column', touchAction: 'pan-y' }}><LogList log={log} listRef={logRef} /></div>;
   else if (editMode) body = (
-    <div style={{ flex: '0 1 auto', minHeight: 0, maxHeight: bodyMax, overflowY: 'auto', overscrollBehavior: 'contain', padding: '4px 8px' }}>
+    <div data-dock-body style={{ flex: '0 1 auto', minHeight: 0, maxHeight: bodyMax, overflowY: 'auto', overscrollBehavior: 'contain', padding: '4px 8px', touchAction: 'pan-y' }}>
       <div style={{ ...label, padding: '0 4px 6px' }}>Ordre del combat</div>
       {slots.map((s, i) => {
         const grouped = s.ids.length > 1;
@@ -273,7 +294,7 @@ export function CombatDock(p: Props) {
   );
   else if (armed) body = <ArmedBar onCancel={p.onCancelArmed} />;
   else if (open && viewKey) body = (
-    <div style={{ flex: '0 1 auto', minHeight: 0, maxHeight: bodyMax, overflowY: 'auto', overscrollBehavior: 'contain', borderTop: `1px solid ${C.border}`, background: C.bg }}>
+    <div data-dock-body style={{ flex: '0 1 auto', minHeight: 0, maxHeight: bodyMax, overflowY: 'auto', overscrollBehavior: 'contain', borderTop: `1px solid ${C.border}`, background: C.bg, touchAction: 'pan-y' }}>
       {viewSlot && viewSlot.ids.length > 1 && <MemberChips ids={viewSlot.ids.map(String)} viewKey={viewKey} info={k => info(k)} defeated={defeated} onPick={k => { p.onPick(k); p.onSelectToken(k); }} />}
       {detail(viewKey)}
     </div>
@@ -287,37 +308,113 @@ export function CombatDock(p: Props) {
     </div>
   );
 
+  const round = (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 34, lineHeight: 1 }} aria-label={`Ronda ${turn.round}`}>
+      <span style={{ ...label, fontSize: 9, letterSpacing: 0 }}>Ronda</span>
+      <span style={{ color: C.bright, fontSize: 18, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{turn.round}</span>
+    </div>
+  );
+  const level = side ? 2 : mini ? 0 : open ? 2 : 1;
+  const up = () => { if (level === 0) setMini(false); else if (level === 1) onOpenChange(true); };
+  const down = () => { if (level === 2) onOpenChange(false); else if (level === 1) { setMini(true); setPop(null); setEditMode(false); } };
+
   const controls = (
-    <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px 8px', borderTop: `1px solid ${C.border}` }}>
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 38, lineHeight: 1 }} aria-label={`Ronda ${turn.round}`}>
-        <span style={{ ...label, fontSize: 9 }}>Ronda</span>
-        <span style={{ color: C.bright, fontSize: 20, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{turn.round}</span>
-      </div>
+    <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderTop: `1px solid ${C.border}` }}>
+      {round}
       <DockBtn active={editMode} title={editMode ? 'Acabar d\'ordenar' : 'Canviar l\'ordre'} onClick={() => { setEditMode(v => !v); setPop(null); }}><GearIcon size={16} /></DockBtn>
       <DockBtn active={pop === 'log'} title="Historial del combat" onClick={() => setPop(v => (v === 'log' ? null : 'log'))} badge={log.length || undefined}><ScrollIcon size={16} /></DockBtn>
       <DockBtn active={pop === 'round'} title="Acabar la ronda ara" onClick={() => setPop(v => (v === 'round' ? null : 'round'))}><FastForwardIcon size={14} /></DockBtn>
       <DockBtn active={pop === 'end'} danger title="Acabar el combat" onClick={() => setPop(v => (v === 'end' ? null : 'end'))}><X size={16} /></DockBtn>
       {editMode
-        ? <Button variant="primary" size="lg" onClick={() => setEditMode(false)} style={{ flex: 1, height: 44 }}><CheckIcon size={14} /> Fet</Button>
-        : <Button variant="primary" size="lg" onClick={p.onAdvance} title="Passar el torn al següent (Enter)" style={{ flex: 1, height: 44 }}>Següent <StepForward size={14} /></Button>}
+        ? <Button variant="primary" size="lg" onClick={() => setEditMode(false)} style={{ flex: 1, height: 38 }}><CheckIcon size={14} /> Fet</Button>
+        : <Button variant="primary" size="lg" onClick={p.onAdvance} title="Passar el torn al següent (Enter)" style={{ flex: 1, height: 38 }}>Següent <StepForward size={14} /></Button>}
     </div>
   );
 
+  // Mínim: una fila amb qui té el torn (tocar-la torna a obrir el moll) i «Següent».
+  if (level === 0) {
+    const inf = info(activeKey);
+    return shell(
+      <div style={{ ...sheet, ...swipe.style }} {...swipe.bind(up, down)}>
+        <Grip onClick={up} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 12px 8px' }}>
+          {round}
+          {armed ? <div style={{ flex: 1, minWidth: 0 }}><ArmedBar onCancel={p.onCancelArmed} inline /></div> : (
+            <button type="button" onClick={() => { if (!swipe.justDragged()) up(); }} aria-label="Obrir el moll de combat"
+              style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: C.bright, minHeight: 38 }}>
+              <span style={{ display: 'flex', borderRadius: '50%', padding: 1, boxShadow: `0 0 0 2px ${C.accent}` }}><Avatar info={inf} size={28} /></span>
+              <span style={{ fontWeight: 700, fontSize: FS.md, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{inf.name}</span>
+            </button>
+          )}
+          <Button variant="primary" size="lg" onClick={p.onAdvance} title="Passar el torn al següent (Enter)" style={{ flexShrink: 0, height: 38, padding: '0 14px' }}>Següent <StepForward size={14} /></Button>
+        </div>
+      </div>,
+    );
+  }
+
   return shell(
-    <div style={sheet}>
+    <div style={{ ...sheet, ...swipe.style }} {...(side ? {} : swipe.bind(up, down))}>
+      {!side && <Grip onClick={() => (level === 2 ? down() : up())} />}
       {strip}
-      {!editMode && pop !== 'log' && head}
-      {body}
+      {level === 2 && !editMode && pop !== 'log' && head}
+      {(level === 2 || editMode || pop === 'log' || armed) && body}
       {confirm}
       {controls}
     </div>,
   );
 }
 
-/** Franja de mentre una acció espera el destí: el mapa queda lliure per tocar l'objectiu. */
-function ArmedBar({ onCancel }: { onCancel: () => void }) {
+/**
+ * Lliscar el moll amunt o avall amb el dit (v6.03, sobre `useSwipe` de `hooks/useSwipe.ts`): el full
+ * segueix el dit i, en deixar-lo anar, puja o baixa una alçada si s'ha mogut prou (o ha anat de
+ * pressa). No comença dins del cos (`data-dock-body`, que fa scroll) ni dels camps; la cua llisca
+ * de costat (`pan-x`) i, si el gest és vertical, també serveix. Un toc que ha acabat en lliscament
+ * no és clic (la captura passa al full).
+ */
+function useSwipe(off: boolean) {
+  const cb = useRef<{ up: () => void; down: () => void }>({ up: () => {}, down: () => {} });
+  const last = useRef(0);
+  const sw = useBaseSwipe('y', {
+    onEnd: (d, v) => {
+      last.current = Date.now();
+      if (d > SWIPE || (d > 20 && v > 0.5)) cb.current.down();
+      else if (d < -SWIPE || (d < -20 && v < -0.5)) cb.current.up();
+    },
+  });
+  const bind = (onUp: () => void, onDown: () => void) => {
+    cb.current = { up: onUp, down: onDown };
+    if (off) return {};
+    return {
+      ...sw.handlers,
+      onPointerDown: (e: React.PointerEvent) => {
+        if ((e.target as Element).closest('[data-dock-body], input, textarea, select')) return;
+        sw.handlers.onPointerDown(e);
+      },
+    };
+  };
+  const dy = sw.drag;
+  return {
+    bind,
+    style: { transform: dy ? `translateY(${dy > 0 ? dy : dy * 0.3}px)` : undefined, transition: dy ? 'none' : 'transform .2s ease', touchAction: off ? undefined : 'none' } as React.CSSProperties,
+    /** El clic que ve just després d'un lliscament no compta. */
+    justDragged: () => Date.now() - last.current < 300,
+  };
+}
+
+/** Nansa del full: es veu que es pot lliscar; tocar-la puja o baixa una alçada. */
+function Grip({ onClick }: { onClick: () => void }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 12px 8px', padding: '6px 6px 6px 12px', borderRadius: RADIUS.md, background: tint(C.accent, 0.1), border: `1px solid ${tint(C.accent, 0.4)}` }}>
+    <button type="button" onClick={onClick} aria-label="Canviar l'alçada del moll"
+      style={{ flexShrink: 0, alignSelf: 'stretch', height: 16, padding: 0, background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <span style={{ width: 36, height: 4, borderRadius: 2, background: C.border }} />
+    </button>
+  );
+}
+
+/** Franja de mentre una acció espera el destí: el mapa queda lliure per tocar l'objectiu. */
+function ArmedBar({ onCancel, inline }: { onCancel: () => void; inline?: boolean }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: inline ? 0 : '0 12px 6px', padding: '6px 6px 6px 12px', borderRadius: RADIUS.md, background: tint(C.accent, 0.1), border: `1px solid ${tint(C.accent, 0.4)}` }}>
       <CrosshairIcon size={15} />
       <span style={{ flex: 1, color: C.bright, fontSize: FS.sm, fontWeight: 600 }}>Toca l&apos;objectiu al mapa</span>
       <Button size="sm" variant="secondary" onClick={onCancel}>Cancel·lar</Button>
@@ -338,7 +435,7 @@ function DockBtn({ children, onClick, title, active, danger, badge }: { children
   const col = danger ? C.enemy : C.accent;
   return (
     <button type="button" onClick={onClick} title={title} aria-label={title}
-      style={{ position: 'relative', flexShrink: 0, width: 40, height: 40, borderRadius: RADIUS.md, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0,
+      style={{ position: 'relative', flexShrink: 0, width: 36, height: 36, borderRadius: RADIUS.md, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0,
         border: `1px solid ${active ? col : C.border}`, background: active ? tint(col, 0.13) : 'transparent', color: active ? col : C.dim }}>
       {children}
       {badge !== undefined && <span style={{ position: 'absolute', top: -5, right: -5, minWidth: 16, height: 16, padding: '0 3px', boxSizing: 'border-box', borderRadius: 8, background: C.panel, border: `1px solid ${C.border}`, color: C.text, fontSize: 9, lineHeight: '14px', textAlign: 'center' }}>{badge}</span>}

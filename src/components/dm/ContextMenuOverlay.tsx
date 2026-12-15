@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { X, GripIcon, MoonIcon, Eye, EyeOff, DoorIcon, RotateCcw, Trash2, UnlinkIcon, LinkIcon, SkullIcon, ZapIcon, SpeechIcon, PlayIcon, SwordsIcon } from '@/components/icons';
 import { ConditionPicker } from '@/components/ui/ConditionPicker';
+import { useSwipeDismiss } from '@/hooks/useSwipe';
 import { ConditionChips } from '@/components/ui/ConditionChips';
 import { useStoredFlag } from '@/hooks/useStoredFlag';
 import { HpControl } from '@/components/ui/HpControl';
@@ -157,7 +158,7 @@ export const phoneSheet = (): React.CSSProperties | null => {
   if (typeof window === 'undefined' || !window.matchMedia(`(max-width: ${BP.phone}px)`).matches) return null;
   return {
     position: 'fixed', left: 0, right: 0, bottom: 0, top: 'auto', width: 'auto',
-    maxHeight: '75dvh', overflowY: 'auto', overscrollBehavior: 'contain',
+    maxHeight: '62dvh', overflowY: 'auto', overscrollBehavior: 'contain',
     background: C.panel, border: `1px solid ${C.border}`, borderBottom: 'none',
     borderRadius: `${RADIUS.lg + 4}px ${RADIUS.lg + 4}px 0 0`, boxShadow: SHADOW.menu, zIndex: 9999,
     paddingBottom: 'var(--safe-bottom, env(safe-area-inset-bottom))', animation: 'ui-sheet-in .22s cubic-bezier(.2,.8,.2,1)',
@@ -195,12 +196,14 @@ function blurActive() {
  * Capçalera comuna dels menús: mànec per moure'l, títol, accessoris opcionals i ✕ de tancar
  * (✕ = tancar, sempre). S'arrossega pel mànec o per qualsevol tros buit de la capçalera.
  */
-function MenuHeader({ title, children, onClose, onDrag, floating }: {
+function MenuHeader({ title, children, onClose, onDrag, floating, swipe }: {
   title: React.ReactNode; children?: React.ReactNode; onClose: () => void;
   onDrag: (e: React.PointerEvent<HTMLElement>) => void; floating: boolean;
+  /** Mòbil dret (full de baix): lliscar la capçalera avall tanca el menú, en lloc de moure'l. */
+  swipe?: React.HTMLAttributes<HTMLDivElement>;
 }) {
   return (
-    <div onPointerDown={onDrag}
+    <div {...(swipe ?? { onPointerDown: onDrag })}
       style={{ padding: '7px 8px 7px 4px', borderBottom: `1px solid ${C.border}`, display: 'flex', alignItems: 'center', gap: 6, cursor: 'grab', touchAction: 'none' }}>
       <span title={floating ? 'Menú flotant: es queda obert on l\'has deixat (✕ o Esc per tancar-lo)' : 'Arrossega per moure el menú i deixar-lo fix al costat del mapa'}
         style={{ display: 'flex', flexShrink: 0, color: floating ? C.accent : C.dim, padding: '2px 0' }}>
@@ -289,9 +292,11 @@ export function ContextMenuOverlay({
     onFloat({ x: r.left, y: r.top });
   };
   // Obert des d'un token del mapa (`anchor`): al seu costat; si no, sota el cursor (sales, zones, lateral).
-  const box = (x: number, y: number, maxH: number) => phoneSheet() ?? (floatPos ? floatBox(floatPos)
+  const box = (x: number, y: number, maxH: number) => (phone ? { ...phoneSheet(), ...sd.style } : null) ?? (floatPos ? floatBox(floatPos)
     : contextMenu?.anchor ? anchoredBox(contextMenu.anchor, menuH || maxH) : menuBox(x, y, maxH));
-  const head = { onClose: onDismiss, onDrag: startDrag, floating };
+  const phone = !!phoneSheet();
+  const sd = useSwipeDismiss('down', onDismiss, { enabled: phone });
+  const head = { onClose: onDismiss, onDrag: startDrag, floating, swipe: phone ? sd.handlers : undefined };
 
   if (!contextMenu) return null;
   const id = String(contextMenu.id);

@@ -5,7 +5,8 @@ import { X } from '@/components/icons';
 import { PixelIcon } from '@/components/ui/PixelIcon';
 import { isUiIcon } from '@/lib/sprites/uiicon';
 import { C, FS, RADIUS, CONDITIONS_BY_ID, SPELL_BY_TYPE } from '@/constants';
-import { anchoredBox } from '@/components/dm/ContextMenuOverlay';
+import { anchoredBox, phoneSheet } from '@/components/dm/ContextMenuOverlay';
+import { useSwipeDismiss } from '@/hooks/useSwipe';
 import { DAMAGE_TYPES, critDice, rollsText, type DamageType } from '@/lib/characters';
 import { RollGuide } from '@/components/dm/RollGuide';
 import { advLine, hitLine, saveNeed, saveNeedShort } from '@/lib/rules/roll-guide';
@@ -131,6 +132,10 @@ export function SpellEffectPopup({ spellType, anchor, targets, onApply, onCastOn
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
+  // Mòbil dret: lliscar la capçalera avall tanca el full (com el menú del token).
+  const phone = !!phoneSheet();
+  const sd = useSwipeDismiss('down', onClose, { enabled: phone });
+
   if (!fx) return null;
   const outcomeOf = (t: SpellTarget) => {
     const row = rows[t.key];
@@ -187,8 +192,8 @@ export function SpellEffectPopup({ spellType, anchor, targets, onApply, onCastOn
   return (
     <div data-ctxmenu="1" onMouseDown={e => e.stopPropagation()}
       onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); apply(); } }}
-      style={{ ...anchoredBox(anchor, 120 + targets.length * 58), padding: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      style={{ ...anchoredBox(anchor, 120 + targets.length * 58), padding: 10, display: 'flex', flexDirection: 'column', gap: 8, ...sd.style }}>
+      <div {...sd.handlers} style={{ display: 'flex', alignItems: 'center', gap: 6, touchAction: phone ? 'none' : undefined }}>
         {isUiIcon(spellType) && <PixelIcon name={spellType} size={32} />}
         <span style={{ flex: 1, minWidth: 0, fontSize: FS.md, color: C.bright, fontWeight: 700 }}>
           {isUiIcon(spellType) ? null : meta?.emoji} {title ?? meta?.title ?? spellType} <span style={{ color: C.dim, fontWeight: 400 }}>· {targets.length} {targets.length === 1 ? 'afectat' : 'afectats'}</span>

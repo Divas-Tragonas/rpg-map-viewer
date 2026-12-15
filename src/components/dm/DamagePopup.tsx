@@ -3,7 +3,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { X } from '@/components/icons';
 import { C, FS, RADIUS } from '@/constants';
-import { anchoredBox } from '@/components/dm/ContextMenuOverlay';
+import { anchoredBox, phoneSheet } from '@/components/dm/ContextMenuOverlay';
+import { useSwipeDismiss } from '@/hooks/useSwipe';
 import { RollGuide } from '@/components/dm/RollGuide';
 import { DAMAGE_TYPES, critDice, rollsText, type DamageRoll, type DamageType } from '@/lib/characters';
 import { applyDefenses, damageLabel, type Defenses } from '@/lib/rules/damage';
@@ -92,6 +93,9 @@ export function DamagePopup({ prompt, target, adv = [], dis = [], endInvis, onAp
   const opt = parts.filter(p => p.optional);
   const disAll = [...dis, ...(prompt.longRange ? ['abast llarg'] : [])];
   const firstFixed = parts.findIndex(p => !p.optional);
+  // Mòbil dret: lliscar la capçalera avall tanca el full (com el menú del token).
+  const phone = !!phoneSheet();
+  const sd = useSwipeDismiss('down', onClose, { enabled: phone });
   return (
     <div data-ctxmenu="1"
       onMouseDown={e => e.stopPropagation()}
@@ -99,8 +103,8 @@ export function DamagePopup({ prompt, target, adv = [], dis = [], endInvis, onAp
         // Abans que les dreceres globals (Enter = passar torn, Esc = cancel·lar altres coses).
         if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); apply(); }
       }}
-      style={{ ...anchoredBox(prompt.anchor, POPUP_H), padding: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      style={{ ...anchoredBox(prompt.anchor, POPUP_H), padding: 10, display: 'flex', flexDirection: 'column', gap: 8, ...sd.style }}>
+      <div {...sd.handlers} style={{ display: 'flex', alignItems: 'center', gap: 6, touchAction: phone ? 'none' : undefined }}>
         <span style={{ flex: 1, minWidth: 0, fontSize: FS.md, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           ⚔ {prompt.label} → <b style={{ color: C.bright }}>{target.name}</b>
         </span>

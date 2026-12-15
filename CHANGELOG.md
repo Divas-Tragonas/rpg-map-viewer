@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.06 — Moll de combat més petit i amb lliscament al mòbil
+- El moll de combat té tres alçades i es canvia lliscant amunt o avall (o tocant la nansa): mínim (qui té el torn i «Següent», una sola fila), la cua amb els controls, i el detall del token
+- Tocar el mapa amb el dit plega el detall: el mapa recupera la pantalla sense haver de lliscar
+- Més compacte: retrats, capçalera i controls més baixos; el detall ocupa com a molt un terç de la pantalla
+- Menú del token, pop-up de dany i pop-up de conjur: lliscar la capçalera avall els tanca; el menú del token ocupa menys alçada
+
 ### v6.05 — Back office més compacte al mòbil
 - La barra de pestanyes de baix s'amaga en lliscar cap avall i torna en lliscar cap amunt; és més baixa i translúcida
 - Enemics: capçalera en una línia i targetes més baixes (caben unes 10 a la pantalla)
