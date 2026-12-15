@@ -48,7 +48,7 @@ import { NoticeStack } from '@/components/ui/NoticeStack';
 import { SpellMenuOverlay } from '@/components/dm/SpellMenuOverlay';
 import { ShapeMenuOverlay } from '@/components/dm/ShapeMenuOverlay';
 import { ContextMenuOverlay, type MenuPos } from '@/components/dm/ContextMenuOverlay';
-import { SceneConfigOverlay } from '@/components/dm/SceneConfigOverlay';
+import { CinematicPanel } from '@/components/dm/CinematicPanel';
 import { ServerSessionsPanel } from '@/components/dm/ServerSessionsPanel';
 import { TopBar } from '@/components/dm/TopBar';
 import { ShowPanelHeader, type ShowTab } from '@/components/dm/ShowPanelHeader';
@@ -245,7 +245,8 @@ export function DMView() {
     if (m === null && menuFloatRef.current) return;
     setContextMenu(m);
   }, []);
-  const [sceneConfigMenu, setSceneConfigMenu] = useState<SceneConfigMenuState | null>(null);
+  /** Boss triat a la pestanya «Cinemàtica» (clau del token). */
+  const [cinemaId, setCinemaId] = useState<string | null>(null);
   const [spellMenu, setSpellMenu] = useState<SpellMenuState | null>(null);
   const [shapeMenu, setShapeMenu] = useState<ShapeMenuState | null>(null);
   const [newPName, setNewPName] = useState('');
@@ -263,6 +264,7 @@ export function DMView() {
   const [dialogOpen, setDialogOpen] = useState(false);
   // Pestanya «Fitxa» del panell Mostrar als jugadors: personatge triat, parts i quin es veu ara.
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [cinemaOpen, setCinemaOpen] = useState(false);
   const [sheetSel, setSheetSel] = useState<string | null>(null);
   const [sheetParts, setSheetParts] = useState<string[]>([STATS_PART]);
   const [sheetShowId, setSheetShowId] = useState<string | null>(null);
@@ -1445,16 +1447,6 @@ export function DMView() {
     R.rHighlightLocked.current = next; setHighlightLocked(next);
   }, [R]);
 
-  const openSceneConfig = useCallback(() => {
-    if (!contextMenu || contextMenu.isPaintedZone) return;
-    setSceneConfigMenu({
-      id: contextMenu.id, name: contextMenu.name,
-      tokenPos: (pos[contextMenu.id] ?? null) as Point | null,
-      menuX: contextMenu.x, menuY: contextMenu.y,
-    });
-    setContextMenu(null);
-  }, [contextMenu, pos]);
-
   const onZoomChange = useCallback((z: number) => {
     R.rZoom.current = z; setZoom(z); _broadcastState({});
   }, [_broadcastState]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1486,10 +1478,18 @@ export function DMView() {
     setSceneOpen(t === 'escena');
     setDialogOpen(t === 'dialeg');
     setSheetOpen(t === 'fitxa');
+    setCinemaOpen(t === 'cinema');
   }, [setSceneOpen, compact]);
-  const closeShowPanel = useCallback(() => { setSceneOpen(false); setDialogOpen(false); setSheetOpen(false); }, [setSceneOpen]);
+  /** Menú del token › Cinemàtica: la pestanya del panell Mostrar, amb aquest token com a boss. */
+  const openSceneConfig = useCallback(() => {
+    if (!contextMenu || contextMenu.isPaintedZone) return;
+    setCinemaId(String(contextMenu.id));
+    setContextMenu(null);
+    openShowTab('cinema');
+  }, [contextMenu, openShowTab]);
+  const closeShowPanel = useCallback(() => { setSceneOpen(false); setDialogOpen(false); setSheetOpen(false); setCinemaOpen(false); }, [setSceneOpen]);
   useEffect(() => { closeShowRef.current = closeShowPanel; }, [closeShowPanel]);
-  const showPanelOpen = scene.open || dialogOpen || sheetOpen;
+  const showPanelOpen = scene.open || dialogOpen || sheetOpen || cinemaOpen;
   // Mòbil: el panell Mostrar plegat (només la capçalera, `showPeek`). Tocar el mapa el plega; tancar-lo ho oblida.
   useEffect(() => { if (!showPanelOpen) setShowPeek(false); }, [showPanelOpen]); // eslint-disable-line react-hooks/set-state-in-effect
   useEffect(() => {
@@ -1725,6 +1725,13 @@ export function DMView() {
   const sceneFoes = useMemo(() => [
     ...libEnemies.map(en => ({ id: `lib_${en.id}`, name: en.name })),
   ], [libEnemies]);
+  // El boss de la pestanya Cinemàtica: el triat (si encara és al mapa) o, si no, el primer enemic.
+  const cinemaTarget = useMemo(() => {
+    const pl = players.find(p => `pl_${p.id}` === cinemaId);
+    const f = pl ? { id: cinemaId!, name: pl.name } : sceneFoes.find(x => x.id === cinemaId) ?? sceneFoes[0];
+    if (!f) return null;
+    return { id: f.id, name: f.name, tokenPos: (pos[f.id] ?? null) as Point | null };
+  }, [sceneFoes, players, cinemaId, pos]);
 
   // Fitxa dels tokens (vida, camps): la fan servir el menú del clic dret i el panell d'accions.
   const tokenEdit = {
@@ -1784,6 +1791,7 @@ export function DMView() {
       { id: 'tv_narr', label: 'Mostrar: Narració', group: 'TV', extra: 'escena text imatge subtitols', run: () => openShowTab('escena') },
       { id: 'tv_dlg', label: 'Mostrar: Diàleg', group: 'TV', extra: 'parlar', run: () => openShowTab('dialeg') },
       { id: 'tv_sheet', label: 'Mostrar: Fitxa', group: 'TV', extra: 'personatge', run: () => openShowTab('fitxa') },
+      { id: 'tv_cinema', label: 'Mostrar: Cinemàtica', group: 'TV', extra: 'boss presentacio entrada', run: () => openShowTab('cinema') },
       { id: 'tv_back', label: 'Treure el que es mostra (tornar al mapa)', group: 'TV', keys: 'B', extra: 'amagar ocultar', run: () => backToMapRef.current() },
       { id: 'tv_phos', label: phosphor ? 'Apagar el Mode Fòsfor' : 'Encendre el Mode Fòsfor', group: 'TV', extra: 'crt retro', run: () => setPhosphor(!phosphor) },
       { id: 'party', label: 'Afegir el grup', group: 'Jugadors', extra: 'divas jugadors', run: addParty },
@@ -2060,6 +2068,16 @@ export function DMView() {
               showingId={sheetShowId} onShow={showSheet} onHide={hideSheet} />
           </div>
         )}
+        {/* Cinemàtica: pestanya del panell «Mostrar als jugadors» (v6.11) */}
+        {cinemaOpen && (
+          <div className="show-panel" style={{ position: 'absolute', top: 12, left: 12, zIndex: 20, width: SHOW_PANEL_W, maxWidth: 'calc(100% - 24px)', maxHeight: 'calc(100% - 24px)', display: 'flex', flexDirection: 'column', background: 'rgba(13,17,23,0.97)', border: `1px solid ${C.border}`, borderRadius: RADIUS.lg, boxShadow: '0 8px 32px rgba(0,0,0,0.7)', overflow: 'hidden' }}>
+            <ShowPanelHeader tab="cinema" onTab={openShowTab} sceneActive={scene.active} dialogActive={!!dlg.ui} sheetActive={!!sheetShowId}
+              hint="Esc talla la cinemàtica" onClose={closeShowPanel} peek={showPeek} onPeek={setShowPeek} />
+            <CinematicPanel key={cinemaTarget?.id ?? ''} target={cinemaTarget} sceneFoes={sceneFoes} onTarget={id => setCinemaId(String(id))}
+              libEnemies={libEnemies} onLaunchBossIntro={launchBossIntro} setLibEnemyProps={setLibEnemyProps}
+              onLaunched={closeShowPanel} onCancel={closeShowPanel} />
+          </div>
+        )}
         </div>
         {groupNaming && (
           <GroupNamePopup key={groupNaming.groupId} x={groupNaming.x} y={groupNaming.y} initial={groupNaming.name}
@@ -2332,15 +2350,6 @@ export function DMView() {
         onEditDialogs={(key: string) => { setDialogDraft(d => ({ ...EMPTY_DRAFT, cps: d.cps, owner: key })); openShowTab('dialeg'); }}
         characters={characterMenu}
       />
-      <SceneConfigOverlay key={String(sceneConfigMenu?.id ?? '')}
-        sceneConfigMenu={sceneConfigMenu}
-        sceneFoes={sceneFoes}
-        libEnemies={libEnemies}
-        onClose={() => setSceneConfigMenu(null)}
-        onLaunchBossIntro={launchBossIntro}
-        setLibEnemyProps={setLibEnemyProps}
-      />
-
       {showShortcuts && <ShortcutsHelp onClose={() => setShowShortcuts(false)} />}
       {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} commands={buildCommands()} />}
 

@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.11 — Cinemàtica com a pestanya de Mostrar
+- El panell «Mostrar als jugadors» té una quarta pestanya, **Cinemàtica**: es tria el boss entre els enemics del mapa, l'estil, qui entra amb ell i la imatge, i es llança (o «Veure-la» només al DM). També a l'ordinador i al mòbil, i a Ctrl+K
+- El botó «Cinemàtica» del menú d'un token obre aquesta pestanya amb el token ja triat, en lloc de la finestreta flotant d'abans
+
 ### v6.10 — Narració més gran al mòbil
 - Amb el mòbil dret, el text de la Narració a pantalla completa passa de 17 a 23 px i els subtítols sobre una imatge de 13 a 19 px. Ajagut, a la TV i a la previsualització del DM es veu igual que abans
 

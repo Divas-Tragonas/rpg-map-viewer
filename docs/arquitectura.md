@@ -92,7 +92,7 @@ src/
 │   │   ├── XpAwardDialog   # «Experiència del combat»: repartiment en acabar el combat
 │   │   ├── SheetPanel      # Pestanya «Fitxa» de Mostrar als jugadors
 │   │   ├── CanvasHUD (selector de càmera + zoom a la cantonada + rètol de calibratge), ShortcutsHelp (finestra de dreceres, tecla ?)
-│   │   └── ContextMenuOverlay, SceneConfigOverlay,
+│   │   └── ContextMenuOverlay, CinematicPanel,
 │   │       SpellMenuOverlay, ShapeMenuOverlay
 │   └── ui/                 # Components UI genèrics
 │       ├── Button          # Button / IconButton / buttonStyle: botons base (variants i mides)

@@ -1,40 +1,59 @@
 'use client';
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/Button';
-import { X, ZapIcon } from '@/components/icons';
 import { SceneImgPicker } from '@/components/ui/SceneImgPicker';
 import { C, FS, RADIUS, tint } from '@/constants';
 import { useStoredString } from '@/hooks/useStoredFlag';
 import { useSpritePack } from '@/hooks/useSpritePack';
 import { PIXEL_INTROS, MAX_FOES, isPixelIntro, type BossIntroStyle } from '@/lib/cinematic';
-import type { SceneConfigMenuState, LibEnemy } from '@/types';
+import type { Point, LibEnemy } from '@/types';
+
+/**
+ * Pestanya «Cinemàtica» del panell Mostrar (v6.11; abans una finestreta flotant que només s'obria
+ * des del menú del token, `SceneConfigOverlay`). Es tria qui és el boss (els enemics del mapa),
+ * l'estil, qui entra amb ell, el missatge i la imatge; «Veure-la» la reprodueix només al DM.
+ * El menú del token hi porta amb el boss ja triat.
+ */
+export interface CinematicTarget { id: number | string; name: string; tokenPos: Point | null }
 
 interface Props {
-  sceneConfigMenu: SceneConfigMenuState | null;
+  target: CinematicTarget | null;
+  /** Enemics del mapa: poden ser el boss o entrar amb ell. */
+  sceneFoes: { id: number | string; name: string }[];
+  onTarget: (id: number | string) => void;
   libEnemies: LibEnemy[];
-  onClose: () => void;
   onLaunchBossIntro: (req: import('@/hooks/useCinematic').BossIntroRequest) => Promise<string | null>;
   setLibEnemyProps?: (id: number, props: Partial<LibEnemy>) => void;
-  /** Enemics de l'escena que poden entrar amb el boss (cinemàtiques de grup). */
-  sceneFoes: { id: number | string; name: string }[];
+  /** En llançar-la (el panell es tanca: el DM ha de veure el mapa). */
+  onLaunched: () => void;
+  onCancel: () => void;
 }
 
-export function SceneConfigOverlay({
-  sceneConfigMenu, libEnemies,
-  onClose, onLaunchBossIntro, setLibEnemyProps, sceneFoes,
-}: Props) {
+export function CinematicPanel({ target, sceneFoes, onTarget, libEnemies, onLaunchBossIntro, setLibEnemyProps, onLaunched, onCancel }: Props) {
+  const picker = (
+    <div>
+      <div style={{ fontSize: FS.xs, color: C.dim, marginBottom: 4 }}>Boss</div>
+      {sceneFoes.length ? (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+          {sceneFoes.map(f => {
+            const on = String(f.id) === String(target?.id);
+            return <Button key={String(f.id)} size="sm" variant="secondary" active={on} aria-pressed={on} onClick={() => onTarget(f.id)}>{f.name}</Button>;
+          })}
+        </div>
+      ) : <div style={{ fontSize: FS.sm, color: C.dim }}>Cap enemic al mapa.</div>}
+    </div>
+  );
   // Es tornen a buidar en obrir-lo per a un altre token (DMView el munta amb `key`).
   const [extras, setExtras] = useState<(number | string)[]>([]);
   const [message, setMessage] = useState('');
   const [stored, setStored] = useStoredString('rpg_boss_intro', 'classic');
   const packOk = useSpritePack().status === 'ready';
-  if (!sceneConfigMenu) return null;
   // Les de pixel art es pinten amb els sprites: mentre es carreguen, la de sempre.
   const style: BossIntroStyle = isPixelIntro(stored) && packOk ? stored : 'classic';
   const hint = style === 'classic' ? 'Retrat, nom i espurnes'
     : PIXEL_INTROS.find(p => p.id === style)?.hint ?? '';
   const def = style === 'classic' ? undefined : PIXEL_INTROS.find(p => p.id === style);
-  const others = sceneFoes.filter(f => String(f.id) !== String(sceneConfigMenu.id));
+  const others = sceneFoes.filter(f => String(f.id) !== String(target?.id));
   const picked = extras.filter(id => others.some(f => String(f.id) === String(id)));
   const toggleExtra = (id: number | string) => setExtras(cur =>
     cur.some(x => String(x) === String(id)) ? cur.filter(x => String(x) !== String(id))
@@ -44,10 +63,11 @@ export function SceneConfigOverlay({
     { id: 'classic', label: 'La de sempre', hint: 'Retrat, nom i espurnes' }, ...PIXEL_INTROS,
   ];
 
-  const _scIsLib = typeof sceneConfigMenu.id === 'string' && sceneConfigMenu.id.startsWith('lib_');
-  const _scLibId = _scIsLib ? parseInt((sceneConfigMenu.id as string).replace('lib_', '')) : null;
+  if (!target) return <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>{picker}</div>;
+  const _scIsLib = typeof target.id === 'string' && String(target.id).startsWith('lib_');
+  const _scLibId = _scIsLib ? parseInt((target.id as string).replace('lib_', '')) : null;
   const _scLibEn = _scIsLib ? libEnemies.find(e => e.id === _scLibId) : null;
-  const _scName = _scLibEn?.name || sceneConfigMenu.name;
+  const _scName = _scLibEn?.name || target.name;
 
   // Resolve default canvas/image
   let defaultImg: HTMLCanvasElement | HTMLImageElement | null = null;
@@ -57,15 +77,8 @@ export function SceneConfigOverlay({
   }
 
   return (
-    <div data-ctxmenu="1" style={{ position: 'fixed', left: Math.min(sceneConfigMenu.menuX, window.innerWidth - 330), top: Math.max(8, Math.min(sceneConfigMenu.menuY, window.innerHeight - 600)), maxHeight: 'calc(100vh - 16px)', overflowY: 'auto', background: C.panel, border: `1px solid ${C.magic}72`, borderRadius: RADIUS.lg, zIndex: 9999, boxShadow: '0 8px 32px rgba(0,0,0,0.7)', width: 320 }}>
-      <div style={{ padding: '8px 12px 6px', borderBottom: `1px solid ${C.border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <span style={{ color: C.magicBright, fontWeight: 700, fontSize: FS.md, display: 'flex', alignItems: 'center', gap: 6 }}><ZapIcon size={13} /> {_scName}</span>
-        <button onMouseDown={e => { e.stopPropagation(); onClose(); }}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.dim, padding: '2px', display: 'flex', alignItems: 'center' }}>
-          <X size={12} />
-        </button>
-      </div>
-      <div style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10, overflowY: 'auto', minHeight: 0 }}>
+        {picker}
         <div role="radiogroup" aria-label="Cinemàtica" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
           {options.map(o => {
             const on = o.id === style, off = o.id !== 'classic' && !packOk;
@@ -123,19 +136,18 @@ export function SceneConfigOverlay({
         <SceneImgPicker
           defaultCanvas={defaultImg}
           onPreview={imgEl => {
-            void onLaunchBossIntro({ tokenId: sceneConfigMenu.id, bossName: _scName, portrait: imgEl, tokenPos: sceneConfigMenu.tokenPos, ...launchOpts, preview: true });
+            void onLaunchBossIntro({ tokenId: target.id, bossName: _scName, portrait: imgEl, tokenPos: target.tokenPos, ...launchOpts, preview: true });
           }}
           onTrigger={(imgEl, isCustom) => {
-            onClose();
-            void onLaunchBossIntro({ tokenId: sceneConfigMenu.id, bossName: _scName, portrait: imgEl, tokenPos: sceneConfigMenu.tokenPos, ...launchOpts }).then(url => {
+            onLaunched();
+            void onLaunchBossIntro({ tokenId: target.id, bossName: _scName, portrait: imgEl, tokenPos: target.tokenPos, ...launchOpts }).then(url => {
               // Una imatge triada aquí es queda al token per a la propera vegada.
               if (!isCustom || !url) return;
               if (_scIsLib && _scLibId !== null && setLibEnemyProps) setLibEnemyProps(_scLibId, { imageData: url });
             });
           }}
-          onCancel={onClose}
+          onCancel={onCancel}
         />
       </div>
-    </div>
   );
 }

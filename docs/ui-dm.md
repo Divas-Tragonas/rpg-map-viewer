@@ -130,7 +130,7 @@
 - El panell d'Història s'obre a l'esquerra de la rail (`right: 12 + RAIL_W`); el de Mostrar, a dalt a l'esquerra de l'escenari. Un panell nou de la dreta ha de deixar lloc a `RAIL_W`.
 
 ## Panell «Mostrar als jugadors» (`ShowPanelHeader` + `DMView`)
-- L'Escena (imatges + subtítols), el Diàleg i la Fitxa són **les pestanyes d'un sol panell** (Escena · Diàleg · Fitxa), que obre el botó «Mostrar als jugadors» de la rail de la dreta. Abans eren dos botons i dos panells que ja s'excloïen l'un a l'altre.
+- La Narració (imatges + subtítols), el Diàleg, la Fitxa i la Cinemàtica (v6.11) són **les pestanyes d'un sol panell** (Narració · Diàleg · Fitxa · Cinemàtica), que obre el botó «Mostrar als jugadors» de la rail de la dreta. Abans eren panells separats i la cinemàtica, una finestreta del menú del token.
 - Cada pestanya té el seu estat d'obert (`scene.open`, `dialogOpen`, `sheetOpen`; un sol obert alhora) i la pestanya recordada és `showTab`. L'**Escena** (`ScenePanel` + `useSceneShow`) està sempre muntada i s'amaga amb `display: none` quan no és la pestanya oberta (el seu motor de text hi té els spans). En obrir el panell, si s'està mostrant alguna cosa, s'obre per aquella pestanya. En passar a Preparar, el panell es tanca (`closeShowRef`); el que es mostra, es manté.
 - Les pestanyes «Imatge o vídeo» (Expositor) i «Text» (Revelador de text) es van treure a la v5 snapshot 19: l'Escena en fa les dues coses.
 - Un punt verd a la pestanya (i al botó de la barra) diu què s'està mostrant als jugadors.

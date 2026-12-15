@@ -4,11 +4,12 @@ import { useSwipe } from '@/hooks/useSwipe';
 import { C, FS } from '@/constants';
 import { useCompactLayout, useMediaQuery } from '@/hooks/useCompact';
 
-export type ShowTab = 'escena' | 'dialeg' | 'fitxa';
+export type ShowTab = 'escena' | 'dialeg' | 'fitxa' | 'cinema';
 
 // «Escena» = imatges o vídeos de fons + text en subtítols (veure `ScenePanel`). Va substituir
 // les pestanyes «Imatge o vídeo» (Expositor) i «Text» (Revelador de text) a la v5.
-const TABS: [ShowTab, string][] = [['escena', 'Narració'], ['dialeg', 'Diàleg'], ['fitxa', 'Fitxa']];
+const TABS: [ShowTab, string][] = [['escena', 'Narració'], ['dialeg', 'Diàleg'], ['fitxa', 'Fitxa'], ['cinema', 'Cinemàtica']];
+// v6.11: «Cinemàtica» (abans només una finestreta des del menú del token, veure `CinematicPanel`).
 
 /**
  * Capçalera del panell «Mostrar als jugadors»: pestanyes Escena · Diàleg · Fitxa. El Diàleg
@@ -29,7 +30,7 @@ export function ShowPanelHeader({ tab, onTab, sceneActive = false, dialogActive 
   onPeek?: (p: boolean) => void;
 }) {
   const compact = useCompactLayout();
-  const active: Record<ShowTab, boolean> = { escena: sceneActive, dialeg: dialogActive, fitxa: sheetActive };
+  const active: Record<ShowTab, boolean> = { escena: sceneActive, dialeg: dialogActive, fitxa: sheetActive, cinema: false };
   // Al mòbil el panell és un full a baix i la capçalera en fa de nansa (`useSwipe`, v6.08): avall
   // (ajagut, amunt) el plega (només queda aquesta fila, amb les pestanyes i la ✕), amunt o un toc el torna a obrir.
   // Plegat, la segona vegada avall el tanca. Els tocs a les pestanyes i a la ✕ fan el de sempre.
@@ -52,7 +53,7 @@ export function ShowPanelHeader({ tab, onTab, sceneActive = false, dialogActive 
         {TABS.map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => onTab(id)}
             style={{
-              display: 'flex', alignItems: 'center', gap: 6, padding: compact ? '14px 10px 12px' : '10px 10px 8px', border: 'none', background: 'transparent',
+              display: 'flex', alignItems: 'center', gap: 6, padding: compact ? '14px 7px 12px' : '10px 10px 8px', border: 'none', background: 'transparent',
               borderBottom: `2px solid ${tab === id ? C.accent : 'transparent'}`, color: tab === id ? C.accent : C.dim,
               fontSize: FS.sm, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
             }}>
