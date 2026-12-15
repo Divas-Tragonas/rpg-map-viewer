@@ -4,7 +4,7 @@
 > Part de la documentació tècnica: vegeu [docs/README.md](README.md) per a l'índex.
 
 ## Finestra lateral esquerra — pestanyes per funció
-- **Escena · Mapa · Biblioteca** (`sidebarTab` a `DMView`). Abans eren «Mapa / Enemics» i els enemics vivien en una pestanya a part: per seguir un combat calia saltar-hi.
+- **En joc · Mapa · Biblioteca** (`sidebarTab` a `DMView`; la pestanya «En joc» es deia «Escena» fins a la v5.73, i el valor intern encara és `'escena'`). Abans eren «Mapa / Enemics» i els enemics vivien en una pestanya a part: per seguir un combat calia saltar-hi.
   - **Escena** (per defecte): `PlayersPanel` (jugadors en files primes, veure «Panell de jugadors») + `SceneEnemiesPanel` — **tots** els enemics a l'escena (els de la biblioteca), en files **del mateix format que les DIVAS** (32 px, v4.96): miniatura (figureta a l'app Píxel; imatge o inicials a la Clàssica) amb la vora del seu color, l'**ull** just al costat, nom en negreta i `HpControl` `sm`. Clic a una fila = seleccionar el token al canvas; **clic dret = el mateix menú que al mapa** (`openTokenMenu`). Treure'l de l'escena surt en passar-hi el cursor.
   - **Mapa**: `RoomsPanel` (sales i llums). Importar ja no és aquí: és el botó «Importar» de la barra de dalt (v5.70).
   - **Biblioteca**: `EnemyLibraryPanel`, secció «Bestiari» única (plantilles + Oryx amb cerca i grups) per **afegir** (i la BD si hi ha API, agrupada per projecte o categoria — veure «Enemics de la BD agrupats»). Cada plantilla diu quants n'hi ha a l'escena (`×N`, per `templateId`).
@@ -48,6 +48,7 @@
 - **Línies d'ajuda només a Preparar (v5.65)**: el mode viu també a `R.rDmMode` (el mateix ref que `modeRef`, passat al render com `fc.rDmMode`). Jugant no es pinten l'anell del radi de les llums (`renderLightSources`) ni el contorn, l'ombrejat i el nom de les sales **normals** (`renderRooms`); les sales **fosques** sí, perquè s'hi revela amb l'ull. Les parets i la graella ja només sortien amb la seva eina; les marques de porta es queden (fan falta per obrir i tancar). Una línia d'ajuda nova del DM ha de mirar `fc.rDmMode`.
 
 ## Textos i icones (v4.78)
+- **Tooltips d'una línia (v5.73)**: cap `title` de més de ~60 caràcters; el nom de l'acció i, si cal, la tecla. Les explicacions llargues van a `ShortcutsHelp`. Vocabulari: **Treure** (de la TV), **Eliminar** (un token), **PNJ**, **Narració** (pestanya de Mostrar), **En joc** (lateral), **Amb càmera** (diàleg amb franges), **Grup** (els jugadors per defecte; no duplica els que ja hi són), **Acabar** el combat amb text. Si el desat automàtic falla, bàner vermell sota la barra amb «Exportar la partida».
 - **Poc text tutorial**: l'explicació d'un control va al `title` (o a `ShortcutsHelp`), no com a paràgraf visible. Els buits diuen només «Cap jugador», «Cap enemic», «Cap sala».
 - **Icones úniques per concepte** (`icons.tsx`): Història `ScrollIcon`, Preparar `HammerIcon`, Mostrar `PresentIcon`, Base de dades `DatabaseIcon`, back office `DashboardIcon`, menú `MenuIcon`; Enemics (Escena) `SkullIcon`, Aliats `Shield`; Desar ara `SaveIcon`; Importar `Upload`. No reutilitzar una icona per a dos conceptes veïns.
 

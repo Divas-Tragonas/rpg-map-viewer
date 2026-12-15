@@ -174,16 +174,16 @@ export function TokenFields({ t, p }: { t: ResolvedToken; p: TokenEditProps }) {
             <NumField label="Vel. · ft" value={speed} min={0} max={995} step={5}
               title={`Velocitat: ${speed} ft = ${Math.floor(speed / 5)} caselles`} onCommit={v => p.onSetPlayerSpeed(pl.id, v)} />
             <NumField label="Llum · ft" value={vision} min={0} max={995} step={5}
-              title="Llum que porta (torxa 40, llanterna 60, el conjur Llum 40; 0 = cap): il·lumina en color dins de sales fosques, també per als altres"
+              title="Llum que porta, en peus (torxa 40)"
               onCommit={v => p.onSetPlayerVision(pl.id, v)} />
             <NumField label="Fosc · ft" value={darkvision} min={0} max={995} step={5}
-              title="Visió a les fosques (elfs, nans… 60): sense llum hi veu en gris, i no il·lumina per als altres (0 = cap)"
+              title="Visió a les fosques, en peus (elfs i nans 60)"
               onCommit={v => p.onSetPlayerDarkvision(pl.id, v)} />
           </>
         )}
         {!pl && t.setXp && (
           <NumField label="XP" value={t.xp ?? 0} min={0} max={155000} step={5}
-            title="Experiència que dona en ser derrotat: es reparteix entre les DIVAS en acabar el combat" onCommit={t.setXp} />
+            title="XP que dona en ser derrotat" onCommit={t.setXp} />
         )}
       </div>
       {p.pixel && <PixelLook t={t} p={p} />}
@@ -228,7 +228,7 @@ function PixelLook({ t, p }: { t: ResolvedToken; p: TokenEditProps }) {
       : t.sprite && <SpriteVariants sprite={t.sprite} onChange={t.setSprite} />}
     {!kit && (
       <Button size="sm" variant="ghost" onMouseDown={e => { e.stopPropagation(); t.setSprite(kitSprite(DEFAULT_KIT)); }}
-        title="Canvia la figureta per una de la Forja, que es pot equipar (armadura, casc, arma i escut)">Equipar a la Forja</Button>
+        title="Triar una figureta de la Forja">Equipar a la Forja</Button>
     )}
     </div>
   );

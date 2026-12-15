@@ -87,7 +87,7 @@ export function WelcomeScreen(p: Props) {
           <button onClick={p.onTogglePixel} style={welcomeLink}>{pixel ? 'Passar a l\'app Clàssica' : 'Passar a l\'app Píxel'}</button>
         </div>
 
-        <div style={{ fontSize: FS.lg, marginTop: 16, color: '#fff', fontWeight: 700, letterSpacing: '0.06em' }}>{APP_VERSION}</div>
+        <div style={{ fontSize: FS.xs, marginTop: 16, color: C.dim }}>{APP_VERSION}</div>
       </div>
     </div>
   );

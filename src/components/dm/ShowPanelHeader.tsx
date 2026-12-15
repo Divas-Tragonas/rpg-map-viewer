@@ -6,7 +6,7 @@ export type ShowTab = 'escena' | 'dialeg' | 'fitxa';
 
 // «Escena» = imatges o vídeos de fons + text en subtítols (veure `ScenePanel`). Va substituir
 // les pestanyes «Imatge o vídeo» (Expositor) i «Text» (Revelador de text) a la v5.
-const TABS: [ShowTab, string][] = [['escena', 'Escena'], ['dialeg', 'Diàleg'], ['fitxa', 'Fitxa']];
+const TABS: [ShowTab, string][] = [['escena', 'Narració'], ['dialeg', 'Diàleg'], ['fitxa', 'Fitxa']];
 
 /**
  * Capçalera del panell «Mostrar als jugadors»: pestanyes Escena · Diàleg · Fitxa. El Diàleg

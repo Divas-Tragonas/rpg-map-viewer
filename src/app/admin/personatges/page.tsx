@@ -343,7 +343,7 @@ function AmmoEditor({ ammo, onChange }: { ammo: AmmoStack[]; onChange: (a: AmmoS
 function RollsInput({ value, placeholder, onChange }: { value?: DamageRoll[]; placeholder: string; onChange: (v: DamageRoll[] | undefined) => void }) {
   const [txt, setTxt] = useState(rollsInput(value));
   const commit = () => { const r = parseRolls(txt); onChange(r.length ? r : undefined); setTxt(rollsInput(r)); };
-  return <input value={txt} placeholder={placeholder} title="Daus, tipus de dany (opcional) i nom: «1d6 foc», «1d6 Atac furtiu». Separats per comes"
+  return <input value={txt} placeholder={placeholder} title="P. ex. «1d6 foc, 1d6 Atac furtiu»"
     onChange={e => setTxt(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit(); }} style={small} />;
 }
 

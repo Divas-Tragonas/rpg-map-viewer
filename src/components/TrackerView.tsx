@@ -1482,7 +1482,7 @@ export function TrackerView() {
           </>
         ) : (
           <Button size="sm" variant="secondary" disabled={!running || !!recBusy} onClick={() => void toggleRec()}
-            title="Grava el vídeo de la càmera i tot el que fa el programa, per analitzar-ho després">{recBusy || '● Gravar'}</Button>
+            title="Gravar la càmera per analitzar-ho després">{recBusy || '● Gravar'}</Button>
         )}
       </header>
 
@@ -1669,7 +1669,7 @@ export function TrackerView() {
               {settings.detectMode === 'shape' && strayRef.current > 0 && <div style={{ color: C.warn, fontSize: FS.xs }}>{strayRef.current} {strayRef.current > 1 ? 'fitxes' : 'fitxa'} sense jugador: posa-la sobre la rodona del seu token.</div>}
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 <Button size="sm" disabled={!boardOk || !connected || recol} onClick={() => { camAtSyncRef.current = null; setRecol(true); }}
-                  title="Els jugadors posen cada figureta a sobre de la seva rodona; la pantalla de figures els guia">Recol·locar</Button>
+                  title="Cada figureta a sobre de la seva rodona">Recol·locar</Button>
                 <Button size="sm" disabled={!boardOk || !connected || !scrNow} onClick={syncAll} title="Mou cada token a on hi ha ara la seva figureta">Posar els tokens on són les figuretes</Button>
               </div>
               <div className="trk-help">

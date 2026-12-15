@@ -245,7 +245,7 @@ export function ScenePanel({ sc, header, width, onFileDropped }: {
           <div style={{ height: 1, background: C.border, marginLeft: 26 }} />
           <Group title="Imatge">
             <Cell label="Ajust">
-              <Seg value={o.fit} onChange={v => setO({ fit: v })} title="Encaixar: la imatge sencera. Omplir: cobreix tota la pantalla (en retalla les vores)"
+              <Seg value={o.fit} onChange={v => setO({ fit: v })} title="Encaixar o omplir la pantalla"
                 items={[['contain', 'Encaixar'], ['cover', 'Omplir']]} />
             </Cell>
             <Cell label="Càmera">

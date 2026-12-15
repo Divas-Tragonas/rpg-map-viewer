@@ -49,7 +49,7 @@ function PlaceBar({ brush, onBrush, move }: { brush: TileBrush; onBrush: (b: Til
         </Button>
       )}
       <Button size="sm" active={brush.kind === 'rotate'} onClick={() => onBrush({ kind: 'rotate' })} style={{ flex: 1, height: 28 }}
-        title="Clica un objecte o un decorat ja posat per girar-lo 90° (cada clic, un quart de volta). Amb qualsevol pinzell, la R gira el que hi ha sota el cursor.">
+        title="Girar un objecte 90° (R)">
         <RedoIcon size={13} /> Girar
       </Button>
     </div>

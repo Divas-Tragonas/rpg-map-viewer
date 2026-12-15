@@ -42,12 +42,12 @@ export function RightRail({ showOpen, showActive, onToggleShow, canShow, storyOp
       )}
       {canActions && (
         <IconButton variant="ghost" size={size} active={actionsOpen} onClick={onToggleActions} aria-pressed={actionsOpen}
-          aria-label="Accions" title="Accions: atacs, poders i conjurs del token del torn (o del seleccionat, fora de combat)">
+          aria-label="Accions" title="Accions del token">
           <SwordsIcon size={17} />
         </IconButton>
       )}
       <IconButton variant="ghost" size={size} active={storyOpen} onClick={onToggleStory} aria-pressed={storyOpen}
-        aria-label="Història" title="Història: mòdul que es juga, biblioteca de mòduls i diari de la sessió (N: nota ràpida)">
+        aria-label="Història" title="Història i diari (N: nota)">
         <ScrollIcon size={17} />
       </IconButton>
     </div>

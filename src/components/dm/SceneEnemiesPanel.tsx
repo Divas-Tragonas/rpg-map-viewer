@@ -99,7 +99,7 @@ export function SceneEnemiesPanel({
       hp={en.hp ?? en.hpMax} hpMax={en.hpMax}
       onSelect={() => onSelect(`lib_${en.id}`)} onMenu={(x, y) => onMenu(`lib_${en.id}`, x, y)} onToggleVis={() => onToggleLibVis(en.id)}
       onAdjustHp={d => onAdjustLibHp(en.id, d)}
-      onRemove={() => onRemoveLib(en.id)} removeTitle="Treure de l'escena" />
+      onRemove={() => onRemoveLib(en.id)} removeTitle="Eliminar" />
   ));
 
   return (

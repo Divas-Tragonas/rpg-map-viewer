@@ -292,7 +292,7 @@ export function SpellEffectPopup({ spellType, anchor, targets, onApply, onCastOn
       )}
       {fx.push && (
         <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: FS.xs, color: C.dim }}
-          title="Regla de la casa: estampar-se contra una paret o una criatura fa 1d6 contundent per cada 10 ft que no s'han pogut fer">
+          title="1d6 contundent per cada 10 ft que no ha pogut fer">
           <input type="checkbox" checked={impact} onChange={e => forcedImpactStore.set(e.target.checked)} /> Cops en estampar-se (regla de la casa)
         </label>
       )}

@@ -1,6 +1,6 @@
 'use client';
 import React, { useEffect, useRef, useState } from 'react';
-import { SwordsIcon, StepForward, GearIcon, FastForwardIcon, X, ScrollIcon, CheckIcon, RotateCcw, SkullIcon } from '@/components/icons';
+import { SwordsIcon, StepForward, GearIcon, FastForwardIcon, ScrollIcon, CheckIcon, RotateCcw, SkullIcon } from '@/components/icons';
 import { Button } from '@/components/ui/Button';
 import { HpControl, hpColor } from '@/components/ui/HpControl';
 import { C, FS, RADIUS, tint, CONDITIONS_BY_ID } from '@/constants';
@@ -179,7 +179,7 @@ export function CombatColumn(p: Props) {
           {log.length > 0 && <span style={{ position: 'absolute', top: -5, right: -5, minWidth: 15, height: 15, padding: '0 3px', boxSizing: 'border-box', borderRadius: 8, background: C.panel, border: `1px solid ${C.border}`, color: C.text, fontSize: 9, lineHeight: '13px', textAlign: 'center' }}>{log.length}</span>}
         </IconBtn>
         <IconBtn active={pop === 'round'} title="Acabar la ronda ara" onClick={() => setPop(v => (v === 'round' ? null : 'round'))}><FastForwardIcon size={13} /></IconBtn>
-        <IconBtn active={pop === 'end'} danger title="Acabar el combat" onClick={() => setPop(v => (v === 'end' ? null : 'end'))}><X size={14} /></IconBtn>
+        <IconBtn active={pop === 'end'} danger wide title="Acabar el combat" onClick={() => setPop(v => (v === 'end' ? null : 'end'))}>Acabar</IconBtn>
       </div>
       {editMode
         ? <Button variant="primary" size="lg" block onClick={() => setEditMode(false)}><CheckIcon size={14} /> Fet</Button>
@@ -324,11 +324,11 @@ function MemberChips({ ids, viewKey, info, defeated, onPick }: { ids: string[]; 
   );
 }
 
-function IconBtn({ children, onClick, title, active, danger }: { children: React.ReactNode; onClick: () => void; title: string; active?: boolean; danger?: boolean }) {
+function IconBtn({ children, onClick, title, active, danger, wide }: { children: React.ReactNode; onClick: () => void; title: string; active?: boolean; danger?: boolean; wide?: boolean }) {
   const col = danger ? C.enemy : C.accent;
   return (
     <button type="button" onClick={onClick} title={title} aria-label={title}
-      style={{ position: 'relative', width: 30, height: 30, borderRadius: RADIUS.md, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+      style={{ position: 'relative', width: wide ? 'auto' : 30, padding: wide ? '0 9px' : 0, fontSize: FS.sm, fontWeight: 600, height: 30, borderRadius: RADIUS.md, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
         border: `1px solid ${active ? col : C.border}`, background: active ? tint(col, 0.13) : 'transparent', color: active ? col : C.dim }}>
       {children}
     </button>

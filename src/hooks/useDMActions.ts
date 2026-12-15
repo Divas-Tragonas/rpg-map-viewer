@@ -970,14 +970,18 @@ export function useDMActions(R: DMRefs, S: Setters) {
   }, [_broadcastState]);
 
   const loadParty = useCallback(() => {
+    // Només els que encara no hi són (per nom): prémer-lo dos cops ja no duplica el grup.
+    const have = new Set(rPlayers.current.map(pl => pl.name.trim().toLowerCase()));
+    const party = DEFAULT_PARTY.filter(def => !have.has(def.name.trim().toLowerCase()));
+    if (!party.length) return;
     const plR = rGridAutoSize.current ? Math.round(rGridSize.current * 0.45) : 22;
     const spacing = plR * 2 + 12;
-    const totalW = spacing * (DEFAULT_PARTY.length - 1);
+    const totalW = spacing * (party.length - 1);
     const m = mediaRef.current;
     let mw = 1920, mh = 1080;
     if (m?.tagName === 'IMG' && (m as HTMLImageElement).naturalWidth) { mw = (m as HTMLImageElement).naturalWidth; mh = (m as HTMLImageElement).naturalHeight; }
     const now = Date.now();
-    const newPlayers = DEFAULT_PARTY.map((def, i) => ({
+    const newPlayers = party.map((def, i) => ({
       id: now + i, name: def.name, color: def.color,
       x: mw / 2 - totalW / 2 + i * spacing - plR, y: mh / 2 - plR,
       visible: true, hp: def.hpMax, hpMax: def.hpMax, speed: def.speed ?? DEFAULT_SPEED_FT, sprite: def.sprite,

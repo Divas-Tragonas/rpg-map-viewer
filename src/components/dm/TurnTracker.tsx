@@ -239,7 +239,7 @@ export function TurnTracker({
         )}
         <button
           onClick={() => (selecting ? setSelecting(null) : openSelect())}
-          title="Iniciar sistema per torns"
+          title="Iniciar combat"
           style={{
             display: 'flex', alignItems: 'center', gap: 8, padding: '11px 18px', borderRadius: 22,
             border: `1px solid ${selecting ? C.accent : C.border}`,
@@ -247,7 +247,7 @@ export function TurnTracker({
             color: selecting ? C.accent : C.text, cursor: 'pointer', fontWeight: 700, fontSize: FS.lg,
             boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
           }}>
-          <SwordsIcon size={16} /> Iniciar torns
+          <SwordsIcon size={16} /> Iniciar combat
         </button>
       </div>
     );
@@ -528,7 +528,7 @@ export function TurnTracker({
         )}
         <Button data-tt-pop variant="secondary" active={pop === 'round'} disabled={editMode}
           onClick={() => setPop(p => (p === 'round' ? null : 'round'))}
-          title="Acabar la ronda ara: salta tots els que queden i comença la següent (tots recuperen moviment)"
+          title="Saltar a la ronda següent"
           aria-label="Ronda" style={{ flexShrink: 0, gap: 6, ...(compact ? { padding: '0 10px', height: 36 } : {}) }}>
           <FastForwardIcon size={12} /> {!compact && 'Ronda'}
         </Button>
@@ -536,12 +536,12 @@ export function TurnTracker({
         {/* Acabar combat (amb confirmació al globus) */}
         <button data-tt-pop onClick={() => setPop(p => (p === 'end' ? null : 'end'))} title="Acabar combat"
           style={{
-            flexShrink: 0, width: compact ? 32 : 36, height: compact ? 32 : 36, borderRadius: RADIUS.lg, cursor: 'pointer',
+            flexShrink: 0, minWidth: compact ? 32 : 36, padding: compact ? 0 : '0 12px', gap: 6, fontSize: FS.sm, fontWeight: 600, height: compact ? 32 : 36, borderRadius: RADIUS.lg, cursor: 'pointer',
             border: `1px solid ${pop === 'end' ? C.enemy : C.border}`,
             background: pop === 'end' ? tint(C.enemy, 0.12) : 'transparent',
             color: pop === 'end' ? C.enemy : C.dim, display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
-          <X size={15} />
+          <X size={15} />{!compact && 'Acabar'}
         </button>
 
         {/* Historial del combat: botó petit enganxat a la dreta de la barra (fora d'ella) */}

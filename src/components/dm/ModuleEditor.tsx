@@ -177,9 +177,9 @@ export function ModuleEditor({ initial, lib, onDone }: { initial?: ModulePack; l
             ))}
           </Section>
 
-          <Section title="NPCs" addLabel="NPC" onAdd={() => add('npcs', { name: '', note: '' })}>
+          <Section title="PNJ" addLabel="PNJ" onAdd={() => add('npcs', { name: '', note: '' })}>
             {d.npcs.map((p, i) => (
-              <Row key={i} label="Treure el NPC" onRemove={() => del('npcs', i)}>
+              <Row key={i} label="Treure el PNJ" onRemove={() => del('npcs', i)}>
                 <input style={field} value={p.name} onChange={e => upd('npcs', i, { name: e.target.value })} placeholder="Nom" />
                 <input style={field} value={p.note} onChange={e => upd('npcs', i, { note: e.target.value })} placeholder="Nota" />
               </Row>

@@ -137,8 +137,8 @@ export function RoomsPanel({
         {rooms.length === 0 ? (
           <div style={{ padding: '2px 12px 8px', color: C.dim, fontSize: FS.sm, lineHeight: 1.5 }}
             title={wallsCount > 0
-              ? 'Hi ha parets dibuixades però cap recinte tancat encara. Tanca el perímetre perquè es detecti una sala.'
-              : 'Dibuixa parets amb l’eina Parets de la barra d’eines (tecla 5) i les sales apareixeran aquí.'}>
+              ? 'Tanca les parets per fer una sala'
+              : 'Dibuixa parets (tecla 5)'}>
             {wallsCount > 0 ? 'Cap recinte tancat' : 'Cap sala'}
           </div>
         ) : (

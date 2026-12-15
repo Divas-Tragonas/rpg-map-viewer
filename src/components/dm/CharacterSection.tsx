@@ -117,7 +117,7 @@ export function CharacterSection({ player, p }: { player: Player; p: CharacterMe
 export function OfflineNote({ pending }: { pending: number }) {
   return (
     <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: FS.xs, color: C.dim, lineHeight: 1.35 }}
-      title="Les fitxes es desen en aquest ordinador i es pujaran soles al back office quan et connectis">
+      title="Desat en aquest ordinador; es pujarà en connectar-te">
       <span style={{ width: 6, height: 6, borderRadius: '50%', background: C.warn, flexShrink: 0 }} />
       Sense connexió · {pending ? `${pending} ${pending === 1 ? 'canvi' : 'canvis'} per pujar` : 'còpia d\'aquest ordinador'}
     </span>

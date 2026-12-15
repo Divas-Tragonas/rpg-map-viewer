@@ -95,7 +95,7 @@ function TokenSpeech({ tokenKey, dialogs, onSpeak, onPlay, onEdit }: {
         <Button size="sm" variant="secondary" disabled={!text.trim()} onMouseDown={e => { e.stopPropagation(); send('bubble'); }}
           title="Globus sobre el token, sense barres ni càmera (Enter)">Globus</Button>
         <Button size="sm" variant="secondary" disabled={!text.trim()} onMouseDown={e => { e.stopPropagation(); send('scene'); }}
-          title="Escena: barres, càmera i caixa de diàleg (Maj+Enter)">Escena</Button>
+          title="Amb franges i càmera (Maj+Enter)">Amb càmera</Button>
       </div>
       {dialogs.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
@@ -436,16 +436,16 @@ export function ContextMenuOverlay({
       {/* Atacs, poders i conjurs: al panell d'accions de la dreta (v5.42). Aquí, un botó per obrir-lo. */}
       {contextMenu.canAttack && onOpenActions && (
         <div style={{ padding: '6px 8px', borderTop: `1px solid ${C.border}` }}>
-          <Button size="sm" block variant="tint" color={C.enemy} title="Atacs, poders i conjurs d'aquest token al panell de la dreta"
+          <Button size="sm" block variant="secondary" title="Veure'n les accions a la columna de la dreta"
             onMouseDown={e => { e.stopPropagation(); onOpenActions(t.key); onClose(); }}>
-            <SwordsIcon size={12} /> Accions (atacs, poders, conjurs)
+            <SwordsIcon size={12} /> Accions
           </Button>
         </div>
       )}
 
       {onForceMove && (pl || lib) && (
         <div style={{ padding: '6px 8px', borderTop: `1px solid ${C.border}`, display: 'flex', alignItems: 'center', gap: 4 }}
-          title="Empènyer o estirar el token en línia recta (Empenta, una envestida, un conjur): tria els peus, apunta amb el ratolí cap on surt i clica. S'atura a les parets i a les altres criatures; no gasta peus del seu torn. Esc cancel·la">
+          title="Empènyer o estirar: tria els peus i apunta">
           <span style={{ flex: 1, fontSize: FS.xs, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Moure a la força</span>
           {[5, 10, 15, 20].map(ft => (
             <Button key={ft} size="sm" variant="secondary" onMouseDown={e => { e.stopPropagation(); onForceMove(t.key, ft); onClose(); }}>{ft}</Button>
@@ -456,7 +456,7 @@ export function ContextMenuOverlay({
 
       {onRipple && (conditions[t.key] ?? []).includes('invisible') && (
         <div style={{ padding: '6px 8px', borderTop: `1px solid ${C.border}` }}>
-          <Button size="sm" block variant="secondary" title="Invisible: una ona breu on és, a totes les pantalles (passes, una porta que grinyola). Saben on és, però no el veuen"
+          <Button size="sm" block variant="secondary" title="Invisible: una ona breu on és, però no el veuen"
             onMouseDown={e => { e.stopPropagation(); onRipple(t.key); }}>
             Fer soroll (ona on és)
           </Button>

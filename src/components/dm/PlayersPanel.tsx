@@ -88,7 +88,7 @@ export function PlayersPanel({ players, newPName, setNewPName, newPColor, setNew
       actions={
         <>
           <SectionButton onClick={() => setAddOpen(o => !o)} active={addOpen} title="Afegir un jugador nou">＋</SectionButton>
-          <SectionButton onClick={onLoadParty} title="Carrega els 5 jugadors per defecte">DIVAS</SectionButton>
+          <SectionButton onClick={onLoadParty} title="Afegir el grup (DIVAS)">Grup</SectionButton>
         </>
       }>
       {/* El formulari d'alta només ocupa espai quan el vols: la majoria del temps el que

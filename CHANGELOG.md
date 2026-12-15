@@ -3,6 +3,15 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.73 — Noms més clars i menys textos d'ajuda
+- Noms que s'entenen sense explicació: la pestanya del lateral és **En joc**, la de Mostrar és **Narració**, el diàleg amb franges és **Amb càmera**, «NPC» és **PNJ** i treure un enemic és **Eliminar**
+- El botó DIVAS ara diu **Grup** i ja no duplica els jugadors que ja hi són
+- El combat s'inicia amb «Iniciar combat» a tot arreu i s'acaba amb un botó que diu **Acabar** (abans era una ✕)
+- Les finestretes d'ajuda llargues (21) ara són d'una línia
+- Si el desat automàtic falla, surt un avís vermell sota la barra amb «Exportar la partida»
+- La versió de la benvinguda és més discreta
+- Cap canvi a la API ni a les partides desades
+
 ### v5.72 — La TV, més fàcil
 - «Mostrar als jugadors» de l'Escena ja posa el text en marxa: abans la TV quedava en negre fins que premies «Comença»
 - Nova tecla **B**: treu el que es mostra (Escena, Diàleg o Fitxa) i la TV torna al mapa

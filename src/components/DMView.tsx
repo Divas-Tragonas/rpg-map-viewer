@@ -1,6 +1,7 @@
 'use client';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { CONDITIONS_BY_ID, SPELL_BY_TYPE, C, FS, RADIUS, BC_CHANNEL, WAND_CURSOR, AREA_SPELL_DATA, spellRangeFt, tint, SHADOW } from '@/constants';
+import { Button } from '@/components/ui/Button';
 import { modeForTool, type DMMode } from '@/lib/dm-mode';
 import { peekUndo } from '@/lib/undo';
 import { tokenMenuFor } from '@/lib/token-menu';
@@ -1695,6 +1696,15 @@ export function DMView() {
         pixel={pixel} onSetPixel={setPixel}
       />
 
+      {/* Desat automàtic que falla: un avís que es veu, amb l'única sortida (exportar). Abans només
+          ho deia la icona del menú Partida i la seva finestreta. */}
+      {bgLoaded && autosaveEnabled && autosaveFailing && (
+        <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: '6px 12px', background: tint(C.enemy, 0.16), borderBottom: `1px solid ${tint(C.enemy, 0.4)}`, color: C.bright, fontSize: FS.sm }}>
+          <span>No es pot desar automàticament (navegador ple o finestra privada).</span>
+          <Button size="sm" variant="primary" onClick={saveSession}>Exportar la partida</Button>
+        </div>
+      )}
+
       {/* Context d'apilament propi (zIndex 0): els menús de la barra queden sempre per sobre
           del que hi ha a l'escenari. */}
       <div style={{ flex: 1, minHeight: 0, display: 'flex', position: 'relative', zIndex: 0 }}>
@@ -1719,8 +1729,8 @@ export function DMView() {
           {/* Mapa només a Preparar (i primera). Escena i Biblioteca, als dos modes: col·locar
               enemics és preparar, però afegir-ne un a mitja partida també passa. */}
           {(mode === 'preparar'
-            ? [['mapa', 'Mapa'], ['escena', 'Escena'], ['biblioteca', 'Biblioteca']] as const
-            : [['escena', 'Escena'], ['biblioteca', 'Biblioteca']] as const
+            ? [['mapa', 'Mapa'], ['escena', 'En joc'], ['biblioteca', 'Biblioteca']] as const
+            : [['escena', 'En joc'], ['biblioteca', 'Biblioteca']] as const
           ).map(([tab, label]) => (
             <button key={tab} onClick={() => setSidebarTab(tab)}
               style={{ flex: 1, padding: '8px 4px', fontSize: FS.xs, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', border: 'none', cursor: 'pointer', background: sidebarTab === tab ? tint(C.accent, 0.09) : 'transparent', color: sidebarTab === tab ? C.accent : C.dim, borderBottom: sidebarTab === tab ? `2px solid ${C.accent}` : '2px solid transparent' }}>

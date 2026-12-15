@@ -65,7 +65,7 @@ export function CanvasHUD({ gridCalibrating, hasMap, zoom, onZoomChange, onReset
         <div style={{ position: 'absolute', top: 12, right: 12, zIndex: 10, display: 'flex', alignItems: 'center', gap: compact ? 6 : 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           {tempShared && (
             <div style={{ ...box, borderColor: tint(C.ok, 0.5), color: C.ok, fontSize: FS.xs, fontWeight: 700, padding: '3px 3px 3px 10px', gap: 6 }}
-              title="Vista compartida temporal (toc de Ctrl): els jugadors et segueixen i, en sortir-ne, tothom torna a l'enquadrament d'abans.">
+              title="Vista compartida temporal (Ctrl)">
               Temporal · tornarà on era
               <button onClick={onEndTemp} aria-label="Sortir de la vista temporal" title="Sortir: tothom torna a l'enquadrament d'abans"
                 style={{ ...zoomBtn, minWidth: 24, height: 24, color: C.ok, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -83,11 +83,11 @@ export function CanvasHUD({ gridCalibrating, hasMap, zoom, onZoomChange, onReset
 
           <div role="radiogroup" aria-label="Què veuen els jugadors" style={box}>
             <button role="radio" aria-checked={!privateView} onClick={() => onSetPrivate(false)} style={segment(!privateView, C.ok)}
-              title="Vista compartida: els jugadors veuen el que tu veus i et segueixen quan mous el mapa o fas zoom.">
+              title="Els jugadors veuen el que tu veus">
               <Eye size={13} /> {!compact && 'Compartida'}
             </button>
             <button role="radio" aria-checked={privateView} onClick={() => onSetPrivate(true)} style={segment(privateView, C.room)}
-              title="Vista privada (toc de Maj): mou-te i fes zoom sense que els jugadors ho vegin; la seva pantalla es queda on era. També cal per amagar una sala ja revelada.">
+              title="Et mous sense que els jugadors ho vegin (Maj)">
               <LockIcon size={12} /> {!compact && 'Privada'}
             </button>
           </div>
