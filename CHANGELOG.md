@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.14 — Els botons del moll de combat no es mouen
+- Al mòbil, la fila de baix del moll de combat (ronda, ordenar, historial, saltar ronda, acabar i «Següent») es queda sempre al mateix lloc: en lliscar amunt o avall només es mou la part de dalt (cua d'avatars i detall)
+- L'alçada mínima també porta aquesta mateixa fila (abans era una altra, amb «Següent» en un altre lloc); a sobre hi ha qui té el torn
+
 ### v6.13 — L'abast dels atacs es veu al mòbil
 - En triar un atac, l'anell d'abast surt de seguida al mapa (abans només apareixia en moure el ratolí, i amb el dit no sortia mai)
 - Al mòbil, la franja «Toca l'objectiu» diu què s'apunta i fins on arriba («Javalina · 30/120 ft»; també els conjurs)

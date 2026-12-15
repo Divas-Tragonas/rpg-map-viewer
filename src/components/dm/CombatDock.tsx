@@ -167,12 +167,26 @@ export function CombatDock(p: Props) {
       )}
     </div>
   );
-  const sheet: React.CSSProperties = {
-    pointerEvents: 'auto', display: 'flex', flexDirection: 'column', minHeight: 0,
-    background: C.float, borderTop: `1px solid ${C.border}`, borderRadius: `${RADIUS.lg + 4}px ${RADIUS.lg + 4}px 0 0`,
-    boxShadow: SHADOW.float, paddingBottom: 'var(--safe-bottom, env(safe-area-inset-bottom))',
-    ...(side ? { maxHeight: '100%', borderLeft: `1px solid ${C.border}`, borderRadius: `${RADIUS.lg + 4}px 0 0 0`, borderTop: `1px solid ${C.border}` } : {}),
+  // El full té dues parts (v6.14): la de dalt (nansa, cua, detall) segueix el dit i canvia d'alçada;
+  // la de baix (ronda, botonets i «Següent») no es mou mai, a cap alçada ni mentre es llisca, perquè
+  // el polze els trobi sempre al mateix lloc. Lliscant avall, la part de dalt baixa per sota dels
+  // botons; lliscant amunt, s'estira (un espai buit al final, el full no es despega de baix).
+  const sheetFace: React.CSSProperties = {
+    background: C.float, borderTop: `1px solid ${C.border}`, borderRadius: `${RADIUS.lg + 4}px ${RADIUS.lg + 4}px 0 0`, boxShadow: SHADOW.float,
+    ...(side ? { borderLeft: `1px solid ${C.border}`, borderRadius: `${RADIUS.lg + 4}px 0 0 0` } : {}),
   };
+  const dockSheet = (upper: React.ReactNode, lower: React.ReactNode, onUp?: () => void, onDown?: () => void) => (
+    <div style={{ pointerEvents: 'auto', display: 'flex', flexDirection: 'column', minHeight: 0, ...(side ? { maxHeight: '100%' } : {}), touchAction: swipe.style.touchAction }}
+      {...(side || !onUp || !onDown ? {} : swipe.bind(onUp, onDown))}>
+      <div style={{ ...sheetFace, display: 'flex', flexDirection: 'column', minHeight: 0, flex: '0 1 auto', transform: swipe.upperShift, transition: swipe.style.transition }}>
+        {upper}
+        <div aria-hidden style={{ flexShrink: 0, height: swipe.stretch, transition: swipe.style.transition }} />
+      </div>
+      <div style={{ position: 'relative', zIndex: 1, flexShrink: 0, background: C.float, paddingBottom: 'var(--safe-bottom, env(safe-area-inset-bottom))', ...(side ? { borderLeft: `1px solid ${C.border}` } : {}) }}>
+        {lower}
+      </div>
+    </div>
+  );
   // Alçada del cos (detall, ordre, historial): al full de baix, una part de la pantalla; ajagut, el que quedi.
   const bodyMax = side ? 'none' : '32dvh';
   const openStart = () => setStarting({ groups: new Map(p.tokenGroupsRef.current), names: new Map(p.groupNamesRef.current) });
@@ -188,8 +202,8 @@ export function CombatDock(p: Props) {
     if (!open) return shell(
       <div style={{ display: 'flex', justifyContent: 'center', padding: '0 8px calc(8px + var(--safe-bottom, env(safe-area-inset-bottom)))', pointerEvents: 'auto', alignSelf: 'center' }}>{startBtn}</div>,
     );
-    return shell(
-      <div style={{ ...sheet, ...swipe.style }} {...swipe.bind(() => {}, () => onOpenChange(false))}>
+    return shell(dockSheet(
+      <>
         <Grip onClick={() => onOpenChange(false)} />
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 12px 4px' }}>
           <span style={{ ...label, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -202,9 +216,10 @@ export function CombatDock(p: Props) {
             {viewKey ? detail(viewKey) : <div style={{ padding: '4px 12px 10px', color: C.dim, fontSize: FS.sm }}>Toca un token del mapa per veure les seves accions.</div>}
           </div>
         )}
-        <div style={{ padding: '6px 12px 8px' }}>{startBtn}</div>
-      </div>,
-    );
+      </>,
+      <div style={{ padding: '6px 12px 8px' }}>{startBtn}</div>,
+      () => {}, () => onOpenChange(false),
+    ));
   }
 
   // ── En combat ──────────────────────────────────────────────────────────────
@@ -321,7 +336,7 @@ export function CombatDock(p: Props) {
       <span style={{ color: C.bright, fontSize: 18, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{turn.round}</span>
     </div>
   );
-  const level = side ? 2 : mini ? 0 : open ? 2 : 1;
+  const level = side ? 2 : mini && !editMode && pop !== 'log' ? 0 : open ? 2 : 1;
   const up = () => { if (level === 0) setMini(false); else if (level === 1) onOpenChange(true); };
   const down = () => { if (level === 2) onOpenChange(false); else if (level === 1) { setMini(true); setPop(null); setEditMode(false); } };
 
@@ -338,37 +353,37 @@ export function CombatDock(p: Props) {
     </div>
   );
 
-  // Mínim: una fila amb qui té el torn (tocar-la torna a obrir el moll) i «Següent».
+  // Mínim: el nom de qui té el torn (tocar-lo torna a obrir el moll) i, a sota, els mateixos controls
+  // que a les altres alçades, al mateix lloc.
   if (level === 0) {
     const inf = info(activeKey);
-    return shell(
-      <div style={{ ...sheet, ...swipe.style }} {...swipe.bind(up, down)}>
+    return shell(dockSheet(
+      <>
         <Grip onClick={up} />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 12px 8px' }}>
-          {round}
-          {armed ? <div style={{ flex: 1, minWidth: 0 }}><ArmedBar hint={hint} onCancel={p.onCancelArmed} inline /></div> : (
-            <button type="button" onClick={() => { if (!swipe.justDragged()) up(); }} aria-label="Obrir el moll de combat"
-              style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: C.bright, minHeight: 38 }}>
-              <span style={{ display: 'flex', borderRadius: '50%', padding: 1, boxShadow: `0 0 0 2px ${C.accent}` }}><Avatar info={inf} size={28} /></span>
-              <span style={{ fontWeight: 700, fontSize: FS.md, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{inf.name}</span>
-            </button>
-          )}
-          <Button variant="primary" size="lg" onClick={p.onAdvance} title="Passar el torn al següent (Enter)" style={{ flexShrink: 0, height: 38, padding: '0 14px' }}>Següent <StepForward size={14} /></Button>
-        </div>
-      </div>,
-    );
+        {armed ? <ArmedBar hint={hint} onCancel={p.onCancelArmed} /> : (
+          <button type="button" onClick={() => { if (!swipe.justDragged()) up(); }} aria-label="Obrir el moll de combat"
+            style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8, margin: '0 12px 6px', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: C.bright, minHeight: 32, textAlign: 'left' }}>
+            <span style={{ display: 'flex', borderRadius: '50%', padding: 1, boxShadow: `0 0 0 2px ${C.accent}` }}><Avatar info={inf} size={24} /></span>
+            <span style={{ ...label, flexShrink: 0, color: C.accent }}>Torn de</span>
+            <span style={{ fontWeight: 700, fontSize: FS.md, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{inf.name}</span>
+          </button>
+        )}
+        {confirm}
+      </>,
+      controls, up, down,
+    ));
   }
 
-  return shell(
-    <div style={{ ...sheet, ...swipe.style }} {...(side ? {} : swipe.bind(up, down))}>
+  return shell(dockSheet(
+    <>
       {!side && <Grip onClick={() => (level === 2 ? down() : up())} />}
       {strip}
       {level === 2 && !editMode && pop !== 'log' && head}
       {(level === 2 || editMode || pop === 'log' || armed) && body}
       {confirm}
-      {controls}
-    </div>,
-  );
+    </>,
+    controls, up, down,
+  ));
 }
 
 /**
@@ -402,7 +417,11 @@ function useSwipe(off: boolean) {
   const dy = sw.drag;
   return {
     bind,
-    style: { transform: dy ? `translateY(${dy > 0 ? dy : dy * 0.3}px)` : undefined, transition: dy ? 'none' : 'transform .2s ease', touchAction: off ? undefined : 'none' } as React.CSSProperties,
+    style: { transition: dy ? 'none' : 'transform .2s ease, height .2s ease', touchAction: off ? undefined : 'none' } as React.CSSProperties,
+    /** Avall: la part de dalt baixa (per sota dels controls, que no es mouen). */
+    upperShift: dy > 0 ? `translateY(${dy}px)` : undefined,
+    /** Amunt: la part de dalt s'estira (amb resistència) sense despegar el full de baix. */
+    stretch: dy < 0 ? Math.round(-dy * 0.3) : 0,
     /** El clic que ve just després d'un lliscament no compta. */
     justDragged: () => Date.now() - last.current < 300,
   };
