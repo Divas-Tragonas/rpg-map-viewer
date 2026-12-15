@@ -180,3 +180,29 @@ input[type=color] { cursor: pointer; }
   .ui-dialog-title { font-size: 16px !important; }
   .ui-sheet-grip { margin-top: 6px; }
 }
+/* Fitxa plegada pel jugador al mòbil (`player/SheetCard.tsx`): una píndola a baix a l'esquerra. */
+.player-sheet-pill {
+  position: absolute; z-index: 21; left: calc(12px + var(--safe-left)); bottom: calc(14px + var(--safe-bottom));
+  display: flex; align-items: center; gap: 8px; min-height: var(--touch-comfy); padding: 0 14px;
+  border-radius: 999px; border: 1px solid; background: rgba(8,10,14,0.92); color: #e6edf3;
+  font: 600 14px system-ui, -apple-system, sans-serif; cursor: pointer; transition: opacity .3s ease;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.5); -webkit-tap-highlight-color: transparent;
+}
+/* Panell «Mostrar» del DM (Narració, Diàleg, Fitxa) en un telèfon dret: full a baix a tota
+   l'amplada, per sobre del moll del combat (`--show-bottom`), amb el mapa visible a dalt.
+   Lliscar la capçalera cap avall el tanca (`ShowPanelHeader`). Ajagut es queda a l'esquerra. */
+.show-panel-grip { position: absolute; top: 4px; left: 50%; margin-left: -18px; width: 36px; height: 4px; border-radius: 999px; background: rgba(201,209,217,.25); pointer-events: none; }
+@media (max-width: 760px) {
+  .show-panel {
+    top: auto !important; left: 0 !important; right: 0; width: auto !important; max-width: none !important;
+    bottom: var(--show-bottom, 0px) !important;
+    max-height: min(64dvh, calc(100% - var(--show-bottom, 0px) - 8px)) !important;
+    border-radius: 14px 14px 0 0 !important; border-bottom: none !important;
+    animation: ui-sheet-in .22s cubic-bezier(.2,.8,.2,1);
+  }
+}
+@media (max-width: 760px), (max-height: 500px) {
+  /* Plegat (v6.08): només la capçalera amb les pestanyes; la resta es queda muntada (el motor del
+     text de la Narració hi viu), però no es veu. */
+  .show-panels[data-peek="1"] .show-panel > :not(:first-child) { display: none !important; }
+}

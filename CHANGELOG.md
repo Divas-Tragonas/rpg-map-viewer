@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.08 — Mostrar i la fitxa del jugador ocupen menys al mòbil
+- Panell Mostrar (Narració, Diàleg, Fitxa) al mòbil dret: full a baix, amb el mapa visible a dalt (abans tapava la meitat de dalt i les eines)
+- Lliscar la capçalera el plega i només queden les pestanyes; un toc o lliscar enfora el torna a obrir; tocar el mapa també el plega
+- Al mòbil, «Mostrar» la Narració o la Fitxa tanca el panell sol: queda «A LA TV» amb ▶ (frase següent) i ✕
+- Pantalla del jugador al mòbil: tocar o lliscar la fitxa la plega en una píndola amb el nom; tocar-la la torna a obrir
 ### v6.07 — Menús de dalt més lleugers i barra amagable al mòbil
 - Els menús ☰, Pantalles i Partida es tanquen lliscant-los cap amunt (o per la nansa de baix) i són més baixos: l'opacitat del mapa en una sola fila, «Desar ara» al costat del desat automàtic i la versió al costat d'«App»
 - La barra de dalt s'amaga lliscant-la cap amunt (o amb «Més mapa» del ☰) i torna amb la pestanya de dalt, tocant-la o lliscant cap avall

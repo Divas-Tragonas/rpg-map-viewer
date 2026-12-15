@@ -1,9 +1,10 @@
 'use client';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { SheetShow } from '@/types';
 import { abilityMod, boldParts, signed } from '@/lib/characters';
 import { creatureThumb } from '@/lib/sprites/draw';
 import { useSpritePack } from '@/hooks/useSpritePack';
+import { useCoarsePointer } from '@/hooks/useCompact';
 import { FONT_SERIF } from '@/constants';
 
 /**
@@ -32,8 +33,24 @@ export function SheetCard({ sheet }: { sheet: SheetShow | null }) {
     const t = setTimeout(() => { setShown(false); setLast(null); }, FADE_MS);
     return () => clearTimeout(t);
   }, [sheet]);
+  // Al mòbil (dit) el jugador la pot plegar: tocar-la o lliscar-la la deixa en una píndola i
+  // tocar la píndola la torna a obrir. Una fitxa nova del DM surt oberta. A la TV no es toca.
+  const coarse = useCoarsePointer();
+  const [minId, setMinId] = useState<string | null>(null);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   const d = sheet ?? last;
   if (!d) return null;
+  const minimized = coarse && minId === d.id;
+  if (minimized) {
+    return (
+      <button className="player-sheet-pill" onClick={() => setMinId(null)}
+        style={{ opacity: sheet ? 1 : 0, borderColor: d.color }}>
+        <span style={{ width: 10, height: 10, borderRadius: 5, background: d.color, flexShrink: 0 }} />
+        {d.name}
+        <span style={{ color: '#9aa4b0' }}>▴</span>
+      </button>
+    );
+  }
   const visible = !!sheet && shown;
   const thumb = d.sprite ? creatureThumb(d.sprite) : null;
   const frac = d.xpNext === null ? 1 : Math.max(0, Math.min(1, (d.xp - d.xpFrom) / (d.xpNext - d.xpFrom)));
@@ -46,7 +63,12 @@ export function SheetCard({ sheet }: { sheet: SheetShow | null }) {
         opacity: visible ? 1 : 0, transform: `translateX(${visible ? 0 : 24}px)`,
         transition: `opacity ${FADE_MS}ms ease, transform ${FADE_MS}ms ease`,
       }}>
-      <div style={{
+      <div
+        onPointerDown={coarse ? e => { swipe.current = { x: e.clientX, y: e.clientY }; } : undefined}
+        onPointerUp={coarse ? () => { if (swipe.current) setMinId(d.id); swipe.current = null; } : undefined}
+        onPointerCancel={coarse ? () => { swipe.current = null; } : undefined}
+        style={{
+        pointerEvents: coarse ? 'auto' : 'none', touchAction: 'none',
         maxHeight: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: s(12),
         padding: s(20), borderRadius: s(16), background: 'rgba(8,10,14,0.92)',
         border: `1px solid rgba(255,255,255,0.1)`, borderTop: `${s(4, 0.6, 1)} solid ${d.color}`,

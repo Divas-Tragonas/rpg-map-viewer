@@ -216,7 +216,7 @@ export function ScenePanel({ sc, header, width, onFileDropped }: {
     : [['top', 'L'], ['center', 'Centre'], ['bottom', 'R']];
 
   return (
-    <div style={{
+    <div className="show-panel" style={{
       position: 'absolute', top: 12, left: 12, zIndex: 20, width, maxWidth: 'calc(100% - 24px)', maxHeight: 'calc(100% - 24px)',
       display: sc.open ? 'flex' : 'none', flexDirection: 'column', background: 'rgba(13,17,23,0.97)', border: `1px solid ${C.border}`,
       borderRadius: RADIUS.lg, boxShadow: '0 8px 32px rgba(0,0,0,0.7)', overflow: 'hidden',

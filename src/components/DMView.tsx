@@ -1467,9 +1467,11 @@ export function DMView() {
   }, [resendScene, hideScene, sceneActiveRef]);
 
   // ── Panell «Mostrar als jugadors» (pestanyes Escena / Diàleg / Fitxa) ───────
+  const [showPeek, setShowPeek] = useState(false);
   const openShowTab = useCallback((t: ShowTab) => {
     // Al mòbil només hi cap un panell: Mostrar (també des de «Llegir» d'un moment) tanca l'Aventura i les accions.
     if (compact) { setStoryOpen(false); setActionsOpen(false); }
+    setShowPeek(false);
     setShowTab(t);
     setSceneOpen(t === 'escena');
     setDialogOpen(t === 'dialeg');
@@ -1478,6 +1480,21 @@ export function DMView() {
   const closeShowPanel = useCallback(() => { setSceneOpen(false); setDialogOpen(false); setSheetOpen(false); }, [setSceneOpen]);
   useEffect(() => { closeShowRef.current = closeShowPanel; }, [closeShowPanel]);
   const showPanelOpen = scene.open || dialogOpen || sheetOpen;
+  // Mòbil: el panell Mostrar plegat (només la capçalera, `showPeek`). Tocar el mapa el plega; tancar-lo ho oblida.
+  useEffect(() => { if (!showPanelOpen) setShowPeek(false); }, [showPanelOpen]); // eslint-disable-line react-hooks/set-state-in-effect
+  useEffect(() => {
+    if (!compact || !showPanelOpen || showPeek) return;
+    const onDown = (e: PointerEvent) => { if ((e.target as Element | null)?.tagName === 'CANVAS') setShowPeek(true); };
+    window.addEventListener('pointerdown', onDown, true);
+    return () => window.removeEventListener('pointerdown', onDown, true);
+  }, [compact, showPanelOpen, showPeek]);
+  // Al mòbil, «Mostrar» la Narració tanca el panell (com el Diàleg): el panell tapa mig mapa i
+  // «A LA TV» ja té ▶ (frase següent) i Treure. Per tornar-hi, el botó Mostrar de la dreta.
+  const sceneWasActive = useRef(scene.active);
+  useEffect(() => {
+    if (compact && scene.active && !sceneWasActive.current) closeShowPanel();
+    sceneWasActive.current = scene.active;
+  }, [compact, scene.active, closeShowPanel]);
 
   // ── Diàlegs de personatges (pestanya «Diàleg», veure `useDialog`) ─────────
   const dlg = useDialog(R, {
@@ -1525,7 +1542,9 @@ export function DMView() {
     const sh = sheetFor(sheetSel, sheetParts);
     if (!sh) return;
     R.rSheetShow.current = sh; setSheetShowId(sh.id); _broadcastState({});
-  }, [R, sheetSel, sheetParts, sheetFor, _broadcastState]);
+    // Al mòbil el panell es tanca: el DM vol veure el mapa i «A LA TV» ja té Treure.
+    if (compact) closeShowPanel();
+  }, [R, sheetSel, sheetParts, sheetFor, _broadcastState, compact, closeShowPanel]);
   const hideSheet = useCallback(() => {
     R.rSheetShow.current = null; setSheetShowId(null); _broadcastState({});
   }, [R, _broadcastState]);
@@ -1998,31 +2017,35 @@ export function DMView() {
             onAttack: attackFromToken, onCastPower: castPower, onCastSpell: castSpellFromKey,
             onAdjustAmmo: characterMenu.onAdjustAmmo,
           }} />}
+        {/* Panell «Mostrar» (Narració, Diàleg, Fitxa). Al mòbil dret va a baix, per sobre del moll
+            del combat (`--show-bottom`, veure `.show-panel` a globals.css). */}
+        <div className="show-panels" data-peek={compact && showPeek ? '1' : '0'} style={{ display: 'contents', ['--show-bottom' as string]: `${compact && bgLoaded && mode === 'jugar' ? dockH : 0}px` }}>
         {/* Escena: imatge o vídeo + subtítols. Sempre muntada (el motor de text hi viu). */}
         <ScenePanel sc={scene} width={SHOW_PANEL_W}
           onFileDropped={() => { fileDragDepth.current = 0; setFileOver(false); }}
           header={<ShowPanelHeader tab="escena" onTab={openShowTab} sceneActive={scene.active} dialogActive={!!dlg.ui} sheetActive={!!sheetShowId}
-            hint="Espai: text · ↓↑ imatge · ←→ frase · R reinicia" onClose={closeShowPanel} />} />
+            hint="Espai: text · ↓↑ imatge · ←→ frase · R reinicia" onClose={closeShowPanel} peek={showPeek} onPeek={setShowPeek} />} />
 
         {/* Diàleg: pestanya del panell «Mostrar als jugadors» */}
         {dialogOpen && (
-          <div style={{ position: 'absolute', top: 12, left: 12, zIndex: 20, width: SHOW_PANEL_W, maxWidth: 'calc(100% - 24px)', maxHeight: 'calc(100% - 24px)', display: 'flex', flexDirection: 'column', background: 'rgba(13,17,23,0.97)', border: `1px solid ${C.border}`, borderRadius: RADIUS.lg, boxShadow: '0 8px 32px rgba(0,0,0,0.7)', overflow: 'hidden' }}>
+          <div className="show-panel" style={{ position: 'absolute', top: 12, left: 12, zIndex: 20, width: SHOW_PANEL_W, maxWidth: 'calc(100% - 24px)', maxHeight: 'calc(100% - 24px)', display: 'flex', flexDirection: 'column', background: 'rgba(13,17,23,0.97)', border: `1px solid ${C.border}`, borderRadius: RADIUS.lg, boxShadow: '0 8px 32px rgba(0,0,0,0.7)', overflow: 'hidden' }}>
             <ShowPanelHeader tab="dialeg" onTab={openShowTab} sceneActive={scene.active} dialogActive={!!dlg.ui} sheetActive={!!sheetShowId}
-              hint="Espai/→ avança · ← enrere · Esc acaba" onClose={closeShowPanel} />
+              hint="Espai/→ avança · ← enrere · Esc acaba" onClose={closeShowPanel} peek={showPeek} onPeek={setShowPeek} />
             <DialogPanel draft={dialogDraft} onDraft={setDialogDraft} tokens={sceneTokenList} saved={dlg.dialogs}
               running={!!dlg.ui} onStart={startDraft} onEnd={dlg.end} onSave={saveDraft} onDelete={dlg.deleteDialog} />
           </div>
         )}
         {/* Fitxa: pestanya del panell «Mostrar als jugadors» */}
         {sheetOpen && (
-          <div style={{ position: 'absolute', top: 12, left: 12, zIndex: 20, width: SHOW_PANEL_W, maxWidth: 'calc(100% - 24px)', maxHeight: 'calc(100% - 24px)', display: 'flex', flexDirection: 'column', background: 'rgba(13,17,23,0.97)', border: `1px solid ${C.border}`, borderRadius: RADIUS.lg, boxShadow: '0 8px 32px rgba(0,0,0,0.7)', overflow: 'hidden' }}>
+          <div className="show-panel" style={{ position: 'absolute', top: 12, left: 12, zIndex: 20, width: SHOW_PANEL_W, maxWidth: 'calc(100% - 24px)', maxHeight: 'calc(100% - 24px)', display: 'flex', flexDirection: 'column', background: 'rgba(13,17,23,0.97)', border: `1px solid ${C.border}`, borderRadius: RADIUS.lg, boxShadow: '0 8px 32px rgba(0,0,0,0.7)', overflow: 'hidden' }}>
             <ShowPanelHeader tab="fitxa" onTab={openShowTab} sceneActive={scene.active} dialogActive={!!dlg.ui} sheetActive={!!sheetShowId}
-              hint="Una targeta al costat del mapa" onClose={closeShowPanel} />
+              hint="Una targeta al costat del mapa" onClose={closeShowPanel} peek={showPeek} onPeek={setShowPeek} />
             <SheetPanel characters={chars.characters} status={chars.status} pending={chars.pending}
               selected={sheetSel} onSelect={setSheetSel} parts={sheetParts} onParts={setSheetParts}
               showingId={sheetShowId} onShow={showSheet} onHide={hideSheet} />
           </div>
         )}
+        </div>
         {groupNaming && (
           <GroupNamePopup key={groupNaming.groupId} x={groupNaming.x} y={groupNaming.y} initial={groupNaming.name}
             onDone={n => renameGroup(groupNaming.groupId, n)} />

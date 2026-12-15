@@ -1,7 +1,8 @@
 'use client';
 import React from 'react';
+import { useSwipe } from '@/hooks/useSwipe';
 import { C, FS } from '@/constants';
-import { useCompactLayout } from '@/hooks/useCompact';
+import { useCompactLayout, useMediaQuery } from '@/hooks/useCompact';
 
 export type ShowTab = 'escena' | 'dialeg' | 'fitxa';
 
@@ -14,7 +15,7 @@ const TABS: [ShowTab, string][] = [['escena', 'Narració'], ['dialeg', 'Diàleg'
  * té prioritat (en començar-ne un, amaga l'Escena). Un punt verd a la pestanya diu què
  * s'està mostrant ara mateix, així es veu també des de l'altra.
  */
-export function ShowPanelHeader({ tab, onTab, sceneActive = false, dialogActive = false, sheetActive = false, hint, onClose }: {
+export function ShowPanelHeader({ tab, onTab, sceneActive = false, dialogActive = false, sheetActive = false, hint, onClose, peek = false, onPeek }: {
   tab: ShowTab;
   onTab: (t: ShowTab) => void;
   sceneActive?: boolean;
@@ -23,11 +24,29 @@ export function ShowPanelHeader({ tab, onTab, sceneActive = false, dialogActive 
   /** Dreceres de teclat de la pestanya oberta. */
   hint: string;
   onClose: () => void;
+  /** Mòbil: plegat (només aquesta capçalera) o no, i com canviar-ho lliscant. */
+  peek?: boolean;
+  onPeek?: (p: boolean) => void;
 }) {
   const compact = useCompactLayout();
   const active: Record<ShowTab, boolean> = { escena: sceneActive, dialeg: dialogActive, fitxa: sheetActive };
+  // Al mòbil el panell és un full a baix i la capçalera en fa de nansa (`useSwipe`, v6.08): avall
+  // (ajagut, amunt) el plega (només queda aquesta fila, amb les pestanyes i la ✕), amunt o un toc el torna a obrir.
+  // Plegat, la segona vegada avall el tanca. Els tocs a les pestanyes i a la ✕ fan el de sempre.
+  // Ajagut el panell és a dalt: plegar és lliscar cap amunt (cap a la vora on és).
+  const bottomSheet = useMediaQuery('(max-width: 760px)');
+  const sw = useSwipe('y', {
+    onEnd: (d0, v0) => {
+      const d = bottomSheet ? d0 : -d0, v = bottomSheet ? v0 : -v0;
+      if (d > 40 || (d > 15 && v > 0.5)) { if (peek) onClose(); else onPeek?.(true); }
+      else if (d < -30 || (d < -10 && v < -0.5)) onPeek?.(false);
+    },
+    onTap: () => { if (peek) onPeek?.(false); },
+  });
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '0 6px 0 12px', borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
+    <div {...(compact ? sw.handlers : {})}
+      style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 2, padding: '0 6px 0 12px', borderBottom: `1px solid ${C.border}`, flexShrink: 0, touchAction: compact ? 'none' : undefined }}>
+      {compact && <div className="show-panel-grip" />}
       <span style={{ color: C.bright, fontWeight: 700, fontSize: FS.md, marginRight: 10, whiteSpace: 'nowrap' }}>{compact ? 'Mostrar' : 'Mostrar als jugadors'}</span>
       <div role="tablist" style={{ display: 'flex' }}>
         {TABS.map(([id, label]) => (
