@@ -1,7 +1,8 @@
 'use client';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { C, FS, RADIUS } from '@/constants';
+import { C, FS, RADIUS, BP } from '@/constants';
+import { useCoarsePointer, useMediaQuery } from '@/hooks/useCompact';
 import { Button } from '@/components/ui/Button';
 import { DialogHeader } from '@/components/ui/Dialog';
 import { CheckIcon, EyeOff, SkullIcon, SwordsIcon } from '@/components/icons';
@@ -93,6 +94,8 @@ function buildEntries(p: Props): StartEntry[] {
  */
 export function CombatStartDialog(props: Props) {
   const { avatar, onStart, onCancel } = props;
+  const phone = useMediaQuery(`(max-width: ${BP.phone}px)`);
+  const coarse = useCoarsePointer();
   const entries = useMemo(() => buildEntries(props), []); // eslint-disable-line react-hooks/exhaustive-deps
   const byKey = useMemo(() => new Map(entries.map(e => [e.key, e])), [entries]);
   const [sel, setSel] = useState<Set<string>>(() => new Set(entries.filter(e => !e.hidden && !e.defeated).map(e => e.key)));
@@ -188,10 +191,10 @@ export function CombatStartDialog(props: Props) {
     return (
       <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 8px', marginBottom: 4, borderRadius: RADIUS.md, background: on ? C.panel : 'transparent', border: `1px solid ${on ? C.border : 'transparent'}`, opacity: on ? 1 : 0.55 }}>
         <button type="button" onClick={() => toggle(k)} aria-pressed={on} aria-label={on ? `Treure ${e.name}` : `Afegir ${e.name}`}
-          style={{ width: 20, height: 20, flexShrink: 0, borderRadius: RADIUS.sm, cursor: 'pointer', padding: 0,
+          style={{ width: coarse ? 28 : 20, height: coarse ? 28 : 20, flexShrink: 0, borderRadius: RADIUS.sm, cursor: 'pointer', padding: 0,
             border: `1px solid ${on ? C.accent : '#3a4048'}`, background: on ? C.accent : 'transparent', color: C.onAccent,
             display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{on && <CheckIcon size={13} />}</button>
-        <span style={{ width: 18, textAlign: 'right', color: C.dim, fontWeight: 700, fontSize: FS.md }}>{on ? i + 1 : ''}</span>
+        {!phone && <span style={{ width: 18, textAlign: 'right', color: C.dim, fontWeight: 700, fontSize: FS.md }}>{on ? i + 1 : ''}</span>}
         {e.group
           ? <span style={{ display: 'flex' }}>{e.ids.slice(0, 3).map((id, j) => <span key={String(id)} style={{ marginLeft: j ? -14 : 0 }}>{avatar(id, 32)}</span>)}</span>
           : avatar(e.ids[0], 34)}
@@ -212,21 +215,24 @@ export function CombatStartDialog(props: Props) {
             onKeyDown={ev => { if (ev.key === 'Enter') { ev.preventDefault(); commit(k); } }}
             style={{ width: 60, height: 34, textAlign: 'center', fontSize: 18, fontWeight: 700, background: C.bg, color: C.bright, border: `1px solid ${C.border}`, borderRadius: RADIUS.sm, outline: 'none' }} />
           <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <button type="button" onClick={() => move(k, -1)} disabled={i === 0} aria-label="Pujar" style={arrow(i === 0)}>▲</button>
-            <button type="button" onClick={() => move(k, 1)} disabled={i === inList.length - 1} aria-label="Baixar" style={arrow(i === inList.length - 1)}>▼</button>
+            <button type="button" onClick={() => move(k, -1)} disabled={i === 0} aria-label="Pujar" style={arrow(i === 0, coarse)}>▲</button>
+            <button type="button" onClick={() => move(k, 1)} disabled={i === inList.length - 1} aria-label="Baixar" style={arrow(i === inList.length - 1, coarse)}>▼</button>
           </span>
         </>}
       </div>
     );
   };
 
+  // Mòbil dret: full a baix a tota l'amplada (com `Dialog`), a l'abast del polze.
+  const sheet = phone;
   const body = (
     <div onMouseDown={e => { if (e.target === e.currentTarget) onCancel(); }}
-      style={{ position: 'fixed', inset: 0, zIndex: 10000, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, fontFamily: 'system-ui,sans-serif' }}>
+      style={{ position: 'fixed', inset: 0, zIndex: 10000, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: sheet ? 'flex-end' : 'center', justifyContent: 'center', padding: sheet ? 0 : 16, fontFamily: 'system-ui,sans-serif' }}>
       <div role="dialog" aria-label="Iniciar combat"
         style={{
           width: 'min(560px, 100%)', maxHeight: 'min(86dvh, 860px)', display: 'flex', flexDirection: 'column',
           background: C.panel, border: `1px solid ${C.border}`, borderRadius: RADIUS.lg, boxShadow: '0 12px 48px rgba(0,0,0,0.8)',
+          ...(sheet ? { borderRadius: `${RADIUS.lg + 4}px ${RADIUS.lg + 4}px 0 0`, borderBottom: 'none', paddingBottom: 'var(--safe-bottom, env(safe-area-inset-bottom))' } : {}),
         }}>
         <DialogHeader icon={<SwordsIcon size={18} />} title="Iniciar combat" onClose={onCancel}
           actions={enemyKeys.length > 0 && <Button size="sm" variant="ghost" onClick={toggleEnemies} style={{ color: C.text }}>{allEnemies ? 'Cap enemic' : 'Tots els enemics'}</Button>} />
@@ -248,7 +254,7 @@ export function CombatStartDialog(props: Props) {
   return createPortal(body, document.body);
 }
 
-const arrow = (off: boolean): React.CSSProperties => ({
-  width: 26, height: 17, padding: 0, fontSize: 9, lineHeight: 1, cursor: off ? 'default' : 'pointer',
+const arrow = (off: boolean, coarse: boolean): React.CSSProperties => ({
+  width: coarse ? 36 : 26, height: coarse ? 22 : 17, padding: 0, fontSize: coarse ? 11 : 9, lineHeight: 1, cursor: off ? 'default' : 'pointer',
   background: C.dark, color: off ? '#3a4048' : C.text, border: `1px solid ${C.border}`, borderRadius: RADIUS.sm,
 });

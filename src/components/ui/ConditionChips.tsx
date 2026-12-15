@@ -4,6 +4,7 @@ import { C, CONDITIONS, CONDITIONS_BY_ID, FS, RADIUS, SHADOW, tint } from '@/con
 import { conditionInk } from '@/lib/conditions';
 import { createPortal } from 'react-dom';
 import { ConditionIcon } from './ConditionIcon';
+import { useCoarsePointer } from '@/hooks/useCompact';
 
 /** Els que més surten a la taula: van a dalt de la llista. */
 const COMMON = ['prone', 'grappled', 'poisoned', 'frightened', 'unconscious', 'charmed'];
@@ -21,7 +22,10 @@ export function ConditionChips({ active, onToggle }: { active: string[]; onToggl
   const [sel, setSel] = useState(0);
   const boxRef = useRef<HTMLDivElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const [at, setAt] = useState<{ x: number; y: number; up: boolean } | null>(null);
+  // Al dit: xips i files més altes, i sense obrir el teclat sol (taparia mitja pantalla).
+  const coarse = useCoarsePointer();
+  const chipH = coarse ? 32 : 22;
 
   useEffect(() => {
     if (!open) return;
@@ -54,24 +58,30 @@ export function ConditionChips({ active, onToggle }: { active: string[]; onToggl
         const c = CONDITIONS_BY_ID.get(id);
         const col = c?.color ?? C.text;
         return (
-          <span key={id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 22, padding: '0 2px 0 3px', borderRadius: 11, background: tint(col, 0.14), border: `1px solid ${tint(col, 0.4)}`, color: C.bright, fontSize: FS.xs, fontWeight: 600 }}>
+          <span key={id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: chipH, padding: '0 2px 0 3px', borderRadius: 11, background: tint(col, 0.14), border: `1px solid ${tint(col, 0.4)}`, color: C.bright, fontSize: FS.xs, fontWeight: 600 }}>
             <span style={{ width: 16, height: 16, borderRadius: '50%', background: col, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <ConditionIcon id={id} size={11} color={conditionInk(col)} on={col} />
             </span>
             {c?.label ?? id}
             <button aria-label={`Treure ${c?.label ?? id}`} onClick={() => onToggle(id)}
-              style={{ width: 16, height: 16, border: 'none', borderRadius: '50%', background: 'transparent', color: C.dim, cursor: 'pointer', padding: 0, fontSize: 11, lineHeight: 1 }}>✕</button>
+              style={{ width: coarse ? 28 : 16, height: coarse ? 28 : 16, border: 'none', borderRadius: '50%', background: 'transparent', color: C.dim, cursor: 'pointer', padding: 0, fontSize: 11, lineHeight: 1 }}>✕</button>
           </span>
         );
       })}
       <div ref={boxRef} style={{ position: 'relative' }}>
-        <button onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setAt({ x: Math.min(r.left, window.innerWidth - 210), y: r.bottom + 4 }); setOpen(o => !o); }}
-          style={{ height: 22, padding: '0 8px', borderRadius: 11, border: `1px dashed ${C.border}`, background: open ? tint(C.accent, 0.12) : 'transparent', color: open ? C.bright : C.dim, cursor: 'pointer', fontSize: FS.xs, fontWeight: 600, fontFamily: 'inherit' }}>
+        <button onClick={e => {
+          // A baix de la pantalla (el moll de combat del mòbil) la llista s'obre cap amunt.
+          const r = e.currentTarget.getBoundingClientRect();
+          const up = window.innerHeight - r.bottom < 300 && r.top > window.innerHeight - r.bottom;
+          setAt({ x: Math.max(8, Math.min(r.left, window.innerWidth - 218)), y: up ? window.innerHeight - r.top + 4 : r.bottom + 4, up });
+          setOpen(o => !o);
+        }}
+          style={{ height: chipH, padding: '0 8px', borderRadius: 11, border: `1px dashed ${C.border}`, background: open ? tint(C.accent, 0.12) : 'transparent', color: open ? C.bright : C.dim, cursor: 'pointer', fontSize: FS.xs, fontWeight: 600, fontFamily: 'inherit' }}>
           + Estat
         </button>
         {open && at && createPortal(
-          <div ref={popRef} data-ctxmenu="1" style={{ position: 'fixed', top: at.y, left: at.x, zIndex: 1000, fontFamily: 'system-ui,sans-serif', width: 200, background: C.panel, border: `1px solid ${C.border}`, borderRadius: RADIUS.md, boxShadow: SHADOW.float, overflow: 'hidden' }}>
-            <input autoFocus value={q} placeholder="Cercar…" aria-label="Cercar un estat"
+          <div ref={popRef} data-ctxmenu="1" style={{ position: 'fixed', ...(at.up ? { bottom: at.y } : { top: at.y }), left: at.x, zIndex: 10001, fontFamily: 'system-ui,sans-serif', width: 200, background: C.panel, border: `1px solid ${C.border}`, borderRadius: RADIUS.md, boxShadow: SHADOW.float, overflow: 'hidden' }}>
+            <input autoFocus={!coarse} value={q} placeholder="Cercar…" aria-label="Cercar un estat"
               onChange={e => { setQ(e.target.value); setSel(0); }} onKeyDown={onKey}
               style={{ width: '100%', boxSizing: 'border-box', border: 'none', borderBottom: `1px solid ${C.border}`, outline: 'none', background: 'transparent', color: C.bright, fontSize: FS.sm, padding: '7px 9px', fontFamily: 'inherit' }} />
             <div style={{ maxHeight: 220, overflowY: 'auto', padding: 3 }}>
@@ -79,7 +89,7 @@ export function ConditionChips({ active, onToggle }: { active: string[]; onToggl
               {list.map((c, i) => (
                 <div key={c.id} onMouseEnter={() => setSel(i)} onMouseDown={e => { e.preventDefault(); pick(c.id); }}
                   title={`${c.es} · ${c.en}`}
-                  style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '4px 6px', borderRadius: RADIUS.sm, cursor: 'pointer', fontSize: FS.sm,
+                  style={{ display: 'flex', alignItems: 'center', gap: 7, padding: coarse ? '9px 8px' : '4px 6px', borderRadius: RADIUS.sm, cursor: 'pointer', fontSize: FS.sm,
                     background: i === sel ? tint(C.accent, 0.14) : 'transparent', color: i === sel ? C.bright : C.text,
                     borderTop: i === nCommon && i > 0 ? `1px solid ${C.border}` : undefined }}>
                   <span style={{ width: 18, height: 18, borderRadius: '50%', background: c.color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>

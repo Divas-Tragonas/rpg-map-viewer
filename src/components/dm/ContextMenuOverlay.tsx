@@ -9,7 +9,7 @@ import { MenuItem, MenuDivider } from '@/components/ui/MenuItem';
 import { Button } from '@/components/ui/Button';
 import { NameField, TokenFields, resolveToken, type TokenEditProps } from '@/components/dm/TokenFields';
 import { CharacterSection, type CharacterMenuProps } from '@/components/dm/CharacterSection';
-import { C, FS, RADIUS, SHADOW, tint, FONT_SERIF } from '@/constants';
+import { C, FS, RADIUS, SHADOW, tint, FONT_SERIF, BP } from '@/constants';
 import type { ContextMenuState, ConditionsMap, DefeatedMap, SavedDialog } from '@/types';
 import { characterFor, monsterFromCharacter } from '@/lib/characters';
 import { monsterForEnemy } from '@/lib/db-enemies';
@@ -137,6 +137,8 @@ const SIDE_GAP = 14;
  * finestra. Abans s'obria sota el cursor i tapava el token que s'estava editant. `h`: alçada mesurada.
  */
 export const anchoredBox = (a: NonNullable<ContextMenuState['anchor']>, h: number): React.CSSProperties => {
+  const sheet = phoneSheet();
+  if (sheet) return sheet;
   const W = window.innerWidth, H = window.innerHeight;
   let left = a.r + SIDE_GAP;
   if (left + MENU_W > W - 8) left = a.l - SIDE_GAP - MENU_W;
@@ -144,6 +146,22 @@ export const anchoredBox = (a: NonNullable<ContextMenuState['anchor']>, h: numbe
   const hh = Math.min(h, H - 16);
   const top = Math.max(8, Math.min((a.t + a.b) / 2 - hh / 2, H - hh - 8));
   return { ...menuBox(left, top, 0), left, top };
+};
+
+/**
+ * Mòbil dret (v5.97): els menús i els pop-ups de combat (dany, conjur) són un full a baix, a tota
+ * l'amplada i a l'abast del polze, en lloc d'una finestreta al costat del token que el tapava i
+ * no hi cabia. `null` en una pantalla més ampla (ajagut o escriptori: al costat del token).
+ */
+export const phoneSheet = (): React.CSSProperties | null => {
+  if (typeof window === 'undefined' || !window.matchMedia(`(max-width: ${BP.phone}px)`).matches) return null;
+  return {
+    position: 'fixed', left: 0, right: 0, bottom: 0, top: 'auto', width: 'auto',
+    maxHeight: '75dvh', overflowY: 'auto', overscrollBehavior: 'contain',
+    background: C.panel, border: `1px solid ${C.border}`, borderBottom: 'none',
+    borderRadius: `${RADIUS.lg + 4}px ${RADIUS.lg + 4}px 0 0`, boxShadow: SHADOW.menu, zIndex: 9999,
+    paddingBottom: 'var(--safe-bottom, env(safe-area-inset-bottom))', animation: 'ui-sheet-in .22s cubic-bezier(.2,.8,.2,1)',
+  };
 };
 
 /** Posició d'un menú flotant (l'ha mogut el DM): on l'ha deixat, amb la capçalera sempre a la vista. */
@@ -271,8 +289,8 @@ export function ContextMenuOverlay({
     onFloat({ x: r.left, y: r.top });
   };
   // Obert des d'un token del mapa (`anchor`): al seu costat; si no, sota el cursor (sales, zones, lateral).
-  const box = (x: number, y: number, maxH: number) => floatPos ? floatBox(floatPos)
-    : contextMenu?.anchor ? anchoredBox(contextMenu.anchor, menuH || maxH) : menuBox(x, y, maxH);
+  const box = (x: number, y: number, maxH: number) => phoneSheet() ?? (floatPos ? floatBox(floatPos)
+    : contextMenu?.anchor ? anchoredBox(contextMenu.anchor, menuH || maxH) : menuBox(x, y, maxH));
   const head = { onClose: onDismiss, onDrag: startDrag, floating };
 
   if (!contextMenu) return null;

@@ -9,7 +9,7 @@ import {
   closeSession, durationLabel, groupCombats, journalToMarkdown, KIND_LABEL, KIND_TONE, removeArchived, removeEntries, removeEntry,
   renameSession, sessionName, type JournalData, type JournalEntry, type JournalItem,
 } from '@/lib/journal';
-import { LOG_TONE } from '@/components/dm/TurnTracker';
+import { LOG_TONE } from '@/components/dm/CombatColumn';
 import type { ModulesData } from '@/lib/modules';
 
 const field: React.CSSProperties = {

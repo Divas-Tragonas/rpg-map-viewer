@@ -77,7 +77,7 @@ function PlayerRow({ pl, selected, defeated, onSelect, onMenu, onAdjustHp, pixel
       {pl.canMove === false && <span title="No es pot moure des de la pantalla de jugador" style={{ display: 'flex', color: C.dim, flexShrink: 0 }}><LockIcon size={11} /></span>}
       {/* Mateixa amplada que la vida de les files d'enemics: totes les vides queden en columna. */}
       <div onClick={e => e.stopPropagation()} style={{ width: touch ? 118 : 104, flexShrink: 0, display: 'flex' }}>
-        <HpControl hp={hp} hpMax={pl.hpMax} onAdjust={onAdjustHp} size={touch ? 'md' : 'sm'} />
+        <HpControl hp={hp} hpMax={pl.hpMax} onAdjust={onAdjustHp} size="sm" />
       </div>
       {touch && <RowMenuButton onMenu={onMenu} label={`Opcions de ${pl.name}`} />}
     </div>

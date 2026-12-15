@@ -94,7 +94,7 @@ function EnemyRow({ en, pixel, visible, defeated, selected, hp, hpMax, onSelect,
       {/* Amplada fixa: les vides queden alineades en columna encara que els noms variïn. */}
       <div onClick={e => e.stopPropagation()} style={{ width: touch ? 118 : 104, flexShrink: 0, display: 'flex', opacity: !visible || defeated ? 0.6 : 1 }}>
         {hpMax > 0 && onAdjustHp
-          ? <HpControl hp={hp} hpMax={hpMax} onAdjust={onAdjustHp} size={touch ? 'md' : 'sm'} />
+          ? <HpControl hp={hp} hpMax={hpMax} onAdjust={onAdjustHp} size="sm" />
           : <span title="Sense vida: clic dret a la fila i posa-li vida màxima"
               style={{ flex: 1, textAlign: 'center', fontSize: FS.xs, color: tint(C.dim, 0.6) }}>—</span>}
       </div>

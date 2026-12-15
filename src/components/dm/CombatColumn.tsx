@@ -9,7 +9,6 @@ import { MonsterBlock } from '@/components/dm/MonsterBlock';
 import { enemyDefenses } from '@/lib/rules/damage';
 import { TokenActions, type TokenActionsProps } from '@/components/dm/TokenActions';
 import { CombatStartDialog } from '@/components/dm/CombatStartDialog';
-import { LOG_TONE } from '@/components/dm/TurnTracker';
 import { characterFor, monsterFromCharacter } from '@/lib/characters';
 import { monsterForEnemy } from '@/lib/db-enemies';
 import { ConditionChips } from '@/components/ui/ConditionChips';
@@ -58,10 +57,37 @@ interface Props {
   actions: Omit<TokenActionsProps, 'tokenKey' | 'player' | 'lib' | 'armed'>;
 }
 
-interface Info { name: string; color: string; img: string | null }
-interface Slot { ids: (number | string)[]; start: number; group?: string }
+export interface Info { name: string; color: string; img: string | null }
+/** Una entrada de la cua: un token, o tots els membres d'un grup que juga junt (contigus a la cua). */
+export interface Slot { ids: (number | string)[]; start: number; group?: string }
 
-function Avatar({ info, size, dim }: { info: Info; size: number; dim?: boolean }) {
+/** Color de cada tipus d'entrada de l'historial del combat (també el fa servir el diari). */
+export const LOG_TONE: Record<CombatLogEntry['tone'], string> = { hit: '#f0883e', spell: '#a371f7', effect: '#58a6ff', heal: '#3fb950', info: '#8b949e' };
+
+/** La cua en entrades: un grup que juga junt n'ocupa una sola. */
+export function buildSlots(turn: TurnState): Slot[] {
+  const slots: Slot[] = [];
+  turn.order.forEach((id, i) => {
+    const g = turn.together?.[String(id)];
+    const prev = slots[slots.length - 1];
+    if (g && prev && prev.group === g) prev.ids.push(id);
+    else slots.push({ ids: [id], start: i, group: g });
+  });
+  return slots;
+}
+
+/** Nom, color i imatge d'un token de la cua (jugador o enemic). */
+export function tokenInfo(id: number | string, players: Player[], libEnemies: LibEnemy[], pixel?: boolean): Info {
+  const s = String(id);
+  if (s.startsWith('pl_')) {
+    const pl = players.find(x => `pl_${x.id}` === s);
+    return { name: pl?.name ?? '?', color: pl?.color ?? '#888', img: pl?.portrait ?? (pixel && pl?.sprite ? creatureThumb(pl.sprite) : null) };
+  }
+  const en = libEnemies.find(x => `lib_${x.id}` === s);
+  return { name: en?.name ?? '?', color: en?.color ?? '#b0424a', img: (pixel && en?.sprite ? creatureThumb(en.sprite) : null) ?? en?.imageData ?? null };
+}
+
+export function Avatar({ info, size, dim }: { info: Info; size: number; dim?: boolean }) {
   return (
     <div style={{
       width: size, height: size, borderRadius: '50%', flexShrink: 0, opacity: dim ? 0.45 : 1,
@@ -72,10 +98,10 @@ function Avatar({ info, size, dim }: { info: Info; size: number; dim?: boolean }
   );
 }
 
-const label: React.CSSProperties = { fontSize: FS.xs, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.08em' };
+export const label: React.CSSProperties = { fontSize: FS.xs, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.08em' };
 
 /** Vida, CA, peus, estats i accions d'un token (el cos desplegat d'una fila, o la part de baix). */
-function TokenDetail({ tokenKey, edit, conditions, onToggleCondition, armed, actions, feet }: {
+export function TokenDetail({ tokenKey, edit, conditions, onToggleCondition, armed, actions, feet }: {
   tokenKey: string; edit: TokenEditProps; conditions: ConditionsMap; onToggleCondition: Props['onToggleCondition']; armed: string | null;
   actions: Props['actions']; feet?: { left: number; total: number };
 }) {
@@ -126,28 +152,14 @@ export function CombatColumn(p: Props) {
   }, [activeKey, turn.round]);
   useEffect(() => { if (pop === 'log' && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight; }, [pop, log.length]);
 
-  const info = (id: number | string): Info => {
-    const s = String(id);
-    if (s.startsWith('pl_')) {
-      const pl = players.find(x => `pl_${x.id}` === s);
-      return { name: pl?.name ?? '?', color: pl?.color ?? '#888', img: pl?.portrait ?? (pixel && pl?.sprite ? creatureThumb(pl.sprite) : null) };
-    }
-    const en = libEnemies.find(x => `lib_${x.id}` === s);
-    return { name: en?.name ?? '?', color: en?.color ?? '#b0424a', img: (pixel && en?.sprite ? creatureThumb(en.sprite) : null) ?? en?.imageData ?? null };
-  };
+  const info = (id: number | string): Info => tokenInfo(id, players, libEnemies, pixel);
   const hpOf = (id: number | string) => {
     const t = resolveToken(String(id), edit);
     return t && t.hpMax > 0 ? { hp: t.hp, max: t.hpMax } : null;
   };
 
   // Un grup que juga junt ocupa una sola fila (els membres són contigus a la cua).
-  const slots: Slot[] = [];
-  turn.order.forEach((id, i) => {
-    const g = turn.together?.[String(id)];
-    const prev = slots[slots.length - 1];
-    if (g && prev && prev.group === g) prev.ids.push(id);
-    else slots.push({ ids: [id], start: i, group: g });
-  });
+  const slots = buildSlots(turn);
   const slotActive = (s: Slot) => turn.turnIndex >= s.start && turn.turnIndex < s.start + s.ids.length;
   const moveSlot = (i: number, d: -1 | 1) => {
     const j = i + d;
@@ -270,18 +282,7 @@ export function CombatColumn(p: Props) {
     );
   };
 
-  const logList = (
-    <div ref={logRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '8px 8px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <div style={label}>Historial del combat</div>
-      {log.length === 0 && <div style={{ fontSize: FS.sm, color: C.dim }}>Encara no ha passat res.</div>}
-      {log.map((e, i) => (
-        <React.Fragment key={e.id}>
-          {(i === 0 || log[i - 1].round !== e.round) && <div style={{ ...label, fontWeight: 700, marginTop: i ? 6 : 0 }}>Ronda {e.round}</div>}
-          <div style={{ fontSize: FS.sm, color: C.text, lineHeight: 1.4, padding: '5px 8px', background: C.dark, border: `1px solid ${C.border}`, borderLeft: `3px solid ${LOG_TONE[e.tone]}`, borderRadius: RADIUS.sm }}>{e.text}</div>
-        </React.Fragment>
-      ))}
-    </div>
-  );
+  const logList = <LogList log={log} listRef={logRef} />;
 
   let body: React.ReactNode;
   if (!turn.active) {
@@ -315,7 +316,23 @@ export function CombatColumn(p: Props) {
   );
 }
 
-function MemberChips({ ids, viewKey, info, defeated, onPick }: { ids: string[]; viewKey: string; info: (id: string) => Info; defeated: DefeatedMap; onPick: (k: string) => void }) {
+/** Historial del combat per rondes (l'últim a baix). */
+export function LogList({ log, listRef }: { log: CombatLogEntry[]; listRef?: React.Ref<HTMLDivElement> }) {
+  return (
+    <div ref={listRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '8px 8px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <div style={label}>Historial del combat</div>
+      {log.length === 0 && <div style={{ fontSize: FS.sm, color: C.dim }}>Encara no ha passat res.</div>}
+      {log.map((e, i) => (
+        <React.Fragment key={e.id}>
+          {(i === 0 || log[i - 1].round !== e.round) && <div style={{ ...label, fontWeight: 700, marginTop: i ? 6 : 0 }}>Ronda {e.round}</div>}
+          <div style={{ fontSize: FS.sm, color: C.text, lineHeight: 1.4, padding: '5px 8px', background: C.dark, border: `1px solid ${C.border}`, borderLeft: `3px solid ${LOG_TONE[e.tone]}`, borderRadius: RADIUS.sm }}>{e.text}</div>
+        </React.Fragment>
+      ))}
+    </div>
+  );
+}
+
+export function MemberChips({ ids, viewKey, info, defeated, onPick }: { ids: string[]; viewKey: string; info: (id: string) => Info; defeated: DefeatedMap; onPick: (k: string) => void }) {
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: '6px 8px 0' }}>
       {ids.map(k => (

@@ -48,7 +48,6 @@ import { SpellMenuOverlay } from '@/components/dm/SpellMenuOverlay';
 import { ShapeMenuOverlay } from '@/components/dm/ShapeMenuOverlay';
 import { ContextMenuOverlay, type MenuPos } from '@/components/dm/ContextMenuOverlay';
 import { SceneConfigOverlay } from '@/components/dm/SceneConfigOverlay';
-import { TurnTracker } from '@/components/dm/TurnTracker';
 import { ServerSessionsPanel } from '@/components/dm/ServerSessionsPanel';
 import { TopBar } from '@/components/dm/TopBar';
 import { ShowPanelHeader, type ShowTab } from '@/components/dm/ShowPanelHeader';
@@ -61,7 +60,7 @@ import { SceneEnemiesPanel } from '@/components/dm/SceneEnemiesPanel';
 import { ShortcutsHelp } from '@/components/dm/ShortcutsHelp';
 import { ScrollArea } from '@/components/ui/ScrollArea';
 import { api, isApiConfigured } from '@/lib/api';
-import { activeKeys, isTurnToken } from '@/lib/turn';
+import { activeKeys } from '@/lib/turn';
 import { useAutosave } from '@/hooks/useAutosave';
 import { useStoredFlag, useStoredString } from '@/hooks/useStoredFlag';
 import { useBoardFollow } from '@/hooks/useBoardFollow';
@@ -96,7 +95,8 @@ import { monsterForEnemy, rememberDbEnemies } from '@/lib/db-enemies';
 import { monsterSave } from '@/lib/monsters';
 import { creatureStats } from '@/lib/bestiary';
 import { RightRail } from '@/components/dm/RightRail';
-import { CombatActionsPanel } from '@/components/dm/CombatActionsPanel';
+import { CombatDock } from '@/components/dm/CombatDock';
+import { wake } from '@/lib/render/wake';
 import { CombatColumn } from '@/components/dm/CombatColumn';
 import { StoryPanel, type StoryTab } from '@/components/dm/StoryPanel';
 import type { CapsuleScene } from '@/lib/capsules';
@@ -281,6 +281,8 @@ export function DMView() {
   const [storyOpen, setStoryOpen] = useState(false);
   // ── Panell d'accions de la dreta (v5.42): atacs, poders i conjurs del token del torn ──
   const [actionsOpen, setActionsOpen] = useState(false);
+  // Alçada del moll de combat del mòbil (`CombatDock`): els avisos i els panells s'hi posen a sobre.
+  const [dockH, setDockH] = useState(0);
   /** Columna de combat de la dreta (escriptori): oberta per defecte, es recorda. */
   const [colOpen, setColOpen] = useStoredFlag('rpg_combat_col', true);
   /** Token triat a mà al panell (o des del menú d'un token); si no, el del torn o el seleccionat. */
@@ -1700,14 +1702,8 @@ export function DMView() {
     onSetTokenSize: setTokenSize,
     pixel, onSetPlayerLook: setPlayerLookAndSheet,
   };
-  // Panell d'accions: en combat, el token del torn (o el triat a mà); fora, el triat o el seleccionat.
-  const inCombat = turn.active && mode === 'jugar';
-  const turnKey = turn.active ? String(turn.order[turn.turnIndex] ?? '') : '';
+  // Accions (columna i moll): en combat, el token del torn (o el triat a mà); fora, el triat o el seleccionat.
   const selKey = selectedToken !== null && /^(pl|lib)_/.test(String(selectedToken)) ? String(selectedToken) : null;
-  const actionsKey = actionsPick ?? (inCombat ? turnKey || null : selKey);
-  const actionsChoices = inCombat
-    ? turn.order.map(String).map(k => ({ key: k, name: sceneTokenList.find(t => t.key === k)?.name ?? '?' }))
-    : sceneTokenList.map(t => ({ key: t.key, name: t.name }));
 
   const colVisible = bgLoaded && mode === 'jugar' && colOpen;
   const combatColumn = bgLoaded && mode === 'jugar' ? (
@@ -1910,7 +1906,7 @@ export function DMView() {
       <div ref={R.stageRef} style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#000' }}
         onDragEnter={onStageDragEnter} onDragLeave={onStageDragLeave}
         onDragOver={e => { if (isFileDrag(e)) e.preventDefault(); else if (isCreatureDrag(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }} onDrop={onStageDrop}>
-        <NoticeStack notices={notices} onClose={dismissNotice} bottom={bgLoaded && mode === 'jugar' && compact ? (turn.active ? 104 : 80) : 16} />
+        <NoticeStack notices={notices} onClose={dismissNotice} bottom={bgLoaded && mode === 'jugar' && compact ? dockH + 8 : 16} />
         <div ref={R.bgTransitionRef} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 1 }} />
         <canvas
           ref={R.canvasRef}
@@ -1928,20 +1924,6 @@ export function DMView() {
           onToggleActions={compact
             ? () => { const open = !(actionsOpen && !storyOpen); setActionsOpen(open); if (open) { setStoryOpen(false); closeShowPanel(); } }
             : () => setColOpen(!colOpen)} />
-        {compact && bgLoaded && actionsOpen && !storyOpen && (
-          <CombatActionsPanel
-            tokenKey={actionsKey} choices={actionsChoices}
-            onPick={k => setActionsPick(k || null)} onClose={() => setActionsOpen(false)}
-            isTurn={inCombat && !!actionsKey && isTurnToken(turn, actionsKey)}
-            remainingFt={inCombat && actionsKey === turnKey && actionsKey.startsWith('pl_') ? turn.activeRemainingFt : undefined}
-            bottom={inCombat ? (compact ? 96 : 100) : 16}
-            edit={tokenEdit} conditions={conditions} getArmed={getArmedAction}
-            actions={{
-              characters: chars.characters, powerSpent,
-              onAttack: attackFromToken, onCastPower: castPower, onCastSpell: castSpellFromKey,
-              onAdjustAmmo: characterMenu.onAdjustAmmo,
-            }} />
-        )}
         <PhysPendingPanel pending={physPending} players={players} onAccept={acceptPhys} onIgnore={ignorePhys} />
         <CanvasHUD
           gridCalibrating={gridCalibrating} hasMap={bgLoaded}
@@ -1983,24 +1965,30 @@ export function DMView() {
           }}
         />}
         {/* Els torns són de la partida: a Preparar no surten (el combat continua igual). */}
-        {bgLoaded && mode === 'jugar' && compact && <TurnTracker
-          turn={turn}
-          players={players}
-          libEnemies={libEnemies}
-          defeated={defeated}
-          conditions={conditions}
-          tokenGroupsRef={R.rTokenGroups}
-          groupNamesRef={R.rGroupNames}
-          onStart={startTurnCombat}
-          characters={chars.characters}
-          onEnd={finishCombat}
-          onAdvance={advanceTurn}
-          onAdvanceRound={advanceRound}
-          onRecoverTurn={recoverTurn}
-          onReorder={reorderTurn}
-          log={combatLog}
-          pixel={pixel}
-        />}
+        {/* Mòbil: el combat (cua, torns i accions) en un moll a baix. Els torns són de la partida: a Preparar no surt. */}
+        {bgLoaded && mode === 'jugar' && compact && <CombatDock
+          turn={turn} players={players} libEnemies={libEnemies} defeated={defeated} conditions={conditions} onToggleCondition={toggleCondition}
+          pixel={pixel} log={combatLog} characters={chars.characters}
+          tokenGroupsRef={R.rTokenGroups} groupNamesRef={R.rGroupNames}
+          onStart={startTurnCombat} onEnd={finishCombat} onAdvance={advanceTurn} onAdvanceRound={advanceRound}
+          onRecoverTurn={recoverTurn} onReorder={reorderTurn}
+          selectedKey={selKey} pickKey={actionsPick} onPick={setActionsPick}
+          onSelectToken={selectToken}
+          onTokenMenu={(k, x, y) => openTokenMenu(k, x, y)}
+          open={actionsOpen && !storyOpen}
+          onOpenChange={o => { setActionsOpen(o); if (o) setStoryOpen(false); }}
+          onCancelArmed={() => {
+            R.rAreaPlacementPending.current = null; R.rAttackPending.current = null; R.rSpellPreview.current = null;
+            if (R.rForcedPending.current) { R.rForcedPending.current = null; setForcedPreview(null); }
+            wake();
+          }}
+          onHeight={setDockH}
+          edit={tokenEdit} getArmed={getArmedAction}
+          actions={{
+            characters: chars.characters, powerSpent,
+            onAttack: attackFromToken, onCastPower: castPower, onCastSpell: castSpellFromKey,
+            onAdjustAmmo: characterMenu.onAdjustAmmo,
+          }} />}
         {/* Escena: imatge o vídeo + subtítols. Sempre muntada (el motor de text hi viu). */}
         <ScenePanel sc={scene} width={SHOW_PANEL_W}
           onFileDropped={() => { fileDragDepth.current = 0; setFileOver(false); }}
@@ -2037,8 +2025,8 @@ export function DMView() {
         {/* Història: mòdul actiu, biblioteca de mòduls i diari de la sessió (només DM) */}
         {storyOpen && (
           <StoryPanel tab={storyTab} onTab={setStoryTab} onClose={() => setStoryOpen(false)} story={story} notify={notify}
-            noteFocus={noteFocus} onGoLibrary={() => setStoryTab('moduls')} avoidTurnBar={turn.active && mode === 'jugar' && compact}
-            bottomGap={compact && bgLoaded && mode === 'jugar' ? 72 : 0} />
+            noteFocus={noteFocus} onGoLibrary={() => setStoryTab('moduls')} avoidTurnBar={false}
+            bottomGap={compact && bgLoaded && mode === 'jugar' ? dockH : 0} />
         )}
         {/* En directe: què veuen els jugadors davant del mapa (Narració, Fitxa), amb Treure. El
             Diàleg té la seva barra; amb el panell Mostrar obert, el panell ja ho diu. */}

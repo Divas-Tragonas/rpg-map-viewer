@@ -3,6 +3,14 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.00 — Combat adaptat al mòbil
+- Al mòbil, el combat és un sol moll a baix, a l'abast del polze: la cua sencera com a fila d'avatars (amb la vida), el token del torn amb vida, estats («+ Estat»), atacs i conjurs, i «Següent» gran. Abans la barra només ensenyava el xip del torn i el panell d'accions tapava mig mapa per dalt
+- Tocar un avatar mostra les seves accions; mantenir-lo premut obre el seu menú. Ajagut, el moll va a la dreta
+- En triar un atac o un conjur, el moll es plega i queda «Toca l'objectiu al mapa · Cancel·lar»: el mapa queda lliure per apuntar
+- Menú del token, pop-up de dany, pop-up de conjur i «Iniciar combat» surten com a full a baix a tota l'amplada
+- Botons més grans al dit: atacs i conjurs (36 px), vida ± (36 px), xips d'estat i ▲▼ de l'ordre; «+ Estat» ja no obre el teclat sol
+- Treta la barra de torns i el panell flotant d'accions antics (el mòbil fa servir les peces de la columna de l'escriptori)
+
 ### v5.99 — Eines i construcció adaptades al mòbil
 - Al mòbil, els panells de Preparar (paleta de Construir, Graella, Llums) surten al full inferior, a tota l'amplada: abans la paleta tapava tot el mapa d'un iPhone dret i no s'hi podia pintar
 - La paleta de Construir es plega sola en triar una peça: queda la fila Pintar · Goma · Moure · Girar i la peça triada (tocar-la la torna a obrir); peces de 44 px, pestanyes en una fila que llisca

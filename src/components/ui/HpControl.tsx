@@ -1,6 +1,7 @@
 'use client';
 import React, { useState } from 'react';
 import { C, FS, RADIUS, tint } from '@/constants';
+import { useCoarsePointer } from '@/hooks/useCompact';
 
 export type HpSize = 'lg' | 'md' | 'sm';
 
@@ -38,7 +39,9 @@ export function hpColor(hp: number, hpMax: number): string {
  *                   Enter aplica, Esc o clicar fora cancel·la.
  */
 export function HpControl({ hp, hpMax, onAdjust, size = 'lg' }: Props) {
-  const d = DIM[size];
+  // Al dit, botons més grans (26 px no s'encerten): la xifra no canvia.
+  const coarse = useCoarsePointer();
+  const d = coarse ? { ...DIM[size], btn: Math.max(DIM[size].btn, size === 'sm' ? 30 : 36) } : DIM[size];
   const col = hpColor(hp, hpMax);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');

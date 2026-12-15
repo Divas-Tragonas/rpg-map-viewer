@@ -4,6 +4,7 @@ import { SparklesIcon, SwordsIcon } from '@/components/icons';
 import { PixelIcon } from '@/components/ui/PixelIcon';
 import { attackIcon, isUiIcon } from '@/lib/sprites/uiicon';
 import { Button } from '@/components/ui/Button';
+import { useCoarsePointer } from '@/hooks/useCompact';
 import { C, FS, RADIUS, SPELL_BY_TYPE, SPELL_MODES, AREA_SPELL_DATA, spellRangeFt, spellbookFor } from '@/constants';
 import type { AttackPending, Player, LibEnemy, SpellType } from '@/types';
 import type { ApiCharacter } from '@/lib/api';
@@ -36,7 +37,11 @@ const rangeText = (a: SheetAttack) => {
  * Triar-ne un tanca el menú i deixa el ratolí apuntant: anell d'abast, línia i peus fins al
  * token assenyalat (vora a vora). Només informa: si encerta i el dany es decideixen a la taula.
  */
+/** Alçada mínima d'un botó d'acció: al dit, 36 px (amb 26 no s'encertava el botó al mòbil). */
+const useActionH = () => (useCoarsePointer() ? 36 : 26);
+
 function AttackList({ attacks, onPick, ammoOf, armed }: { attacks: SheetAttack[]; onPick: (a: SheetAttack) => void; ammoOf?: (a: SheetAttack) => number | null; armed?: string | null }) {
+  const ACTION_H = useActionH();
   return (
     <div style={{ padding: '6px 8px', borderTop: `1px solid ${C.border}` }}>
       <div style={{ ...sectionLabel, display: 'flex', alignItems: 'center', gap: 5 }}><SwordsIcon size={11} /> Atacs</div>
@@ -51,7 +56,7 @@ function AttackList({ attacks, onPick, ammoOf, armed }: { attacks: SheetAttack[]
               title={`${a.name} · ${kind} · ${rangeText(a)} ft${a.bonus ? ` · ${a.bonus}` : ''}${dmg ? ` · ${dmg}` : ''}${a.riders?.length ? ` · opcional: ${rollsText(a.riders)}` : ''}${left !== null ? ` · ${left} ${a.ammo?.toLowerCase()}` : ''}${out ? ' (sense munició)' : ''}\nClic al mapa (o al token objectiu) · Esc o clic dret cancel·la`}
               disabled={out}
               onMouseDown={e => { e.stopPropagation(); if (!out) onPick(a); }}
-              style={{ justifyContent: 'flex-start', minWidth: 0, gap: 4, height: 'auto', minHeight: 26, padding: '3px 6px', lineHeight: 1.15 }}>
+              style={{ justifyContent: 'flex-start', minWidth: 0, gap: 4, height: 'auto', minHeight: ACTION_H, padding: '3px 6px', lineHeight: 1.15 }}>
               <PixelIcon name={attackIcon(a.name, a.kind)} />
               <span style={{ flex: 1, minWidth: 0, whiteSpace: 'normal', textAlign: 'left', overflowWrap: 'anywhere' }}>{a.name}</span>
               <span style={{ color: out ? C.enemy : C.dim, fontSize: FS.xs, flexShrink: 0 }}>{left !== null ? `${left}× · ` : ''}{rangeText(a)}</span>
@@ -90,6 +95,7 @@ function AmmoControls({ stacks, onAdjust }: { stacks: AmmoStack[]; onAdjust: (na
  * recàrrega gastat en combat surt apagat amb la recàrrega que cal; es pot fer servir igualment.
  */
 function PowerList({ powers, spent, onCast, title = 'Poders i conjurs', armed }: { powers: MonsterPower[]; spent: Record<string, number>; onCast: (p: MonsterPower) => void; title?: string; armed?: string | null }) {
+  const ACTION_H = useActionH();
   const groupOf = (p: MonsterPower) => p.def ? 'Accions' : p.atWill ? 'A voluntat' : p.perDay ? `${p.perDay}/dia` : p.level === 0 ? 'Trucs' : `Nivell ${p.level}`;
   const groups: { g: string; list: MonsterPower[] }[] = [];
   for (const p of powers) {
@@ -117,7 +123,7 @@ function PowerList({ powers, spent, onCast, title = 'Poders i conjurs', armed }:
                 <Button key={p.id} size="sm" variant="tint" color={meta?.color ?? C.magic} active={armed === `pow:${p.id}`}
                   title={`${powerName(p)} · ${reach}${tags ? ` · ${tags}` : ''}${used ? (byRest ? `\nGastat: torna amb un descans ${used === REST_SPENT.short ? 'curt' : 'llarg'} (es pot fer servir igualment)` : `\nGastat: es recarrega amb ${used}–6 a l'inici del seu torn`) : ''}\n${d.mode === 'self' ? 'Surt de la criatura' : 'Clic al mapa per triar el destí · Esc o clic dret cancel·la'}`}
                   onMouseDown={e => { e.stopPropagation(); onCast(p); }}
-                  style={{ justifyContent: 'flex-start', minWidth: 0, gap: 4, height: 'auto', minHeight: 26, padding: '3px 6px', lineHeight: 1.15, opacity: used ? 0.45 : 1 }}>
+                  style={{ justifyContent: 'flex-start', minWidth: 0, gap: 4, height: 'auto', minHeight: ACTION_H, padding: '3px 6px', lineHeight: 1.15, opacity: used ? 0.45 : 1 }}>
                   {isUiIcon(d.anim) ? <PixelIcon name={d.anim} /> : <span style={{ flexShrink: 0 }}>{meta?.emoji}</span>}
                   <span style={{ flex: 1, minWidth: 0, whiteSpace: 'normal', textAlign: 'left', overflowWrap: 'anywhere' }}>{powerName(p)}</span>
                   {used ? <span style={{ color: C.dim, fontSize: FS.xs, flexShrink: 0 }}>{byRest ? '⟳' : `${used}–6`}</span>
@@ -138,6 +144,7 @@ function PowerList({ powers, spent, onCast, title = 'Poders i conjurs', armed }:
  * deixa la màgia pendent del clic de destí (les personals surten a l'instant).
  */
 function Spellbook({ playerName, onCast, armed }: { playerName: string; onCast: (type: import('@/types').SpellType) => void; armed?: string | null }) {
+  const ACTION_H = useActionH();
   const book = spellbookFor(playerName);
   if (book.length === 0) return null;
   const groupOf = (t: string) => {
@@ -164,7 +171,7 @@ function Spellbook({ playerName, onCast, armed }: { playerName: string; onCast: 
                 <Button key={b.type} size="sm" variant="tint" color={meta?.color ?? C.magic} active={armed === `spell:${b.type}`}
                   title={`${meta?.title ?? b.name} · ${b.level === 0 ? 'truc' : 'nivell 1'}${b.item ? ' · per un objecte' : ''}${reach ? ` · ${reach}` : ''}\n${g === 'self' ? 'Surt del token' : 'Clic al mapa per triar el destí · Esc o clic dret cancel·la'}`}
                   onMouseDown={e => { e.stopPropagation(); onCast(b.type); }}
-                  style={{ justifyContent: 'flex-start', minWidth: 0, gap: 4, height: 'auto', minHeight: 26, padding: '3px 6px', lineHeight: 1.15 }}>
+                  style={{ justifyContent: 'flex-start', minWidth: 0, gap: 4, height: 'auto', minHeight: ACTION_H, padding: '3px 6px', lineHeight: 1.15 }}>
                   {isUiIcon(b.type) ? <PixelIcon name={b.type} /> : <span style={{ flexShrink: 0 }}>{meta?.emoji}</span>}
                   {/* Els noms del Notion són llargs («Contacto electrizante»): dues línies abans que tallar-los */}
                   <span style={{ flex: 1, minWidth: 0, whiteSpace: 'normal', textAlign: 'left', overflowWrap: 'anywhere' }}>{b.name}</span>
