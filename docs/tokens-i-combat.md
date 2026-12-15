@@ -264,10 +264,11 @@
 
 ## Iniciar un combat (`CombatStartDialog`, v5.42)
 - **Problema que resolia**: el popover d'iniciar era petit, hi afegia sempre tots els jugadors al davant i l'ordre s'havia de refer després arrossegant els xips (mode ⚙).
-- **Diàleg gran al centre** (portal al `body`: la barra de torns té `transform` i el retallaria), en dos passos:
-  1. **Qui hi entra**: rajoles grosses (avatar, nom) de **tots** els tokens de l'escena: Jugadors i Enemics i aliats (amb «Tots/Cap»). Els **grups** d'enemics (≥ 2 membres, `rTokenGroups`) surten com una sola rajola («N · un torn») i els seus membres no surten a part; els jugadors d'un grup juguen sempre el seu torn. Surten **marcats** els jugadors i els enemics visibles; els amagats (ull tancat) i els derrotats, no. **Enter** = següent.
-  2. **Ordre**: una fila per participant amb un camp d'iniciativa. ⚠️ **Les tirades les fa la taula: l'app NO tira daus** (decisió de l'usuari). El placeholder del camp és el modificador de referència (fitxa del jugador `sheet.initiative`; DES del bloc de 5e per als enemics). **Enter** en un camp col·loca la fila davant del primer que en tingui menys o cap (els empats, després dels que ja hi eren) i el focus va a la **següent fila buida**; quan no en queda cap, Enter **comença el combat**. ▲▼ per desempatar o moure a mà. Un camp buit no es mou.
-- Teclat en fase de captura (`stopImmediatePropagation`): Enter i Esc són del diàleg (si no, Enter passaria el torn i Esc tornaria a l'eina de selecció). Esc al pas 2 torna al pas 1; al pas 1, tanca.
+- **Un sol pas** (v5.83; abans eren dos: «Qui hi entra» i «Ordre»). Diàleg al centre (portal al `body`: la barra de torns té `transform` i el retallaria) amb ✕, «Tots els enemics / Cap enemic» a la capçalera i una **fila per participant**: casella, número d'ordre, avatar, nom, camp d'iniciativa i ▲▼.
+  - Surten **marcats** els jugadors i els enemics visibles; els amagats (ull tancat) i els derrotats van desmarcats a «Fora del combat» (sense camp). Els **grups** d'enemics (≥ 2 membres, `rTokenGroups`) són una sola fila («N · un torn»); els jugadors d'un grup juguen sempre el seu torn.
+  - ⚠️ **Les tirades les fa la taula: l'app NO tira daus** (decisió de l'usuari). El placeholder és el modificador de referència (`sheet.initiative` del jugador; DES del bloc de 5e per als enemics).
+  - El focus comença al primer camp. **Enter** en un camp amb número col·loca la fila davant del primer que en tingui menys o cap i va a la primera buida; Enter en un camp buit salta a la buida següent. Quan no en queda cap, Enter **comença**. Els marcats sense número juguen al final.
+- Teclat en fase de captura (`stopImmediatePropagation`): Enter i Esc són del diàleg (si no, Enter passaria el torn i Esc tornaria a l'eina de selecció). Esc tanca.
 - `onStart(ids, groups)` → `startTurnCombat` amb els ids **en ordre**. La foto dels grups (`rTokenGroups`, `rGroupNames`) es fa en obrir el diàleg (no es llegeixen refs durant el render).
 
 ## Panell d'accions flotant (`CombatActionsPanel` + `TokenActions`, v5.42) — ara només al mòbil

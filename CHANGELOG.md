@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.83 — Iniciar el combat en un sol pas
+- El diàleg d'iniciar ja no té dos passos: una llista amb casella, nom i iniciativa a cada fila. S'escriuen els números amb Enter i, quan no en falta cap, comença
+- Els amagats i derrotats surten a baix, «Fora del combat», i es poden marcar amb un clic
+- ✕ per tancar a la capçalera, com la resta de finestres
+
 ### v5.82 — Afegir al combat amb el combat començat
 - Menú del token, en combat: «+ Afegir al combat» (va al final de la cua, el torn no canvia) o «Treure del combat». Ja no cal acabar el combat i tornar-lo a començar quan arriben reforços
 - Tests nous de la cua d'iniciativa
