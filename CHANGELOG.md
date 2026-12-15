@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.09 — Aventura i Biblioteca deixen veure el mapa al mòbil
+- Aventura al mòbil: full a baix (mitja pantalla) que es llisca avall per plegar-lo (només les pestanyes) i un altre cop per tancar-lo; tocar el mapa també el plega, i tocar una pestanya el torna a obrir
+- En col·locar enemics, començar un diàleg o tornar a posar un moment des de l'Aventura, el full es plega sol per veure el que ha passat al mapa
+- Escena de l'Aventura més compacta al mòbil (títol i espais més petits)
+- Biblioteca al mòbil: en tocar una criatura el calaix es tanca i es veu al mapa; a baix surt «Goblin · ＋1 · 📖» uns segons per afegir-ne una altra igual o tornar a la Biblioteca (amb la mateixa cerca)
+- `Sheet` accepta `bottom` (deixar lloc al moll del combat)
+
 ### v6.08 — Mostrar i la fitxa del jugador ocupen menys al mòbil
 - Panell Mostrar (Narració, Diàleg, Fitxa) al mòbil dret: full a baix, amb el mapa visible a dalt (abans tapava la meitat de dalt i les eines)
 - Lliscar la capçalera el plega i només queden les pestanyes; un toc o lliscar enfora el torna a obrir; tocar el mapa també el plega

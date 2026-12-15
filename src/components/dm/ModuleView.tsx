@@ -8,6 +8,7 @@ import type { StoryActions } from '@/hooks/useStory';
 import { templateForFoe } from '@/hooks/useStory';
 import { STATUS_LABEL, type ModulesData, type StoredModule } from '@/lib/modules';
 import { ModuleCapsules } from './ModuleCapsules';
+import { useCompactLayout } from '@/hooks/useCompact';
 
 const label: React.CSSProperties = { fontSize: FS.xs, color: C.dim, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase' };
 const row: React.CSSProperties = {
@@ -40,6 +41,8 @@ export function ModuleView({ mod, lib, story, onGoLibrary, onNew }: {
   mod: StoredModule | undefined; lib: ModulesData; story: StoryActions; onGoLibrary: () => void; onNew: () => void;
 }) {
   const [notesOpen, setNotesOpen] = useState(false);
+  // Mòbil: el full és baix (50dvh), així que tot més junt i el títol més petit.
+  const compact = useCompactLayout();
   if (!mod) {
     return (
       <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start' }}>
@@ -57,9 +60,9 @@ export function ModuleView({ mod, lib, story, onGoLibrary, onNew }: {
   const meta = [p.kind, p.level ? `Nivell ${p.level}` : null, p.duration].filter(Boolean).join(' · ');
   return (
     <ScrollArea style={{ flex: 1, minHeight: 0 }}>
-      <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span style={{ fontFamily: FONT_SERIF, fontSize: 19, fontWeight: 600, color: C.bright, lineHeight: 1.2 }}>{p.title}</span>
+      <div style={{ padding: compact ? '8px 10px 12px' : 12, display: 'flex', flexDirection: 'column', gap: compact ? 10 : 14 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: compact ? 2 : 4 }}>
+          <span style={{ fontFamily: FONT_SERIF, fontSize: compact ? 16 : 19, fontWeight: 600, color: C.bright, lineHeight: 1.2 }}>{p.title}</span>
           <span style={{ fontSize: FS.xs, color: C.dim }}>
             {STATUS_LABEL[mod.status]}{meta ? ` · ${meta}` : ''}{p.quests.length ? ` · ${p.quests.join(', ')}` : ''}
           </span>

@@ -35,7 +35,7 @@ export type SheetState = 'open' | 'peek';
  */
 export function Sheet({
   title, icon, actions, header, onClose, modal = true, maxHeight = '45dvh', desktop,
-  state, onStateChange, defaultState = 'open', peekOnOutsideTap, children,
+  state, onStateChange, defaultState = 'open', peekOnOutsideTap, bottom = 0, children,
 }: {
   title?: React.ReactNode; icon?: React.ReactNode; actions?: React.ReactNode;
   /** Capçalera pròpia (p. ex. pestanyes) en lloc de `title`: fa de nansa i es veu plegada. */
@@ -46,6 +46,8 @@ export function Sheet({
   state?: SheetState; onStateChange?: (s: SheetState) => void; defaultState?: SheetState;
   /** Tocar fora (el mapa) el plega. Per defecte, sí si no és `modal`. */
   peekOnOutsideTap?: boolean;
+  /** Espai a deixar a baix (px), p. ex. el moll del combat (`dockH`), perquè el full no el tapi. */
+  bottom?: number;
   children: React.ReactNode;
 }) {
   const compact = useCompactLayout();
@@ -105,7 +107,7 @@ export function Sheet({
       {modal && <div onPointerDown={e => { e.preventDefault(); onClose?.(); }} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.45)' }} />}
       <div ref={sheetRef} role="dialog" className="ui-sheet" data-state={st}
         style={{
-          position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight, pointerEvents: 'auto',
+          position: 'absolute', left: 0, right: 0, bottom, maxHeight, pointerEvents: 'auto',
           display: 'flex', flexDirection: 'column', background: C.panel,
           border: `1px solid ${C.border}`, borderBottom: 'none', borderRadius: `${RADIUS.lg + 4}px ${RADIUS.lg + 4}px 0 0`,
           boxShadow: SHADOW.menu, paddingBottom: 'var(--safe-bottom)',

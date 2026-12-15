@@ -42,6 +42,7 @@ import { RoomsPanel } from '@/components/dm/RoomsPanel';
 import { PlayersPanel } from '@/components/dm/PlayersPanel';
 import { FloatingToolbar } from '@/components/dm/FloatingToolbar';
 import { EnemyLibraryPanel, CREATURE_MIME, creatureDrag } from '@/components/dm/EnemyLibraryPanel';
+import { LibraryAddedChip, type LastAdded } from '@/components/dm/LibraryAddedChip';
 import { CanvasHUD } from '@/components/dm/CanvasHUD';
 import { NoticeStack } from '@/components/ui/NoticeStack';
 import { SpellMenuOverlay } from '@/components/dm/SpellMenuOverlay';
@@ -287,6 +288,9 @@ export function DMView() {
   const [actionsOpen, setActionsOpen] = useState(false);
   // Alçada del moll de combat del mòbil (`CombatDock`): els avisos i els panells s'hi posen a sobre.
   const [dockH, setDockH] = useState(0);
+  // Mòbil: l'última criatura afegida des de la Biblioteca (píndola «＋1 · Biblioteca», veure `LibraryAddedChip`).
+  const [lastAdded, setLastAdded] = useState<LastAdded | null>(null);
+  const clearLastAdded = useCallback(() => setLastAdded(null), []);
   /** Columna de combat de la dreta (escriptori): oberta per defecte, es recorda. */
   const [colOpen, setColOpen] = useStoredFlag('rpg_combat_col', true);
   /** Token triat a mà al panell (o des del menú d'un token); si no, el del torn o el seleccionat. */
@@ -1466,6 +1470,12 @@ export function DMView() {
     sceneHideRef.current = () => { if (sceneActiveRef.current) hideScene(); };
   }, [resendScene, hideScene, sceneActiveRef]);
 
+  // Mòbil: tocar una criatura de la Biblioteca tanca el calaix (es veu al mapa) i deixa la píndola «＋1».
+  const afterLibraryAdd = (name: string, again: () => void) => {
+    setDrawerOpen(false);
+    setLastAdded(l => ({ key: Date.now(), name, count: l && l.name === name ? l.count + 1 : 1, again }));
+  };
+
   // ── Panell «Mostrar als jugadors» (pestanyes Escena / Diàleg / Fitxa) ───────
   const [showPeek, setShowPeek] = useState(false);
   const openShowTab = useCallback((t: ShowTab) => {
@@ -1921,8 +1931,8 @@ export function DMView() {
           {sidebarTab === 'biblioteca' && (
             <EnemyLibraryPanel
               libEnemies={libEnemies}
-              onAddEnemy={addLibEnemy}
-              onAddDbEnemy={addDbEnemy}
+              onAddEnemy={compact ? (t, at) => { addLibEnemy(t, at); if (!at) afterLibraryAdd(t.name, () => addLibEnemy(t)); } : addLibEnemy}
+              onAddDbEnemy={compact ? (en, at) => { addDbEnemy(en, at); if (!at) afterLibraryAdd(en.name, () => addDbEnemy(en)); } : addDbEnemy}
               pixel={pixel && pack.status === 'ready'}
             />
           )}
@@ -1934,6 +1944,11 @@ export function DMView() {
       <div ref={R.stageRef} style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#000' }}
         onDragEnter={onStageDragEnter} onDragLeave={onStageDragLeave}
         onDragOver={e => { if (isFileDrag(e)) e.preventDefault(); else if (isCreatureDrag(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }} onDrop={onStageDrop}>
+        {compact && lastAdded && (
+          <LibraryAddedChip last={lastAdded} bottom={(bgLoaded && mode === 'jugar' ? dockH : 0) + 12} onDone={clearLastAdded}
+            onAgain={() => { lastAdded.again(); setLastAdded(l => l && { ...l, key: Date.now(), count: l.count + 1 }); }}
+            onLibrary={() => { setLastAdded(null); setDrawerOpen(true); }} />
+        )}
         <NoticeStack notices={notices} onClose={dismissNotice} bottom={bgLoaded && mode === 'jugar' && compact ? dockH + 8 : 16} />
         <div ref={R.bgTransitionRef} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 1 }} />
         <canvas
