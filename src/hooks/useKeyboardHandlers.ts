@@ -44,13 +44,15 @@ interface KBOpts {
   onQuickNote?: () => void;
   /** Tecla R amb l'eina Caselles: gira el pinzell (decorat, objecte) o l'objecte triat amb «Moure». */
   onTileRotate?: () => void;
+  /** Tecla B: treu de les pantalles de jugador el que s'hi mostri (Escena, Diàleg, Fitxa) i tornen al mapa. */
+  onBackToMap?: () => void;
 }
 
 /** Temps màxim entre prémer i deixar anar Ctrl/Maj perquè compti com a toc (i no com a combinació). */
 const TAP_MS = 450;
 
 export function useKeyboardHandlers(R: DMRefs, opts: KBOpts) {
-  const { setDrawTool, undo, redo, skipBossIntro, toggleCtrlPan, toggleShiftPan, toggleAreaSelect, onDeleteSelection, onDeleteToken, removeLastWall, finishWallChain, advanceTurn, toggleShortcuts, setSpaceHeld, onQuickNote, onTileRotate } = opts;
+  const { setDrawTool, undo, redo, skipBossIntro, toggleCtrlPan, toggleShiftPan, toggleAreaSelect, onDeleteSelection, onDeleteToken, removeLastWall, finishWallChain, advanceTurn, toggleShortcuts, setSpaceHeld, onQuickNote, onTileRotate, onBackToMap } = opts;
 
   // CTRL i MAJ commuten els modes de vista (CTRL: vista compartida; MAJ: vista privada del DM)
   // només amb un TOC NET: prémer i deixar anar la tecla sola, sense cap altra tecla ni clic
@@ -194,6 +196,8 @@ export function useKeyboardHandlers(R: DMRefs, opts: KBOpts) {
       if (e.key === '?') { toggleShortcuts?.(); return; }
       // El diari no depèn del mapa: també es pot anotar abans d'obrir-ne cap.
       if ((e.key === 'n' || e.key === 'N') && !e.altKey) { e.preventDefault(); onQuickNote?.(); return; }
+      // B (com la tecla «pantalla en negre» de Keynote o PowerPoint): els jugadors tornen al mapa.
+      if ((e.key === 'b' || e.key === 'B') && !e.altKey) { e.preventDefault(); onBackToMap?.(); return; }
       // Sense mapa carregat les eines no fan res: les dreceres tampoc.
       if (!R.rMapSize.current) return;
       if (e.key === 'v' || e.key === 'V') {

@@ -78,7 +78,7 @@ export function SheetPanel({ characters, status, pending, selected, onSelect, pa
       )}
 
       <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-        <Button variant="secondary" disabled={!showing} onClick={onHide}>Amagar</Button>
+        <Button variant="secondary" disabled={!showing} onClick={onHide}>Treure</Button>
         <Button variant="primary" disabled={!c || showingId === c.id} onClick={onShow}>
           {showing && c && showingId !== c.id ? 'Mostrar aquesta' : 'Mostrar als jugadors'}
         </Button>

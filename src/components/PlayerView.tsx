@@ -1296,6 +1296,16 @@ export function PlayerView() {
     return () => clearInterval(iv);
   }, []);
 
+  // Pantalla completa: botó de la pantalla d'espera i doble clic a qualsevol lloc. Dins d'un
+  // iframe (el tauler de missions) no: el pare ja decideix la mida.
+  const [inIframe, setInIframe] = useState(false);
+  useEffect(() => { setInIframe(window.parent !== window); }, []); // eslint-disable-line react-hooks/set-state-in-effect
+  const toggleFullscreen = useCallback(() => {
+    if (window.parent !== window) return;
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    else void document.documentElement.requestFullscreen?.().catch(() => {});
+  }, []);
+
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && cinematicRef.current) skipBossIntroRef.current();
@@ -1305,7 +1315,7 @@ export function PlayerView() {
   }, []);
 
   return (
-    <div className="full-stage player-root" style={{ background: '#000', position: 'relative', overflow: 'hidden' }}>
+    <div className="full-stage player-root" onDoubleClick={toggleFullscreen} style={{ background: '#000', position: 'relative', overflow: 'hidden' }}>
       {/* El «tub»: tota la pantalla, perquè l'animació d'apagar i encendre del mode Fòsfor
           l'aplani sencera (mapa, rètols, fitxes i diàlegs). Sense transform en repòs: no crea
           cap context d'apilament i els zIndex de dins funcionen com sempre. */}
@@ -1339,10 +1349,23 @@ export function PlayerView() {
       {!playerReady && (
         <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.9)', color: '#8b949e', flexDirection: 'column', gap: 16, padding: 24, fontFamily: 'system-ui,sans-serif', textAlign: 'center' }}>
           <Layers size={40} color="#21262d" />
-          <div style={{ fontSize: 18, color: '#e6edf3', fontWeight: 600 }}>RPG Map Viewer</div>
-          <div style={{ fontSize: 13 }}>Esperant al Dungeon Master...</div>
-          <ConnDiag conn={conn} info={syncInfo} reachable={apiReachable} />
-          <div style={{ fontSize: 16, marginTop: 12, color: '#fff', fontWeight: 700, letterSpacing: '0.06em' }}>{APP_VERSION}</div>
+          <div style={{ fontSize: 18, color: '#e6edf3', fontWeight: 600 }}>Esperant el mapa del DM</div>
+          {/* Només el que cal fer. El diagnòstic de connexió (per a la xarxa o la API) queda plegat:
+              a la TV del mateix PC no cal i, en vermell, semblava que alguna cosa anés malament. */}
+          {!inIframe && (
+            <button onClick={toggleFullscreen}
+              style={{ padding: '10px 18px', borderRadius: 8, border: '1px solid #30363d', background: 'rgba(255,255,255,0.06)', color: '#e6edf3', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+              Pantalla completa
+            </button>
+          )}
+          {!inIframe && <div style={{ fontSize: 13 }}>Arrossega aquesta finestra a la TV. Doble clic: pantalla completa.</div>}
+          {syncInfo && (
+            <details style={{ maxWidth: 460, width: '100%', fontSize: 12 }}>
+              <summary style={{ cursor: 'pointer', color: '#6e7681' }}>Connexió</summary>
+              <ConnDiag conn={conn} info={syncInfo} reachable={apiReachable} />
+            </details>
+          )}
+          <div style={{ fontSize: 11, marginTop: 8, color: '#484f58' }}>{APP_VERSION}</div>
         </div>
       )}
 

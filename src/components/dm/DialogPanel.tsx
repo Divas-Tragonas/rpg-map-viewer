@@ -160,7 +160,7 @@ export function DialogPanel({ draft, onDraft, tokens, saved, running, onStart, o
           <PlayIcon size={12} /> {running ? 'Tornar a començar' : 'Començar el diàleg'}
         </Button>
         <Button size="lg" variant="secondary" disabled={!running} onClick={onEnd}>
-          <X size={12} /> Acabar
+          <X size={12} /> Treure
         </Button>
       </div>
     </div>

@@ -248,6 +248,8 @@ export function DMView() {
   // les criden es creen abans que el hook.
   const sceneResendRef = React.useRef<() => void>(() => {});
   const sceneHideRef = React.useRef<() => void>(() => {});
+  /** Tecla B: treu Escena, Diàleg i Fitxa de les pantalles de jugador (definit més avall). */
+  const backToMapRef = React.useRef<() => void>(() => {});
   // ── Història: mòduls i diari (panell a la dreta del mapa, veure `StoryPanel`) ──
   const [storyOpen, setStoryOpen] = useState(false);
   // ── Panell d'accions de la dreta (v5.42): atacs, poders i conjurs del token del torn ──
@@ -1251,6 +1253,7 @@ export function DMView() {
     removeLastWall,
     finishWallChain,
     advanceTurn: advanceTurnIfPlaying, toggleShortcuts, setSpaceHeld, onTileRotate: rotateTile,
+    onBackToMap: () => backToMapRef.current(),
   });
 
   // ── Fitxers deixats a qualsevol lloc del canvas ────────────────────────────
@@ -1473,6 +1476,13 @@ export function DMView() {
   const hideSheet = useCallback(() => {
     R.rSheetShow.current = null; setSheetShowId(null); _broadcastState({});
   }, [R, _broadcastState]);
+  useEffect(() => {
+    backToMapRef.current = () => {
+      sceneHideRef.current();
+      dialogEndRef.current();
+      if (R.rSheetShow.current) hideSheet();
+    };
+  }, [R, hideSheet]);
   // Mentre es mostra: si canvien les parts, l'experiència o el retrat, les pantalles es refresquen.
   useEffect(() => {
     const cur = R.rSheetShow.current;

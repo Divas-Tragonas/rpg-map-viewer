@@ -363,11 +363,11 @@ export function ScenePanel({ sc, header, width, onFileDropped }: {
         <span ref={counterRef} style={{ flex: 1, minWidth: 0, fontSize: FS.xs, color: C.dim, textAlign: 'center', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>—</span>
         <button onClick={sc.show} disabled={!canShow}
           style={{ padding: '7px 12px', borderRadius: RADIUS.md, border: 'none', background: canShow ? C.accent : 'rgba(255,255,255,0.05)', color: canShow ? C.onAccent : C.dim, cursor: canShow ? 'pointer' : 'default', fontWeight: 700, fontSize: FS.sm, display: 'flex', alignItems: 'center', gap: 6 }}>
-          {sc.active ? <><CheckIcon size={13} /> Mostrant als jugadors</> : <><PlayIcon size={12} /> Mostrar als jugadors</>}
+          {sc.active ? <><CheckIcon size={13} /> A la TV</> : <><PlayIcon size={12} /> Mostrar als jugadors</>}
         </button>
         <button onClick={sc.hide} disabled={!sc.active}
           style={{ padding: '7px 10px', borderRadius: RADIUS.md, border: `1px solid ${C.border}`, background: 'transparent', cursor: sc.active ? 'pointer' : 'default', color: sc.active ? C.dim : 'rgba(255,255,255,0.15)', fontSize: FS.sm }}>
-          Ocultar
+          Treure
         </button>
       </div>
     </div>

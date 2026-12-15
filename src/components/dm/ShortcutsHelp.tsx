@@ -50,6 +50,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ['Supr', 'Eliminar el token seleccionat, sense confirmació (Ctrl+Z el torna); amb selecció múltiple, els enemics seleccionats'],
       ['Clic dret', 'Menú del token (vida, fitxa, estats, conjurs), la sala o la zona'],
       ['Doble clic', 'Seleccionar tot el grup d\'un token'],
+      ['B', 'Treure el que es mostra (Escena, Diàleg, Fitxa): la TV torna al mapa'],
       ['N', 'Nota ràpida al diari de la sessió'],
       ['?', 'Aquesta finestra'],
     ],

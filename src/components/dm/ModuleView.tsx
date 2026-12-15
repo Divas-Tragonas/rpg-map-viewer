@@ -75,7 +75,7 @@ export function ModuleView({ mod, lib, story, onGoLibrary }: {
                   <span style={{ fontSize: FS.sm, fontWeight: 700, color: C.bright }}>{r.label}</span>
                   <span style={{ fontSize: FS.sm, color: C.dim, fontFamily: FONT_SERIF, lineHeight: 1.4 }}>{preview(r.text)}</span>
                 </div>
-                <Button size="sm" onClick={() => story.readAloud(r.text)} title="Deixa el text al Revelador; allà el mostres als jugadors">
+                <Button size="sm" onClick={() => story.readAloud(r.text)} title="Porta el text a Mostrar › Escena">
                   <PlayIcon size={11} /> Llegir
                 </Button>
               </div>

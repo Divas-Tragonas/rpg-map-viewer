@@ -299,11 +299,17 @@ export function useSceneShow(io: {
     sentRef.current.clear();
     sendScene();
     void sendAllMedia();
+    // Mostrar ja posa el text en marxa (abans calia prémer «Comença» i la TV quedava en negre).
+    // Si ja corria o estava a mitges, no es toca.
+    const eng = engRef.current;
+    if (eng && eng.n && eng.pos === 0 && !(runningRef.current && !pausedRef.current)) {
+      if (manualRef.current) nextSentence(); else play();
+    }
     const shown = textValRef.current.replace(/\s+/g, ' ').trim();
     const what = shown ? `«${shown.length > 70 ? `${shown.slice(0, 70).trimEnd()}…` : shown}»` : 'imatge sense text';
     const n = slidesRef.current.length;
     logJournal('text', `Escena als jugadors${n ? ` (${n === 1 ? 'amb imatge' : `${n} imatges`})` : ''}: ${what}`);
-  }, [sendAllMedia, sendScene]);
+  }, [sendAllMedia, sendScene, nextSentence, play]);
 
   const hide = useCallback(() => {
     if (!activeRef.current) return;

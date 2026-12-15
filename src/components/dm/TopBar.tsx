@@ -237,12 +237,12 @@ function BoardSection({ board, table, onToggleBoard, onBoardWidth, onCenterBoard
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: `1px solid ${C.border}`, borderBottom: `1px solid ${C.border}`, padding: '8px 0' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}
-        title="Per jugar amb figuretes damunt d'un monitor: la pantalla de figures mostra el mapa a 1 casella = 1 polzada i no segueix el teu pan ni el zoom.">
+        title="Figuretes damunt d'un monitor: 1 casella = 1 polzada">
         <span style={{ flex: 1, fontSize: FS.md, fontWeight: 600, color: C.text }}>Tauler de figuretes</span>
         <Switch on={board.on} onChange={() => onToggleBoard(!board.on)} label="Tauler de figuretes" />
       </div>
       <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: FS.sm, color: C.text }}
-        title="Amplada de la imatge que es veu al monitor del tauler, de vora a vora, en centímetres (un monitor de 24 polzades fa uns 53 cm).">
+        title="Un monitor de 24 polzades fa uns 53 cm">
         <span style={{ flex: 1 }}>Amplada de la imatge</span>
         <input type="number" min={10} max={300} step={0.1} value={board.widthCm || ''} placeholder="53"
           onChange={e => onBoardWidth(Number(e.target.value))}
@@ -255,17 +255,17 @@ function BoardSection({ board, table, onToggleBoard, onBoardWidth, onCenterBoard
       )}
       {board.on && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}
-          title="Fora de combat, quan el grup arriba a la vora del tauler i s'atura, la pantalla de figures llisca sola (a pàgines, caselles senceres) i cada figureta té una fletxa cap a on ha d'anar. En combat no llisca sola.">
+          title="Fora de combat, el tauler llisca quan el grup arriba a la vora">
           <span style={{ flex: 1, fontSize: FS.sm, color: C.text }}>Seguir el grup</span>
           <Switch on={board.follow} onChange={() => onToggleFollow(!board.follow)} label="Seguir el grup" />
         </div>
       )}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         <Button size="sm" disabled={!board.on} onClick={onCenterParty}
-          title="El tauler passa a mostrar el grup al mig. Les figuretes s'han de recol·locar (la pantalla de figures diu on).">Centrar al grup</Button>
+          title="Cal recol·locar les figuretes">Centrar al grup</Button>
         <Button size="sm" disabled={!board.on} onClick={onCenterBoard}
-          title="El tauler passa a mostrar on mires ara. Les figuretes s'han de recol·locar.">Centrar on mires</Button>
-        <Button size="sm" onClick={onOpenTable} title="Obre /player?tauler=1: arrossega-la al monitor del tauler i posa-la a pantalla completa">Obrir la pantalla de figures</Button>
+          title="Cal recol·locar les figuretes">Centrar on mires</Button>
+        <Button size="sm" onClick={onOpenTable} title="Arrossega-la al monitor del tauler, a pantalla completa">Obrir la pantalla de figures</Button>
       </div>
     </div>
   );
@@ -294,16 +294,15 @@ function ScreensMenu({ open, onToggle, onClose, playerScreens, camAr, onOpenPlay
   const playerRows = rows.filter(r => !r.s.tauler);
   const nPlayers = playerRows.length;
   const nFigures = rows.length - nPlayers;
-  const worst = playerRows.reduce((m, r) => Math.max(m, r.ex ? r.ex.pct : 0), 0);
   const none = ids.length === 0;
   // Botó neutre: l'estat el diu el punt (avís si no n'hi ha cap). Abans tot el botó anava
   // del color d'avís, que és gairebé el mateix daurat que l'acció principal i hi competia.
   return (
     <div style={{ position: 'relative' }}>
       <BarButton active={open} onClick={() => { setUrls(playerUrls()); onToggle(); }}
-        title={(nPlayers === 0 ? 'Cap pantalla de jugadors oberta · clic per obrir-ne una'
-          : `${nPlayers} pantalla${nPlayers === 1 ? '' : 'es'} de jugadors${nPlayers > 1 ? ' (n\'hi ha més d\'una: potser n\'hi ha alguna d\'oblidada)' : ''}${worst > 0 ? ` · en veuen fins a un ${worst}% més` : ''} · clic per veure-les`)
-          + (nFigures > 0 ? ' · pantalla de figures oberta' : '')}>
+        title={(nPlayers === 0 ? 'Cap pantalla de jugadors oberta'
+          : `${nPlayers} pantalla${nPlayers === 1 ? '' : 'es'} de jugadors${nPlayers > 1 ? ' (potser n\'hi ha una d\'oblidada)' : ''}`)
+          + (nFigures > 0 ? ' · figuretes' : '')}>
         <Monitor size={14} />
         <Label>Pantalles</Label>
         <CountDot n={nPlayers} />
@@ -311,43 +310,49 @@ function ScreensMenu({ open, onToggle, onClose, playerScreens, camAr, onOpenPlay
       {open && (
         <Popover onClose={onClose} width={330} padding={12}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ fontSize: FS.md, fontWeight: 700, color: C.bright }}>Pantalles de jugador</div>
+            {/* L'acció principal primer: el que busca qui arriba és posar el mapa a la TV. */}
+            <Button variant="primary" block onClick={() => { onOpenPlayer(); onClose(); }} style={{ gap: 6 }}
+              title="Arrossega la finestra a la TV i fes-hi clic per posar-la a pantalla completa">
+              <Maximize2 size={12} /> Obrir la pantalla de la TV
+            </Button>
             {none ? null : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {rows.map(r => (
                   <div key={r.id} style={{ fontSize: FS.sm, color: C.text, display: 'flex', gap: 6 }}>
                     <span style={{ color: C.bright, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{r.s.w}×{r.s.h}</span>
                     <span style={{ color: C.dim }}>
-                      {r.s.tauler ? 'pantalla de figures (no compta com a pantalla de jugadors)' : r.ex && r.ex.pct > 0 ? `veu un ${r.ex.pct}% més d'${r.ex.axis === 'w' ? 'amplada' : 'alçada'}` : 'veu el mateix que tu'}
+                      {r.s.tauler ? 'figuretes' : r.ex && r.ex.pct > 0 ? `veu un ${r.ex.pct}% més d'${r.ex.axis === 'w' ? 'amplada' : 'alçada'}` : 'veu el mateix que tu'}
                     </span>
                   </div>
                 ))}
               </div>
             )}
-            {/* Mode Fòsfor: no tanca el menú, perquè es vegi l'interruptor canviar. */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}
-              title="Les pantalles de jugador es veuen com una TV de tub antiga: píxels grossos, 16 colors i línies. Tu continues veient el mapa normal.">
-              <Monitor size={14} color={C.dim} />
-              <span style={{ flex: 1, fontSize: FS.md, fontWeight: 600, color: C.text }}>Mode Fòsfor</span>
-              <Switch on={phosphor} onChange={onTogglePhosphor} label="Mode Fòsfor" />
-            </div>
-            <BoardSection board={board} table={rows.find(r => r.s.tauler)?.s ?? null}
-              onToggleBoard={onToggleBoard} onBoardWidth={onBoardWidth} onCenterBoard={onCenterBoard}
-              onToggleFollow={onToggleFollow} onCenterParty={onCenterParty}
-              onOpenTable={() => { onOpenTable(); onClose(); }} />
-            <Button variant="primary" block onClick={() => { onOpenPlayer(); onClose(); }} style={{ gap: 6 }}>
-              <Maximize2 size={12} /> Obrir-ne una en aquest dispositiu
-            </Button>
-            <Button variant="secondary" block onClick={() => { onOpenBoard(); onClose(); }} style={{ gap: 6 }}
-              title="El tauler de missions de la wiki, en una finestra nova. Amb «Mapa en píxel» hi entra aquesta partida, sense API.">
-              <MapIcon size={12} /> Obrir el tauler de missions
-            </Button>
             {urls.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                <div style={{ fontSize: FS.xs, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.08em' }}>A la tablet o al mòbil (mateixa wifi)</div>
+                <div style={{ fontSize: FS.xs, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.08em' }}>En una tauleta o un mòbil</div>
                 {urls.map(u => <CopyRow key={u} url={u} />)}
               </div>
             )}
+            {/* La resta (aspecte, figuretes, missions) és d'ús ocasional: plegat. */}
+            <details style={{ borderTop: `1px solid ${C.border}`, paddingTop: 8 }} open={phosphor || board.on || undefined}>
+              <summary style={{ cursor: 'pointer', fontSize: FS.sm, fontWeight: 600, color: C.dim, listStyle: 'revert' }}>Més opcions</summary>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 8 }}>
+                {/* Mode Fòsfor: no tanca el menú, perquè es vegi l'interruptor canviar. */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }} title="Com una TV de tub antiga (només als jugadors)">
+                  <Monitor size={14} color={C.dim} />
+                  <span style={{ flex: 1, fontSize: FS.md, fontWeight: 600, color: C.text }}>Mode Fòsfor</span>
+                  <Switch on={phosphor} onChange={onTogglePhosphor} label="Mode Fòsfor" />
+                </div>
+                <BoardSection board={board} table={rows.find(r => r.s.tauler)?.s ?? null}
+                  onToggleBoard={onToggleBoard} onBoardWidth={onBoardWidth} onCenterBoard={onCenterBoard}
+                  onToggleFollow={onToggleFollow} onCenterParty={onCenterParty}
+                  onOpenTable={() => { onOpenTable(); onClose(); }} />
+                <Button variant="secondary" block onClick={() => { onOpenBoard(); onClose(); }} style={{ gap: 6 }}
+                  title="Tauler de missions de la wiki, en una finestra nova">
+                  <MapIcon size={12} /> Obrir el tauler de missions
+                </Button>
+              </div>
+            </details>
           </div>
         </Popover>
       )}

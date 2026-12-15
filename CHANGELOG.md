@@ -3,6 +3,14 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.72 — La TV, més fàcil
+- «Mostrar als jugadors» de l'Escena ja posa el text en marxa: abans la TV quedava en negre fins que premies «Comença»
+- Nova tecla **B**: treu el que es mostra (Escena, Diàleg o Fitxa) i la TV torna al mapa
+- Un sol verb per treure: **Treure** (abans Ocultar, Amagar o Acabar segons el panell)
+- Menú Pantalles: primer «Obrir la pantalla de la TV»; Mode Fòsfor, figuretes i tauler de missions, plegats a «Més opcions». Textos d'ajuda més curts
+- Pantalla de jugador en espera: diu «Esperant el mapa del DM», té un botó de pantalla completa (també doble clic a qualsevol moment) i el diagnòstic de connexió queda plegat
+- Cap canvi a la API ni a les partides desades
+
 ### v5.71 — Sales amb forats i parets obertes
 - Un forat de fins a 2 caselles entre dues parets ara tanca la sala, com una arcada sense porta: la sala surt i es pot enfosquir. Amb l'eina Parets el forat es veu amb punts. La llum i els jugadors hi passen
 - Esc ja no esborra les parets que estàs dibuixant: acaba la línia i les deixa. Així es pot fer una paret oberta (per desfer, Ctrl+Z o Backspace)
