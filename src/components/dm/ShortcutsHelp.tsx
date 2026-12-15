@@ -12,12 +12,12 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
     rows: [
       ['V · Esc', 'Selecció (tornar-hi des de qualsevol eina)'],
       ['1 · 2', 'Dibuix: ploma · goma (Jugar)'], ['3', 'Màgies (Jugar)'], ['4', 'Senyal i regla (Jugar)'],
-      ['5', 'Parets i portes (Preparar)'], ['6', 'Llums (Preparar)'], ['7', 'Caselles (Preparar, app Píxel)'], ['8', 'Terreny difícil (Preparar)'],
+      ['5', 'Parets i portes (Preparar)'], ['6', 'Llums (Preparar)'], ['7', 'Construir (Preparar, mapa de caselles)'], ['8', 'Terreny difícil (Preparar; amb caselles, dins de Construir)'],
       ['A', 'Selecció múltiple (rectangle)'],
     ],
   },
   {
-    title: 'Caselles (app Píxel)',
+    title: 'Construir (mapa de caselles)',
     rows: [
       ['Sala + arrossegar', 'Rectangle amb terra a dins i paret a la vora'],
       ['Arrossegar', 'Pintar amb el pinzell triat a la paleta'],

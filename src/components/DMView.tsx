@@ -1722,7 +1722,7 @@ export function DMView() {
         tool('pointer', 'Senyal i regla', '4', 'mesurar distancia punter'),
         tool('wall', 'Parets i portes', '5', 'sales boira'),
         tool('light', 'Llums', '6', 'torxa'),
-        ...(pixel && R.rTileMap.current ? [tool('tiles', 'Construir amb caselles', '7', 'paleta pintar')] : []),
+        ...(pixel && R.rTileMap.current ? [tool('tiles', 'Construir', '7', 'caselles paleta pintar')] : []),
         tool('terrain', 'Terreny difícil', '8'),
         { id: 'area', label: 'Selecció múltiple', group: 'Eines', keys: 'A', extra: 'rectangle', run: toggleAreaSelect },
       );
@@ -1942,7 +1942,7 @@ export function DMView() {
           areaSelectMode={areaSelectMode} onToggleAreaSelect={toggleAreaSelect}
           disabled={!bgLoaded}
           pixel={pixel} tilesAvailable={!!tileMapSize}
-          tilePanel={<TilePalette brush={tileBrush} onBrush={setTileBrush} />}
+          tilePanel={<TilePalette brush={tileBrush} onBrush={setTileBrush} onTool={t => setDrawTool(t)} />}
           grid={{
             gridVisible, gridSize, gridSnap, gridAutoSize, gridLineWidth, gridCalibrating,
             rGridVisible: R.rGridVisible, rGridSize: R.rGridSize, rGridSnap: R.rGridSnap,

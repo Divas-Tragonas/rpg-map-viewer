@@ -19,6 +19,8 @@ const fold = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').t
 interface Props {
   brush: TileBrush;
   onBrush: (b: TileBrush) => void;
+  /** Subeines de Construir que no són pinzells de casella (v5.92): terreny difícil i paret de segment. */
+  onTool?: (t: 'terrain' | 'wall') => void;
 }
 
 /** Una peça de la paleta (miniatura del full, a pixel art). */
@@ -92,7 +94,7 @@ const Label = ({ children }: { children: React.ReactNode }) => (
  * Paleta de l'eina Caselles (flyout de la barra d'eines, mode Preparar i estil Píxel).
  * «Sales» és el pinzell principal: un rectangle amb terra a dins i paret a la vora.
  */
-export function TilePalette({ brush, onBrush }: Props) {
+export function TilePalette({ brush, onBrush, onTool }: Props) {
   const pack = useSpritePack();
   const [tab, setTab] = useState<Tab>('sala');
   const [q, setQ] = useState('');
@@ -211,6 +213,12 @@ export function TilePalette({ brush, onBrush }: Props) {
             )}
           </div>
         </ScrollArea>
+      )}
+      {onTool && (
+        <div style={{ display: 'flex', gap: 4, padding: 6, borderTop: `1px solid ${C.border}` }}>
+          <Button size="sm" variant="ghost" onClick={() => onTool('terrain')} style={{ flex: 1, height: 26 }} title="Caselles que costen el doble de moviment (8)">Terreny difícil</Button>
+          <Button size="sm" variant="ghost" onClick={() => onTool('wall')} style={{ flex: 1, height: 26 }} title="Paret de segment que no es dibuixa: vidre, penya-segat… (5)">Paret invisible</Button>
+        </div>
       )}
     </div>
   );

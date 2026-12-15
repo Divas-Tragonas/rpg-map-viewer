@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.92 — Construir, una sola eina al mapa de caselles
+- Amb un mapa de caselles, la barra de Preparar queda en Selecció · **Construir** · Llums · Graella: les parets de segment («Paret invisible») i el terreny difícil són a baix de la paleta. Les tecles 5 i 8 continuen funcionant
+- «Caselles» passa a dir-se «Construir» a tot arreu (barra, lateral, dreceres, Ctrl+K)
+
 ### v5.91 — Menú del token curt i inspector a la dreta
 - El menú del clic dret d'un token és la meitat de llarg: vida, estats amb nom («+ Estat»), Accions, Afegir al combat, Moure a la força i Parlar. La fitxa, els camps i el bloc de 5e van plegats a «Fitxa i dades» (es recorda si el deixes obert)
 - La columna de la dreta ensenya també la fitxa i els camps del token seleccionat o del que té el torn

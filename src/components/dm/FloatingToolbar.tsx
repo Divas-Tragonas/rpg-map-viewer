@@ -108,9 +108,11 @@ const PREP_TOOLS: ToolDef[] = [
 ];
 
 /** Estil Píxel: l'editor de caselles (només amb un mapa de caselles obert). */
+// v5.92: «Construir» és l'eina única del mapa de caselles. Parets de segment (5) i terreny difícil (8)
+// hi viuen a dins (a baix de la paleta) i no a la barra; les tecles continuen funcionant.
 const TILES_TOOL: ToolDef = {
-  tool: 'tiles', label: 'Caselles', hint: '7', icon: <TilesIcon size={15} />,
-  desc: 'Pinta sales, terra, parets, portes i objectes.',
+  tool: 'tiles', also: ['wall', 'terrain'], label: 'Construir', hint: '7', icon: <TilesIcon size={15} />,
+  desc: 'Sales, terra, parets, portes i objectes.',
 };
 
 // La selecció múltiple és l'únic mode de ratolí que queda a la barra. Els de càmera (vista
@@ -182,7 +184,7 @@ export function FloatingToolbar({
   const drawing = drawTool === 'pen' || drawTool === 'eraser';
   const showDrawFlyout = drawing || drawTool === 'light' || drawTool === 'shape';
   const prep = mode === 'preparar';
-  const tools = prep ? (pixel && tilesAvailable ? [SELECT_TOOL, TILES_TOOL, ...PREP_TOOLS.slice(1)] : PREP_TOOLS) : PLAY_TOOLS;
+  const tools = prep ? (pixel && tilesAvailable ? [SELECT_TOOL, TILES_TOOL, ...PREP_TOOLS.filter(t => t.tool === 'light')] : PREP_TOOLS) : PLAY_TOOLS;
   const showTiles = drawTool === 'tiles' && !!tilePanel;
   // El panell de la graella només existeix a Preparar (la visibilitat, al menú Vista).
   const showGrid = prep && gridOpen;
@@ -192,7 +194,8 @@ export function FloatingToolbar({
   const selectTool = (def: ToolDef) => onSetDrawTool(dt => {
     const t = def.tool;
     const isOn = dt === t || (def.also?.includes(dt) ?? false);
-    const nt = isOn ? 'none' : t;
+    // Construir amb una subeina (paret, terreny) activa torna a la paleta en lloc d'apagar-se.
+    const nt = t === 'tiles' && dt !== 'tiles' ? t : isOn ? 'none' : t;
     if (nt === 'none' && dt === 'pointer') {
       bcRef.current?.postMessage({ type: 'POINTER', pos: null });
       bcRef.current?.postMessage({ type: 'MEASURE', a: null, b: null });
