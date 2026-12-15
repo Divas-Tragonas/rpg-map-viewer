@@ -219,8 +219,8 @@ export function FloatingToolbar({
 
         {prep && (
           <ToolButton id="grid" {...hoverProps} onClick={() => setGridOpen(o => !o)}
-            active={gridOpen}
-            tip={{ title: 'Graella', desc: 'Mida, calibratge i imant de les caselles.' }}>
+            active={gridOpen} noTip={compact || gridOpen}
+            tip={{ title: 'Graella', desc: 'Mostrar-la, ajustar-la i enganxar-hi els tokens.' }}>
             <GridIcon size={15} />
           </ToolButton>
         )}

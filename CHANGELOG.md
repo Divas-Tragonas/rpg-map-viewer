@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.74 — Construir sense sorpreses
+- «Afegir porta» (menú de la sala o lateral) en un mapa de caselles posa la porta pintada de la paleta, no una porta daurada que no hi casava
+- El terreny difícil entra al Desfer: cada arrossegament es desfà d'un cop
+- «Esborrar tot el dibuix» es pot desfer
+- Graella amb paraules clares: «Mostrar la graella», «Enganxar als quadres», «Tokens de la mida del quadre» i «Ajustar a la imatge». La finestreta del botó ja no tapa el panell
+- Cap canvi a la API ni a les partides desades
+
 ### v5.73 — Noms més clars i menys textos d'ajuda
 - Noms que s'entenen sense explicació: la pestanya del lateral és **En joc**, la de Mostrar és **Narració**, el diàleg amb franges és **Amb càmera**, «NPC» és **PNJ** i treure un enemic és **Eliminar**
 - El botó DIVAS ara diu **Grup** i ja no duplica els jugadors que ja hi són

@@ -69,6 +69,8 @@ interface MouseHandlerSetters {
   /** Desfer: en prémer s'arma l'ordre (captura l'«abans»), en deixar anar s'apila si ha canviat res. */
   beginTokenDrag: (keys: string[]) => void;
   beginMapGesture: (label: string) => void;
+  /** Terreny difícil: l'arrossegament sencer és un sol Desfer. */
+  beginTerrainGesture?: () => void;
   beginZoneDrag: () => void;
   endUndoGesture: () => void;
   /** Hi ha un arrossegament del mapa en curs (el DM hi posa el cursor de mà tancada). */
@@ -288,6 +290,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
       const { mx: tmx, my: tmy } = mc(e);
       const erase = e.button === 2;
       R.rTerrainDrag.current = { erase };
+      S.beginTerrainGesture?.();
       if (paintTerrainAt(R, tmx, tmy, erase)) _broadcastState({});
       return;
     }
@@ -845,7 +848,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
       else _broadcastState({});  // posició final exacta (durant el drag anava throttled)
       return;
     }
-    if (R.rTerrainDrag.current) { R.rTerrainDrag.current = null; return; }
+    if (R.rTerrainDrag.current) { R.rTerrainDrag.current = null; S.endUndoGesture(); return; }
     if (S.tileTool?.up()) return;
 
     // Final del moviment d'un vèrtex: ara sí que es re-detecten les sales (durant el drag
@@ -1010,6 +1013,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
 
   const onMouseLeaveCanvas = useCallback(() => {
     if (S.tileTool) { S.tileTool.up(); S.tileTool.leave(); }
+    if (R.rTerrainDrag.current) S.endUndoGesture();
     R.rTerrainDrag.current = null;
     if (R.panDragRef.current) {
       if (R.panDragRef.current.moved) _broadcastState({});

@@ -506,6 +506,12 @@ export function useDMActions(R: DMRefs, S: Setters) {
     const before = _captureGeo();
     beginUndoGesture(mapCmd(label), () => rLights.current !== before.lights || rWalls.current !== before.walls);
   }, [beginUndoGesture, mapCmd, _captureGeo]);
+  /** Pintar terreny difícil (arrossegar): s'apila en deixar anar, si s'ha pintat res. */
+  const beginTerrainGesture = useCallback(() => {
+    const before = R.rDifficult.current;
+    beginUndoGesture(snapCmd('terreny difícil', () => R.rDifficult.current, v => { R.rDifficult.current = v; _broadcastState({}); }),
+      () => R.rDifficult.current !== before);
+  }, [beginUndoGesture, _broadcastState]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Estats de joc d'una sala o d'una porta, per id.
   const _recordRoomFlags = useCallback((label: string, id: string) => _record(snapCmd(label,
@@ -1000,7 +1006,7 @@ export function useDMActions(R: DMRefs, S: Setters) {
     } else { _broadcastState({}); }
   }, [_broadcastState]);
 
-  const clearDrawing = useCallback(() => {
+  const _clearDrawingNow = useCallback(() => {
     const oc = drawCanvasRef.current; if (!oc) return;
     oc.getContext('2d')!.clearRect(0, 0, oc.width, oc.height);
     strokeHistoryRef.current = []; drawEpochRef.current++; S.onUndoChange();
@@ -1011,6 +1017,24 @@ export function useDMActions(R: DMRefs, S: Setters) {
     wsRef.current?.send(JSON.stringify({ type: 'CLEAR_DRAW' }));
     _broadcastState({});
   }, [_broadcastState]);
+  /** «Esborrar tot el dibuix», desfeible (v5.74): desfer torna l'historial i la base com eren. */
+  const clearDrawing = useCallback(() => {
+    if (!drawCanvasRef.current) return;
+    const snap = () => ({ hist: [...strokeHistoryRef.current], base: strokeBaseRef.current, ver: strokeBaseVerRef.current, epoch: drawEpochRef.current });
+    const before = snap();
+    if (!before.hist.length && !before.base) return;
+    _clearDrawingNow();
+    _record({
+      label: 'esborrar el dibuix', at: Date.now(),
+      undo() {
+        strokeHistoryRef.current = [...before.hist]; strokeBaseRef.current = before.base;
+        strokeBaseVerRef.current = before.ver; drawEpochRef.current = before.epoch;
+        sentBaseVerRef.current = -1;  // la base s'ha de tornar a enviar
+        _repaintDrawCanvas(); _sendDrawHistory();
+      },
+      redo() { _clearDrawingNow(); },
+    });
+  }, [_clearDrawingNow, _record, _repaintDrawCanvas, _sendDrawHistory]);
 
   // Nucli de l'estat de la partida: tot menys el fons, que cada consumidor adjunta a la
   // seva manera (base64 al fitxer .json i al servidor; Blob al desat automàtic, que no es
@@ -1525,7 +1549,7 @@ export function useDMActions(R: DMRefs, S: Setters) {
     addPlayer, removePlayer, adjustPlayerHp, setPlayerHpMax, setPlayerSpeed, setPlayerCharacter, syncPlayersHpMax, setPlayerVision, setPlayerDarkvision, fillPlayersDarkvision, setPlayerCanMove, setPlayerLook, replaceBgImage, shiftWorld, extendLastUndo, renamePlayer, loadParty, clearDrawing, _capStrokeHistory,
     saveSession, loadSession, serverSaveSession, serverLoadSession, addSpell,
     buildAutosaveRecord, applySessionState, _pushMapEdit,
-    undo, redo, resetUndo, commitStroke, beginTokenDrag, beginMapGesture, beginZoneDrag, endUndoGesture,
+    undo, redo, resetUndo, commitStroke, beginTokenDrag, beginMapGesture, beginTerrainGesture, beginZoneDrag, endUndoGesture,
     tokensCmd, _record, _recordTokens, setRoomRevealed,
     addPaintedZone, deletePaintedZone, deleteAreaSpell, clearPaintedZones, toggleCondition, openPlayerWindow,
     addLibEnemy, addDbEnemy, adjustLibEnemyHp, setLibEnemyProps,

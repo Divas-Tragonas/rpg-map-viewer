@@ -383,7 +383,7 @@ export function DMView() {
     addPlayer, removePlayer, adjustPlayerHp, setPlayerHpMax, setPlayerSpeed, setPlayerCharacter, syncPlayersHpMax, setPlayerVision, setPlayerDarkvision, fillPlayersDarkvision, setPlayerCanMove, setPlayerLook, replaceBgImage, shiftWorld, extendLastUndo, renamePlayer, loadParty, clearDrawing,
     saveSession, serverSaveSession, serverLoadSession, addSpell,
     buildAutosaveRecord, applySessionState, _pushMapEdit,
-    undo, redo, commitStroke, beginTokenDrag, beginMapGesture, beginZoneDrag, endUndoGesture,
+    undo, redo, commitStroke, beginTokenDrag, beginMapGesture, beginTerrainGesture, beginZoneDrag, endUndoGesture,
     tokensCmd, _record, _recordTokens, setRoomRevealed,
     addPaintedZone, deletePaintedZone, deleteAreaSpell, clearPaintedZones, toggleCondition, openPlayerWindow,
     addLibEnemy, addDbEnemy, adjustLibEnemyHp, setLibEnemyProps,
@@ -566,10 +566,17 @@ export function DMView() {
   // "🚪 Afegir porta" del menú de sala: activa l'eina Parets en mode col·locació de porta
   // (mateix mode que s'obre sol en tancar una sala nova).
   const handleAddDoorToRoom = useCallback((id: string) => {
+    setContextMenu(null);
+    // En un mapa de caselles la porta és la pintada de la paleta (la de segment, daurada, no
+    // casava amb el dibuix i la regeneració de parets no la veia com a porta del mapa).
+    if (R.rAppStyle.current === 'pixel' && R.rTileMap.current) {
+      setTileBrush({ kind: 'door' });
+      setDrawTool('tiles');
+      return;
+    }
     setDrawTool('wall');
     startDoorPlacement(id);
-    setContextMenu(null);
-  }, [setDrawTool, startDoorPlacement]);
+  }, [R, setDrawTool, startDoorPlacement, setTileBrush]);
 
   // ── Punts de llum (torxes/llànties) ──────────────────────────────────────────
   const addLight = useCallback((x: number, y: number) => {
@@ -1020,7 +1027,7 @@ export function DMView() {
     setDmPrivateActive, setCanvasCursor,
     setWalls, setRooms, redetectRooms, addDoor, removeDoor, toggleDoor,
     addLight, removeLight, selectLight, setLights, pushMapEdit: _pushMapEdit, setPanning,
-    setRoomRevealed, beginTokenDrag, beginMapGesture, beginZoneDrag, endUndoGesture,
+    setRoomRevealed, beginTokenDrag, beginMapGesture, beginTerrainGesture, beginZoneDrag, endUndoGesture,
     tileTool: { down: tileDown, move: tileMove, up: tileUp, leave: tileLeave, menu: tileMenuAt },
     notify, openDamage: setDamagePrompt, onSpellCast, spendAmmo, forcedAim,
   }), [notify, spendAmmo, onSpellCast, redetectRooms, addDoor, removeDoor, toggleDoor, addLight, removeLight, selectLight]); // eslint-disable-line react-hooks/exhaustive-deps

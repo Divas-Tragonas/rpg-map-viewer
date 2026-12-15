@@ -2,6 +2,10 @@
 import React from 'react';
 import { GridIcon, X } from '@/components/icons';
 import { C, FS, RADIUS, tint } from '@/constants';
+import { Switch } from '@/components/ui/Switch';
+
+const row: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8 };
+const rowLabel: React.CSSProperties = { flex: 1, fontSize: FS.sm, color: C.text };
 
 interface Props {
   gridVisible: boolean; gridSize: number; gridSnap: boolean;
@@ -31,27 +35,29 @@ export function GridPanel({ gridVisible, gridSize, gridSnap, gridAutoSize, gridL
   return (
     // Panell flotant (flyout de la barra d'eines): mateix aspecte que la resta de flyouts.
     <div style={{ padding: '9px 11px', borderRadius: RADIUS.lg, background: C.float, border: `1px solid ${C.border}`, boxShadow: '0 4px 16px rgba(0,0,0,0.5)', width: 250, pointerEvents: 'auto' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: gridVisible ? 6 : 0 }}>
-        <div style={{ fontSize: FS.xs, fontWeight: 700, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.1em', flex: 1 }}>Graella</div>
-        <button onClick={() => {
-          const nv = !gridVisible; setGridVisible(nv); rGridVisible.current = nv;
-          if (nv && !gridCalibrating) { setGridCalibrating(true); rGridCalibrating.current = true; gridCalibRef.current = null; gridCalibCurrRef.current = null; }
-          if (!nv) { setGridCalibrating(false); rGridCalibrating.current = false; }
-          onBroadcast();
-        }} style={{ padding: '3px 9px', borderRadius: RADIUS.md, border: `1px solid ${gridVisible ? C.accent : C.border}`, background: gridVisible ? `${C.accent}22` : 'transparent', cursor: 'pointer', color: gridVisible ? C.accent : C.dim, fontSize: FS.xs, fontWeight: 600 }}>
-          {gridVisible ? 'Desactivar' : 'Activar'}
-        </button>
-        <label title="Imanta els tokens al centre de les caselles" style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: FS.xs, color: C.dim, cursor: 'pointer' }}>
-          <input type="checkbox" checked={gridSnap} onChange={e => { setGridSnap(e.target.checked); rGridSnap.current = e.target.checked; if (e.target.checked) onSnapAll(); }} style={{ accentColor: C.accent }} />
-          Imantar
-        </label>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: FS.xs, color: C.dim, cursor: 'pointer' }} title="Ajusta tots els tokens al 90% de la cel·la">
-          <input type="checkbox" checked={gridAutoSize} onChange={e => {
-            setGridAutoSize(e.target.checked); rGridAutoSize.current = e.target.checked;
+      {/* Llenguatge de DM (v5.74): interruptors amb el que fan, en lloc de «Activar», «Imantar» i «Mida». */}
+      <div style={{ fontSize: FS.xs, fontWeight: 700, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 6 }}>Graella</div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: gridVisible ? 8 : 0 }}>
+        <div style={row}>
+          <span style={rowLabel}>Mostrar la graella</span>
+          <Switch on={gridVisible} label="Mostrar la graella" onChange={() => {
+            const nv = !gridVisible; setGridVisible(nv); rGridVisible.current = nv;
+            if (nv && !gridCalibrating) { setGridCalibrating(true); rGridCalibrating.current = true; gridCalibRef.current = null; gridCalibCurrRef.current = null; }
+            if (!nv) { setGridCalibrating(false); rGridCalibrating.current = false; }
+            onBroadcast();
+          }} />
+        </div>
+        <div style={row}>
+          <span style={rowLabel}>Enganxar als quadres</span>
+          <Switch on={gridSnap} label="Enganxar els tokens als quadres" onChange={() => { const v = !gridSnap; setGridSnap(v); rGridSnap.current = v; if (v) onSnapAll(); }} />
+        </div>
+        <div style={row}>
+          <span style={rowLabel}>Tokens de la mida del quadre</span>
+          <Switch on={gridAutoSize} label="Tokens de la mida del quadre" onChange={() => {
+            const v = !gridAutoSize; setGridAutoSize(v); rGridAutoSize.current = v;
             onSizeAll();  // apagat: torna les mides per defecte (i recentra els jugadors)
-          }} style={{ accentColor: C.accent }} />
-          Mida
-        </label>
+          }} />
+        </div>
       </div>
       {gridVisible && (
         <div>
@@ -60,9 +66,8 @@ export function GridPanel({ gridVisible, gridSize, gridSnap, gridAutoSize, gridL
               onClick={() => { setGridCalibrating(true); rGridCalibrating.current = true; gridCalibRef.current = null; gridCalibCurrRef.current = null; }}
               style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 8px', borderRadius: RADIUS.md, border: `1px solid ${gridCalibrating ? C.accent : C.border}`, background: gridCalibrating ? `${C.accent}22` : 'transparent', cursor: 'pointer', color: gridCalibrating ? C.accent : C.dim, fontSize: FS.xs }}>
               <GridIcon size={10} />
-              {gridCalibrating ? 'Calibrant...' : 'Calibrar cel·la'}
+              {gridCalibrating ? 'Marca un quadre al mapa…' : 'Ajustar a la imatge'}
             </button>
-            <span style={{ color: C.dim, fontSize: FS.xs }}>{gridSize}px</span>
             {gridCalibrating && (
               <button onClick={() => { setGridCalibrating(false); rGridCalibrating.current = false; gridCalibRef.current = null; gridCalibCurrRef.current = null; }}
                 style={{ marginLeft: 'auto', padding: '3px 7px', borderRadius: RADIUS.sm, border: `1px solid ${tint(C.enemy, 0.4)}`, background: 'transparent', cursor: 'pointer', color: C.enemy, display: 'flex', alignItems: 'center' }} title="Cancel·lar el calibratge" aria-label="Cancel·lar el calibratge"><X size={11} /></button>
@@ -70,8 +75,8 @@ export function GridPanel({ gridVisible, gridSize, gridSnap, gridAutoSize, gridL
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             {[
-              { label: 'Cel·la', value: gridSize, min: 1, max: 400, step: 1, set: (v: number) => { setGridSize(v); rGridSize.current = v; if (rGridSnap.current) onSnapAll(); onBroadcast(); } },
-              { label: 'Línia', value: gridLineWidth, min: 0.5, max: 10, step: 0.1, set: (v: number) => { setGridLineWidth(v); rGridLineWidth.current = v; onBroadcast(); } },
+              { label: 'Quadre', value: gridSize, min: 1, max: 400, step: 1, set: (v: number) => { setGridSize(v); rGridSize.current = v; if (rGridSnap.current) onSnapAll(); onBroadcast(); } },
+              { label: 'Gruix', value: gridLineWidth, min: 0.5, max: 10, step: 0.1, set: (v: number) => { setGridLineWidth(v); rGridLineWidth.current = v; onBroadcast(); } },
             ].map(({ label, value, min, max, step, set }) => (
               <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 3, flex: 1 }}>
                 <span style={{ color: C.dim, fontSize: FS.xs, flexShrink: 0 }}>{label}</span>
