@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  Monitor, Maximize2, Copy, SaveIcon, ChevronDown, MenuIcon, Keyboard,
+  Monitor, Maximize2, Copy, SaveIcon, ChevronDown, MenuIcon, Keyboard, SearchIcon,
   ExternalLink, AlertTriangle, Download, Upload, Cloud, CheckIcon, TargetIcon, LockIcon, UnlockIcon, DieIcon,
   HammerIcon, SwordsIcon, GridIcon, RotateCcw, RedoIcon, PanelLeftIcon, MapIcon, DashboardIcon,
 } from '@/components/icons';
@@ -71,6 +71,7 @@ interface Props {
   enemyHighlight: boolean; highlightLocked: boolean;
   onToggleEnemyHighlight: () => void; onToggleHighlightLocked: () => void;
   onShowShortcuts: () => void;
+  onShowPalette: () => void;
   /** Quina «app»: la clàssica o la Píxel (sprites i mapes de caselles). */
   pixel: boolean; onSetPixel: (v: boolean) => void;
 }
@@ -475,8 +476,8 @@ const SectionLabel = ({ children }: { children: React.ReactNode }) => (
  * Menú principal (☰): Vista, App i Ajuda en un sol nivell. Substitueix els menús «Vista» i ⋯.
  * El canvi d'app (Clàssica · Píxel) és una preferència, no una decisió de cada moment.
  */
-function MainMenu({ open, onToggle, onClose, hasMap, onShowShortcuts, pixel, onSetPixel, view }: {
-  open: boolean; onToggle: () => void; onClose: () => void; hasMap: boolean; onShowShortcuts: () => void;
+function MainMenu({ open, onToggle, onClose, hasMap, onShowShortcuts, onShowPalette, pixel, onSetPixel, view }: {
+  open: boolean; onToggle: () => void; onClose: () => void; hasMap: boolean; onShowShortcuts: () => void; onShowPalette: () => void;
   pixel: boolean; onSetPixel: (v: boolean) => void; view: Parameters<typeof ViewSection>[0];
 }) {
   return (
@@ -492,6 +493,9 @@ function MainMenu({ open, onToggle, onClose, hasMap, onShowShortcuts, pixel, onS
             <AppSwitch pixel={pixel} onChange={onSetPixel} />
           </div>
           <MenuDivider />
+          <MenuItem icon={<SearchIcon size={14} />} label="Cercar ordres"
+            hint={<kbd style={{ fontFamily: 'inherit', border: `1px solid ${C.border}`, borderRadius: RADIUS.sm, padding: '1px 5px' }}>Ctrl+K</kbd>}
+            onClick={() => { onShowPalette(); onClose(); }} />
           <MenuItem icon={<Keyboard size={14} />} label="Dreceres de teclat"
             hint={<kbd style={{ fontFamily: 'inherit', border: `1px solid ${C.border}`, borderRadius: RADIUS.sm, padding: '1px 5px' }}>?</kbd>}
             onClick={() => { onShowShortcuts(); onClose(); }} />
@@ -657,7 +661,7 @@ export function TopBar(p: Props) {
           onToggleAutosave={p.onToggleAutosave} onSaveNow={p.onSaveNow}
           onExport={p.onExport} onOpenServer={p.onOpenServer} />
         <MainMenu open={menu === 'more'} onToggle={toggle('more')} onClose={close} hasMap={hasMap}
-          onShowShortcuts={p.onShowShortcuts} pixel={p.pixel} onSetPixel={p.onSetPixel}
+          onShowShortcuts={p.onShowShortcuts} onShowPalette={p.onShowPalette} pixel={p.pixel} onSetPixel={p.onSetPixel}
           view={{ bgOpacity: p.bgOpacity, onBgOpacityChange: p.onBgOpacityChange, gridVisible: p.gridVisible, onToggleGrid: p.onToggleGrid,
             enemyHighlight: p.enemyHighlight, highlightLocked: p.highlightLocked, onToggleEnemyHighlight: p.onToggleEnemyHighlight,
             onToggleHighlightLocked: p.onToggleHighlightLocked }} />

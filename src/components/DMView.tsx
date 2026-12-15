@@ -82,6 +82,8 @@ import { addEnemyNumbered } from '@/lib/enemy-naming';
 import type { TileBrush } from '@/lib/tilemap/editor';
 import { WelcomeScreen } from '@/components/dm/WelcomeScreen';
 import { FirstSteps } from '@/components/dm/FirstSteps';
+import { CommandPalette, type Command } from '@/components/dm/CommandPalette';
+import { ENEMY_TEMPLATES } from '@/lib/bestiary';
 import { LiveIndicator, type LiveItem } from '@/components/dm/LiveIndicator';
 import { useCharacters } from '@/hooks/useCharacters';
 import { XpAwardDialog, type XpAward } from '@/components/dm/XpAwardDialog';
@@ -194,6 +196,15 @@ export function DMView() {
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [panning, setPanning] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  /** Paleta d'ordres (Ctrl+K). */
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); setPaletteOpen(v => !v); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   // Quina «app»: Clàssica o Píxel (sprites del paquet Oryx i mapes de caselles). Es recorda.
   // App Píxel per defecte (v5). Clau nova: qui tenia desada la Clàssica com a «per defecte» de
   // l'antiga (`rpg_pixel`) també passa a la Píxel; a partir d'aquí es recorda el que triï.
@@ -1692,6 +1703,57 @@ export function DMView() {
   ) : null;
 
   // ── JSX ───────────────────────────────────────────────────────────────────
+  /** Ordres de la paleta (Ctrl+K): es construeixen en obrir-la, amb l'estat d'aquell moment. */
+  const buildCommands = (): Command[] => {
+    const tool = (id: DrawTool, label: string, keys: string, extra = ''): Command =>
+      ({ id: `tool_${id}`, label, group: 'Eines', keys, extra, run: () => setDrawTool(id) });
+    const list: Command[] = [];
+    if (bgLoaded) {
+      list.push(
+        tool('none', 'Selecció', 'V', 'seleccionar moure'),
+        tool('pen', 'Dibuix: ploma', '1', 'dibuixar llapis'),
+        tool('eraser', 'Dibuix: goma', '2', 'esborrar'),
+        tool('shape', 'Màgies i efectes', '3', 'conjur area zona'),
+        tool('pointer', 'Senyal i regla', '4', 'mesurar distancia punter'),
+        tool('wall', 'Parets i portes', '5', 'sales boira'),
+        tool('light', 'Llums', '6', 'torxa'),
+        ...(pixel && R.rTileMap.current ? [tool('tiles', 'Construir amb caselles', '7', 'paleta pintar')] : []),
+        tool('terrain', 'Terreny difícil', '8'),
+        { id: 'area', label: 'Selecció múltiple', group: 'Eines', keys: 'A', extra: 'rectangle', run: toggleAreaSelect },
+      );
+    }
+    list.push(
+      { id: 'mode_prep', label: 'Mode Preparar', group: 'Mode', extra: 'construir', run: () => switchMode('preparar') },
+      { id: 'mode_play', label: 'Mode Jugar', group: 'Mode', run: () => switchMode('jugar') },
+      { id: 'tv_open', label: 'Obrir la pantalla de la TV', group: 'TV', extra: 'jugadors pantalla finestra', run: () => openPlayerWindow() },
+      { id: 'tv_narr', label: 'Mostrar: Narració', group: 'TV', extra: 'escena text imatge subtitols', run: () => openShowTab('escena') },
+      { id: 'tv_dlg', label: 'Mostrar: Diàleg', group: 'TV', extra: 'parlar', run: () => openShowTab('dialeg') },
+      { id: 'tv_sheet', label: 'Mostrar: Fitxa', group: 'TV', extra: 'personatge', run: () => openShowTab('fitxa') },
+      { id: 'tv_back', label: 'Treure el que es mostra (tornar al mapa)', group: 'TV', keys: 'B', extra: 'amagar ocultar', run: () => backToMapRef.current() },
+      { id: 'tv_phos', label: phosphor ? 'Apagar el Mode Fòsfor' : 'Encendre el Mode Fòsfor', group: 'TV', extra: 'crt retro', run: () => setPhosphor(!phosphor) },
+      { id: 'party', label: 'Afegir el grup', group: 'Jugadors', extra: 'divas jugadors', run: loadParty },
+      { id: 'story', label: 'Obrir la Història', group: 'Història', extra: 'modul', run: () => { setStoryTab('modul'); setStoryOpen(true); } },
+      { id: 'note', label: 'Nota ràpida al diari', group: 'Història', keys: 'N', run: openQuickNote },
+      { id: 'journal', label: 'Obrir el diari de la sessió', group: 'Història', run: () => { setStoryTab('diari'); setStoryOpen(true); } },
+      { id: 'import', label: 'Importar un mapa, una partida o un mòdul', group: 'Partida', extra: 'obrir fitxer', run: openImportPicker },
+    );
+    if (bgLoaded) {
+      list.push(
+        { id: 'export', label: 'Exportar la partida (.json)', group: 'Partida', extra: 'desar guardar fitxer', run: saveSession },
+        { id: 'save', label: 'Desar ara', group: 'Partida', extra: 'guardar', run: () => void autosaveNow() },
+        { id: 'grid', label: gridVisible ? 'Amagar la graella als jugadors' : 'Mostrar la graella als jugadors', group: 'Vista', extra: 'quadricula', run: toggleGridVisible },
+        { id: 'resetview', label: 'Restablir la vista (zoom 100%)', group: 'Vista', extra: 'centrar', run: onResetView },
+        { id: 'private', label: shiftPanActive ? 'Tornar a la vista compartida' : 'Vista privada (els jugadors no et segueixen)', group: 'Vista', keys: 'Maj', run: () => setPrivateView(!shiftPanActive) },
+        { id: 'sidebar', label: sidebarOpen ? 'Amagar el panell lateral' : 'Mostrar el panell lateral', group: 'Vista', run: () => setSidebarOpen(!sidebarOpen) },
+        { id: 'lib', label: 'Biblioteca de criatures', group: 'Criatures', extra: 'bestiari enemics', run: () => { setSidebarOpen(true); setSidebarTab('biblioteca'); } },
+      );
+      if (turn.active) list.push({ id: 'turn', label: 'Passar el torn', group: 'Combat', keys: 'Enter', run: advanceTurnIfPlaying });
+      for (const t of ENEMY_TEMPLATES) list.push({ id: `add_${t.id}`, label: `Afegir ${t.name}`, group: 'Criatures', extra: `${t.group ?? ''} enemic`, run: () => addLibEnemy(t) });
+    }
+    list.push({ id: 'help', label: 'Totes les dreceres', group: 'Ajuda', keys: '?', run: toggleShortcuts });
+    return list;
+  };
+
   return (
     <div className="full-stage dm-root" style={{ display: 'flex', flexDirection: 'column', background: C.bg, color: C.text, fontFamily: 'system-ui,sans-serif', overflow: 'hidden' }}>
 
@@ -1717,6 +1779,7 @@ export function DMView() {
         enemyHighlight={enemyHighlight} highlightLocked={highlightLocked}
         onToggleEnemyHighlight={onToggleEnemyHighlight} onToggleHighlightLocked={onToggleHighlightLocked}
         onShowShortcuts={toggleShortcuts}
+        onShowPalette={() => setPaletteOpen(true)}
         pixel={pixel} onSetPixel={setPixel}
       />
 
@@ -2207,6 +2270,7 @@ export function DMView() {
       />
 
       {showShortcuts && <ShortcutsHelp onClose={() => setShowShortcuts(false)} />}
+      {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} commands={buildCommands()} />}
 
       {showServerSessions && (
         <ServerSessionsPanel

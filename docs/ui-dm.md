@@ -150,6 +150,11 @@
 - **Comportament** (v5 snapshot 7: a baix, a sobre de la barra de combat; veure «Historial del combat i avisos» a `tokens-i-combat.md`): es pinten al centre del `stageRef`, amb icona vectorial i colors de la paleta. Un **error no marxa sol** (si s'esvaís, es perdria justament el missatge que explica per què no hi ha mapa); els avisos i les informacions sí. Un text repetit no s'apila (es dedupliquen) i se'n mostren com a molt 3.
 - **Regla**: si afegeixes un camí que pot fallar de cara a l'usuari, ha de passar per `notify`, no per `console.error` tot sol.
 
+## Paleta d'ordres Ctrl+K (`src/components/dm/CommandPalette.tsx`, v5.80)
+- Ctrl/Cmd+K (listener a `DMView`) o ☰ → «Cercar ordres». La llista surt de `buildCommands()` a `DMView` (just abans del `return`): cada ordre té `id`, `label`, `group`, `keys` opcional i `run`.
+- Filtre per paraules sense accents (`extra` per sinònims); el grup «Criatures» (`ENEMY_TEMPLATES`) només surt quan s'escriu. Màxim 60 resultats.
+- **Funcionalitat nova important → afegir-hi l'ordre** perquè es pugui trobar.
+
 ## Dreceres de teclat i modificadors (`useKeyboardHandlers`)
 - `8`: eina Terreny difícil (mode Preparar).
 - **Supr** (v5 snapshot 5) amb un token seleccionat: l'elimina **sense confirmació** (`onDeleteToken` a `DMView` → `removePlayer`/`removeLibEnemy`, que ja passen pel desfer únic: Ctrl+Z el torna amb el seu lloc a la barra de torns). Només Supr, no el retrocés (massa fàcil de prémer sense voler). Amb selecció múltiple, com abans, treu els enemics seleccionats.

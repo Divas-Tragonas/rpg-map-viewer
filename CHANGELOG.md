@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.80 — Ctrl+K: cercar qualsevol ordre
+- Ctrl+K (o ☰ → «Cercar ordres») obre una paleta: s'escriu el que es vol fer i Enter. Hi ha les eines, els modes, la TV (obrir, mostrar, treure), afegir el grup, la història, importar/exportar, la graella, la vista i totes les criatures del bestiari («Afegir Goblin»)
+- Cerca sense accents ni majúscules, per paraules; ↑↓ per triar, Esc per tancar
+- Fila nova a la finestra de dreceres
+
 ### v5.79 — El clic dret ja no esborra sense preguntar
 - Amb Parets o Llums, el clic dret sobre una paret, una porta o una llum obre un menú curt (Obrir/Tancar la porta, Eliminar). Abans s'esborrava al moment
 - Per esborrar de pressa: **Alt + clic dret**

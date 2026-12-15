@@ -54,6 +54,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ['Ctrl + arrossegar', 'Moure tokens, zones i àrees sense canviar d\'eina'],
       ['B', 'Treure el que es mostra (Escena, Diàleg, Fitxa): la TV torna al mapa'],
       ['N', 'Nota ràpida al diari de la sessió'],
+      ['Ctrl+K', 'Cercar qualsevol ordre, eina o criatura'],
       ['?', 'Aquesta finestra'],
     ],
   },
