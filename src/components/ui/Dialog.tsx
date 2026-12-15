@@ -18,7 +18,7 @@ export function DialogHeader({ icon, title, actions, onClose }: {
       <span style={{ flex: 1, minWidth: 0, color: C.bright, fontFamily: FONT_SERIF, fontWeight: 600, fontSize: 19, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
       {actions}
       {onClose && (
-        <button type="button" onClick={onClose} title="Tancar (Esc)" aria-label="Tancar"
+        <button type="button" className="ui-close" onClick={onClose} title="Tancar (Esc)" aria-label="Tancar"
           style={{ width: 28, height: 28, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', borderRadius: RADIUS.sm, color: C.dim, cursor: 'pointer' }}>
           <X size={15} />
         </button>
@@ -31,6 +31,7 @@ export function DialogHeader({ icon, title, actions, onClose }: {
  * Finestra modal comuna (v5.85): fons fosc, capçalera amb ✕, Esc i clic fora per tancar.
  * Va en un portal al `body` (dins de menús amb scroll o d'elements amb `transform` quedava retallada).
  * `canClose: false` (p. ex. mentre desa) desactiva Esc, ✕ i el clic fora.
+ * Al mòbil dret (≤ 760 px) és un full inferior a tota l'amplada (classes `ui-dialog*` a `globals.css`).
  */
 export function Dialog({ title, icon, actions, width = 480, onClose, canClose = true, closeKeys, keepMenu, label, children }: {
   title: React.ReactNode; icon?: React.ReactNode; actions?: React.ReactNode;
@@ -59,10 +60,12 @@ export function Dialog({ title, icon, actions, width = 480, onClose, canClose = 
 
   return createPortal(
     <div data-ctxmenu={keepMenu ? '1' : undefined}
+      className="ui-dialog-backdrop"
       onMouseDown={e => { if (e.target === e.currentTarget && canClose) onClose(); }}
       style={{ position: 'fixed', inset: 0, zIndex: 10000, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12, fontFamily: 'system-ui,sans-serif' }}>
-      <div role="dialog" aria-label={label ?? (typeof title === 'string' ? title : undefined)}
+      <div role="dialog" className="ui-dialog" aria-label={label ?? (typeof title === 'string' ? title : undefined)}
         style={{ width, maxWidth: '100%', maxHeight: 'calc(100dvh - 48px)', display: 'flex', flexDirection: 'column', background: C.panel, border: `1px solid ${C.border}`, borderRadius: RADIUS.lg, boxShadow: SHADOW.menu, overflow: 'hidden' }}>
+        <div className="ui-sheet-grip" />
         <DialogHeader icon={icon} title={title} actions={actions} onClose={canClose ? onClose : undefined} />
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>{children}</div>
       </div>

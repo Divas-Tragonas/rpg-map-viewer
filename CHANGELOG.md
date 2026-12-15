@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.96 — Base visual per al mòbil
+- Al dit (mòbil, tauleta), els botons, les files de menú, les capçaleres plegables i la ✕ de les finestres arriben a la mida tàctil (36–44 px). A l'escriptori no canvia res
+- Al mòbil dret, les finestres (dreceres, diàlegs…) surten com a full a baix a tota l'amplada, amb nansa i la vora de l'iPhone
+- Nou full inferior comú (`Sheet`) per als panells que al mòbil han d'anar a baix; punts de tall i mides tàctils compartides (`BP`, `TOUCH`, `useMediaQuery`, `useCoarsePointer`)
+- Sense finestretes de hover ni pistes de tecla al dit; camps de text a 16 px (l'iPhone ja no fa zoom en tocar-los); el DM respecta l'osca i la barra d'inici
+- L'app instal·lada al mòbil ja no té la barra de color blanc
+
 ### v5.95 — Back office adaptat al mòbil
 - Al mòbil, el lateral passa a una barra de pestanyes a baix (Enemics · Personatges · Vista DM · Sortir) i respecta l'osca i la barra de l'iPhone
 - Enemics: una targeta per enemic (imatge, nom, PV, XP, mida i grup); tocar-la l'obre. La barra d'edició en bloc només surt quan n'hi ha de marcats

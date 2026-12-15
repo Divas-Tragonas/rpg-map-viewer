@@ -33,7 +33,7 @@ export function HoverTip({ show, side = 'right', title, hint, children }: Props)
     ? { left: '100%', bottom: 0, marginLeft: 9 }
     : { top: '100%', left: 0, marginTop: 9 };
   return (
-    <div style={{
+    <div className="ui-hovertip" style={{
       position: 'absolute', ...place, zIndex: 60, width: 'max-content', maxWidth: 300, pointerEvents: 'none',
       background: 'rgba(10,13,18,.97)', border: `1px solid ${C.border}`, borderRadius: RADIUS.md,
       boxShadow: SHADOW.float, padding: '6px 9px',

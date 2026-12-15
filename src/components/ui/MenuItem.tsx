@@ -13,7 +13,7 @@ export function MenuItem({ icon, label, hint, onClick, disabled, title, danger }
 }) {
   const color = disabled ? tint(C.dim, 0.5) : danger ? C.enemy : C.text;
   return (
-    <button type="button" className="dm-menu-item" disabled={disabled} title={title}
+    <button type="button" className="dm-menu-item ui-menu-item" disabled={disabled} title={title}
       onMouseDown={e => { e.stopPropagation(); e.preventDefault(); if (!disabled) onClick(); }}
       style={{
         display: 'flex', alignItems: 'center', gap: 9, width: '100%', padding: '7px 10px', border: 'none',

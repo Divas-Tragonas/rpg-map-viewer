@@ -63,3 +63,78 @@ input[type=color] { cursor: pointer; }
 
 /* Escena: fos d'entrada de cada imatge nova (diapositives), per sobre de l'anterior. */
 @keyframes scene-slide-in { from { opacity: 0 } to { opacity: 1 } }
+
+/* ══ Mòbil (v5.96): capa compartida ═══════════════════════════════════════════════════════
+   Punts de tall (els mateixos que `BP` de `constants/index.ts`; els @media no llegeixen variables):
+     compacte = (max-width: 760px), (max-height: 500px)   → telèfon dret o ajagut
+     dit      = (pointer: coarse)                          → mides tàctils, sense hover
+   Els components comuns porten una classe `ui-*` i les regles d'aquí només hi AFEGEIXEN
+   mínims (min-height/min-width): l'estil inline de sempre continua manant a l'escriptori.
+   Un component nou que es toqui amb el dit hauria de fer servir aquests components o classes. */
+:root {
+  --touch-min: 40px;   /* TOUCH.min */
+  --touch-comfy: 44px; /* TOUCH.comfy */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+/* Utilitats de vora segura (osca i barra de l'iPhone; `viewportFit: 'cover'` a layout.tsx). */
+.safe-pad-bottom { padding-bottom: var(--safe-bottom); }
+.safe-pad-x { padding-left: var(--safe-left); padding-right: var(--safe-right); }
+/* El DM no es posa sota l'osca (telèfon ajagut) ni sota la barra d'inici de l'iPhone. */
+.dm-root { padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left); }
+
+/* Sense hover (dit): les finestretes de hover no surten (un toc les deixaria enganxades). */
+@media (hover: none) {
+  .ui-hovertip { display: none !important; }
+}
+/* Pistes de tecla («Ctrl+K», «?», «V», «1»…): al dit no serveixen. */
+@media (hover: none) and (pointer: coarse) {
+  .kbd-hint { display: none !important; }
+}
+
+@media (pointer: coarse) {
+  /* Botons (`ui/Button.tsx`). `sm` es queda una mica més petit perquè viu en files denses. */
+  .ui-btn { min-height: 36px; }
+  .ui-btn[data-size="md"], .ui-btn[data-size="lg"] { min-height: var(--touch-min); }
+  .ui-icon-btn { min-width: 36px; min-height: 36px; }
+  /* Files de menú (`ui/MenuItem.tsx`), capçaleres plegables (`ui/SidebarSection.tsx`). */
+  .ui-menu-item { min-height: var(--touch-comfy); }
+  .ui-section-head { min-height: var(--touch-min); }
+  .ui-section-btn { min-height: 30px; min-width: 30px; }
+  /* Tancar (✕) de les finestres. */
+  .ui-close { min-width: var(--touch-min); min-height: var(--touch-min); }
+  /* Interruptor (`ui/Switch.tsx`): es veu igual, però la zona de toc s'eixampla. */
+  .ui-switch::after { content: ''; position: absolute; inset: -10px -6px; }
+  /* Segmentats (Preparar · Jugar, Clàssica · Píxel…): cada segment a l'alçada tàctil. */
+  .ui-seg, .ui-seg > button { min-height: var(--touch-min); }
+  /* Camps de text: 16 px perquè l'iOS no faci zoom en tocar-los. */
+  input:not([type=range]):not([type=color]):not([type=checkbox]):not([type=radio]),
+  textarea, select { font-size: 16px !important; }
+  input[type=range] { min-height: 28px; }
+}
+
+/* Finestres (`ui/Dialog.tsx`) i fulls (`ui/Sheet.tsx`) en un telèfon dret: full inferior a tota
+   l'amplada, amb la vora segura de baix. Ajagut es queden centrades (no hi ha alçada). */
+@media (max-width: 760px) {
+  .ui-dialog-backdrop { align-items: flex-end !important; padding: 0 !important; }
+  .ui-dialog {
+    width: 100% !important; max-width: 100% !important;
+    max-height: calc(100dvh - var(--safe-top) - 24px) !important;
+    border-radius: 14px 14px 0 0 !important; border-bottom: none !important;
+    padding-bottom: var(--safe-bottom);
+    animation: ui-sheet-in .22s cubic-bezier(.2,.8,.2,1);
+  }
+}
+@media (max-height: 500px) {
+  .ui-dialog-backdrop { padding: 6px !important; }
+  .ui-dialog { max-height: calc(100dvh - 12px) !important; }
+}
+@keyframes ui-sheet-in { from { transform: translateY(40px); opacity: .4 } to { transform: none; opacity: 1 } }
+@media (prefers-reduced-motion: reduce) { .ui-dialog, .ui-sheet { animation: none !important; } }
+/* Nansa dels fulls (només es veu al mòbil). */
+.ui-sheet-grip { display: none; }
+@media (max-width: 760px) {
+  .ui-sheet-grip { display: block; width: 36px; height: 4px; border-radius: 999px; background: rgba(201,209,217,.25); margin: 8px auto 0; flex-shrink: 0; }
+}

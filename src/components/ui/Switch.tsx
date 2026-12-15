@@ -2,7 +2,7 @@
 import React from 'react';
 import { C, RADIUS } from '@/constants';
 
-/** Interruptor encès/apagat (un `<button role="switch">`, accessible amb el teclat). */
+/** Interruptor encès/apagat (un `<button role="switch" className="ui-switch">`, accessible amb el teclat). */
 export function Switch({ on, onChange, label, title }: { on: boolean; onChange: () => void; label: string; title?: string }) {
   return (
     <button role="switch" aria-checked={on} aria-label={label} title={title} onClick={onChange}

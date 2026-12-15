@@ -1,7 +1,7 @@
 import type { Condition, Element, SpellType } from '@/types';
 
 // Versió de l'aplicació que es mostra a les pantalles de DM i jugador.
-export const APP_VERSION = 'v5.95';
+export const APP_VERSION = 'v5.96';
 
 // Estats oficials de D&D 5e, en l'ordre de la làmina de referència.
 // Cada estat porta el seu **color propi** (abans eren gairebé tots vermells/grisos):
@@ -280,6 +280,17 @@ export const FONT_SERIF = "var(--font-serif), 'EB Garamond', 'Iowan Old Style', 
 
 // Radis de vora: sm (xips, camps), md (botons), lg (panells i menús), pill (píndoles).
 export const RADIUS = { sm: 4, md: 6, lg: 10, pill: 999 } as const;
+
+// ── Mòbil (v5.96): punts de tall i mides tàctils compartides ─────────────────
+// Font única dels punts de tall. Els mateixos números són a `globals.css` (els `@media` no
+// poden llegir variables): si se'n canvia un, cal canviar-lo als dos llocs.
+//  - `phone`: amplada màxima d'un telèfon dret (iPhone 17 = 402 px; fins a 760 encara és «compacte»).
+//  - `phoneLandscapeH`: alçada màxima d'un telèfon ajagut.
+//  - `tablet`: fins aquí, el lateral i els panells grans s'han d'encongir (iPad dret = 820).
+export const BP = { phone: 760, phoneLandscapeH: 500, tablet: 1024 } as const;
+// Mida mínima del que es toca amb el dit (`pointer: coarse`). 44 px és el mínim d'Apple; 40
+// és el que hi cap a les barres denses. Els botons comuns ja hi arriben sols (classes `ui-*`).
+export const TOUCH = { min: 40, comfy: 44 } as const;
 
 export const SHADOW = {
   float: '0 4px 16px rgba(0,0,0,0.5)',   // barres i panells flotants

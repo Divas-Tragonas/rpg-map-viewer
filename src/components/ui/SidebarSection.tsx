@@ -33,7 +33,7 @@ export function SidebarSection({
   const [open, setOpen] = useState(defaultOpen);
   return (
     <div style={{ borderBottom: `1px solid ${C.border}` }}>
-      <div
+      <div className="ui-section-head"
         onClick={() => setOpen(o => !o)}
         style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px 6px 8px', cursor: 'pointer', userSelect: 'none', background: open ? 'transparent' : 'rgba(255,255,255,0.02)' }}
       >
@@ -67,7 +67,7 @@ export function SectionButton({ onClick, title, active, disabled, color = C.acce
   onClick: () => void; title: string; active?: boolean; disabled?: boolean; color?: string; children: React.ReactNode;
 }) {
   return (
-    <button onClick={onClick} title={title} disabled={disabled}
+    <button className="ui-section-btn" onClick={onClick} title={title} disabled={disabled}
       style={{ background: active ? `${color}22` : 'transparent', border: `1px solid ${active ? color : C.border}`, borderRadius: RADIUS.md, padding: '2px 7px', cursor: disabled ? 'default' : 'pointer', color: disabled ? `${C.dim}66` : active ? color : C.dim, fontSize: FS.xs, fontWeight: 700, whiteSpace: 'nowrap' }}>
       {children}
     </button>

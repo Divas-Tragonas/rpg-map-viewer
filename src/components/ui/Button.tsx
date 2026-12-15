@@ -60,9 +60,10 @@ export function buttonStyle(variant: ButtonVariant, size: ButtonSize, opts: { co
   }
 }
 
-export function Button({ variant = 'secondary', size = 'md', color, active, block, disabled, style, children, ...rest }: Props) {
+export function Button({ variant = 'secondary', size = 'md', color, active, block, disabled, style, className, children, ...rest }: Props) {
+  // `ui-btn` + `data-size`: al mòbil (`pointer: coarse`) `globals.css` hi posa l'alçada mínima tàctil.
   return (
-    <button {...rest} disabled={disabled}
+    <button {...rest} disabled={disabled} className={className ? `ui-btn ${className}` : 'ui-btn'} data-size={size}
       style={{ ...buttonStyle(variant, size, { color, active, disabled, block }), ...style }}>
       {children}
     </button>
@@ -70,9 +71,9 @@ export function Button({ variant = 'secondary', size = 'md', color, active, bloc
 }
 
 /** Botó quadrat d'una sola icona (barres d'eines, capçaleres, files). */
-export function IconButton({ size = 28, variant = 'secondary', color, active, disabled, style, children, ...rest }: Omit<Props, 'size' | 'block'> & { size?: number }) {
+export function IconButton({ size = 28, variant = 'secondary', color, active, disabled, style, className, children, ...rest }: Omit<Props, 'size' | 'block'> & { size?: number }) {
   return (
-    <button {...rest} disabled={disabled}
+    <button {...rest} disabled={disabled} className={className ? `ui-icon-btn ${className}` : 'ui-icon-btn'}
       style={{
         ...buttonStyle(variant, 'md', { color, active, disabled }),
         width: size, height: size, padding: 0, flexShrink: 0,

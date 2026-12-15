@@ -5,20 +5,33 @@
  * menús ocupen l'amplada de la pantalla. Es llegeix amb `useSyncExternalStore` (al servidor,
  * `false`), així no hi ha error d'hidratació.
  */
-import { createContext, useContext, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
+import { BP } from '@/constants';
 
-export const COMPACT_QUERY = '(max-width: 760px), (max-height: 500px)';
+export const COMPACT_QUERY = `(max-width: ${BP.phone}px), (max-height: ${BP.phoneLandscapeH}px)`;
+/** Dit (mòbil, tauleta): no hi ha «hover» i el que es toca ha de fer ≥ `TOUCH.min`. */
+export const COARSE_QUERY = '(pointer: coarse)';
 
-function subscribe(cb: () => void) {
-  const mq = window.matchMedia(COMPACT_QUERY);
-  mq.addEventListener('change', cb);
-  return () => mq.removeEventListener('change', cb);
-}
-const snapshot = () => window.matchMedia(COMPACT_QUERY).matches;
 const serverSnapshot = () => false;
 
-export function useCompactLayout(): boolean {
+/** Llegeix una media query amb `useSyncExternalStore` (al servidor, `false`). */
+export function useMediaQuery(query: string): boolean {
+  const subscribe = useCallback((cb: () => void) => {
+    const mq = window.matchMedia(query);
+    mq.addEventListener('change', cb);
+    return () => mq.removeEventListener('change', cb);
+  }, [query]);
+  const snapshot = useCallback(() => window.matchMedia(query).matches, [query]);
   return useSyncExternalStore(subscribe, snapshot, serverSnapshot);
+}
+
+export function useCompactLayout(): boolean {
+  return useMediaQuery(COMPACT_QUERY);
+}
+
+/** Es fa servir el dit (sense cursor): amagar finestretes de hover, mantenir premut = clic dret. */
+export function useCoarsePointer(): boolean {
+  return useMediaQuery(COARSE_QUERY);
 }
 
 /** El mateix valor per als components de dins d'una barra o d'un menú, sense passar-lo per props. */
