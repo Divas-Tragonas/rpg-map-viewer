@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.88 — Màgies: els tipus a la vista
+- L'eina Màgies ensenya els tipus al costat: Auto (el gest decideix, com abans), Trajectòria, Direccional, Zona i Àrea. Ja no cal saber que Alt+clic és Àrea o Maj és Direccional
+- La barra de la dreta té sempre les tres icones (les que no toquen, apagades): Història ja no salta de lloc
+- Inclou el retoc de la documentació de boira
+
 ### v5.87 — Paleta de construcció més clara
 - Fila fixa a dalt de la paleta: **Pintar · Goma · Moure · Girar** (la goma ja és un botó, no només el clic dret)
 - Cerca per nom a totes les peces («cofre», «torxa», «aigua»)

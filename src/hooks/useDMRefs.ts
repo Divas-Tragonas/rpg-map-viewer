@@ -175,6 +175,8 @@ export function useDMRefs() {
   // Measuring ruler (tool 4/"Senyal"): click cycle a(start) -> b(fixed end) -> clear.
   const rMeasure          = useRef<{ a: Point | null; b: Point | null }>({ a: null, b: null });
   const rShiftHeld          = useRef(false);
+  /** Tipus de màgia triat al flyout de l'eina (v5.88): 'auto' = el gest decideix. */
+  const rSpellKind          = useRef<'auto' | 'path' | 'line' | 'zone' | 'area'>('auto');
   const rHoveredPaintedZoneId    = useRef<string | null>(null);
   const rSelectedPaintedZoneId   = useRef<string | null>(null);
   const rCursorScreenPos  = useRef<{ x: number; y: number } | null>(null);
@@ -272,7 +274,7 @@ export function useDMRefs() {
     drawChangedRef, dmLocalPan, dmLocalZoom, dmPrivateReturnAnim, dmShiftReturnAnim,
     visualZoomRef, visualPanRef,
     zoneDragRef, areaSpellDragRef, defeatedAnimRef, _ctx2dRef, invisAlphaRef, strokeHistoryRef, strokeBaseRef, strokeBaseVerRef,
-    rPointerPos, rMeasure, rShiftHeld, rHoveredPaintedZoneId, rSelectedPaintedZoneId, rCursorScreenPos, pointerThrottleRef, bgTransitionRef, gridCalibRef, gridCalibCurrRef,
+    rPointerPos, rMeasure, rShiftHeld, rSpellKind, rHoveredPaintedZoneId, rSelectedPaintedZoneId, rCursorScreenPos, pointerThrottleRef, bgTransitionRef, gridCalibRef, gridCalibCurrRef,
     gridCalibHoverRef, highlightStartRef, dmPreviewBcastRef, rDmCam, rPlayerScreens, zoneAppearRef,
     isSpellLineDrawingRef, spellLineStartRef, rSpellPreview, rAreaPlacementPending,
     cinematicActiveRef, cinematicRef, cinematicCamRef,

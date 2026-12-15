@@ -82,6 +82,7 @@ import { addEnemyNumbered } from '@/lib/enemy-naming';
 import type { TileBrush } from '@/lib/tilemap/editor';
 import { WelcomeScreen } from '@/components/dm/WelcomeScreen';
 import { FirstSteps } from '@/components/dm/FirstSteps';
+import type { SpellKind } from '@/components/dm/FloatingToolbar';
 import { CommandPalette, type Command } from '@/components/dm/CommandPalette';
 import { ENEMY_TEMPLATES } from '@/lib/bestiary';
 import { LiveIndicator, type LiveItem } from '@/components/dm/LiveIndicator';
@@ -198,6 +199,7 @@ export function DMView() {
   const [showShortcuts, setShowShortcuts] = useState(false);
   /** Paleta d'ordres (Ctrl+K). */
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [spellKind, setSpellKind] = useState<SpellKind>('auto');
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); setPaletteOpen(v => !v); }
@@ -1929,6 +1931,7 @@ export function DMView() {
         {/* Sense mapa, les eines no hi són (abans es veien apagades i distreien de la benvinguda). */}
         {bgLoaded && <FloatingToolbar
           mode={mode}
+          spellKind={spellKind} onSetSpellKind={k => { R.rSpellKind.current = k; setSpellKind(k); }}
           drawTool={drawToolState} drawColor={drawColor} setDrawColor={setDrawColor}
           drawSize={drawSize} setDrawSize={setDrawSize}
           paintedZones={paintedZones}

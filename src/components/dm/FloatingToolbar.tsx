@@ -34,6 +34,15 @@ interface GridProps {
   gridCalibCurrRef: React.MutableRefObject<{ cx: number; cy: number } | null>;
 }
 
+export type SpellKind = 'auto' | 'path' | 'line' | 'zone' | 'area';
+const SPELL_KINDS: [SpellKind, string, string][] = [
+  ['auto', 'Auto', 'El gest decideix'],
+  ['path', 'Trajectòria', 'Segueix el traç'],
+  ['line', 'Direccional', 'En línia recta'],
+  ['zone', 'Zona', 'Tanca el traç'],
+  ['area', 'Àrea', 'Un clic al punt'],
+];
+
 interface Props {
   /** Preparar o Jugar: cada mode només ensenya les seves eines. */
   mode: DMMode;
@@ -58,6 +67,9 @@ interface Props {
   pixel?: boolean;
   tilesAvailable?: boolean;
   tilePanel?: React.ReactNode;
+  /** Tipus de màgia de l'eina Màgies (v5.88): 'auto' = el gest decideix. */
+  spellKind: SpellKind;
+  onSetSpellKind: (k: SpellKind) => void;
 }
 
 interface ToolDef {
@@ -84,7 +96,7 @@ const PLAY_TOOLS: ToolDef[] = [
   SELECT_TOOL,
   { tool: 'pointer', label: 'Senyal i regla', hint: '4', icon: <CrosshairIcon size={15} />, desc: 'Assenyala als jugadors i mesura en peus.' },
   { tool: 'pen', also: ['eraser'], label: 'Dibuix', hint: '1 · 2', icon: <PenLine size={15} />, desc: 'A mà alçada; als jugadors surt animat.' },
-  { tool: 'shape', label: 'Màgies', hint: '3', icon: <TriangleIcon size={15} />, desc: 'Traça un gest i tria la màgia a la roda.' },
+  { tool: 'shape', label: 'Màgies', hint: '3', icon: <TriangleIcon size={15} />, desc: 'Tria el tipus (o fes el gest) i després la màgia a la roda.' },
 ];
 
 /** Eines del mode Preparar (construir el mapa). La Graella és un botó a part (obre un panell). */
@@ -157,7 +169,7 @@ export function FloatingToolbar({
   mode, drawTool, drawColor, setDrawColor, drawSize, setDrawSize, paintedZones,
   onSetDrawTool, onClearDraw, onClearPaintedZones, bcRef, wsRef,
   lightRadiusFt, lightSelected, onSetLightRadius,
-  areaSelectMode, onToggleAreaSelect, grid, disabled, pixel, tilesAvailable, tilePanel,
+  areaSelectMode, onToggleAreaSelect, grid, disabled, pixel, tilesAvailable, tilePanel, spellKind, onSetSpellKind,
 }: Props) {
   const [gridOpen, setGridOpen] = React.useState(false);
   // Botó sobre el qual hi ha el cursor: en surt la finestreta d'explicació enganxada a la dreta.
@@ -168,7 +180,7 @@ export function FloatingToolbar({
   // Al flyout hi queden només els controls que cal manipular (color/gruix, radi de llum);
   // les explicacions ja no hi viuen, ara surten al passar el cursor pel botó.
   const drawing = drawTool === 'pen' || drawTool === 'eraser';
-  const showDrawFlyout = drawing || drawTool === 'light';
+  const showDrawFlyout = drawing || drawTool === 'light' || drawTool === 'shape';
   const prep = mode === 'preparar';
   const tools = prep ? (pixel && tilesAvailable ? [SELECT_TOOL, TILES_TOOL, ...PREP_TOOLS.slice(1)] : PREP_TOOLS) : PLAY_TOOLS;
   const showTiles = drawTool === 'tiles' && !!tilePanel;
@@ -276,6 +288,19 @@ export function FloatingToolbar({
                   <Button size="sm" variant="danger" onClick={onClearDraw} title="Esborra tot el dibuix, també a la pantalla dels jugadors" style={{ gap: 5, height: 26 }}>
                     <Trash2 size={11} /> Esborrar tot el dibuix
                   </Button>
+                </div>
+              )}
+              {drawTool === 'shape' && (
+                // Els quatre tipus de màgia a la vista (v5.88); «Auto» deixa que el gest triï, com abans.
+                <div role="radiogroup" aria-label="Tipus de màgia" style={{ display: 'flex', flexDirection: 'column', gap: 2, width: 168 }}>
+                  {SPELL_KINDS.map(([k, label, sub]) => (
+                    <button key={k} type="button" role="radio" aria-checked={spellKind === k} onClick={() => onSetSpellKind(k)}
+                      style={{ display: 'flex', alignItems: 'baseline', gap: 6, padding: '5px 8px', border: 'none', borderRadius: RADIUS.sm, cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit',
+                        background: spellKind === k ? tint(C.magicBright, 0.16) : 'transparent', color: spellKind === k ? C.bright : C.text }}>
+                      <span style={{ fontSize: FS.sm, fontWeight: 700 }}>{label}</span>
+                      <span style={{ fontSize: FS.xs, color: C.dim }}>{sub}</span>
+                    </button>
+                  ))}
                 </div>
               )}
               {drawTool === 'light' && (

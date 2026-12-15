@@ -212,7 +212,8 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
       e.preventDefault(); return;
     }
     // Shift + left click in shape tool = straight-line spell drawing
-    if (e.button === 0 && (e.shiftKey || R.rShiftHeld.current) && R.rDrawTool.current === 'shape') {
+    const kind = R.rSpellKind.current;
+    if (e.button === 0 && (e.shiftKey || R.rShiftHeld.current || kind === 'line') && R.rDrawTool.current === 'shape') {
       const { mx: smx, my: smy } = mc(e);
       R.isSpellLineDrawingRef.current = true;
       R.spellLineStartRef.current = { x: smx, y: smy };
@@ -220,7 +221,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
       e.preventDefault(); return;
     }
     // Alt + click = pick origin + open area spell menu
-    if (e.button === 0 && e.altKey && R.rDrawTool.current === 'shape') {
+    if (e.button === 0 && (e.altKey || kind === 'area') && R.rDrawTool.current === 'shape') {
       const { mx: amx, my: amy } = mc(e);
       S.setSpellMenu({ points: [{ x: amx, y: amy }], cx: e.clientX, cy: e.clientY, mode: 'area' });
       e.preventDefault(); return;
@@ -753,7 +754,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
         // A spell trace that crosses itself is auto-detected as an area effect — the
         // enclosed loop counts as a closed circle the moment the two points cross.
         const n = pts.length;
-        if (n >= 4) {
+        if (n >= 4 && R.rSpellKind.current === 'auto') {
           const a1 = pts[n - 2], a2 = pts[n - 1];
           for (let i = 0; i < n - 3; i++) {
             const ix = segmentsIntersect(a1, a2, pts[i], pts[i + 1]) ? segmentIntersection(a1, a2, pts[i], pts[i + 1]) : null;
@@ -967,12 +968,14 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
         const closeDist = Math.hypot((last.x - first.x) * sc3, (last.y - first.y) * sc3);
         const pan = R.rPanOffset.current;
         const ox2 = (r2.width - mw2 * sc3) / 2 + pan.x, oy2 = (r2.height - mh2 * sc3) / 2 + pan.y;
-        if (closeDist < 45 && pts.length >= 8) {
+        const forced = R.rSpellKind.current;
+        // Tipus triat al flyout: Zona sempre tanca el traç; Trajectòria no el tanca mai.
+        if (forced === 'zone' ? pts.length >= 4 : forced !== 'path' && closeDist < 45 && pts.length >= 8) {
           const bbox = getBBox(pts);
           S.setShapeMenu({ points: pts, bbox, cx: r2.left + ox2 + bbox.cx * sc3, cy: r2.top + oy2 + bbox.cy * sc3 });
           return;
         }
-        if (closeDist >= 45) {
+        if (closeDist >= 45 || forced === 'path') {
           const bbox2 = getBBox(pts);
           S.setSpellMenu({ points: pts, cx: r2.left + ox2 + bbox2.cx * sc3, cy: r2.top + oy2 + bbox2.cy * sc3 });
           return;

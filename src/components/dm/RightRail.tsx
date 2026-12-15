@@ -30,22 +30,19 @@ export function RightRail({ showOpen, showActive, onToggleShow, canShow, storyOp
       position: 'absolute', top: RAIL_TOP, right: 12, zIndex: 14, display: 'flex', flexDirection: compact ? 'row' : 'column', gap: 4, padding: 3,
       background: C.float, border: `1px solid ${C.border}`, borderRadius: RADIUS.lg, boxShadow: SHADOW.float,
     }}>
-      {canShow && (
-        <span style={{ position: 'relative', display: 'flex' }}>
-          <IconButton variant="ghost" size={size} active={showOpen} onClick={onToggleShow} aria-pressed={showOpen}
+      {/* Les tres icones sempre al mateix lloc (v5.88): la que no toca queda apagada, no desapareix. */}
+      <span style={{ position: 'relative', display: 'flex' }}>
+          <IconButton variant="ghost" size={size} active={showOpen} onClick={onToggleShow} aria-pressed={showOpen} disabled={!canShow}
             aria-label="Mostrar als jugadors"
-            title="Mostrar als jugadors">
+            title={canShow ? 'Mostrar als jugadors' : 'Mostrar als jugadors (a Jugar)'}>
             <PresentIcon size={17} />
           </IconButton>
           {showActive && <span aria-hidden style={{ position: 'absolute', top: 4, right: 4, width: 8, height: 8, borderRadius: '50%', background: C.ok, boxShadow: `0 0 6px ${C.ok}`, pointerEvents: 'none' }} />}
-        </span>
-      )}
-      {canActions && (
-        <IconButton variant="ghost" size={size} active={actionsOpen} onClick={onToggleActions} aria-pressed={actionsOpen}
-          aria-label="Accions" title="Accions del token">
-          <SwordsIcon size={17} />
-        </IconButton>
-      )}
+      </span>
+      <IconButton variant="ghost" size={size} active={actionsOpen} onClick={onToggleActions} aria-pressed={actionsOpen} disabled={!canActions}
+        aria-label="Accions" title={canActions ? 'Accions del token' : 'Accions del token (a Jugar)'}>
+        <SwordsIcon size={17} />
+      </IconButton>
       <IconButton variant="ghost" size={size} active={storyOpen} onClick={onToggleStory} aria-pressed={storyOpen}
         aria-label="Història" title="Història i diari (N: nota)">
         <ScrollIcon size={17} />
