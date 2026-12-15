@@ -76,10 +76,15 @@ const FULL_SIZE = 4.2;
 /** Sense imatge, la mida (S/M/L) també compta: escala la del text a pantalla completa. */
 const FULL_SCALE: Record<SceneSize, number> = { s: 0.8, m: 1, l: 1.22 };
 
-/** Mida de la lletra en px per a un escenari de `w` px d'ample. */
-export function sceneFontPx(w: number, opts: SceneOpts, hasMedia: boolean): number {
+/**
+ * Mida de la lletra en px per a un escenari de `w`×`h` px. Una pantalla dreta (mòbil) compta com si
+ * fos una mica més ampla (fins a 1,35 vegades, i 1,6 els subtítols, que tenen tot el negre de sota; sense passar de l'alçada): amb només l'amplada, a
+ * 402 px la Narració feia 17 px i els subtítols 13. Ajaguda o la previsualització del DM (16:9), igual que sempre.
+ */
+export function sceneFontPx(w: number, opts: SceneOpts, hasMedia: boolean, h = 0): number {
   const pct = hasMedia ? SUB_SIZE[opts.size] : FULL_SIZE * FULL_SCALE[opts.size];
-  const px = pct * w / 100;
+  const ew = Math.max(w, Math.min(h, w * (hasMedia ? 1.6 : 1.35)));
+  const px = pct * ew / 100;
   // Mínims perquè un mòbil vertical o la previsualització siguin llegibles.
   return hasMedia ? Math.max(13, px) : Math.max(14, Math.min(78, px));
 }

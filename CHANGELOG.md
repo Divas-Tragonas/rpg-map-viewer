@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.10 — Narració més gran al mòbil
+- Amb el mòbil dret, el text de la Narració a pantalla completa passa de 17 a 23 px i els subtítols sobre una imatge de 13 a 19 px. Ajagut, a la TV i a la previsualització del DM es veu igual que abans
+
 ### v6.09 — Aventura i Biblioteca deixen veure el mapa al mòbil
 - Aventura al mòbil: full a baix (mitja pantalla) que es llisca avall per plegar-lo (només les pestanyes) i un altre cop per tancar-lo; tocar el mapa també el plega, i tocar una pestanya el torna a obrir
 - En col·locar enemics, començar un diàleg o tornar a posar un moment des de l'Aventura, el full es plega sol per veure el que ha passat al mapa

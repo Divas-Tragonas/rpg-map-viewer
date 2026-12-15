@@ -111,7 +111,7 @@ export function SceneStage({ mediaUrl, mimeType, hasMedia, opts, mediaInnerRef, 
 
   const { w, h } = size;
   const cover = opts.fit === 'cover';
-  const fontPx = sceneFontPx(w, opts, hasMedia);
+  const fontPx = sceneFontPx(w, opts, hasMedia, h);
   const mediaStyle: React.CSSProperties = cover
     ? { width: w, height: h, objectFit: 'cover', display: 'block', userSelect: 'none' }
     : { maxWidth: w, maxHeight: h, objectFit: 'contain', display: 'block', userSelect: 'none' };
