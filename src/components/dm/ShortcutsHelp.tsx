@@ -85,7 +85,8 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ['Arrossegar un vèrtex', 'Moure\'l (amb totes les parets que hi arriben)'],
       ['Backspace · Ctrl+Z', 'Desfer l\'última paret'],
       ['Esc', 'Acabar la cadena (les parets es queden)'],
-      ['Clic dret', 'Eliminar la paret o la porta de sota'],
+      ['Clic dret', 'Menú de la paret o la porta (obrir, eliminar)'],
+      ['Alt + clic dret', 'Eliminar directament la paret, la porta o la llum'],
     ],
   },
 ];

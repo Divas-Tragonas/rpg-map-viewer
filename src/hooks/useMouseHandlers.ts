@@ -1047,28 +1047,47 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
     // Clic dret amb una màgia per col·locar: la cancel·la (com Esc)
     if (R.rAreaPlacementPending.current || R.rAttackPending.current || R.rForcedPending.current) { cancelPendingSpell(R); return; }
     const { mx, my, sc } = mc(e);
-    // Eina Parets: clic dret sobre una porta l'elimina (la paret es tanca de nou).
+    // Parets i Llums: el clic dret obre un menú curt amb «Eliminar» (v5.79). Abans esborrava al
+    // moment, i qui ve d'una altra app (on el clic dret vol dir «què puc fer amb això?») perdia
+    // la llum o la paret. Alt + clic dret continua esborrant directament (el camí ràpid).
+    const quick = e.altKey;
+    const itemMenu = (name: string, kindLabel: string, items: NonNullable<ContextMenuState['items']>) =>
+      S.setContextMenu({ id: `item_${name}`, name, kindLabel, x: e.clientX, y: e.clientY, items });
     if (R.rDrawTool.current === 'wall') {
       const hitDoor = doorAt(R.rDoors.current, { x: mx, y: my }, 10 / sc);
-      if (hitDoor) { S.removeDoor(hitDoor.id); return; }
-      // Sense porta a sota: esborrar el tram de paret (abans només es podia desfer
-      // l'última amb Backspace; qualsevol altra obligava a eliminar la sala).
+      if (hitDoor) {
+        if (quick) { S.removeDoor(hitDoor.id); return; }
+        itemMenu('Porta', 'Paret i porta', [
+          { label: hitDoor.open === false ? 'Obrir la porta' : 'Tancar la porta', run: () => S.toggleDoor(hitDoor.id) },
+          { label: 'Eliminar la porta', danger: true, run: () => S.removeDoor(hitDoor.id) },
+        ]);
+        return;
+      }
+      // Sense porta a sota: el tram de paret.
       const hitWall = wallAt(R.rWalls.current, { x: mx, y: my }, 10 / sc);
       if (hitWall) {
-        S.pushMapEdit('esborrar paret');
-        R.rWalls.current = R.rWalls.current.filter(w => w !== hitWall);
-        S.setWalls(R.rWalls.current);
-        S.redetectRooms();
+        const del = () => {
+          S.pushMapEdit('esborrar paret');
+          R.rWalls.current = R.rWalls.current.filter(w => w !== hitWall);
+          S.setWalls(R.rWalls.current);
+          S.redetectRooms();
+        };
+        if (quick) { del(); return; }
+        itemMenu('Paret', 'Tram de paret', [{ label: 'Eliminar aquest tram', danger: true, run: del }]);
         return;
       }
     }
-    // Eina "Llums": clic dret sobre una llum l'elimina.
     if (R.rDrawTool.current === 'light') {
       const gs = R.rGridSize.current > 0 ? R.rGridSize.current : 70;
       const hitR = Math.max(gs * 0.3, 14 / sc);
       for (let i = R.rLights.current.length - 1; i >= 0; i--) {
         const ls = R.rLights.current[i];
-        if (Math.hypot(mx - ls.x, my - ls.y) <= hitR) { S.removeLight(ls.id); return; }
+        if (Math.hypot(mx - ls.x, my - ls.y) <= hitR) {
+          if (quick) { S.removeLight(ls.id); return; }
+          S.selectLight(ls.id);
+          itemMenu('Llum', `${ls.radiusFt} peus`, [{ label: 'Eliminar la llum', danger: true, run: () => S.removeLight(ls.id) }]);
+          return;
+        }
       }
       return;
     }

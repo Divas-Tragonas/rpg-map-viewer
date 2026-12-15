@@ -309,6 +309,12 @@ export interface ContextMenuState {
   casterPos?: Point;
   /** Hi ha atacs al menú (jugadors i enemics). */
   canAttack?: boolean;
+  /**
+   * Menú senzill d'un element del mapa (paret, porta, llum): una etiqueta de tipus i les accions.
+   * El clic dret obre sempre un menú i mai esborra directament (v5.79); Alt + clic dret, sí.
+   */
+  kindLabel?: string;
+  items?: { label: string; danger?: boolean; run: () => void }[];
 }
 
 export interface SceneConfigMenuState {

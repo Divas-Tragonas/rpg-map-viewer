@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.79 — El clic dret ja no esborra sense preguntar
+- Amb Parets o Llums, el clic dret sobre una paret, una porta o una llum obre un menú curt (Obrir/Tancar la porta, Eliminar). Abans s'esborrava al moment
+- Per esborrar de pressa: **Alt + clic dret**
+- Cap canvi a la API ni a les partides desades
+
 ### v5.78 — Saber sempre què veu la TV
 - Quan els jugadors veuen una Narració o una Fitxa, a dalt del mapa surt «A LA TV» amb què s'hi veu, un botó per passar a la frase o la imatge següent i «Treure». Ja no cal obrir el panell per saber-ho
 - Mentre hi ha alguna cosa davant del mapa (també un diàleg), el mapa del DM porta un marc vermell

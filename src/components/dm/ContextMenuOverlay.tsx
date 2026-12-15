@@ -380,6 +380,25 @@ export function ContextMenuOverlay({
     );
   }
 
+  // ── Element del mapa (paret, porta, llum): menú curt amb les seves accions (v5.79) ──
+  if (contextMenu.items) {
+    return (
+      <div data-ctxmenu="1" style={box(contextMenu.x, contextMenu.y, 170)}>
+        <MenuHeader title={contextMenu.name} {...head}>
+          {contextMenu.kindLabel && <span style={{ color: C.dim, fontSize: FS.xs }}>{contextMenu.kindLabel}</span>}
+        </MenuHeader>
+        <div style={{ padding: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {contextMenu.items.map(it => (
+            <Button key={it.label} block variant={it.danger ? 'danger' : 'secondary'}
+              onMouseDown={e => { e.stopPropagation(); it.run(); onClose(); }}>
+              {it.danger && <Trash2 size={13} />} {it.label}
+            </Button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   // ── Zona màgica / encanteri d'àrea ────────────────────────────────────────
   if (contextMenu.isPaintedZone || contextMenu.isAreaSpell) {
     return (
