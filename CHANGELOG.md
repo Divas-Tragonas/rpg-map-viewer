@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.07 — Menús de dalt més lleugers i barra amagable al mòbil
+- Els menús ☰, Pantalles i Partida es tanquen lliscant-los cap amunt (o per la nansa de baix) i són més baixos: l'opacitat del mapa en una sola fila, «Desar ara» al costat del desat automàtic i la versió al costat d'«App»
+- La barra de dalt s'amaga lliscant-la cap amunt (o amb «Més mapa» del ☰) i torna amb la pestanya de dalt, tocant-la o lliscant cap avall
+
 ### v6.06 — Moll de combat més petit i amb lliscament al mòbil
 - El moll de combat té tres alçades i es canvia lliscant amunt o avall (o tocant la nansa): mínim (qui té el torn i «Següent», una sola fila), la cua amb els controls, i el detall del token
 - Tocar el mapa amb el dit plega el detall: el mapa recupera la pantalla sense haver de lliscar

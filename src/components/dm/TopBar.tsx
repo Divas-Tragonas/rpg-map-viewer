@@ -1,5 +1,5 @@
 'use client';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Monitor, Maximize2, Copy, SaveIcon, ChevronDown, MenuIcon, Keyboard, SearchIcon,
@@ -15,6 +15,7 @@ import { boardCells } from '@/lib/board';
 import { agoLabel } from '@/lib/autosave';
 import type { DMMode } from '@/lib/dm-mode';
 import { CompactContext, useCompact, useCompactLayout } from '@/hooks/useCompact';
+import { useSwipeDismiss } from '@/hooks/useSwipe';
 
 /** Alçada de la barra superior (el lateral i l'escenari comencen just a sota). */
 export const TOP_BAR_H = 48;
@@ -117,26 +118,42 @@ function Popover({ onClose, width, padding = 6, children }: {
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
-  // Mòbil: el menú s'obre sota la barra, a la dreta, amb l'amplada de la pantalla fins a 380 px
-  // (ajagut no s'estira de punta a punta), i fa scroll si no hi cap.
   const compact = useCompact();
+  const scroll = useRef<HTMLDivElement>(null);
+  // Lliscar cap amunt el tanca (`useSwipeDismiss`). Des de la nansa sempre; des de tot el menú
+  // només si no fa scroll (si no, el dit ha de poder fer scroll: `pan-y` i el gest es cancel·la).
+  const sd = useSwipeDismiss('up', onClose, { enabled: compact });
+  useEffect(() => {
+    const el = scroll.current; if (!el || !compact) return;
+    el.style.touchAction = el.scrollHeight > el.clientHeight + 1 ? 'pan-y' : 'none';
+  });
+  // Mòbil: full que baixa de la barra (a la dreta, fins a 380 px: ajagut no s'estira de punta a
+  // punta), amb nansa a baix; es tanca lliscant-lo cap amunt o tocant el mapa.
   const place: React.CSSProperties = compact
-    ? { position: 'fixed', top: TOP_BAR_H + 6, right: 'max(8px, env(safe-area-inset-right))', width: 'min(380px, calc(100vw - 16px))', maxHeight: `calc(100dvh - ${TOP_BAR_H + 20}px)`, overflowY: 'auto', overscrollBehavior: 'contain' }
-    : { position: 'absolute', top: 'calc(100% + 8px)', right: 0, width, maxHeight: `calc(100dvh - ${TOP_BAR_H + 20}px)`, overflowY: 'auto' };
+    ? { position: 'fixed', top: TOP_BAR_H + 4, right: 'max(6px, env(safe-area-inset-right))', width: 'min(380px, calc(100vw - 12px))', maxHeight: `calc(100dvh - ${TOP_BAR_H + 60}px)` }
+    : { position: 'absolute', top: 'calc(100% + 8px)', right: 0, width, maxHeight: `calc(100dvh - ${TOP_BAR_H + 20}px)` };
   return (
     <>
       <div style={{ position: 'fixed', inset: 0, zIndex: 1 }} onClick={onClose} />
-      <div style={{
-        ...place, zIndex: 2,
+      {compact && <style>{'@keyframes topbar-sheet-in{from{transform:translateY(-14px);opacity:.4}}'}</style>}
+      <div {...sd.handlers} style={{
+        ...place, zIndex: 2, display: 'flex', flexDirection: 'column',
         background: C.panel, border: `1px solid ${C.border}`, borderRadius: RADIUS.lg, boxShadow: SHADOW.menu,
-        padding, display: 'flex', flexDirection: 'column', gap: 2,
+        ...(compact ? { animation: 'topbar-sheet-in .18s cubic-bezier(.2,.8,.2,1)', opacity: sd.dragging ? 0.85 : 1 } : {}),
+        ...sd.style,
       }}>
-        {children}
+        <div ref={scroll} style={{ overflowY: 'auto', overscrollBehavior: 'contain', padding, display: 'flex', flexDirection: 'column', gap: 2, minHeight: 0 }}>
+          {children}
+        </div>
+        {compact && (
+          <div aria-hidden style={{ flexShrink: 0, height: 18, display: 'grid', placeItems: 'center', touchAction: 'none', cursor: 'grab' }}>
+            <span style={{ width: 36, height: 4, borderRadius: RADIUS.pill, background: tint(C.text, 0.25) }} />
+          </div>
+        )}
       </div>
     </>
   );
 }
-
 
 /** Text d'un botó de la barra: al mòbil (barra compacta) només hi queda la icona. */
 const Label = ({ children }: { children: React.ReactNode }) => (useCompact() ? null : <>{children}</>);
@@ -384,16 +401,22 @@ function GameMenu({ open, onToggle, onClose, hasMap, autosaveEnabled, autosaveAt
         <Popover onClose={onClose} width={300}>
           {hasMap && (
             <>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px 10px' }}>
-                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: compact ? '4px 6px 6px 10px' : '8px 10px 10px' }}>
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: compact ? 1 : 3 }}>
                   <span style={{ fontSize: FS.md, fontWeight: 700, color: C.bright }}>Desat automàtic</span>
                   <span title={title} style={{ fontSize: FS.xs, color: failing ? C.enemy : C.dim, lineHeight: 1.45 }}>
                     {failing ? 'No pot escriure' : !autosaveEnabled ? 'Apagat' : autosaveAt ? `Últim: ${agoLabel(autosaveAt)}` : 'Encara no s\'ha desat'}
                   </span>
                 </div>
+                {/* Al mòbil «Desar ara» és un botó a la mateixa fila (una fila menys). */}
+                {compact && autosaveEnabled && (
+                  <IconButton size={36} onClick={() => { onSaveNow(); onClose(); }} aria-label="Desar ara" title="Desar ara">
+                    <SaveIcon size={15} />
+                  </IconButton>
+                )}
                 <Switch on={autosaveEnabled} onChange={onToggleAutosave} label="Desat automàtic" />
               </div>
-              {autosaveEnabled && (
+              {!compact && autosaveEnabled && (
                 <MenuItem icon={<SaveIcon size={14} />} label="Desar ara" onClick={() => { onSaveNow(); onClose(); }} />
               )}
               <MenuDivider />
@@ -426,15 +449,25 @@ function GameMenu({ open, onToggle, onClose, hasMap, autosaveEnabled, autosaveAt
  */
 function ViewSection({ bgOpacity, onBgOpacityChange, gridVisible, onToggleGrid, enemyHighlight, highlightLocked, onToggleEnemyHighlight, onToggleHighlightLocked }:
   Pick<Props, 'bgOpacity' | 'onBgOpacityChange' | 'gridVisible' | 'onToggleGrid' | 'enemyHighlight' | 'highlightLocked' | 'onToggleEnemyHighlight' | 'onToggleHighlightLocked'>) {
-  const row: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, padding: '6px 10px' };
+  const compact = useCompact();
+  const row: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, padding: compact ? '3px 10px' : '6px 10px' };
   const name: React.CSSProperties = { flex: 1, fontSize: FS.md, fontWeight: 600, color: C.text };
   return (
     <>
-      <SectionLabel>Vista</SectionLabel>
+      {!compact && <SectionLabel>Vista</SectionLabel>}
       <div style={row} title="Graella a les pantalles dels jugadors. Tu la veus quan mous tokens o mesures.">
         <GridIcon size={14} color={C.dim} /><span style={name}>Graella</span>
         <Switch on={gridVisible} onChange={onToggleGrid} label="Graella visible" />
       </div>
+      {compact ? (
+        // Al mòbil, en una sola fila: el mapa de sota es continua veient mentre es llisca.
+        <div style={row} title="Només a la teva pantalla">
+          <label htmlFor="dm-bg-opacity" style={{ fontSize: FS.md, fontWeight: 600, color: C.text }}>Opacitat</label>
+          <input id="dm-bg-opacity" type="range" min={0.1} max={1} step={0.05} value={bgOpacity}
+            onChange={e => onBgOpacityChange(parseFloat(e.target.value))} style={{ flex: 1, minWidth: 0, height: 32 }} />
+          <span style={{ width: 36, textAlign: 'right', fontSize: FS.sm, color: C.dim, fontVariantNumeric: 'tabular-nums' }}>{Math.round(bgOpacity * 100)}%</span>
+        </div>
+      ) : (
       <div style={{ ...row, flexDirection: 'column', alignItems: 'stretch', gap: 4 }} title="Només a la teva pantalla: els jugadors veuen el mapa sempre opac.">
         <label htmlFor="dm-bg-opacity" style={{ display: 'flex', justifyContent: 'space-between', fontSize: FS.md, fontWeight: 600, color: C.text }}>
           Opacitat del mapa
@@ -443,6 +476,7 @@ function ViewSection({ bgOpacity, onBgOpacityChange, gridVisible, onToggleGrid, 
         <input id="dm-bg-opacity" type="range" min={0.1} max={1} step={0.05} value={bgOpacity}
           onChange={e => onBgOpacityChange(parseFloat(e.target.value))} style={{ width: '100%' }} />
       </div>
+      )}
       <div style={row} title={highlightLocked ? 'Fixat: es queda encès fins que el tornis a prémer.' : 'Dura 3,5 s. Amb el cadenat es queda fix.'}>
         <span style={name}>Ressaltar enemics</span>
         <Button active={enemyHighlight} color={C.enemyHL} onClick={onToggleEnemyHighlight} style={{ gap: 6, height: 28, width: 40, padding: 0 }}
@@ -471,8 +505,10 @@ const SectionLabel = ({ children }: { children: React.ReactNode }) => (
  * Menú principal (☰): Vista, App i Ajuda en un sol nivell. Substitueix els menús «Vista» i ⋯.
  * El canvi d'app (Clàssica · Píxel) és una preferència, no una decisió de cada moment.
  */
-function MainMenu({ open, onToggle, onClose, hasMap, onShowShortcuts, onShowPalette, pixel, onSetPixel, view }: {
+function MainMenu({ open, onToggle, onClose, hasMap, onShowShortcuts, onShowPalette, onHideBar, pixel, onSetPixel, view }: {
   open: boolean; onToggle: () => void; onClose: () => void; hasMap: boolean; onShowShortcuts: () => void; onShowPalette: () => void;
+  /** Mòbil: amaga la barra de dalt (més mapa); torna amb la pestanya de dalt. */
+  onHideBar: () => void;
   pixel: boolean; onSetPixel: (v: boolean) => void; view: Parameters<typeof ViewSection>[0];
 }) {
   const compact = useCompact();
@@ -488,10 +524,15 @@ function MainMenu({ open, onToggle, onClose, hasMap, onShowShortcuts, onShowPale
       </BarButton>
       {open && (
         <Popover onClose={onClose} width={300}>
-          {compact && <>{search}<MenuDivider /></>}
+          {compact && <>
+            {search}
+            {hasMap && <MenuItem icon={<Maximize2 size={14} />} label="Més mapa (amagar la barra)" title="També lliscant la barra cap amunt"
+              onClick={() => { onClose(); onHideBar(); }} />}
+            <MenuDivider />
+          </>}
           {hasMap && <><ViewSection {...view} /><MenuDivider /></>}
           <div style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ flex: 1, fontSize: FS.md, fontWeight: 600, color: C.text }}>App</span>
+            <span style={{ flex: 1, fontSize: FS.md, fontWeight: 600, color: C.text }}>App{compact && <span style={{ marginLeft: 6, fontSize: FS.xs, fontWeight: 500, color: C.dim }}>{APP_VERSION}</span>}</span>
             <AppSwitch pixel={pixel} onChange={onSetPixel} />
           </div>
           <MenuDivider />
@@ -507,8 +548,10 @@ function MainMenu({ open, onToggle, onClose, hasMap, onShowShortcuts, onShowPale
             <span style={{ flex: 1 }}>Back office</span>
             <ExternalLink size={12} color={C.dim} />
           </Link>
-          <MenuDivider />
-          <span style={{ padding: '4px 10px 6px', fontSize: FS.xs, color: C.dim }}>RPG Map Viewer · {APP_VERSION}</span>
+          {!compact && <>
+            <MenuDivider />
+            <span style={{ padding: '4px 10px 6px', fontSize: FS.xs, color: C.dim }}>RPG Map Viewer · {APP_VERSION}</span>
+          </>}
         </Popover>
       )}
     </div>
@@ -589,10 +632,41 @@ export function TopBar(p: Props) {
   const hasMap = p.mapName !== null;
   // Només icones al mòbil (sense el bloc del nom: el lateral és un calaix). El canvi d'app és sempre al menú ⋯.
   const compact = useCompactLayout();
+  // Mòbil: la barra es pot amagar (lliscant-la cap amunt o des del ☰) per tenir tot el mapa;
+  // torna amb la pestanya de dalt (tocant-la o lliscant cap avall). No es recorda.
+  const [barHidden, setBarHidden] = useState(false);
+  const hidden = compact && barHidden && hasMap;
+  const hideBar = useCallback(() => { setMenu(null); setBarHidden(true); }, []);
+  const barSwipe = useRef<{ y: number; x: number } | null>(null);
+
+  if (hidden) {
+    return (
+      <button type="button" aria-label="Mostrar la barra de dalt" title="Mostrar la barra"
+        onClick={() => setBarHidden(false)}
+        onTouchStart={e => { barSwipe.current = { y: e.touches[0].clientY, x: e.touches[0].clientX }; }}
+        onTouchMove={e => { const s = barSwipe.current; if (s && e.touches[0].clientY - s.y > 20) { barSwipe.current = null; setBarHidden(false); } }}
+        style={{
+          position: 'fixed', top: 0, left: '50%', transform: 'translateX(-50%)', zIndex: 30,
+          width: 72, height: 'calc(22px + env(safe-area-inset-top))', paddingTop: 'env(safe-area-inset-top)',
+          display: 'grid', placeItems: 'center', border: `1px solid ${C.border}`, borderTop: 'none',
+          borderRadius: `0 0 ${RADIUS.lg}px ${RADIUS.lg}px`, background: tint(C.panel, 0.92), color: C.dim, cursor: 'pointer', touchAction: 'none',
+        }}>
+        <ChevronDown size={14} />
+      </button>
+    );
+  }
 
   return (
     <CompactContext.Provider value={compact}>
-    <header style={{
+    <header
+      // Lliscar la barra cap amunt l'amaga (només al mòbil i amb mapa: sense mapa no hi ha res a guanyar).
+      onTouchStart={compact && hasMap ? e => { barSwipe.current = { y: e.touches[0].clientY, x: e.touches[0].clientX }; } : undefined}
+      onTouchMove={compact && hasMap ? e => {
+        const s = barSwipe.current; if (!s || menu) return;
+        const dy = e.touches[0].clientY - s.y, dx = e.touches[0].clientX - s.x;
+        if (dy < -18 && Math.abs(dy) > Math.abs(dx) * 1.5) { barSwipe.current = null; hideBar(); }
+      } : undefined}
+      style={{
       position: 'relative', zIndex: 1, height: TOP_BAR_H, flexShrink: 0, display: 'flex', alignItems: 'center', gap: compact ? 3 : 8,
       padding: compact ? '0 max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left))' : '0 12px',
       background: C.panel, borderBottom: `1px solid ${C.border}`,
@@ -669,7 +743,7 @@ export function TopBar(p: Props) {
           onToggleAutosave={p.onToggleAutosave} onSaveNow={p.onSaveNow}
           onExport={p.onExport} onImport={p.onImport} onOpenServer={p.onOpenServer} />
         <MainMenu open={menu === 'more'} onToggle={toggle('more')} onClose={close} hasMap={hasMap}
-          onShowShortcuts={p.onShowShortcuts} onShowPalette={p.onShowPalette} pixel={p.pixel} onSetPixel={p.onSetPixel}
+          onShowShortcuts={p.onShowShortcuts} onShowPalette={p.onShowPalette} onHideBar={hideBar} pixel={p.pixel} onSetPixel={p.onSetPixel}
           view={{ bgOpacity: p.bgOpacity, onBgOpacityChange: p.onBgOpacityChange, gridVisible: p.gridVisible, onToggleGrid: p.onToggleGrid,
             enemyHighlight: p.enemyHighlight, highlightLocked: p.highlightLocked, onToggleEnemyHighlight: p.onToggleEnemyHighlight,
             onToggleHighlightLocked: p.onToggleHighlightLocked }} />
