@@ -82,6 +82,7 @@ import { addEnemyNumbered } from '@/lib/enemy-naming';
 import type { TileBrush } from '@/lib/tilemap/editor';
 import { WelcomeScreen } from '@/components/dm/WelcomeScreen';
 import { FirstSteps } from '@/components/dm/FirstSteps';
+import { LiveIndicator, type LiveItem } from '@/components/dm/LiveIndicator';
 import { useCharacters } from '@/hooks/useCharacters';
 import { XpAwardDialog, type XpAward } from '@/components/dm/XpAwardDialog';
 import { GroupNamePopup } from '@/components/dm/GroupNamePopup';
@@ -1940,6 +1941,23 @@ export function DMView() {
         {storyOpen && (
           <StoryPanel tab={storyTab} onTab={setStoryTab} onClose={() => setStoryOpen(false)} story={story} notify={notify}
             noteFocus={noteFocus} onGoLibrary={() => setStoryTab('moduls')} avoidTurnBar={turn.active && mode === 'jugar' && compact} />
+        )}
+        {/* En directe: què veuen els jugadors davant del mapa (Narració, Fitxa), amb Treure. El
+            Diàleg té la seva barra; amb el panell Mostrar obert, el panell ja ho diu. */}
+        {(scene.active || sheetShowId || dlg.ui) && (
+          <div aria-hidden style={{ position: 'absolute', inset: 0, zIndex: 5, pointerEvents: 'none', boxShadow: `inset 0 0 0 2px ${tint(C.enemy, 0.6)}` }} />
+        )}
+        {!dlg.ui && !showPanelOpen && (
+          <LiveIndicator items={[
+            ...(scene.active ? [{
+              kind: 'Narració',
+              detail: scene.text.trim() ? `«${scene.text.trim().replace(/\s+/g, ' ').slice(0, 60)}»` : `${scene.slides.length} ${scene.slides.length === 1 ? 'imatge' : 'imatges'}`,
+              onRemove: scene.hide,
+              ...(scene.text.trim() ? { onNext: scene.nextSentence, nextTitle: 'Frase següent' }
+                : scene.slides.length > 1 ? { onNext: scene.nextSlide, nextTitle: 'Imatge següent' } : {}),
+            } satisfies LiveItem] : []),
+            ...(sheetShowId ? [{ kind: 'Fitxa', detail: R.rSheetShow.current?.name ?? '', onRemove: hideSheet } satisfies LiveItem] : []),
+          ]} />
         )}
         {/* Barra de control del DM mentre corre un diàleg */}
         {dlg.ui && (

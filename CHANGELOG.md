@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.78 — Saber sempre què veu la TV
+- Quan els jugadors veuen una Narració o una Fitxa, a dalt del mapa surt «A LA TV» amb què s'hi veu, un botó per passar a la frase o la imatge següent i «Treure». Ja no cal obrir el panell per saber-ho
+- Mentre hi ha alguna cosa davant del mapa (també un diàleg), el mapa del DM porta un marc vermell
+- Cap canvi a la API ni a les partides desades
+
 ### v5.77 — Primers passos: mapa, jugadors i TV
 - Amb el mapa obert surt una targeta petita a baix amb els tres passos (Mapa · Jugadors · Pantalla de la TV). Cada pas es marca sol i el següent porta el seu botó («Afegir el grup», «Obrir-la»). Quan estan fets, o la tanques, no torna a sortir
 - La demo ja porta el grup de jugadors

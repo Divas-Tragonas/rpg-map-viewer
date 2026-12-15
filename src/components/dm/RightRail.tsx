@@ -34,7 +34,7 @@ export function RightRail({ showOpen, showActive, onToggleShow, canShow, storyOp
         <span style={{ position: 'relative', display: 'flex' }}>
           <IconButton variant="ghost" size={size} active={showOpen} onClick={onToggleShow} aria-pressed={showOpen}
             aria-label="Mostrar als jugadors"
-            title="Mostrar als jugadors: imatge, vídeo, text, diàleg o fitxa a pantalla completa">
+            title="Mostrar als jugadors">
             <PresentIcon size={17} />
           </IconButton>
           {showActive && <span aria-hidden style={{ position: 'absolute', top: 4, right: 4, width: 8, height: 8, borderRadius: '50%', background: C.ok, boxShadow: `0 0 6px ${C.ok}`, pointerEvents: 'none' }} />}
