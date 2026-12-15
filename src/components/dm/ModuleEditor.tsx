@@ -173,8 +173,8 @@ export function ModuleEditor({ initial, lib, onDone }: { initial?: ModulePack; l
             {d.exits.map((x, i) => (
               <Row key={i} label="Treure la sortida" onRemove={() => del('exits', i)}>
                 <input style={field} value={x.label} onChange={e => upd('exits', i, { label: e.target.value })} placeholder="Si els jugadors fugen…" />
-                <select style={field} value={x.to} onChange={e => upd('exits', i, { to: e.target.value })} aria-label="Mòdul de destí">
-                  <option value="">(sense mòdul de destí)</option>
+                <select style={field} value={x.to} onChange={e => upd('exits', i, { to: e.target.value })} aria-label="Escena de destí">
+                  <option value="">(sense escena de destí)</option>
                   {others.map(m => <option key={m.pack.id} value={m.pack.id}>{m.pack.title}</option>)}
                   {x.to && !others.some(m => m.pack.id === x.to) && <option value={x.to}>{x.to} (no existeix)</option>}
                 </select>

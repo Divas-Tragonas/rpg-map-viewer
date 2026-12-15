@@ -56,7 +56,7 @@ export function ModuleLibrary({ lib, story, onOpened, startNew = false, onStartN
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
       <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8, borderBottom: `1px solid ${C.border}` }}>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <Button size="md" variant="primary" onClick={() => setEditing('new')}>+ Nou mòdul</Button>
+          <Button size="md" variant="primary" onClick={() => setEditing('new')}>+ Nova escena</Button>
           <Button size="md" active={paste} onClick={() => setPaste(v => !v)}>Enganxar JSON</Button>
         </div>
         {paste && (
@@ -74,7 +74,7 @@ export function ModuleLibrary({ lib, story, onOpened, startNew = false, onStartN
 
       {mods.length === 0 ? (
         <div style={{ padding: 16, fontSize: FS.sm, color: C.dim, lineHeight: 1.5 }}>
-          Cap mòdul encara.
+          Cap escena encara.
         </div>
       ) : (
         <ScrollArea style={{ flex: 1, minHeight: 0 }}>

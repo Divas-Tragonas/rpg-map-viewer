@@ -44,7 +44,7 @@ export function RightRail({ showOpen, showActive, onToggleShow, canShow, storyOp
         <SwordsIcon size={17} />
       </IconButton>
       <IconButton variant="ghost" size={size} active={storyOpen} onClick={onToggleStory} aria-pressed={storyOpen}
-        aria-label="Història" title="Història i diari (N: nota)">
+        aria-label="Aventura" title="Aventura i diari (N: nota)">
         <ScrollIcon size={17} />
       </IconButton>
     </div>

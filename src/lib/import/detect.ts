@@ -21,7 +21,7 @@ export type ImportKind =
 export const IMPORT_ACCEPT = 'image/*,video/*,.json,application/json,.tmx,.dd2vtt,.uvtt,.df2vtt';
 
 /** Resum per als textos («Imatge o vídeo, partida, Tiled, Universal VTT o mòdul»). */
-export const IMPORT_FORMATS = 'imatge o vídeo (mapa), partida (.json), Tiled (.tmx), Universal VTT (.dd2vtt, .uvtt) o mòdul';
+export const IMPORT_FORMATS = 'imatge o vídeo (mapa), partida (.json), Tiled (.tmx), Universal VTT (.dd2vtt, .uvtt) o aventura (escenes)';
 
 const UVTT_EXT = /\.(dd2vtt|uvtt|df2vtt)$/i;
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|avif|bmp)$/i;

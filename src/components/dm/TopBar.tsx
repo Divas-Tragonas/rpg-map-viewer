@@ -629,7 +629,7 @@ export function TopBar(p: Props) {
         </Button>
         {/* Importar: un sol botó per a tot (mapa, partida, Tiled, Universal VTT, mòdul). */}
         <BarButton onClick={p.onImport} ariaLabel="Importar"
-          title="Obrir un mapa, una partida o un mòdul">
+          title="Obrir un mapa, una partida o una aventura">
           <Upload size={14} />
           <Label>Importar</Label>
         </BarButton>

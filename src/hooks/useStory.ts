@@ -75,13 +75,13 @@ export function useStory(R: DMRefs, deps: Deps) {
     if (modulesStore.get().active === id) return;
     setActiveModule(id);
     if (m.status === 'preparat' || m.status === 'esborrany') setModuleStatus(id, 'en-joc');
-    logJournal('module', `Mòdul: ${m.pack.title}`, { data: { id } });
+    logJournal('module', `Escena: ${m.pack.title}`, { data: { id } });
   }, []);
 
   const finish = useCallback((id: string) => {
     const m = modulesStore.get().library[id]; if (!m) return;
     setModuleStatus(id, 'jugat');
-    logJournal('module', `Mòdul jugat: ${m.pack.title}`, { data: { id, done: true } });
+    logJournal('module', `Escena jugada: ${m.pack.title}`, { data: { id, done: true } });
   }, []);
 
   const readAloud = useCallback((text: string) => { dRef.current.showText(text); }, []);
@@ -180,7 +180,7 @@ export function useStory(R: DMRefs, deps: Deps) {
     };
     const persisted = await saveCapsule(c);
     if (o.removeAfter) for (const e of taken) d.removeLibEnemy(e.id);
-    d.notify(persisted ? `Càpsula «${c.name}» desada.` : `Càpsula «${c.name}» desada només fins que tanquis la pàgina (el navegador no deixa desar-la).`, persisted ? 'info' : 'warn');
+    d.notify(persisted ? `Moment «${c.name}» desat.` : `Moment «${c.name}» desat només fins que tanquis la pàgina (el navegador no deixa desar-la).`, persisted ? 'info' : 'warn');
     return c.id;
   }, []);
 
@@ -188,7 +188,7 @@ export function useStory(R: DMRefs, deps: Deps) {
   const fireCapsule = useCallback(async (id: string) => {
     const Rf = refs.current, d = dRef.current;
     const c = await getCapsule(id);
-    if (!c) { d.notify('No s\'ha trobat la càpsula (potser es va desar en una altra pestanya o navegador).', 'error'); return; }
+    if (!c) { d.notify('No s\'ha trobat el moment (potser es va desar en una altra pestanya o navegador).', 'error'); return; }
     if (c.enemies?.length) {
       let ens = Rf.rLibEnemies.current;
       const pos = { ...Rf.rPos.current };
@@ -206,7 +206,7 @@ export function useStory(R: DMRefs, deps: Deps) {
     const title = modulesStore.get().library[c.moduleId]?.pack.title;
     logJournal('module', `${title ? `${title}: ` : ''}càpsula «${c.name}»${c.enemies?.length ? ` · ${c.enemies.length} enemics` : ''}`, { data: { id: c.moduleId, capsule: c.id } });
     if (c.mapName && d.mapName && c.mapName !== d.mapName && c.enemies?.length) {
-      d.notify(`La càpsula es va capturar al mapa «${c.mapName}»: els enemics surten a les mateixes coordenades.`, 'warn');
+      d.notify(`El moment es va desar al mapa «${c.mapName}»: els enemics surten a les mateixes coordenades.`, 'warn');
     }
   }, []);
 

@@ -17,7 +17,7 @@ export type JournalKind =
 
 export const KIND_LABEL: Record<JournalKind, string> = {
   session: 'Sessió', map: 'Mapa', scene: 'Escena', room: 'Sala', combat: 'Combat', xp: 'XP', dialog: 'Diàleg',
-  cinematic: 'Cinemàtica', module: 'Mòdul', down: 'Caiguda', text: 'Text', note: 'Nota',
+  cinematic: 'Cinemàtica', module: 'Escena', down: 'Caiguda', text: 'Text', note: 'Nota',
 };
 
 /** Color de cada tipus d'anotació al diari (la vora del requadre i l'etiqueta), com els tons de l'historial de combat. */
@@ -267,7 +267,7 @@ export function journalToMarkdown(s: JournalSession, lib: ModulesData): string {
     return { id, title: m?.pack.title ?? id, status: m ? STATUS_LABEL[m.status] : 'desconegut', notionUrl: m?.pack.notionUrl };
   });
   if (mods.length) {
-    out.push('## Mòduls', ...mods.map(m => `- **${m.title}** — ${m.status.toLowerCase()}${m.notionUrl ? ` · ${m.notionUrl}` : ''}`), '');
+    out.push('## Escenes', ...mods.map(m => `- **${m.title}** — ${m.status.toLowerCase()}${m.notionUrl ? ` · ${m.notionUrl}` : ''}`), '');
   }
 
   out.push('## Cronologia', ...es.filter(e => e.kind !== 'note').map(e => `- [x] ${line(e)}`), '');

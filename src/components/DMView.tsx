@@ -1352,7 +1352,7 @@ export function DMView() {
       case 'module': {
         const r = importModules(text);
         const n = r.added.length + r.updated.length;
-        notify(n ? `Mòduls importats: ${[...r.added, ...r.updated].join(', ')}.${r.errors.length ? ` ${r.errors.join(' ')}` : ''}` : r.errors.join(' '), n ? 'info' : 'error');
+        notify(n ? `Escenes importades: ${[...r.added, ...r.updated].join(', ')}.${r.errors.length ? ` ${r.errors.join(' ')}` : ''}` : r.errors.join(' '), n ? 'info' : 'error');
         return;
       }
     }
@@ -1737,10 +1737,10 @@ export function DMView() {
       { id: 'tv_back', label: 'Treure el que es mostra (tornar al mapa)', group: 'TV', keys: 'B', extra: 'amagar ocultar', run: () => backToMapRef.current() },
       { id: 'tv_phos', label: phosphor ? 'Apagar el Mode Fòsfor' : 'Encendre el Mode Fòsfor', group: 'TV', extra: 'crt retro', run: () => setPhosphor(!phosphor) },
       { id: 'party', label: 'Afegir el grup', group: 'Jugadors', extra: 'divas jugadors', run: loadParty },
-      { id: 'story', label: 'Obrir la Història', group: 'Història', extra: 'modul', run: () => { setStoryTab('modul'); setStoryOpen(true); } },
-      { id: 'note', label: 'Nota ràpida al diari', group: 'Història', keys: 'N', run: openQuickNote },
-      { id: 'journal', label: 'Obrir el diari de la sessió', group: 'Història', run: () => { setStoryTab('diari'); setStoryOpen(true); } },
-      { id: 'import', label: 'Importar un mapa, una partida o un mòdul', group: 'Partida', extra: 'obrir fitxer', run: openImportPicker },
+      { id: 'story', label: 'Obrir l\'Aventura', group: 'Aventura', extra: 'historia modul escena', run: () => { setStoryTab('modul'); setStoryOpen(true); } },
+      { id: 'note', label: 'Nota ràpida al diari', group: 'Aventura', keys: 'N', run: openQuickNote },
+      { id: 'journal', label: 'Obrir el diari de la sessió', group: 'Aventura', run: () => { setStoryTab('diari'); setStoryOpen(true); } },
+      { id: 'import', label: 'Importar un mapa, una partida o una aventura', group: 'Partida', extra: 'obrir fitxer', run: openImportPicker },
     );
     if (bgLoaded) {
       list.push(
@@ -2058,7 +2058,7 @@ export function DMView() {
             <div style={{ background: C.float, border: `1px solid ${C.accent}`, borderRadius: RADIUS.lg, padding: '12px 18px', color: C.bright, fontSize: FS.lg, fontWeight: 700, textAlign: 'center' }}>
               Deixa anar per carregar-lo
               <div style={{ fontSize: FS.sm, color: C.dim, fontWeight: 500, marginTop: 4 }}>
-                Mapa (imatge, vídeo, Tiled o Universal VTT){bgLoaded ? ', substitueix l\'actual' : ''} · partida · mòdul
+                Mapa (imatge, vídeo, Tiled o Universal VTT){bgLoaded ? ', substitueix l\'actual' : ''} · partida · aventura
               </div>
             </div>
           </div>

@@ -3,6 +3,17 @@
 > El panell **Història** (botó de la rail de la dreta del mapa): el mòdul que es juga, la biblioteca de mòduls
 > importats i el diari de la sessió. Part de la documentació tècnica: vegeu [docs/README.md](README.md).
 
+## Vocabulari a la interfície (v5.90) — ⚠️ el codi no canvia de nom
+| A la UI | Al codi i als paquets JSON |
+|---|---|
+| **Aventura** (el panell) | `StoryPanel`, «Història» |
+| **Escena** / **Escenes** (pestanyes) | mòdul (`StoredModule`, `ModulePack`), pestanyes `modul` / `moduls` |
+| **Descripció** | camp `scene` del mòdul |
+| **Moments** (una llista amb ▶: llegir, col·locar enemics, diàleg) | `readAloud`, `foes`, `dialogs` |
+| **Moments desats** · «+ Desar aquest moment» · «Reproduir» | càpsules (`ModuleCapsules`), capturar, disparar |
+
+«Escena» és sempre la peça de l'aventura; el panell de Mostrar que fa imatges i subtítols a la TV es diu **Narració**. Textos nous: fer servir la columna de l'esquerra.
+
 ## Per què existeix
 Abans: el DM muntava els mapes, jugava, i després explicava a Claude què havia passat perquè actualitzés
 Notion (resum de la sessió, estat dels mòduls). Ara hi ha dues peces que tanquen el cercle sense

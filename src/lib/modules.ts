@@ -94,11 +94,11 @@ export function normStatus(v: unknown): ModuleStatus {
 }
 
 function parseOne(raw: unknown, idx: number, errors: string[]): ModulePack | null {
-  if (!isObj(raw)) { errors.push(`Mòdul ${idx + 1}: no és un objecte.`); return null; }
+  if (!isObj(raw)) { errors.push(`Escena ${idx + 1}: no és un objecte.`); return null; }
   const title = str(raw.title) ?? str(raw.nom);
-  if (!title) { errors.push(`Mòdul ${idx + 1}: falta el «title».`); return null; }
+  if (!title) { errors.push(`Escena ${idx + 1}: falta el «title».`); return null; }
   const id = slugify(str(raw.id) ?? title);
-  if (!id) { errors.push(`Mòdul «${title}»: l'«id» no és vàlid.`); return null; }
+  if (!id) { errors.push(`Escena «${title}»: l'«id» no és vàlid.`); return null; }
   const used = new Set<string>();
   const uniq = (base: string) => { let k = base || 'x', n = 2; while (used.has(k)) k = `${base}-${n++}`; used.add(k); return k; };
 
@@ -149,7 +149,7 @@ export function parseModulePacks(raw: unknown): ParseResult {
   const errors: string[] = [];
   const items = Array.isArray(raw) ? raw : isObj(raw) && Array.isArray(raw.modules) ? raw.modules : [raw];
   const modules = items.flatMap((x, i) => { const m = parseOne(x, i, errors); return m ? [m] : []; });
-  if (!modules.length && !errors.length) errors.push('No hi ha cap mòdul al fitxer.');
+  if (!modules.length && !errors.length) errors.push('No hi ha cap escena al fitxer.');
   return { modules, errors };
 }
 

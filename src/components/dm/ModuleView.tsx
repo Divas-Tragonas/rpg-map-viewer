@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { C, FS, RADIUS, FONT_SERIF, tint } from '@/constants';
 import { Button } from '@/components/ui/Button';
 import { ScrollArea } from '@/components/ui/ScrollArea';
-import { BookIcon, CheckIcon, ChevronDown, ChevronRight, PlayIcon, SpeechIcon, SwordsIcon } from '@/components/icons';
+import { BookIcon, CheckIcon, ChevronDown, ChevronRight, PlayIcon, ScrollIcon, SpeechIcon, SwordsIcon } from '@/components/icons';
 import type { StoryActions } from '@/hooks/useStory';
 import { templateForFoe } from '@/hooks/useStory';
 import { STATUS_LABEL, type ModulesData, type StoredModule } from '@/lib/modules';
@@ -27,7 +27,15 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 /** Comprimeix un text llarg per a la fila (el sencer es veu al Revelador). */
 const preview = (t: string, n = 110) => { const s = t.replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n).trimEnd()}…` : s; };
 
-/** El mòdul actiu: tot el que cal tenir a mà mentre es juga. */
+const kindIcon: React.CSSProperties = { display: 'flex', color: C.dim, flexShrink: 0, paddingTop: 2 };
+/** El botó ▶ de cada moment: el verb va al nom accessible i al `title`. */
+const PlayBtn = ({ label, onClick }: { label: string; onClick: () => void }) => (
+  <Button size="sm" onClick={onClick} title={label} aria-label={label} style={{ width: 30, padding: 0, flexShrink: 0 }}>
+    <PlayIcon size={11} />
+  </Button>
+);
+
+/** L'escena activa: tot el que cal tenir a mà mentre es juga. */
 export function ModuleView({ mod, lib, story, onGoLibrary, onNew }: {
   mod: StoredModule | undefined; lib: ModulesData; story: StoryActions; onGoLibrary: () => void; onNew: () => void;
 }) {
@@ -37,11 +45,11 @@ export function ModuleView({ mod, lib, story, onGoLibrary, onNew }: {
       <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start' }}>
         {/* Estat buit amb una sola acció (v5.75). Importar és al botó Importar de la barra. */}
         <span style={{ color: C.text, fontSize: FS.md, lineHeight: 1.45 }}>
-          {lib.order.length ? 'Cap mòdul obert.' : 'Encara no hi ha cap mòdul preparat.'}
+          {lib.order.length ? 'Cap escena oberta.' : 'Encara no hi ha cap escena.'}
         </span>
         {lib.order.length
           ? <Button size="md" onClick={onGoLibrary}><BookIcon size={13} /> Triar-ne un</Button>
-          : <Button size="md" variant="primary" onClick={onNew}>+ Nou mòdul</Button>}
+          : <Button size="md" variant="primary" onClick={onNew}>+ Nova escena</Button>}
       </div>
     );
   }
@@ -57,71 +65,60 @@ export function ModuleView({ mod, lib, story, onGoLibrary, onNew }: {
           </span>
         </div>
 
-        <ModuleCapsules moduleId={p.id} story={story} />
-
         {p.trigger && <Section title="Disparador"><span style={{ fontSize: FS.md, color: C.text, lineHeight: 1.45 }}>{p.trigger}</span></Section>}
 
         {p.scene.length > 0 && (
-          <Section title="Escena">
+          <Section title="Descripció">
             <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 3, color: C.text, fontSize: FS.md, lineHeight: 1.4 }}>
               {p.scene.map((s, i) => <li key={i}>{s}</li>)}
             </ul>
           </Section>
         )}
 
-        {p.readAloud.length > 0 && (
-          <Section title="Per llegir als jugadors">
+        {/* Moments (v5.90): el que es llegeix, es col·loca o es parla, en una sola llista amb ▶.
+            La icona de l'esquerra diu de quin tipus és. */}
+        {(p.readAloud.length > 0 || p.foes.length > 0 || p.dialogs.length > 0) && (
+          <Section title="Moments">
             {p.readAloud.map(r => (
               <div key={r.id} style={{ ...row, alignItems: 'flex-start' }}>
+                <span style={kindIcon}><ScrollIcon size={13} /></span>
                 <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <span style={{ fontSize: FS.sm, fontWeight: 700, color: C.bright }}>{r.label}</span>
                   <span style={{ fontSize: FS.sm, color: C.dim, fontFamily: FONT_SERIF, lineHeight: 1.4 }}>{preview(r.text)}</span>
                 </div>
-                <Button size="sm" onClick={() => story.readAloud(r.text)} title="Porta el text a Mostrar › Escena">
-                  <PlayIcon size={11} /> Llegir
-                </Button>
+                <PlayBtn label="Llegir (a la Narració)" onClick={() => story.readAloud(r.text)} />
+              </div>
+            ))}
+            {p.foes.map((f, i) => (
+              <div key={`f${i}`} style={row}>
+                <span style={kindIcon}><SwordsIcon size={13} /></span>
+                <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                  <span style={{ fontSize: FS.md, fontWeight: 700, color: C.bright }}>{f.count}× {f.name ?? templateForFoe(f).name}</span>
+                  {f.note && <span style={{ fontSize: FS.xs, color: C.dim, lineHeight: 1.35 }}>{f.note}</span>}
+                </div>
+                <PlayBtn label="Col·locar al mapa" onClick={() => story.placeFoes([f], p.title)} />
+              </div>
+            ))}
+            {p.foes.length > 1 && (
+              <Button size="sm" variant="ghost" onClick={() => story.placeFoes(p.foes, p.title)} style={{ alignSelf: 'flex-end' }}>Col·locar tots els enemics</Button>
+            )}
+            {p.dialogs.map(dl => (
+              <div key={dl.id} style={row}>
+                <span style={kindIcon}><SpeechIcon size={13} /></span>
+                <span style={{ flex: 1, minWidth: 0, fontSize: FS.md, fontWeight: 700, color: C.bright, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dl.title}</span>
+                <PlayBtn label="Començar el diàleg" onClick={() => story.playDialog(dl)} />
               </div>
             ))}
           </Section>
         )}
 
-        {p.foes.length > 0 && (
-          <Section title="Enemics">
-            {p.foes.map((f, i) => (
-              <div key={i} style={row}>
-                <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                  <span style={{ fontSize: FS.md, fontWeight: 700, color: C.bright }}>{f.count}× {f.name ?? templateForFoe(f).name}</span>
-                  {f.note && <span style={{ fontSize: FS.xs, color: C.dim, lineHeight: 1.35 }}>{f.note}</span>}
-                </div>
-                <Button size="sm" onClick={() => story.placeFoes([f], p.title)} title="Els posa al centre de la vista, a la biblioteca de l'escena">
-                  <SwordsIcon size={11} /> Col·locar
-                </Button>
-              </div>
-            ))}
-            {p.foes.length > 1 && (
-              <Button size="sm" variant="ghost" onClick={() => story.placeFoes(p.foes, p.title)} style={{ alignSelf: 'flex-end' }}>Col·locar-ho tot</Button>
-            )}
-          </Section>
-        )}
+        <ModuleCapsules moduleId={p.id} story={story} />
 
         {p.npcs.length > 0 && (
           <Section title="PNJ i llocs">
             <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 3, color: C.text, fontSize: FS.md, lineHeight: 1.4 }}>
               {p.npcs.map((n, i) => <li key={i}><b style={{ color: C.bright }}>{n.name}</b>{n.note ? ` — ${n.note}` : ''}</li>)}
             </ul>
-          </Section>
-        )}
-
-        {p.dialogs.length > 0 && (
-          <Section title="Diàlegs">
-            {p.dialogs.map(d => (
-              <div key={d.id} style={row}>
-                <span style={{ flex: 1, minWidth: 0, fontSize: FS.md, fontWeight: 700, color: C.bright, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.title}</span>
-                <Button size="sm" onClick={() => story.playDialog(d)} title="Comença el diàleg amb els tokens de l'escena que es diuen igual">
-                  <SpeechIcon size={11} /> Parlar
-                </Button>
-              </div>
-            ))}
           </Section>
         )}
 
@@ -138,7 +135,7 @@ export function ModuleView({ mod, lib, story, onGoLibrary, onNew }: {
                       {target ? `→ ${target.pack.title}` : missing ? `→ ${ex.to} (no està importat)` : ex.text ?? ''}
                     </span>
                   </div>
-                  <Button size="sm" onClick={() => story.takeExit(p.id, ex)} title="Acaba aquest mòdul i passa al següent">
+                  <Button size="sm" onClick={() => story.takeExit(p.id, ex)} title="Acaba aquesta escena i passa a la següent">
                     Anar-hi <ChevronRight size={11} />
                   </Button>
                 </div>

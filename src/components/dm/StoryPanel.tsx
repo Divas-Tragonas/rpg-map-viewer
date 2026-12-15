@@ -14,7 +14,7 @@ import { RAIL_W } from '@/components/dm/RightRail';
 
 export type StoryTab = 'modul' | 'moduls' | 'diari';
 
-const TABS: [StoryTab, string][] = [['modul', 'Mòdul'], ['moduls', 'Mòduls'], ['diari', 'Diari']];
+const TABS: [StoryTab, string][] = [['modul', 'Escena'], ['moduls', 'Escenes'], ['diari', 'Diari']];
 
 /** Alçada de la barra superior més el marge: el panell queda sota el zoom i la càmera del mapa. */
 const TOP = 56;
@@ -49,7 +49,7 @@ export function StoryPanel({ tab, onTab, onClose, story, notify, noteFocus, onGo
   // «+ Nou mòdul» des de l'estat buit: obre la biblioteca amb el formulari ja obert.
   const [newPending, setNewPending] = useState(false);
   return (
-    <div role="dialog" aria-label="Història"
+    <div role="dialog" aria-label="Aventura"
       style={{
         position: 'absolute', top, right: compact ? 12 : 12 + RAIL_W, zIndex: 11, width: STORY_PANEL_W, maxWidth: 'calc(100% - 24px)',
         ...(compact ? { left: 12, width: 'auto' } : {}),
@@ -57,7 +57,7 @@ export function StoryPanel({ tab, onTab, onClose, story, notify, noteFocus, onGo
         background: C.float, border: `1px solid ${C.border}`, borderRadius: RADIUS.lg, boxShadow: SHADOW.float,
       }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '0 6px 0 12px', borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
-        <span style={{ color: C.bright, fontWeight: 700, fontSize: FS.md, marginRight: 8, whiteSpace: 'nowrap' }}>Història</span>
+        <span style={{ color: C.bright, fontWeight: 700, fontSize: FS.md, marginRight: 8, whiteSpace: 'nowrap' }}>Aventura</span>
         <div role="tablist" style={{ display: 'flex' }}>
           {TABS.map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => onTab(id)}

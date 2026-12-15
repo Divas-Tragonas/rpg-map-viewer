@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.90 — Aventura → Escenes → Moments
+- El panell Història passa a dir-se **Aventura**; els mòduls hi són **Escenes** («+ Nova escena»), i el camp «Escena» del mòdul és la **Descripció**
+- Els textos per llegir, els enemics i els diàlegs van junts a **Moments**, cadascun amb la seva icona i un botó ▶. Les càpsules són **Moments desats** («+ Desar aquest moment», «Reproduir»)
+- Els avisos, el diari i el cercador Ctrl+K fan servir les paraules noves. Els fitxers i les dades no canvien
+
 ### v5.89 — Back office amb el llenguatge del DM
 - Enemics: la mida es tria com a 5e (Petita, Mitjana, Gran…) en lloc de «Radi (R) px» i «Escala (sm)»; es desa igual que abans, la API no canvia
 - Fora l'adreça de l'API, els avisos tècnics (ara una línia: «Sense connexió amb el servidor»), els emojis i les entrades «aviat» que no feien res

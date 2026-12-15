@@ -51,14 +51,14 @@ function CaptureForm({ info, defaultName, onCancel, onSave }: {
   const can = (enemies && info.enemies > 0) || (scene && hasScene);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 7, padding: 10, borderRadius: RADIUS.md, border: `1px solid ${tint(C.accent, 0.4)}`, background: tint(C.accent, 0.05) }}>
-      <input style={field} value={name} autoFocus onChange={e => setName(e.target.value)} placeholder="Nom de la càpsula"
+      <input style={field} value={name} autoFocus onChange={e => setName(e.target.value)} placeholder="Nom del moment"
         onKeyDown={e => { if (e.key === 'Enter' && can) onSave({ name, enemies, scene, removeAfter, autoShow }); if (e.key === 'Escape') onCancel(); }} />
       <Check checked={enemies} onChange={setEnemies} disabled={!info.enemies}>
         Enemics de l&apos;escena ({info.enemies}{info.hidden ? `, ${info.hidden} amagats` : ''}) amb la seva posició
       </Check>
       {enemies && info.enemies > 0 && (
         <div style={{ paddingLeft: 22 }}>
-          <Check checked={removeAfter} onChange={setRemoveAfter}>Treure&apos;ls del mapa després de capturar</Check>
+          <Check checked={removeAfter} onChange={setRemoveAfter}>Treure&apos;ls del mapa després de desar</Check>
         </div>
       )}
       <Check checked={scene} onChange={setScene} disabled={!hasScene}>
@@ -66,12 +66,12 @@ function CaptureForm({ info, defaultName, onCancel, onSave }: {
       </Check>
       {scene && hasScene && (
         <div style={{ paddingLeft: 22 }}>
-          <Check checked={autoShow} onChange={setAutoShow}>Mostrar-la als jugadors en disparar</Check>
+          <Check checked={autoShow} onChange={setAutoShow}>Mostrar-la a la TV en reproduir-lo</Check>
         </div>
       )}
       <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
         <Button size="sm" onClick={onCancel}>Cancel·lar</Button>
-        <Button size="sm" variant="primary" disabled={!can} onClick={() => onSave({ name, enemies, scene, removeAfter, autoShow })}>Capturar</Button>
+        <Button size="sm" variant="primary" disabled={!can} onClick={() => onSave({ name, enemies, scene, removeAfter, autoShow })}>Desar</Button>
       </div>
     </div>
   );
@@ -91,21 +91,21 @@ export function ModuleCapsules({ moduleId, story }: { moduleId: string; story: S
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span style={{ ...label, flex: 1 }}>Càpsules</span>
+        <span style={{ ...label, flex: 1 }}>Moments desats</span>
         {!info && (
           <Button size="sm" onClick={() => setInfo(story.captureInfo())}
-            title="Desa el que hi ha ara (enemics col·locats al mapa i/o l'Escena preparada) per disparar-ho després amb un clic">
-            + Capturar el moment
+            title="Desa els enemics del mapa i la Narració preparada">
+            + Desar aquest moment
           </Button>
         )}
       </div>
       {info && (
-        <CaptureForm info={info} defaultName={`Càpsula ${mine.length + 1}`} onCancel={() => setInfo(null)}
+        <CaptureForm info={info} defaultName={`Moment ${mine.length + 1}`} onCancel={() => setInfo(null)}
           onSave={o => { void story.capture(moduleId, o).then(id => { if (id) setInfo(null); }); }} />
       )}
       {!info && mine.length === 0 && (
         <span style={{ fontSize: FS.xs, color: C.dim, lineHeight: 1.45 }}>
-          Col·loca enemics al mapa o prepara l&apos;Escena (imatges i text) i prem «Capturar el moment». Després, un clic a «Disparar» ho torna a posar tal qual.
+          Col·loca enemics o prepara la Narració i desa el moment: ▶ el torna a posar.
         </span>
       )}
       {mine.map(m => (
@@ -126,12 +126,12 @@ export function ModuleCapsules({ moduleId, story }: { moduleId: string; story: S
           {confirmDel === m.id ? (
             <Button size="sm" variant="danger" onClick={() => { void deleteCapsule(m.id); setConfirmDel(null); }} onBlur={() => setConfirmDel(null)} autoFocus>Eliminar</Button>
           ) : (
-            <button onClick={() => setConfirmDel(m.id)} aria-label={`Eliminar ${m.name}`} title="Eliminar la càpsula" style={iconBtn}>
+            <button onClick={() => setConfirmDel(m.id)} aria-label={`Eliminar ${m.name}`} title="Eliminar el moment" style={iconBtn}>
               <X size={12} />
             </button>
           )}
           <Button size="sm" variant="primary" onClick={() => void story.fireCapsule(m.id)} title="Torna a posar els enemics on eren i carrega (o mostra) l'Escena">
-            <PlayIcon size={11} /> Disparar
+            <PlayIcon size={11} /> Reproduir
           </Button>
         </div>
       ))}
