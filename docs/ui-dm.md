@@ -37,6 +37,8 @@
 - **Camps de text a 16 px al dit** (regla global): amb menys, l'iPhone fa zoom a tota la pàgina en tocar-los.
 - **Finestres**: `Dialog` és un full inferior a tota l'amplada al mòbil dret (`ui-dialog`, `ui-dialog-backdrop`, nansa `ui-sheet-grip`); ajagut, centrada i amb tota l'alçada.
 - **`Sheet`** (`ui/Sheet.tsx`): per a panells que a l'escriptori van enganxats a un botó. A l'escriptori pinta `children` tal qual; en compacte, full inferior en un portal (vel opcional amb `modal`, `maxHeight` 60dvh per defecte, Esc, `data-ctxmenu`).
+- **Lliscar (v6.03, `hooks/useSwipe.ts`)**: `useSwipe(axis, { onEnd(delta, velocity), onTap })` (només dit i llapis; la captura del pointer només quan ja és un gest, perquè els botons de dins continuïn rebent el clic) i `useSwipeDismiss(dir, onDismiss, { threshold, enabled })` → `{ handlers, style }` (el panell segueix el dit cap a `dir`). Fulls inferiors `'down'`, menús que baixen de la barra `'up'`, calaix `'left'`. Ja ho fan servir: `Dialog` (capçalera avall = tancar), el calaix lateral de `DMView` (esquerra = tancar; franja de 14 px a la vora esquerra = obrir) i `Sheet`.
+- **`Sheet` amb estats (v6.03)**: `open` (fins a `maxHeight`, 45dvh) i `peek` (nansa + capçalera). Avall = plegar (ja plegat, `onClose` si n'hi ha); amunt o toc a la nansa = obrir; amb `modal={false}`, tocar el mapa el plega sense robar-li el toc (no compten els botons, inputs, menús ni finestres). Controlable amb `state`/`onStateChange`; `header` hi posa una capçalera pròpia (pestanyes) que fa de nansa.
 - **Vora segura**: variables `--safe-top/right/bottom/left`, utilitats `.safe-pad-bottom` i `.safe-pad-x`; `.dm-root` ja porta el padding de les vores (osca ajagut, barra d'inici).
 
 ## Lateral plegable (`sidebarOpen` a `DMView` + botó a `TopBar`)

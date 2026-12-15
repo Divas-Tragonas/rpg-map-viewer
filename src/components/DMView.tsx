@@ -75,6 +75,7 @@ import { PixelMapPanel } from '@/components/dm/PixelMapPanel';
 import { useSpritePack } from '@/hooks/useSpritePack';
 import { ensurePack } from '@/lib/sprites/pack';
 import { useCompactLayout } from '@/hooks/useCompact';
+import { useSwipe, useSwipeDismiss } from '@/hooks/useSwipe';
 import { useCanvasPointer } from '@/hooks/useCanvasPointer';
 import { relayBoards, openBoard } from '@/lib/relay';
 import { addEnemyNumbered } from '@/lib/enemy-naming';
@@ -188,6 +189,9 @@ export function DMView() {
   const compact = useCompactLayout();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const sideOpen = compact ? drawerOpen : sidebarOpen;
+  // Mòbil: lliscar el calaix cap a l'esquerra el tanca; lliscar des de la vora esquerra l'obre.
+  const drawerSwipe = useSwipeDismiss('left', () => setDrawerOpen(false), { enabled: compact && drawerOpen });
+  const edgeSwipe = useSwipe('x', { onEnd: (d, v) => { if (d > 40 || (d > 16 && v > 0.4)) setDrawerOpen(true); } });
   const toggleSide = useCallback(() => { if (compact) setDrawerOpen(v => !v); else setSidebarOpen(!sidebarOpen); }, [compact, sidebarOpen, setSidebarOpen]);
   // Preparar (construir el mapa) o Jugar (a la taula): decideix quines eines i pestanyes
   // surten. El ref (`R.rDmMode`, més avall) és perquè el wrapper de setDrawTool i el render el
@@ -1826,10 +1830,15 @@ export function DMView() {
       {compact && sideOpen && (
         <div onClick={() => setDrawerOpen(false)} style={{ position: 'absolute', inset: 0, zIndex: 29, background: 'rgba(0,0,0,0.45)' }} />
       )}
-      <div style={compact ? {
+      {compact && !sideOpen && (
+        <div {...edgeSwipe.handlers} aria-hidden style={{ position: 'absolute', top: 56, left: 0, bottom: 90, width: 14, zIndex: 28, touchAction: 'none' }} />
+      )}
+      <div {...(compact ? drawerSwipe.handlers : {})} style={compact ? {
+        touchAction: 'pan-y',
         position: 'absolute', top: 0, left: 0, bottom: 0, zIndex: 30, width: 'min(310px, 88vw)', background: C.bg,
         borderRight: `1px solid ${C.border}`, boxShadow: sideOpen ? SHADOW.menu : 'none', overflow: 'hidden',
         transform: sideOpen ? 'none' : 'translateX(-105%)', transition: 'transform .22s ease',
+        ...drawerSwipe.style,
         paddingLeft: 'env(safe-area-inset-left)', paddingBottom: 'env(safe-area-inset-bottom)',
       } : { width: sidebarOpen ? SIDEBAR_W : 0, flexShrink: 0, overflow: 'hidden', borderRight: sidebarOpen ? `1px solid ${C.border}` : 'none', transition: 'width .2s ease' }}>
       <div inert={!sideOpen} style={{ width: compact ? '100%' : SIDEBAR_W, height: '100%', display: 'flex', flexDirection: 'column' }}>

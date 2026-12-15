@@ -100,7 +100,7 @@ input[type=color] { cursor: pointer; }
   .ui-btn[data-size="md"], .ui-btn[data-size="lg"] { min-height: var(--touch-min); }
   .ui-icon-btn { min-width: 36px; min-height: 36px; }
   /* Files de menú (`ui/MenuItem.tsx`), capçaleres plegables (`ui/SidebarSection.tsx`). */
-  .ui-menu-item { min-height: var(--touch-comfy); }
+  .ui-menu-item { min-height: var(--touch-min); }
   .ui-section-head { min-height: var(--touch-min); }
   .ui-section-btn { min-height: 30px; min-width: 30px; }
   /* Tancar (✕) de les finestres. */
@@ -171,4 +171,12 @@ input[type=color] { cursor: pointer; }
   .live-indicator { left: 8px !important; max-width: calc(100% - 150px) !important; min-width: 0 !important; flex-wrap: wrap; row-gap: 4px !important; }
   .live-indicator .live-wide { display: none; }
   .live-indicator > div { flex: 1 1 170px; }
+}
+
+/* Mòbil més compacte (v6.03): capçaleres de finestra i de full més baixes, nansa més justa. La
+   pantalla és per provar mecàniques i revisar: cada píxel d'alçada és mapa que es veu. */
+@media (max-width: 760px), (max-height: 500px) {
+  .ui-dialog-head { padding: 4px 6px 6px 14px !important; }
+  .ui-dialog-title { font-size: 16px !important; }
+  .ui-sheet-grip { margin-top: 6px; }
 }

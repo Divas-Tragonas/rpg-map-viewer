@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.03 — Lliscar per amagar menús al mòbil
+- Calaix lateral: lliscar-lo cap a l'esquerra el tanca i lliscar des de la vora esquerra de la pantalla l'obre
+- Finestres: lliscar la capçalera avall les tanca
+- Full inferior comú (`Sheet`) amb dos estats: obert (45 % de la pantalla) i plegat (només la nansa i la capçalera). Lliscar avall el plega, amunt o un toc l'obre, i tocar el mapa el plega. Es pot controlar des de fora i portar una capçalera pròpia (pestanyes)
+- Gestos comuns per a qualsevol panell: `useSwipe` i `useSwipeDismiss` (`hooks/useSwipe.ts`)
+- Capçaleres de finestra més baixes i files de menú a 40 px al mòbil
+
 ### v6.02 — Paleta de Construir més petita i amb lliscament al mòbil
 - Paleta de Construir al mòbil: llisca la fila de dalt avall per plegar-la i amunt per obrir-la; tocar el mapa també la plega
 - La cerca és una lupa a la fila de pestanyes, i «Terreny difícil» i «Paret invisible» van al final d'aquesta fila: dues files menys
