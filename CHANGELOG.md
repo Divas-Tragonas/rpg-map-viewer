@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.94 — Tracker de figuretes amb menys text
+- Cada pas de l'assistent (Connexió, Càmera, Tauler, Figuretes, Jugar) passa d'un paràgraf a una línia curta. Els avisos per fer coses al DM només surten quan falta alguna cosa
+- L'explicació de «Gravar» passa a la pista del botó
+
 ### v5.93 — «Afegir el grup» a partir de les fitxes
 - El botó «Grup» (i «Afegir el grup» de Primers passos i Ctrl+K) posa un token per cada fitxa de personatge que encara no és al mapa, ja lligat a la fitxa, amb la seva vida i velocitat. Sense fitxes, el grup de sempre
 - La figureta i el retrat que es trien per a un jugador es desen a la seva fitxa (`sheet.look`) i la propera partida ja surten així. Cap canvi a la API

@@ -303,6 +303,8 @@
 Objectiu: les figuretes reals que els jugadors mouen damunt d'un monitor fet servir de tauler mouen els tokens de
 jugador de l'app. Fet: detecció (v5.35), moviment dels tokens (v5.36), mode tauler i moviments pendents al DM (v5.37).
 
+- **Textos de l'assistent (v5.94)**: cada pas porta com a molt una línia curta (`trk-help`); les instruccions per al DM només surten quan falta la cosa (pantalla de figures, Tauler de figuretes). L'explicació de «Gravar» és al `title` del botó. No hi tornar a posar paràgrafs.
+
 - **Muntatge**: monitor LCD horitzontal (el tauler; ara un BenQ de 24" estirat a la taula, que la càmera veu girat
   180°), amb `/player?tauler=1` a pantalla completa; càmera zenital (ara una webcam USB Trust a 1080p). ⚠️ **No hi ha
   cap filtre davant de la càmera i no n'hi haurà mai** (la idea original era un polaritzador que fes negre l'LCD): la

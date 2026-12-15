@@ -1482,7 +1482,7 @@ export function TrackerView() {
           </>
         ) : (
           <Button size="sm" variant="secondary" disabled={!running || !!recBusy} onClick={() => void toggleRec()}
-            title="Gravar la càmera per analitzar-ho després">{recBusy || '● Gravar'}</Button>
+            title="Desa el vídeo de la càmera i el que fa el programa (al PC, o en aquest aparell). «⚑ Ha fallat ara» marca una errada per trobar-la després">{recBusy || '● Gravar'}</Button>
         )}
       </header>
 
@@ -1581,12 +1581,9 @@ export function TrackerView() {
                   {dot(scrNow, 'Pantalla de figures oberta', 'Falta la pantalla de figures')}
                 </>
               )}
-              <ol className="trk-help">
-                <li>Al PC: obre el DM i, des del menú <b>Pantalles</b>, «Obrir la pantalla de figures». Posa-la a pantalla completa al monitor del tauler.</li>
-                <li>Encén el <b>Tauler de figuretes</b> (menú Pantalles del DM): així el pan i el zoom del DM no mouen el tauler.</li>
-                {!remote && <li>Per fer servir un mòbil de càmera: arrenca el PC amb <code>npm run dev:iphone</code> i obre al mòbil {lan.length ? lan.map(ip => <code key={ip}> https://{ip}:3443/tracker</code>) : <code>https://[IP del PC]:3443/tracker</code>}.</li>}
-              </ol>
-              {connected && !boardOn && <div style={{ color: C.warn, fontSize: FS.xs }}>El Tauler de figuretes és apagat: cada pan o zoom del DM obligarà a recol·locar les figuretes.</div>}
+              {!scrNow && <div className="trk-help">Al DM: <b>Pantalles › Obrir la pantalla de figures</b>, a pantalla completa al monitor del tauler.</div>}
+              {connected && !boardOn && <div style={{ color: C.warn, fontSize: FS.xs }}>Al DM: <b>Pantalles › Tauler de figuretes</b>, perquè el pan i el zoom no moguin el tauler.</div>}
+              {!remote && <div className="trk-help" title="Arrenca el PC amb npm run dev:iphone">Mòbil de càmera: {lan.length ? lan.map(ip => <code key={ip}> https://{ip}:3443/tracker</code>) : <code>https://[IP del PC]:3443/tracker</code>}</div>}
               {connOk && <Button variant="primary" onClick={() => setStepSel('cam')}>Següent</Button>}
             </Panel>
           )}
@@ -1596,7 +1593,7 @@ export function TrackerView() {
               {!secure && (
                 <Notice color={C.warn}>Aquesta pàgina no és segura i el navegador no deixarà obrir la càmera. Al mòbil, fes servir l&apos;adreça <code>https://…:3443/tracker</code> (<code>npm run dev:iphone</code> al PC).</Notice>
               )}
-              <div className="trk-help">Posa la càmera en un suport fix, mirant el monitor sencer des de dalt. Al mòbil, endollat al carregador: la pantalla no s&apos;apagarà.</div>
+              <div className="trk-help">Càmera fixa, des de dalt, veient tot el monitor.</div>
               <select value={settings.deviceId} onChange={e => setSettings(p => ({ ...p, deviceId: e.target.value }))} onFocus={refreshDevices} style={inputStyle}>
                 <option value="">Càmera del darrere / per defecte</option>
                 {devices.map((d, i) => <option key={d.deviceId || i} value={d.deviceId}>{d.label || `Càmera ${i + 1}`}</option>)}
@@ -1605,7 +1602,6 @@ export function TrackerView() {
                 <Button variant="primary" onClick={start}>{running ? 'Reiniciar la càmera' : 'Engegar la càmera'}</Button>
                 {running && <Button onClick={stop}>Aturar</Button>}
               </div>
-              {running && <div className="trk-help">Mira que al vídeo es vegi tot el monitor, sense reflexos forts. Si es veu bé, «Següent».</div>}
               {running && <Button variant="primary" onClick={() => setStepSel('board')}>Següent</Button>}
             </Panel>
           )}
@@ -1613,7 +1609,7 @@ export function TrackerView() {
           {step === 'board' && (
             <Panel title="3 · Tauler">
               {(!running || !scrNow) && <div style={{ color: C.warn, fontSize: FS.sm }}>Cal {[!running && 'la càmera engegada', !scrNow && 'la pantalla de figures oberta'].filter(Boolean).join(' i ')}.</div>}
-              <div className="trk-help">Treu les figuretes i les mans del tauler i prem el botó. La pantalla de figures es posarà negra, blanca i amb un quadrat a les cantonades uns segons: així es troba el monitor sol.</div>
+              <div className="trk-help">Tauler buit: sense figuretes ni mans.</div>
               <Button variant="primary" disabled={!running || !scrNow || prep.busy} onClick={() => void prepareBoard()}>
                 {prep.busy ? 'Preparant…' : boardOk ? 'Tornar a preparar el tauler' : 'Preparar el tauler'}
               </Button>
@@ -1626,7 +1622,7 @@ export function TrackerView() {
                     <Button variant="tint" color={C.accent} active={adjust} onClick={() => setAdjust(a => !a)}>{adjust ? 'Fet' : 'Ajustar les cantonades'}</Button>
                     <Button variant="ghost" onClick={() => { settledRef.current = []; setSettings(p => ({ ...p, orient: ((p.orient ?? 0) + 1) % 8 })); }} title="Si la línia «DALT» no és el costat de dalt del monitor">Girar</Button>
                   </div>
-                  {adjust && <div className="trk-help">Arrossega cada cantonada (els punts numerats) fins a la del monitor. El punt va a mitja velocitat del dit, i la lupa ensenya on és.</div>}
+                  {adjust && <div className="trk-help">Arrossega els punts numerats a les cantonades del monitor.</div>}
                 </>
               )}
             </Panel>
@@ -1639,12 +1635,7 @@ export function TrackerView() {
                 <Seg value={settings.detectMode} options={[['color', 'De colors'], ['shape', 'Fitxes']]}
                   onChange={v => { trackerRef.current = new FigureTracker(); prevTracksRef.current = []; settledRef.current = []; adaptRef.current = []; ownAreaRef.current = []; touchedRef.current = []; anchorArmRef.current = []; liftedRef.current = []; extraEmaRef.current = []; looksRef.current = { pw: 0, who: [], looks: [] }; setFigMsg(null); setAutoMsg(null); setSettings(p => ({ ...p, detectMode: v })); }} />
               </Row>
-              <div className="trk-help">
-                {settings.detectMode === 'color'
-                  ? 'Cada figureta amb una base d’un color diferent. '
-                  : 'Fitxes de paper o bases sense color: qualsevol cosa nova de la mida d’una base. '}
-                Posa cada figureta <b>a sobre de la rodona del seu personatge</b> a la pantalla de figures i prem «Ja hi són».
-              </div>
+              <div className="trk-help">Cada figureta sobre la rodona del seu personatge.</div>
               <Button variant="primary" disabled={!boardOk || !connected || !running} onClick={assignFigures}>Ja hi són</Button>
               {figMsg && <Notice color={figMsg.ok ? C.ok : C.warn}>{figMsg.text}</Notice>}
               {autoMsg && !autoMsg.ok && <Notice color={C.warn}>{autoMsg.text}</Notice>}
@@ -1671,14 +1662,6 @@ export function TrackerView() {
                 <Button size="sm" disabled={!boardOk || !connected || recol} onClick={() => { camAtSyncRef.current = null; setRecol(true); }}
                   title="Cada figureta a sobre de la seva rodona">Recol·locar</Button>
                 <Button size="sm" disabled={!boardOk || !connected || !scrNow} onClick={syncAll} title="Mou cada token a on hi ha ara la seva figureta">Posar els tokens on són les figuretes</Button>
-              </div>
-              <div className="trk-help">
-                Quan una figureta queda quieta en una altra casella, el seu token s&apos;hi mou; el DM ho valida com un arrossegament (en combat, només el del torn).
-                Si el DM mou el tauler, la pantalla de figures diu on posar cada figureta.
-              </div>
-              <div className="trk-help">
-                <b>Gravar</b> (a dalt) desa el vídeo de la càmera i tot el que fa el programa: al PC si el tracker s&apos;ha obert des del PC, si no en aquest aparell
-                (en acabar, «Enviar o desar»). Si veus una errada, prem «⚑ Ha fallat ara»: queda marcada per trobar-la després.
               </div>
               {devRecs.length > 0 && !rec.on && (
                 <div className="trk-list">
