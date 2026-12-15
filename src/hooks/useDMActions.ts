@@ -11,6 +11,7 @@ import { removeFromTurn } from '@/lib/turn';
 import { nextHpHit } from '@/lib/sprites/hitfx';
 import { bgFingerprint } from '@/lib/autosave';
 import { DEFAULT_PARTY, DEFAULT_SPEED_FT, DEFAULT_PLAYER_SPRITE, ENEMY_IMAGES, partySprite, radiusFromFeet } from '@/constants';
+import type { PartyMember } from '@/lib/characters';
 import { findTemplate, type EnemyTemplate } from '@/lib/bestiary';
 import type { PosMap, LibEnemy, Wall, Room, Door, Point, CamRect, Notify, Player, StrokeData, LightSource } from '@/types';
 import { viewRect, clampCamToMap, mediaSize } from '@/lib/camera';
@@ -975,10 +976,11 @@ export function useDMActions(R: DMRefs, S: Setters) {
     rPlayers.current = updated; S.setPlayers(updated); _broadcastState({});
   }, [_broadcastState]);
 
-  const loadParty = useCallback(() => {
+  /** `members`: el grup tret de les fitxes (`partyFromCharacters`); sense, el grup per defecte. */
+  const loadParty = useCallback((members?: PartyMember[]) => {
     // Només els que encara no hi són (per nom): prémer-lo dos cops ja no duplica el grup.
     const have = new Set(rPlayers.current.map(pl => pl.name.trim().toLowerCase()));
-    const party = DEFAULT_PARTY.filter(def => !have.has(def.name.trim().toLowerCase()));
+    const party = (members ?? DEFAULT_PARTY as PartyMember[]).filter(def => !have.has(def.name.trim().toLowerCase()));
     if (!party.length) return;
     const plR = rGridAutoSize.current ? Math.round(rGridSize.current * 0.45) : 22;
     const spacing = plR * 2 + 12;
@@ -991,6 +993,7 @@ export function useDMActions(R: DMRefs, S: Setters) {
       id: now + i, name: def.name, color: def.color,
       x: mw / 2 - totalW / 2 + i * spacing - plR, y: mh / 2 - plR,
       visible: true, hp: def.hpMax, hpMax: def.hpMax, speed: def.speed ?? DEFAULT_SPEED_FT, sprite: def.sprite,
+      ...(def.portrait ? { portrait: def.portrait } : {}), ...(def.characterId ? { characterId: def.characterId } : {}),
     }));
     const ns = [...rPlayers.current, ...newPlayers];
     rPlayers.current = ns; S.setPlayers(ns);

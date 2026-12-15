@@ -342,6 +342,43 @@ export function characterFor(p: Pick<Player, 'name' | 'characterId'>, chars: rea
   return chars.find(c => firstName(c.name) === fn) ?? null;
 }
 
+/** Aspecte del token desat a la fitxa (`sheet.look`, opac per a la API): color, figureta i retrat. */
+export type TokenLook = { color?: string; sprite?: string; portrait?: string };
+export function lookOf(c: Pick<ApiCharacter, 'sheet'>): TokenLook {
+  const l = (c.sheet ?? {}).look;
+  return l && typeof l === 'object' ? l as TokenLook : {};
+}
+
+/** Un membre del grup a punt de posar al mapa (veure `loadParty`). */
+export type PartyMember = {
+  name: string; color: string; hpMax: number; speed?: number; sprite?: string;
+  portrait?: string; characterId?: string;
+};
+
+/**
+ * «Afegir el grup» a partir de les fitxes (v5.93): un token per cada fitxa que encara no té
+ * jugador al mapa, amb la vida, la velocitat i l'aspecte de la fitxa. El que la fitxa no diu (color,
+ * figureta) surt del grup per defecte amb el mateix primer nom o d'una paleta. Sense fitxes, el
+ * grup per defecte (`fallback`).
+ */
+export function partyFromCharacters(
+  chars: readonly ApiCharacter[], players: readonly Pick<Player, 'name' | 'characterId'>[],
+  fallback: readonly PartyMember[], palette: readonly string[],
+): PartyMember[] {
+  if (!chars.length) return [...fallback];
+  const linked = new Set(players.flatMap(p => characterFor(p, chars)?.id ?? []));
+  return chars.filter(c => !linked.has(c.id)).map((c, i) => {
+    const def = fallback.find(d => firstName(d.name) === firstName(c.name));
+    const look = lookOf(c);
+    return {
+      name: def?.name ?? c.name, characterId: c.id,
+      color: look.color ?? def?.color ?? palette[i % palette.length],
+      hpMax: c.hpMax || def?.hpMax || 10, speed: c.speed || def?.speed,
+      sprite: look.sprite ?? def?.sprite, portrait: look.portrait || undefined,
+    };
+  });
+}
+
 /** La fitxa d'una llista amb el mateix nom (sense accents ni majúscules): per no importar-la dues vegades. */
 export function sameCharacter(a: string, b: string): boolean {
   return norm(a) === norm(b);

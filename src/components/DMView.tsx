@@ -1,6 +1,6 @@
 'use client';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { CONDITIONS_BY_ID, SPELL_BY_TYPE, C, FS, RADIUS, BC_CHANNEL, WAND_CURSOR, AREA_SPELL_DATA, spellRangeFt, tint, SHADOW } from '@/constants';
+import { CONDITIONS_BY_ID, SPELL_BY_TYPE, C, FS, RADIUS, BC_CHANNEL, WAND_CURSOR, AREA_SPELL_DATA, spellRangeFt, tint, SHADOW, DEFAULT_PARTY, PARTY_PALETTE } from '@/constants';
 import { Button } from '@/components/ui/Button';
 import { modeForTool, type DMMode } from '@/lib/dm-mode';
 import { peekUndo } from '@/lib/undo';
@@ -90,7 +90,7 @@ import { useCharacters } from '@/hooks/useCharacters';
 import { XpAwardDialog, type XpAward } from '@/components/dm/XpAwardDialog';
 import { GroupNamePopup } from '@/components/dm/GroupNamePopup';
 import { SheetPanel } from '@/components/dm/SheetPanel';
-import { buildSheetShow, characterFor, adjustAmmo, STATS_PART, sheetOf, abilityMod, sheetSave, spellcastingOf, darkvisionForRace } from '@/lib/characters';
+import { buildSheetShow, characterFor, lookOf, partyFromCharacters, adjustAmmo, STATS_PART, sheetOf, abilityMod, sheetSave, spellcastingOf, darkvisionForRace } from '@/lib/characters';
 import { enemyDefenses, damageLabel } from '@/lib/rules/damage';
 import { monsterForEnemy, rememberDbEnemies } from '@/lib/db-enemies';
 import { monsterSave } from '@/lib/monsters';
@@ -415,6 +415,8 @@ export function DMView() {
     redetectRooms, setRoomDark, toggleRoomReveal, renameRoom, deleteRoom, finishWallChain,
     addDoor, removeDoor, toggleDoor, startDoorPlacement,
   } = useDMActions(R, S);
+  /** Per a la demo (es defineix més avall, quan ja hi ha les fitxes). */
+  const addPartyRef = useRef<() => void>(() => {});
   useEffect(() => { redetectRef.current = redetectRooms; }, [redetectRooms]);
 
 
@@ -1306,8 +1308,8 @@ export function DMView() {
     switchMode('jugar'); dropTileMap();
     await loadDemo();
     // Un moment després: el fons acaba d'entrar i el grup s'ha de centrar al mapa nou.
-    setTimeout(() => { if (!R.rPlayers.current.length) loadParty(); }, 400);
-  }, [R, switchMode, loadDemo, dropTileMap, loadParty]);
+    setTimeout(() => { if (!R.rPlayers.current.length) addPartyRef.current(); }, 400);
+  }, [R, switchMode, loadDemo, dropTileMap]);
   const openTileMap = useCallback(async (cols: number, rows: number) => {
     switchMode('preparar');
     await createTileMap(cols, rows);
@@ -1532,6 +1534,21 @@ export function DMView() {
     if (sh && JSON.stringify(sh) !== JSON.stringify(cur)) { R.rSheetShow.current = sh; _broadcastState({}); }
   }, [R, sheetSel, sheetParts, sheetFor, _broadcastState]);
 
+  /** «Afegir el grup» (v5.93): un token per fitxa, amb l'aspecte desat a la fitxa; sense fitxes, el grup per defecte. */
+  const addParty = useCallback(() => {
+    loadParty(partyFromCharacters(chars.characters, R.rPlayers.current, DEFAULT_PARTY, PARTY_PALETTE));
+  }, [loadParty, chars.characters, R]);
+  useEffect(() => { addPartyRef.current = addParty; }, [addParty]);
+  /** Figureta i retrat: es desen també a la fitxa (`sheet.look`), perquè la propera partida surtin iguals. */
+  const setPlayerLookAndSheet = useCallback((id: number, look: { sprite?: string; portrait?: string | undefined }) => {
+    setPlayerLook(id, look);
+    const pl = R.rPlayers.current.find(p => p.id === id);
+    const c = pl ? characterFor(pl, chars.characters) : null;
+    if (!c) return;
+    const next = { ...lookOf(c), color: pl!.color, ...look };
+    if (JSON.stringify(next) !== JSON.stringify(lookOf(c))) void chars.update(c.id, { sheet: { ...(c.sheet ?? {}), look: next } });
+  }, [setPlayerLook, chars, R]);
+
   // Vida màxima de cada jugador = la de la seva fitxa (font de veritat, també sense connexió).
   useEffect(() => {
     const pairs = players.flatMap(p => {
@@ -1677,7 +1694,7 @@ export function DMView() {
     onSetPlayerSpeed: setPlayerSpeed, onSetPlayerVision: setPlayerVision, onSetPlayerDarkvision: setPlayerDarkvision, onSetPlayerCanMove: setPlayerCanMove,
     onAdjustLibHp: adjustLibEnemyHp, onSetLibProps: setLibEnemyProps,
     onSetTokenSize: setTokenSize,
-    pixel, onSetPlayerLook: setPlayerLook,
+    pixel, onSetPlayerLook: setPlayerLookAndSheet,
   };
   // Panell d'accions: en combat, el token del torn (o el triat a mà); fora, el triat o el seleccionat.
   const inCombat = turn.active && mode === 'jugar';
@@ -1736,7 +1753,7 @@ export function DMView() {
       { id: 'tv_sheet', label: 'Mostrar: Fitxa', group: 'TV', extra: 'personatge', run: () => openShowTab('fitxa') },
       { id: 'tv_back', label: 'Treure el que es mostra (tornar al mapa)', group: 'TV', keys: 'B', extra: 'amagar ocultar', run: () => backToMapRef.current() },
       { id: 'tv_phos', label: phosphor ? 'Apagar el Mode Fòsfor' : 'Encendre el Mode Fòsfor', group: 'TV', extra: 'crt retro', run: () => setPhosphor(!phosphor) },
-      { id: 'party', label: 'Afegir el grup', group: 'Jugadors', extra: 'divas jugadors', run: loadParty },
+      { id: 'party', label: 'Afegir el grup', group: 'Jugadors', extra: 'divas jugadors', run: addParty },
       { id: 'story', label: 'Obrir l\'Aventura', group: 'Aventura', extra: 'historia modul escena', run: () => { setStoryTab('modul'); setStoryOpen(true); } },
       { id: 'note', label: 'Nota ràpida al diari', group: 'Aventura', keys: 'N', run: openQuickNote },
       { id: 'journal', label: 'Obrir el diari de la sessió', group: 'Aventura', run: () => { setStoryTab('diari'); setStoryOpen(true); } },
@@ -1840,9 +1857,9 @@ export function DMView() {
                 newPColor={newPColor} setNewPColor={setNewPColor}
                 newPHpMax={newPHpMax} setNewPHpMax={setNewPHpMax}
                 onAdd={() => { addPlayer(newPName, newPColor, newPHpMax); setNewPName(''); }}
-                onAdjustHp={adjustPlayerHp} onLoadParty={loadParty}
+                onAdjustHp={adjustPlayerHp} onLoadParty={addParty}
                 selectedToken={selectedToken} onSelect={selectToken} onMenu={openTokenMenu} defeated={defeated}
-                pixel={pixel} onSetPortrait={(id, url) => setPlayerLook(id, { portrait: url })}
+                pixel={pixel} onSetPortrait={(id, url) => setPlayerLookAndSheet(id, { portrait: url })}
               />
               <SceneEnemiesPanel
                 libEnemies={libEnemies} defeated={defeated} selectedToken={selectedToken}
@@ -2049,7 +2066,7 @@ export function DMView() {
         {/* Primers passos (mapa → jugadors → TV): fins que es fan tots o el DM la tanca. */}
         {bgLoaded && !firstStepsDone && !turn.active && !compact && (
           <FirstSteps hasMap hasPlayers={players.length > 0} hasScreen={hasPlayerScreen}
-            onAddParty={loadParty} onOpenScreen={() => openPlayerWindow()} onClose={() => setFirstStepsDone(true)} />
+            onAddParty={addParty} onOpenScreen={() => openPlayerWindow()} onClose={() => setFirstStepsDone(true)} />
         )}
 
         {/* Fitxer arrossegant-se per sobre: tot el canvas és zona de deixar-lo anar. */}

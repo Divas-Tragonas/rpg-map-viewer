@@ -1,7 +1,7 @@
 import type { Condition, Element, SpellType } from '@/types';
 
 // Versió de l'aplicació que es mostra a les pantalles de DM i jugador.
-export const APP_VERSION = 'v5.92';
+export const APP_VERSION = 'v5.93';
 
 // Estats oficials de D&D 5e, en l'ordre de la làmina de referència.
 // Cada estat porta el seu **color propi** (abans eren gairebé tots vermells/grisos):
@@ -77,6 +77,8 @@ export const DEFAULT_PARTY = [
   { name: 'Espardeny',  color: '#52b86e', hpMax: 21, speed: 30, sprite: 'warrior_green' },      // Verd
   { name: 'Cigarramic', color: '#a366c4', hpMax: 17, speed: 25, sprite: 'halfling_thief~2' }, // Lila
 ];
+/** Colors per als membres del grup que no en tenen (fitxes noves): els del grup i uns quants més. */
+export const PARTY_PALETTE = [...DEFAULT_PARTY.map(p => p.color), '#e08a3c', '#3cbcb4', '#d45fa0', '#8a9a5b'];
 /**
  * Figureta que tenia cada membre de la colla abans de la v4.95. Una partida desada que encara
  * porta aquesta figureta passa a la nova en carregar-se (`partySprite`); si el DM n'havia triat

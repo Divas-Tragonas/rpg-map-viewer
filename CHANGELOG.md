@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v5.93 — «Afegir el grup» a partir de les fitxes
+- El botó «Grup» (i «Afegir el grup» de Primers passos i Ctrl+K) posa un token per cada fitxa de personatge que encara no és al mapa, ja lligat a la fitxa, amb la seva vida i velocitat. Sense fitxes, el grup de sempre
+- La figureta i el retrat que es trien per a un jugador es desen a la seva fitxa (`sheet.look`) i la propera partida ja surten així. Cap canvi a la API
+
 ### v5.92 — Construir, una sola eina al mapa de caselles
 - Amb un mapa de caselles, la barra de Preparar queda en Selecció · **Construir** · Llums · Graella: les parets de segment («Paret invisible») i el terreny difícil són a baix de la paleta. Les tecles 5 i 8 continuen funcionant
 - «Caselles» passa a dir-se «Construir» a tot arreu (barra, lateral, dreceres, Ctrl+K)
