@@ -1328,17 +1328,25 @@ export function useDMActions(R: DMRefs, S: Setters) {
     return c0;
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const addLibEnemy = useCallback((tmpl: EnemyTemplate) => {
+  /**
+   * Punt del mapa on va una criatura nova: on s'ha deixat anar (`at`, coordenades de pantalla,
+   * arrossegant-la des de la Biblioteca, v5.84) o el centre de la vista.
+   */
+  const _dropPoint = useCallback((at?: { x: number; y: number }): { x: number; y: number } => {
     const canvas = R.canvasRef.current;
-    let cx = 480, cy = 360;
-    if (canvas) {
-      const W = canvas.clientWidth, H = canvas.clientHeight;
-      const mw = rMapSize.current?.width || 960; const mh = rMapSize.current?.height || 720;
-      const sc2 = Math.min(W / mw, H / mh) * rZoom.current;
-      const pan = rPanOffset.current;
-      const ox2 = (W - mw * sc2) / 2 + pan.x; const oy2 = (H - mh * sc2) / 2 + pan.y;
-      cx = (W / 2 - ox2) / sc2; cy = (H / 2 - oy2) / sc2;
-    }
+    if (!canvas) return { x: 480, y: 360 };
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    const mw = rMapSize.current?.width || 960; const mh = rMapSize.current?.height || 720;
+    const sc2 = Math.min(W / mw, H / mh) * rZoom.current;
+    const pan = rPanOffset.current;
+    const ox2 = (W - mw * sc2) / 2 + pan.x; const oy2 = (H - mh * sc2) / 2 + pan.y;
+    const r = canvas.getBoundingClientRect();
+    const sx = at ? at.x - r.left : W / 2, sy = at ? at.y - r.top : H / 2;
+    return { x: (sx - ox2) / sc2, y: (sy - oy2) / sc2 };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const addLibEnemy = useCallback((tmpl: EnemyTemplate, at?: { x: number; y: number }) => {
+    const { x: cx, y: cy } = _dropPoint(at);
     const _imgs = ENEMY_IMAGES[tmpl.id] || [];
     const imageData = _imgs.length > 0 ? _imgs[Math.floor(Math.random() * _imgs.length)] : null;
     const _sm = tmpl.sm || 0.90;
@@ -1351,19 +1359,10 @@ export function useDMActions(R: DMRefs, S: Setters) {
     const np = { ...rPos.current, [`lib_${newEn.id}`]: _freeSpot(cx, cy, _libR) };
     rPos.current = np; S.setPos(np);
     _broadcastState({});
-  }, [_broadcastState, _freeSpot]);
+  }, [_broadcastState, _freeSpot, _dropPoint]);
 
-  const addDbEnemy = useCallback((enemy: ApiEnemy) => {
-    const canvas = R.canvasRef.current;
-    let cx = 480, cy = 360;
-    if (canvas) {
-      const W = canvas.clientWidth, H = canvas.clientHeight;
-      const mw = rMapSize.current?.width || 960; const mh = rMapSize.current?.height || 720;
-      const sc2 = Math.min(W / mw, H / mh) * rZoom.current;
-      const pan = rPanOffset.current;
-      const ox2 = (W - mw * sc2) / 2 + pan.x; const oy2 = (H - mh * sc2) / 2 + pan.y;
-      cx = (W / 2 - ox2) / sc2; cy = (H / 2 - oy2) / sc2;
-    }
+  const addDbEnemy = useCallback((enemy: ApiEnemy, at?: { x: number; y: number }) => {
+    const { x: cx, y: cy } = _dropPoint(at);
     const _sm = enemy.sm || 0.90;
     const _libR = rGridAutoSize.current && rGridSize.current > 0 ? Math.max(8, Math.round(rGridSize.current * _sm / 2)) : enemy.R;
     const newEn: LibEnemy = { id: Date.now(), templateId: enemy.id, name: enemy.name, color: enemy.color, hpMax: enemy.hpMax, hp: enemy.hpMax, R: _libR, visible: true, imageData: enemy.imageData ?? null, xp: enemy.xp ?? 0,
@@ -1374,7 +1373,7 @@ export function useDMActions(R: DMRefs, S: Setters) {
     const np = { ...rPos.current, [`lib_${newEn.id}`]: _freeSpot(cx, cy, _libR) };
     rPos.current = np; S.setPos(np);
     _broadcastState({});
-  }, [_broadcastState, _freeSpot]);
+  }, [_broadcastState, _freeSpot, _dropPoint]);
 
   const adjustLibEnemyHp = useCallback((id: number, delta: number, kind?: import('@/types').HitKind, by?: string) => {
     _recordTokens(`PV de ${_tokName(`lib_${id}`)}`, [`lib_${id}`], `hp:lib_${id}`);

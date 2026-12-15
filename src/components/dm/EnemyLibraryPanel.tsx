@@ -16,18 +16,27 @@ import { ForgeSection } from '@/components/dm/ForgePanel';
 import { useJsonStore } from '@/lib/localStore';
 import { forgeStore, forgedTemplate } from '@/lib/forge-store';
 
+/**
+ * Arrossegar una criatura de la Biblioteca al mapa (v5.84): el botó diu què s'arrossega amb aquest
+ * tipus MIME i deixa aquí com afegir-la; l'escenari de `DMView` la crida amb el punt on es deixa anar.
+ */
+export const CREATURE_MIME = 'application/x-rpg-creature';
+export const creatureDrag: { add: ((at: { x: number; y: number }) => void) | null } = { add: null };
+
 interface Props {
   /** Enemics ja afegits a l'escena: només per mostrar quants n'hi ha de cada plantilla. */
   libEnemies: LibEnemy[];
-  onAddEnemy: (tmpl: EnemyTemplate) => void;
-  onAddDbEnemy: (enemy: ApiEnemy) => void;
+  onAddEnemy: (tmpl: EnemyTemplate, at?: { x: number; y: number }) => void;
+  onAddDbEnemy: (enemy: ApiEnemy, at?: { x: number; y: number }) => void;
   /** App Píxel: figureta a les plantilles i el bestiari sencer del paquet Oryx. */
   pixel?: boolean;
 }
 
-function TemplateButton({ name, color, hpMax, inScene, onClick, thumb, detail, fromDb }: { name: string; color: string; hpMax: number; inScene: number; onClick: () => void; thumb?: string | null; detail?: string; fromDb?: boolean }) {
+function TemplateButton({ name, color, hpMax, inScene, onClick, onDrop, thumb, detail, fromDb }: { name: string; color: string; hpMax: number; inScene: number; onClick: () => void; onDrop: (at: { x: number; y: number }) => void; thumb?: string | null; detail?: string; fromDb?: boolean }) {
   return (
-    <button onClick={onClick} title={`Afegir ${name} a l'escena (${hpMax} de vida${detail ? ` · ${detail}` : ''}${fromDb ? ' · de la base de dades' : ''})`}
+    <button onClick={onClick} draggable
+      onDragStart={e => { e.dataTransfer.setData(CREATURE_MIME, name); e.dataTransfer.effectAllowed = 'copy'; creatureDrag.add = onDrop; }}
+      onDragEnd={() => { creatureDrag.add = null; }} title={`${name} · ${hpMax} de vida${detail ? ` · ${detail}` : ''}${fromDb ? ' · de la base de dades' : ''}\nClic o arrossega-la al mapa`}
       style={{
         display: 'flex', alignItems: 'center', gap: 5, padding: '5px 7px', minWidth: 0,
         // Sempre dues columnes: un nom llarg s'escurça amb «…» (sencer al `title`). Fer-lo ocupar
@@ -123,6 +132,7 @@ export function EnemyLibraryPanel({ libEnemies, onAddEnemy, onAddDbEnemy, pixel 
     <TemplateButton key={db ? `db:${t.id}` : t.id} name={t.name} color={t.color} hpMax={t.hpMax} detail={t.detail}
       inScene={countOf(t.id)} fromDb={!!db}
       onClick={() => (db ? onAddDbEnemy(db) : onAddEnemy(t))}
+      onDrop={at => (db ? onAddDbEnemy(db, at) : onAddEnemy(t, at))}
       thumb={db ? (db.imageData || null) : ((pixel || isKit(t.sprite)) && t.sprite ? creatureThumb(t.sprite) : null)} />
   );
   const templateGroup = (label: string, items: Entry[]) => (

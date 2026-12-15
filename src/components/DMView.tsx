@@ -41,7 +41,7 @@ import { importModules } from '@/lib/modules';
 import { RoomsPanel } from '@/components/dm/RoomsPanel';
 import { PlayersPanel } from '@/components/dm/PlayersPanel';
 import { FloatingToolbar } from '@/components/dm/FloatingToolbar';
-import { EnemyLibraryPanel } from '@/components/dm/EnemyLibraryPanel';
+import { EnemyLibraryPanel, CREATURE_MIME, creatureDrag } from '@/components/dm/EnemyLibraryPanel';
 import { CanvasHUD } from '@/components/dm/CanvasHUD';
 import { NoticeStack } from '@/components/ui/NoticeStack';
 import { SpellMenuOverlay } from '@/components/dm/SpellMenuOverlay';
@@ -1372,7 +1372,10 @@ export function DMView() {
     fileDragDepth.current = Math.max(0, fileDragDepth.current - 1);
     if (fileDragDepth.current === 0) setFileOver(false);
   };
+  // Criatura arrossegada des de la Biblioteca (v5.84): cau on es deixa anar.
+  const isCreatureDrag = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes(CREATURE_MIME);
   const onStageDrop = (e: React.DragEvent) => {
+    if (isCreatureDrag(e)) { e.preventDefault(); creatureDrag.add?.({ x: e.clientX, y: e.clientY }); creatureDrag.add = null; return; }
     if (!isFileDrag(e)) return;
     e.preventDefault();
     fileDragDepth.current = 0; setFileOver(false);
@@ -1883,7 +1886,7 @@ export function DMView() {
       {/* ── Main canvas area ──────────────────────────────────────────────── */}
       <div ref={R.stageRef} style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#000' }}
         onDragEnter={onStageDragEnter} onDragLeave={onStageDragLeave}
-        onDragOver={e => { if (isFileDrag(e)) e.preventDefault(); }} onDrop={onStageDrop}>
+        onDragOver={e => { if (isFileDrag(e)) e.preventDefault(); else if (isCreatureDrag(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }} onDrop={onStageDrop}>
         <NoticeStack notices={notices} onClose={dismissNotice} bottom={bgLoaded && mode === 'jugar' && compact ? (turn.active ? 104 : 80) : 16} />
         <div ref={R.bgTransitionRef} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 1 }} />
         <canvas

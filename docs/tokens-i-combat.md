@@ -146,6 +146,8 @@
 ## Enemics nous sense apilar (v5.75)
 - `addLibEnemy` i `addDbEnemy` posen l'enemic al lloc lliure més proper del centre de la vista (`_freeSpot` a `useDMActions`): amb graella, per caselles en anells (i al centre de la casella si s'imanta); sense, en anells de 2R. Compta jugadors (cantonada + R) i enemics (centre). Abans tots queien al mateix punt, damunt dels jugadors.
 
+- **Arrossegar al mapa** (v5.84): cada plantilla de la Biblioteca és `draggable`. En començar a arrossegar deixa a `creatureDrag.add` (a `EnemyLibraryPanel`) com afegir-la, amb el tipus `CREATURE_MIME`; l'escenari de `DMView` l'accepta a `onDragOver`/`onStageDrop` i la crida amb el punt de pantalla. `addLibEnemy`/`addDbEnemy` reben `at` opcional i `_dropPoint` el passa a coordenades del mapa; després `_freeSpot` l'enganxa a la casella lliure més propera.
+
 ## Danys de diversos tipus i guia de tirada (`lib/characters.ts` + `lib/rules/roll-guide.ts` + `RollGuide`, v5.43)
 - **Model**: `SheetAttack.extra` (danys que s'hi sumen sempre: el verí de la mossegada del drac verd) i `SheetAttack.riders` (opcionals que el DM marca: Atac furtiu, Cop diví). Cada un és un `DamageRoll { dice, type?, label? }`; un opcional sense tipus = el de l'arma. `damageRollsOf(a)` = principal + extres; `rollsText`, `critDice` (dobla els daus, no el modificador).
 - **D'on surten**: bestiari de l'app (`monsters.ts`, els 14 atacs que portaven «(+2d6 verí)» al nom ja tenen `extra`); fitxes (`parseAttacks` llegeix «1d6+2 contundent + 1d6 foc» i converteix una línia «**Atac furtiu:** +1d6…» en un opcional de tots els atacs; l'editor del back office té els camps «Dany extra» i «Dany opcional», que es llegeixen amb `parseRolls` en sortir del camp).
