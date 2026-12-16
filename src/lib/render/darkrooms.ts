@@ -179,17 +179,10 @@ function accumulateExplored(
       ectx.closePath();
       anyRoom = true;
     }
-    // Parets que aquesta llum veu (`carveFog`): queden a la memòria, només el tros vist.
+    // Parets que aquesta llum veu (`carveFog`): queden a la memòria senceres (v6.15).
     const fl = fog?.lit.get(li.key);
     if (fl && fog) {
-      if (fl.ext) {
-        ectx.save();
-        ectx.clip(fog.area);
-        ectx.beginPath(); ectx.arc(li.x, li.y, li.r, 0, Math.PI * 2); ectx.clip();
-        ectx.fill(fl.ext);
-        ectx.restore();
-      }
-      if (fl.deep) ectx.fill(fl.deep);
+      if (fl.full) ectx.fill(fl.full);
       ectx.beginPath();   // el `fill(Path2D)` no toca el camí actual, però el deixem net igualment
       for (const rm of darkRooms) {
         const b = rm.bbox;
@@ -707,11 +700,7 @@ interface FogCell {
   /** Casella de paret fonda (sense terra al voltant): fa el que faci la casella `parent` (índex a `cells`). */
   parent: number;
 }
-interface FogStatic {
-  solid: NonNullable<TileLive['solid']>; rooms: Room[]; cells: FogCell[];
-  /** Caselles senceres (també la meitat de la cara): on una paret es pot destapar a mitges (`carveFog`). */
-  area: Path2D;
-}
+interface FogStatic { solid: NonNullable<TileLive['solid']>; rooms: Room[]; cells: FogCell[] }
 let _fogStatic: FogStatic | null = null;
 /** Profunditat (caselles) fins on es tapen les parets gruixudes, des de la casella que toca terra. */
 const FOG_DEPTH = 3;
@@ -723,6 +712,8 @@ function fogStatic(solid: NonNullable<TileLive['solid']>, rooms: Room[], voids?:
   // o hi sortirien taques negres al voltant de les parets que es tapen. Només es tapen les parets.
   const V = (i: number) => !!voids && voids.length === cols * rows && voids.charCodeAt(i) === 49;
   const S = (c: number, r: number) => c < 0 || r < 0 || c >= cols || r >= rows || str.charCodeAt(r * cols + c) === 49;
+  // Fora del mapa o casella buida (sense res pintat): l'exterior de l'edifici quan no s'hi pinta res.
+  const OUT = (c: number, r: number) => c < 0 || r < 0 || c >= cols || r >= rows || V(r * cols + c);
   const q = TILE / 4, K = [0.25, 0.5, 0.75];
   const ALWAYS = -2;
   const idx = new Int32Array(cols * rows).fill(-1);
@@ -732,6 +723,15 @@ function fogStatic(solid: NonNullable<TileLive['solid']>, rooms: Room[], voids?:
   const always = new Uint8Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     if (!S(c, r) || V(r * cols + c)) continue;
+    // Contorn de l'edifici sobre el buit (v6.15): una paret que toca el buit (o la vora del mapa) per
+    // algun costat o cantonada és la cara de fora de l'edifici i es veu sempre, com la que dona a un
+    // pati pintat. Des de la v5.69 l'exterior es deixa sense pintar i el buit és sòlid: aquestes parets
+    // no tenien cap punt «fora de sala» i quedaven a la foscor, i ja no es veia la mida de l'edifici.
+    {
+      let edge = false;
+      for (let dr = -1; dr <= 1 && !edge; dr++) for (let dc = -1; dc <= 1; dc++) if ((dc || dr) && OUT(c + dc, r + dr)) { edge = true; break; }
+      if (edge) { always[r * cols + c] = 1; continue; }
+    }
     const x = c * TILE, y = r * TILE, pts: number[] = [];
     if (!S(c, r - 1)) for (const k of K) pts.push(x + k * TILE, y - q);
     if (!S(c, r + 1)) for (const k of K) pts.push(x + k * TILE, y + TILE + q);
@@ -803,21 +803,24 @@ function fogStatic(solid: NonNullable<TileLive['solid']>, rooms: Room[], voids?:
     }
     frontier = next;
   }
-  _fogStatic = { solid, rooms, cells, area: new Path2D() };
-  _fogStatic.area = runsPath(fogRuns(_fogStatic, cells.map((_, k) => k), true));
+  _fogStatic = { solid, rooms, cells };
   return _fogStatic;
 }
 
-/** Rectangles de les caselles `ks` (índexs a `st.cells`), units per files: menys rectangles a omplir. */
-function fogRuns(st: FogStatic, ks: number[], whole = false): number[] {
-  const cs = ks.map(k => st.cells[k]).sort((a, b) => a.i - b.i);
+/**
+ * Rectangles de les caselles `ks` (índexs a `st.cells`), units per files: menys rectangles a omplir.
+ * `tall`: caselles que van senceres encara que la meitat de baix sigui la cara d'una sala.
+ */
+function fogRuns(st: FogStatic, ks: number[], tall?: Set<number>): number[] {
+  const H = (k: number) => (tall?.has(k) ? TILE : st.cells[k].h);
+  const cs = [...ks].sort((a, b) => st.cells[a].i - st.cells[b].i);
   const cols = st.solid.cols, out: number[] = [];
   for (let n = 0; n < cs.length;) {
-    const a = cs[n];
+    const a = st.cells[cs[n]], h = H(cs[n]);
     let b = a;
-    while (n + 1 < cs.length && cs[n + 1].i === b.i + 1 && (b.i + 1) % cols !== 0 && (whole || cs[n + 1].h === a.h)) { b = cs[n + 1]; n++; }
+    while (n + 1 < cs.length && st.cells[cs[n + 1]].i === b.i + 1 && (b.i + 1) % cols !== 0 && H(cs[n + 1]) === h) { b = st.cells[cs[n + 1]]; n++; }
     n++;
-    out.push(a.x, a.y, b.x + TILE - a.x, whole ? TILE : a.h);
+    out.push(a.x, a.y, b.x + TILE - a.x, h);
   }
   return out;
 }
@@ -834,29 +837,26 @@ interface FogFrame {
   bbox: { x0: number; y0: number; x1: number; y1: number } | null;
   /** El que cada llum descobreix de les parets (clau = `Light.key`). */
   lit: Map<string, FogLit>;
-  /** `FogStatic.area`: retall de `FogLit.ext`. */
-  area: Path2D;
   /** Canvia quan canvien les caselles descobertes (per a l'esvaïment, `FADE_MS`). */
   ver: number;
 }
 let _fogLitVer = 0;
 let _fogFrameCache: { st: FogStatic; sig: string; groups: FogFrame['groups']; bbox: FogFrame['bbox'] } | null = null;
 /**
- * Parets que veu una llum (v5.67). `ext`: el polígon de visió allargat per dins de la paret on topa
- * (`extendPoly`), que es retalla a les caselles de paret: es destapa NOMÉS el tros de paret que el token
- * veu, no la casella sencera (abans una casella sortia de cop, sencera, quan se'n veia qualsevol racó
- * del terra del davant, i a la porta les parets anaven a trompades). `deep`: les caselles de dins d'una
- * paret gruixuda (`parent`), senceres, quan es veu el terra de davant de la seva casella de vora.
+ * Parets que veu una llum. `full`: les caselles de paret que veu, SENCERES (v6.15). Una casella es veu si
+ * es veu algun punt del terra del davant o algun punt de la casella cau dins del polígon de visió allargat
+ * per dins de la paret (`extendPoly`). Les de dins d'una paret gruixuda (`parent`) van amb la seva
+ * casella de vora. Si la meitat de baix és la cara d'una sala i la llum és a sota, surt també la cara.
+ * ⚠️ La v5.67 destapava només el tros de paret dins del polígon de visió: les parets sortien a trossos i
+ * costava molt veure-les senceres. No tornar-hi.
  */
-interface FogLit { ext: Path2D | null; deep: Path2D | null }
+interface FogLit { full: Path2D | null }
 const _fogLitCache = new Map<string, { st: FogStatic; poly: Point[]; r: number; lit: FogLit }>();
 
 /**
  * El polígon de visió, amb cada vèrtex que topa amb una paret allargat cap enfora (per dins de la paret)
  * fins a una casella si el raig va cap amunt (es veu la cara i el damunt de la paret de dalt) i mitja si
- * va cap avall o de costat (des de dalt només se'n veu el damunt; de costat, el gruix del costat).
- * Els vèrtexs del marc (sense paret, al límit del radi) no es mouen. Continua sent en estrella des de la
- * llum (l'ordre angular no canvia): és un polígon simple.
+ * va cap avall o de costat. Els vèrtexs del marc (sense paret, al límit del radi) no es mouen.
  */
 function extendPoly(li: Light, poly: Point[]): Point[] {
   const out: Point[] = [];
@@ -871,6 +871,8 @@ function extendPoly(li: Light, poly: Point[]): Point[] {
   }
   return out;
 }
+/** Punts de mostra d'una casella (fraccions): centre i quatre punts a un quart de les vores. */
+const CELL_SAMPLES = [0.5, 0.5, 0.25, 0.25, 0.75, 0.25, 0.25, 0.75, 0.75, 0.75];
 
 function prepareFog(fc: FrameContext, rooms: Room[], fills: { room: Room; alpha: number }[], polys: LightPoly[]): FogFrame | null {
   const solid = fc.rTileLive?.current?.solid;
@@ -903,21 +905,28 @@ function prepareFog(fc: FrameContext, rooms: Room[], fills: { room: Room; alpha:
       let ent = _fogLitCache.get(li.key);
       const r = Math.round(li.r);
       if (!ent || ent.st !== st || ent.poly !== poly || ent.r !== r) {
-        const on = new Uint8Array(st.cells.length), deep: number[] = [];
+        const on = new Uint8Array(st.cells.length), ks: number[] = [], tall = new Set<number>();
         const r2 = li.r * li.r;
+        const ext = poly.length >= 3 ? extendPoly(li, poly) : null;
+        const inR = (x: number, y: number) => (x - li.x) ** 2 + (y - li.y) ** 2 <= r2;
         st.cells.forEach((cell, k) => {
-          if (cell.parent >= 0) { if (on[cell.parent]) { on[k] = 1; deep.push(k); } return; }
-          if (cell.x + TILE + TILE < li.x - li.r || cell.x - TILE > li.x + li.r || cell.y + TILE + TILE < li.y - li.r || cell.y - TILE > li.y + li.r) return;
-          for (let n = 0; n < cell.pts.length; n += 2) {
-            const x = cell.pts[n], y = cell.pts[n + 1], dx = x - li.x, dy = y - li.y;
-            if (dx * dx + dy * dy > r2) continue;
-            if (pointInPoly(x, y, poly)) { on[k] = 1; break; }
+          if (cell.parent >= 0) { if (on[cell.parent]) { on[k] = 1; ks.push(k); } return; }
+          if (!ext || cell.x + TILE + TILE < li.x - li.r || cell.x - TILE > li.x + li.r || cell.y + TILE + TILE < li.y - li.r || cell.y - TILE > li.y + li.r) return;
+          // `below`: es veu el terra de sota (la sala de la cara): la casella surt amb la cara.
+          let seen = false, below = false;
+          for (let n = 0; n < cell.pts.length && !below; n += 2) {
+            const x = cell.pts[n], y = cell.pts[n + 1];
+            if (inR(x, y) && pointInPoly(x, y, poly)) { seen = true; if (y > cell.y + TILE) below = true; }
           }
+          for (let n = 0; n < CELL_SAMPLES.length && !seen; n += 2) {
+            const x = cell.x + CELL_SAMPLES[n] * TILE, y = cell.y + CELL_SAMPLES[n + 1] * TILE;
+            if (inR(x, y) && pointInPoly(x, y, ext)) seen = true;
+          }
+          if (!seen) return;
+          on[k] = 1; ks.push(k);
+          if (cell.h < TILE && (below || li.y > cell.y + TILE)) tall.add(k);
         });
-        const ext = new Path2D();
-        extendPoly(li, poly).forEach((p, i) => (i === 0 ? ext.moveTo(p.x, p.y) : ext.lineTo(p.x, p.y)));
-        ext.closePath();
-        ent = { st, poly, r, lit: { ext: poly.length >= 3 ? ext : null, deep: deep.length ? runsPath(fogRuns(st, deep)) : null } };
+        ent = { st, poly, r, lit: { full: ks.length ? runsPath(fogRuns(st, ks, tall)) : null } };
         _fogLitCache.set(li.key, ent);
         _fogLitVer++;
       }
@@ -925,7 +934,7 @@ function prepareFog(fc: FrameContext, rooms: Room[], fills: { room: Room; alpha:
     }
   }
   for (const k of _fogLitCache.keys()) if (!polys.some(p => p.li.key === k)) { _fogLitCache.delete(k); _fogLitVer++; }
-  return { groups: _fogFrameCache.groups, bbox: _fogFrameCache.bbox, lit, area: st.area, ver: _fogLitVer };
+  return { groups: _fogFrameCache.groups, bbox: _fogFrameCache.bbox, lit, ver: _fogLitVer };
 }
 
 /**
@@ -969,8 +978,7 @@ function carveFog(octx: CanvasRenderingContext2D, fog: FogFrame | null, polys: L
   const carve = (c: CanvasRenderingContext2D, li: Light, fl: FogLit, times: number) => {
     c.fillStyle = grad(c, li);
     for (let n = times; n > 0; n--) {
-      if (fl.ext) { c.save(); c.clip(fog.area); c.fill(fl.ext); c.restore(); }
-      if (fl.deep) c.fill(fl.deep);
+      if (fl.full) c.fill(fl.full);
     }
   };
   for (const { li } of ordered) {

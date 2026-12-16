@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.15 — Parets senceres i contorn de l'edifici
+- Pantalla de jugador: una paret es destapa sencera (dalt i cara) en quan se'n veu un tros. Abans (des de la v5.67) només sortia el tros que el token veia i les parets quedaven a trossos
+- Torna el contorn de l'edifici: les parets que donen a fora (al buit sense pintar o a la vora del mapa) es veuen sempre, i així es veu la mida de l'edifici sense veure'n les sales. S'havia perdut en deixar l'exterior sense pintar (v5.69)
+- Cap canvi a la API
+
 ### v6.14 — Els botons del moll de combat no es mouen
 - Al mòbil, la fila de baix del moll de combat (ronda, ordenar, historial, saltar ronda, acabar i «Següent») es queda sempre al mateix lloc: en lliscar amunt o avall només es mou la part de dalt (cua d'avatars i detall)
 - L'alçada mínima també porta aquesta mateixa fila (abans era una altra, amb «Següent» en un altre lloc); a sobre hi ha qui té el torn
