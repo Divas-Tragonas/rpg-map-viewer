@@ -1045,6 +1045,9 @@ interface TileFog {
   /** Casella de paret tapable → índex a `st.cells` (−1: no es tapa mai). */
   fogOf: Int32Array;
   isSolid: Uint8Array;
+  /** Paret amb la cara d'una sala a la meitat de baix (`extendRoomFace`): la casella de terra de sota (−1: cap).
+   *  La cara és de la sala de sota: es tapa, es destapa i es recorda amb ella (v6.19). */
+  faceOf: Int32Array;
   D: Float32Array;                 // foscor de base (la de la sala; ja porta l'animació de revelat)
   Vt: Uint8Array; DVt: Uint8Array; // es veu ara (llum / només visió a les fosques)
   V: Float32Array; DV: Float32Array; E: Float32Array;  // animats; E = explorat
@@ -1072,12 +1075,14 @@ function tileFogFor(solid: NonNullable<TileLive['solid']>, rooms: Room[], voids?
     if (rm) roomOf[i] = rooms.indexOf(rm);
   }
   st.cells.forEach((cell, k) => { fogOf[cell.i] = k; });
+  const faceOf = new Int32Array(n).fill(-1);
+  for (let i = 0; i < n - cols; i++) if (isSolid[i] && !isSolid[i + cols] && roomOf[i + cols] >= 0) faceOf[i] = i + cols;
   // Si és el mateix mapa (només han canviat les sales), es conserva el que s'ha explorat.
   const keep = _tf && _tf.cols === cols && _tf.rows === rows ? _tf : null;
   const mk = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
   const cv = keep?.cv ?? mk(cols * TF_PX, rows * TF_PX), dvCv = keep?.dvCv ?? mk(cols * TF_PX, rows * TF_PX);
   _tf = {
-    solid, rooms, st, cols, rows, roomOf, fogOf, isSolid,
+    solid, rooms, st, cols, rows, roomOf, fogOf, isSolid, faceOf,
     D: new Float32Array(n), Vt: new Uint8Array(n), DVt: new Uint8Array(n),
     V: keep?.V ?? new Float32Array(n), DV: keep?.DV ?? new Float32Array(n), E: keep?.E ?? new Float32Array(n),
     dD: new Float32Array(n).fill(-1), dV: new Float32Array(n), dDV: new Float32Array(n), dE: new Float32Array(n),
@@ -1188,13 +1193,18 @@ function paintTileFog(tf: TileFog): void {
   for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
     const i = r * cols + c;
     tf.dD[i] = tf.D[i]; tf.dV[i] = tf.V[i]; tf.dDV[i] = tf.DV[i]; tf.dE[i] = tf.E[i];
-    const D = tf.D[i], solid = tf.isSolid[i];
+    const solid0 = tf.isSolid[i];
     const cV = [corner(tf.V, c, r), corner(tf.V, c + 1, r), corner(tf.V, c, r + 1), corner(tf.V, c + 1, r + 1)];
     const cD = [corner(tf.DV, c, r), corner(tf.DV, c + 1, r), corner(tf.DV, c, r + 1), corner(tf.DV, c + 1, r + 1)];
     const cE = [corner(tf.E, c, r), corner(tf.E, c + 1, r), corner(tf.E, c, r + 1), corner(tf.E, c + 1, r + 1)];
-    const ownV = tf.V[i], ownDV = tf.DV[i], ownE = tf.E[i];
+    const ownV0 = tf.V[i], ownDV0 = tf.DV[i], ownE0 = tf.E[i], D0 = tf.D[i];
+    const fb = tf.faceOf[i];
     for (let y = 0; y < P; y++) {
       const fy = (y + 0.5) / P, gy = r * P + y;
+      // Meitat de baix d'una paret amb cara: la de la casella de sota (dissolta sencera, com una paret).
+      const face = fb >= 0 && y >= P / 2;
+      const ownV = face ? tf.V[fb] : ownV0, ownDV = face ? tf.DV[fb] : ownDV0, ownE = face ? tf.E[fb] : ownE0;
+      const D = face ? tf.D[fb] : D0, solid = face ? 1 : solid0;
       for (let x = 0; x < P; x++) {
         const fx = (x + 0.5) / P, gx = c * P + x;
         const o = (gy * W + gx) * 4;
@@ -1250,13 +1260,24 @@ function drawTileFog(ctx: CanvasRenderingContext2D): void {
   ctx.restore();
 }
 
+/**
+ * Pantalla de jugador: les animacions del mapa de caselles (flama d'una torxa…) que són a la foscor o
+ * només a la memòria s'aturen (v6.19): el que no es veu ara no es mou.
+ */
+export function tileStill(fc: FrameContext): ((x: number, y: number) => boolean) | undefined {
+  const p = prepSoFar(fc);
+  if (!p.tile || !p.dark.length || !_tf) return undefined;
+  return (x, y) => tileHiddenAt(x, y) === true;
+}
+
 /** Foscor per caselles: el punt és a la foscor (casella fosca que ara no veu cap llum)? */
 function tileHiddenAt(x: number, y: number): boolean | null {
   const tf = _tf;
   if (!tf) return null;
   const c = Math.floor(x / TILE), r = Math.floor(y / TILE);
   if (c < 0 || r < 0 || c >= tf.cols || r >= tf.rows) return false;
-  const i = r * tf.cols + c;
+  let i = r * tf.cols + c;
+  if (tf.faceOf[i] >= 0 && y - r * TILE >= TILE / 2) i = tf.faceOf[i];
   return tf.D[i] >= 0.5 && !tf.Vt[i] && !tf.DVt[i];
 }
 

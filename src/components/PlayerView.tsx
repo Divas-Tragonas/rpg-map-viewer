@@ -9,7 +9,7 @@ import { BC_CHANNEL, APP_VERSION, FORCED_PATH_SPEED } from '@/constants';
 import {
   renderPaintedZones, renderShapePreview,
 } from '@/lib/render/zones';
-import { renderRooms, clearExploredAt, doorsShown, doorsLight, itemsHidden } from '@/lib/render/darkrooms';
+import { renderRooms, clearExploredAt, doorsShown, doorsLight, itemsHidden, tileStill } from '@/lib/render/darkrooms';
 import { advanceStrokeAnim as _advStroke, replayStroke as _replayStroke } from '@/lib/render/drawing';
 import { renderSpells, spellShake, followSpellPreview, spellsSettled } from '@/lib/render/spells';
 import { renderTokenScene, blitLayer, renderDragGhost, nameScaleFor } from '@/lib/render/tokens';
@@ -1132,7 +1132,7 @@ export function PlayerView() {
       // Parts vives del mapa de caselles: sota de tot (la foscor de les sales les tapa).
       if (rTileLive.current) {
         const doors = rDoors.current;
-        drawTileLive(ctx, rTileLive.current, doorOpenById(doors), performance.now(), doorsShown(fc, doors));
+        drawTileLive(ctx, rTileLive.current, doorOpenById(doors), performance.now(), doorsShown(fc, doors), tileStill(fc));
         // El buit del mapa, gris fosc amb l'ombra del que hi ha pintat (abans de la foscor de les sales).
         drawTileVoid(ctx, rTileLive.current);
         // Torxes, objectes i estendards que sobresurten d'una sala fosca encara no descoberta: es tornen

@@ -505,10 +505,11 @@ export function doorOpenById(doors: readonly { id: string; open?: boolean }[]): 
  * diu l'estat actual de cada porta (`rDoors`, que es pot obrir i tancar a mitja partida).
  */
 export function drawTileLive(ctx: CanvasRenderingContext2D, live: TileLive | null, openById: (id: string) => boolean, now: number,
-  shown?: (id: string) => boolean) {
+  shown?: (id: string) => boolean, still?: (x: number, y: number) => boolean) {
   if (!live || !sheet('terrain')) return;
   for (const a of live.anims) {
-    const tile = a.frames[Math.floor(now / a.ms) % a.frames.length];
+    // `still`: pantalla de jugador, peça a la foscor o a la memòria → quieta al primer fotograma.
+    const tile = still?.(a.x + TILE / 2, a.y + TILE / 2) ? a.frames[0] : a.frames[Math.floor(now / a.ms) % a.frames.length];
     if (a.rot) drawRot(ctx, a.x, a.y, TILE, a.rot, (x, y) => drawTile(ctx, tile, x, y));
     else drawTile(ctx, tile, a.x, a.y);
   }
