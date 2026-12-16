@@ -229,6 +229,8 @@ export function PlayerView() {
   const visualZoomRef = useRef(1);
   const visualPanRef  = useRef({ x: 0, y: 0 });
   const visualPosRef  = useRef<PosMap>({});
+  /** Tokens de jugador recol·locats pel DM que salten (v6.23, `tokenJumpPhase`). */
+  const rTokenJump    = useRef<Record<string, { from: { x: number; y: number }; at: number }>>({});
   // Pantalla incrustada (`/player?embed=1`): el tauler de missions de la wiki la posa dins d'un
   // iframe i hi fa l'onada que transforma el mapa pintat en el de píxel. `fit` = ensenyar el
   // mapa sencer (com la imatge de l'onada) en lloc de la càmera del DM; `glide` = anar d'un a
@@ -641,6 +643,7 @@ export function PlayerView() {
         // Cada STRUCT reinicia el suavitzat dels tokens: les posicions visuals partirien
         // de les d'abans i, en canviar de mapa o d'escena, els tokens hi lliscarien.
         visualPosRef.current = {};
+        rTokenJump.current = {};
         strokeQueueRef.current  = [];
         activeStrokeAnim.current = null;
         Object.entries(msg.pos || {}).forEach(([id, p]) => {
@@ -670,8 +673,23 @@ export function PlayerView() {
           // Si el jugador està arrossegant un token, no deixar que un STATE del DM
           // el faci saltar enrere a mig drag: conservar la posició local d'aquest token.
           const drag = tokenDragRef.current;
+          const prev = rPos.current;
           if (drag && rPos.current[drag.id]) rPos.current = { ...msg.pos, [drag.id]: rPos.current[drag.id] };
           else rPos.current = msg.pos;
+          // Token de jugador que canvia de lloc per un STATE (v6.23): l'ha recol·locat el DM
+          // (arrossegar, desfer, ajustar a la graella…). Els moviments dels jugadors i les empentes
+          // arriben abans per `TOKEN_RELAY`, o sigui que aquí ja hi tenen la posició nova i no
+          // compten. Salta: la visió va directa al destí i no destapa les sales del mig.
+          for (const [id, b] of Object.entries(msg.pos as PosMap)) {
+            const a = prev[id];
+            if (!id.startsWith('pl_') || !a || !b || (a.x === b.x && a.y === b.y)) continue;
+            if (drag && String(drag.id) === id) continue;
+            const from = visualPosRef.current[id] ?? a;
+            delete rMovePath.current[id];
+            visualPosRef.current[id] = { x: b.x, y: b.y };
+            rTokenJump.current[id] = { from: { x: from.x, y: from.y }, at: performance.now() };
+            wake();
+          }
         }
         if (msg.zoom  !== undefined) rZoom.current = msg.zoom;
         if (msg.panOffset) rPanOffset.current = msg.panOffset;
@@ -1118,7 +1136,7 @@ export function PlayerView() {
         rConditions, rDefeated,
         defeatedAnimRef, invisAlphaRef,
         rEnemyHighlight, rHighlightAlpha, rHighlightLocked, highlightStartRef,
-        visualPosRef, rPlayers: isTableRef.current ? figPlayers : rPlayers, rTokenSizeOverride, rDragPreview, rMovePath,
+        visualPosRef, rTokenJump, rPlayers: isTableRef.current ? figPlayers : rPlayers, rTokenSizeOverride, rDragPreview, rMovePath,
         rGridVisible, rGridSize, rGridLineWidth, rGridOriginX, rGridOriginY,
         rGridCalibrating, rGridDmAlpha,
         gridCalibRef, gridCalibCurrRef, gridCalibHoverRef,

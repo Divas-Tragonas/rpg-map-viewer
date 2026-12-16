@@ -816,6 +816,24 @@ export function renderDragGhost(ctx: CanvasRenderingContext2D, fc: FrameContext)
   ctx.restore();
 }
 
+/** Durada (ms) de cada meitat del salt: s'esvaeix a l'origen i després apareix al destí. */
+export const JUMP_HALF_MS = 180;
+
+/**
+ * Salt d'un token recol·locat pel DM (pantalla de jugador, v6.23): primer s'esvaeix on era i
+ * després apareix al destí. La visió (`visualPosRef`) ja és al destí des del primer moment, així
+ * que la llum no passa mai per les sales del mig. `null` = no salta (o ja ha acabat).
+ */
+export function tokenJumpPhase(fc: FrameContext, key: string, now = performance.now()): { at: { x: number; y: number } | null; alpha: number } | null {
+  const j = fc.rTokenJump?.current[key];
+  if (!j) return null;
+  const t = now - j.at;
+  if (t >= 2 * JUMP_HALF_MS) { delete fc.rTokenJump!.current[key]; return null; }
+  wake();
+  if (t < JUMP_HALF_MS) return { at: j.from, alpha: 1 - t / JUMP_HALF_MS };
+  return { at: null, alpha: (t - JUMP_HALF_MS) / JUMP_HALF_MS };
+}
+
 /** Últim radi pintat de cada jugador a la pantalla de jugador (veure el LERP de `renderPlayerTokens`). */
 const _lastR = new Map<string, number>();
 
@@ -832,6 +850,7 @@ function renderPlayerTokens(ctx: CanvasRenderingContext2D, fc: FrameContext, onl
     const rawPos = pp[`pl_${pl.id}`] || { x: pl.x, y: pl.y };
     let ppos = rawPos;
     const key = `pl_${pl.id}`;
+    let jumpAlpha = 1;
     if (isDM) {
       // El DM no suavitza res del que mou ell mateix (el token segueix el ratolí), però SÍ
       // que reprodueix l'animació de desplaçament dels moviments que arriben d'una pantalla
@@ -863,6 +882,9 @@ function renderPlayerTokens(ctx: CanvasRenderingContext2D, fc: FrameContext, onl
         if (anim) ppos = anim;
         else { vp.x += (rawPos.x - vp.x) * TOKEN_LERP; vp.y += (rawPos.y - vp.y) * TOKEN_LERP; ppos = vp; }
       }
+      // Recol·locat pel DM: salta (s'esvaeix a l'origen i apareix al destí), no llisca.
+      const jump = tokenJumpPhase(fc, key);
+      if (jump) { if (jump.at) ppos = jump.at; jumpAlpha = jump.alpha; }
       // Ventall dels apilats obert amb una pulsació llarga (`usePlayerTokenDrag`): offset visual.
       const so = spreadOffset(key);
       if (so.x || so.y) ppos = { x: ppos.x + so.x, y: ppos.y + so.y };
@@ -875,7 +897,8 @@ function renderPlayerTokens(ctx: CanvasRenderingContext2D, fc: FrameContext, onl
     const isInvis = plCondIds.includes('invisible');
     // Jugador invisible a la pantalla de jugador (v5.45): rastre tènue perquè la taula sàpiga on és
     // el seu company (i el pugui arrossegar), però no el veu sencer.
-    const plGhost = isInvis && !isDM && !plCondIds.includes('outlined') ? 0.55 : 1;
+    const plGhost = (isInvis && !isDM && !plCondIds.includes('outlined') ? 0.55 : 1) * jumpAlpha;
+    if (plGhost <= 0.01) return;
     // Pantalla de figures: la figureta d'aquest jugador s'està movent (el tracker l'ha amagat).
     if (fc.rHiddenTokens?.current.has(key)) return;
     // Pantalla de jugador: a la foscor d'una sala fosca (sense llum pròpia ni d'un altre), sencer amagat.

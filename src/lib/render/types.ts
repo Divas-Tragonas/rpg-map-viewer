@@ -124,6 +124,11 @@ export interface FrameContext {
   rWallVertexHover?:  MutableRefObject<Point | null>;
   rWallVertexDrag?:   MutableRefObject<{ orig: Point; base: Wall[] } | null>;
   rHoveredRoomId?:    MutableRefObject<string | null>;
+  /**
+   * Pantalla de jugador (v6.23): tokens de jugador que el DM ha recol·locat i que SALTEN (no
+   * llisquen): d'on surten i quan. Veure `tokenJumpPhase` (`render/tokens.ts`).
+   */
+  rTokenJump?:        MutableRefObject<Record<string, { from: Point; at: number }>>;
   roomRevealAnimRef?: MutableRefObject<Record<string, number>>;
   // Punts de llum (torxes) col·locats pel DM; il·luminen la seva sala quan hi ha un token dins.
   rLights?:           MutableRefObject<import('@/types').LightSource[]>;

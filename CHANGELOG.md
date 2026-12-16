@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.23 — Els tokens que mou el DM salten i no revelen les sales de pas
+- Pantalla de jugador: quan el DM arrossega un token de jugador (un o un grup, o el desfà amb Ctrl+Z), el token ja no hi llisca en línia recta: s'esvaeix on era i apareix al destí. La visió va directa al destí, o sigui que les sales per on passaria no es destapen ni queden explorades. La sala on el deixa es destapa com sempre
+- Els moviments que fan els jugadors des de la seva pantalla i les empentes no canvien: caminen i exploren el que travessen
+- Cap canvi a la API
+
 ### v6.22 — Càmera del jugador acotada, torn compacte al mòbil i sales només amb clic dret
 - Pantalla de jugador al mòbil: arrossegar el mapa només el desplaça com a molt una casella per banda respecte de la càmera del DM, i el desplaçament es manté quan el DM mou la càmera (ja no es perd el seguiment). No es pot allunyar més que el DM. Fora el botó «Seguir el DM»
 - Mosques dels decorats: a la pantalla de jugador s'aturen quan són a la foscor o a la memòria, i ja no mantenen el bucle despert. Al DM, ara també animen el mapa encara que no hi hagi aigua ni torxes
