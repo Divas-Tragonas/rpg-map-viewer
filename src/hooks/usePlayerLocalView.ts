@@ -9,7 +9,7 @@ const PAN_SLOP = 8;
 /** Com més a prop es pot acostar: la vuitena part del mapa sencer. */
 const MAX_ZOOM_IN = 8;
 /** Quantes caselles es pot desplaçar com a molt el jugador respecte del DM, per cada banda. */
-export const LOCAL_PAN_TILES = 2;
+export const LOCAL_PAN_TILES = 1;
 
 /**
  * Vista pròpia de la pantalla de jugador: un DESPLAÇAMENT respecte de l'enquadrament del DM
@@ -35,7 +35,7 @@ export interface ViewNow { W: number; H: number; mw: number; mh: number; dm: Cam
 
 /**
  * Vista pròpia de la pantalla de jugador al mòbil (v5.97; acotada a la v6.22): **pessigar** acosta
- * i **arrossegar un dit** pel mapa (fora dels tokens) el mou, però **com a molt dues caselles per
+ * i **arrossegar un dit** pel mapa (fora dels tokens) el mou, però **com a molt una casella per
  * banda** i mai més lluny que el DM, perquè els jugadors no es facin spoilers. És un desplaçament
  * sobre la càmera del DM: quan el DM la mou, la pantalla la segueix (el LERP de sempre) i es
  * queda desplaçada igual. No hi ha «Seguir el DM»: no es perd mai.
@@ -134,7 +134,7 @@ export function usePlayerLocalView(
     const mx = dm.cx + b.dx + (b.mid.x - W / 2) / sc0, my = dm.cy + b.dy + (b.mid.y - H / 2) / sc0;
     const lim = LOCAL_PAN_TILES * (v.tile > 0 ? v.tile : 70);
     const clamp = (n: number) => Math.min(lim, Math.max(-lim, n));
-    // El mapa s'atura al límit: com a molt dues caselles respecte del centre del DM.
+    // El mapa s'atura al límit: com a molt una casella respecte del centre del DM.
     const dx = clamp(mx - (mid.x - W / 2) / sc1 - dm.cx);
     const dy = clamp(my - (mid.y - H / 2) / sc1 - dm.cy);
     localRef.current = { dx, dy, z, mw, mh };

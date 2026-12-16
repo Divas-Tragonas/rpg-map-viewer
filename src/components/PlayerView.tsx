@@ -540,7 +540,7 @@ export function PlayerView() {
   );
   const tokenDragRef = tokenDrag.dragRef;
 
-  // Mòbil: pessigar i arrossegar el mapa, com a molt dues caselles respecte del DM. Veure el hook.
+  // Mòbil: pessigar i arrossegar el mapa, com a molt una casella respecte del DM. Veure el hook.
   const localView = usePlayerLocalView(
     canvasRef,
     () => !isTableRef.current && !embedRef.current.on && !!rMapSize.current && !!rCam.current,
@@ -1027,7 +1027,7 @@ export function PlayerView() {
       // Pantalla del tauler en mode tauler: l'enquadrament és el del tauler, no el del DM.
       const tableCam = isTableRef.current ? boardCam(rBoard.current, W, H, rGridSize.current) : null;
       // Vista pròpia del mòbil (pessigar i arrossegar): un desplaçament sobre la càmera del DM
-      // (com a molt dues caselles), així la pantalla el segueix igualment. No mana sobre el tauler.
+      // (com a molt una casella), així la pantalla el segueix igualment. No mana sobre el tauler.
       // Si el DM canvia de mapa, el desplaçament ja no té sentit i es treu.
       let own = localOffRef.current;
       if (own && (own.mw !== mw || own.mh !== mh)) { own = null; resetLocalView(); }
