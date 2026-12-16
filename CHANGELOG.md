@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.20 — La trama es fon fins al gris
+- Foscor per caselles: a la vora del que es veu, la trama ja no s'acaba a mitges al límit de la casella fosca per saltar en sec al gris de la memòria (o al negre). Ara continua dins de la casella del costat fins que s'hi fon. Es notava sobretot quan el token s'aturava i acabava l'animació
+- La vora només entra a caselles de la mateixa sala: per una porta no s'hi escola res
+- Cap canvi a la API
+
 ### v6.19 — La cara de les parets torna a ser de la sala
 - Foscor per caselles: la meitat de baix d'una paret (la cara que mira a una sala, amb el que hi ha penjat: torxes, estendards, estàtues) torna a anar amb la sala de sota. No es veu fins que s'explora la sala, i explorada es veu atenuada com la resta. La v6.16 la tractava com la paret de fora i es veia sempre
 - Les animacions del mapa (flames de torxa…) que són a la foscor o a la memòria s'aturen; només es mouen les que es veuen ara

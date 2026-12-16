@@ -1189,6 +1189,26 @@ function paintTileFog(tf: TileFog): void {
     const v = (i: number) => (tf.D[i] <= 0.004 ? 1 : a[i]);
     return (v(ya * cols + xa) + v(ya * cols + xb) + v(yb * cols + xa) + v(yb * cols + xb)) / 4;
   };
+  // Fins on pot arribar la vora en una casella de terra: el màxim del seu valor i el de les veïnes de
+  // terra de la mateixa sala (les de la diagonal, només si no hi ha paret pel mig). Abans (v6.16–v6.19) la vora es
+  // tallava en sec al límit de la casella fosca: la trama acabava a mig fer i saltava al gris ple.
+  // Només dins de la mateixa sala: per una porta (tancada o oberta) no s'hi escola res.
+  let room = -1;
+  const floor = (cc: number, rr: number) => cc >= 0 && rr >= 0 && cc < cols && rr < rows && !tf.isSolid[rr * cols + cc] && tf.D[rr * cols + cc] > 0.004 && tf.roomOf[rr * cols + cc] === room;
+  const gate = (a: Float32Array, cc: number, rr: number) => {
+    room = tf.roomOf[rr * cols + cc];
+    let g = a[rr * cols + cc];
+    if (room < 0) return g;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nc = cc + dx, nr = rr + dy;
+      if (!floor(nc, nr)) continue;
+      if (dx && dy && !floor(cc + dx, rr) && !floor(cc, rr + dy)) continue;
+      const v = a[nr * cols + nc];
+      if (v > g) g = v;
+    }
+    return g;
+  };
   const MEM_A = 1 - MEM_DIM;
   for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
     const i = r * cols + c;
@@ -1197,7 +1217,10 @@ function paintTileFog(tf: TileFog): void {
     const cV = [corner(tf.V, c, r), corner(tf.V, c + 1, r), corner(tf.V, c, r + 1), corner(tf.V, c + 1, r + 1)];
     const cD = [corner(tf.DV, c, r), corner(tf.DV, c + 1, r), corner(tf.DV, c, r + 1), corner(tf.DV, c + 1, r + 1)];
     const cE = [corner(tf.E, c, r), corner(tf.E, c + 1, r), corner(tf.E, c, r + 1), corner(tf.E, c + 1, r + 1)];
-    const ownV0 = tf.V[i], ownDV0 = tf.DV[i], ownE0 = tf.E[i], D0 = tf.D[i];
+    // Terra: la vora pot entrar dins d'aquesta casella si una veïna de terra (no a través d'una paret)
+    // ja hi és; així la trama es fon de punta a punta (v6.20). Paret: només el seu propi valor.
+    const ownV0 = solid0 ? tf.V[i] : gate(tf.V, c, r), ownDV0 = solid0 ? tf.DV[i] : gate(tf.DV, c, r);
+    const ownE0 = solid0 ? tf.E[i] : gate(tf.E, c, r), D0 = tf.D[i];
     const fb = tf.faceOf[i];
     for (let y = 0; y < P; y++) {
       const fy = (y + 0.5) / P, gy = r * P + y;
@@ -1213,8 +1236,8 @@ function paintTileFog(tf: TileFog): void {
           const th = BAYER8[(gy & 7) * 8 + (gx & 7)];
           // Cobertura (0..1) de cada capa en aquest punt. El llindar de la trama és suau (`TF_SOFT`):
           // un punt no salta de cop de fosc a clar, s'hi fon. El valor de la vora es multiplica pel
-          // de la mateixa casella: una casella que tot just s'encén no destapa de cop la meitat
-          // dels punts perquè les veïnes ja són a la llum (v6.18; era el salt de mig tramat a ple).
+          // de la casella (o el de la veïna de terra més clara, `gate`): així res no apareix de cop
+          // en el temps (v6.18) ni la vora no s'acaba en sec a l'espai (v6.20).
           // Parets: senceres, es dissolen amb la mateixa trama segons el seu propi valor.
           const cov = (own: number, cs: number[]) => {
             if (own <= 0.004) return 0;
