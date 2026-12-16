@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.21 — La fosa de la trama acaba sola, sense salt
+- Foscor per caselles: quan una sala deixa de veure's (o comença a veure's), uns quants punts de la trama (~4%) es quedaven encallats mig encesos gairebé un segon i després desapareixien de cop. Ara cada punt es fon en el seu tram: a 0 tots apagats i a 1 tots encesos, i la fosa arriba sola al final
+- Cap canvi a la API
+
 ### v6.20 — La trama es fon fins al gris
 - Foscor per caselles: a la vora del que es veu, la trama ja no s'acaba a mitges al límit de la casella fosca per saltar en sec al gris de la memòria (o al negre). Ara continua dins de la casella del costat fins que s'hi fon. Es notava sobretot quan el token s'aturava i acabava l'animació
 - La vora només entra a caselles de la mateixa sala: per una porta no s'hi escola res

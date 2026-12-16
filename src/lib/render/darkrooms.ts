@@ -1021,9 +1021,10 @@ function carveFog(octx: CanvasRenderingContext2D, fog: FogFrame | null, polys: L
 // llum al píxel i deixava un rastre de falques i mossegades.
 const TF_PX = 32;                 // punts de trama per casella (v6.17: la meitat del píxel de l'art; a la v6.16, 16)
 const TF_TAU = 260;               // ms: esvaïment de cada casella (~0,7 s; v6.16: 110, v6.17: 220)
-const TF_SLOPE = 1.6;
+const TF_SLOPE = 1.6;             // amplada de la vora (1.6 = «vora mitjana» de la maqueta)
 /** Suavitat del llindar de la trama: com més baix, més es fonen els punts (v6.18). */
-const TF_SOFT = 3;             // amplada de la vora (1.6 = «vora mitjana» de la maqueta)
+const TF_SOFT = 3;
+const TF_W = 1 / TF_SOFT;      // amplada del tram de fosa de cada punt
 const BAYER8 = (() => {
   let m = [[0, 2], [3, 1]];
   while (m.length < 8) {
@@ -1247,7 +1248,10 @@ function paintTileFog(tf: TileFog): void {
               f = cs[0] * (1 - fx) * (1 - fy) + cs[1] * fx * (1 - fy) + cs[2] * (1 - fx) * fy + cs[3] * fx * fy;
               f = ((f - 0.5) * TF_SLOPE + 0.5) * own;
             }
-            const v = (f - th) * TF_SOFT + 0.5;
+            // Cada punt es fon en el seu tram [th·(1−w), th·(1−w)+w]: a f = 0 tots apagats i a f = 1
+            // tots encesos. (La v6.18 feia (f − th)·3 + 0,5, que a f = 0 deixava els punts de llindar
+            // baix mig encesos fins que el valor de la casella es tallava a zero: el salt final.)
+            const v = (f - th * (1 - TF_W)) / TF_W;
             return v <= 0 ? 0 : v >= 1 ? 1 : v;
           };
           const sV = cov(ownV, cV), sDV = sV >= 1 ? 0 : cov(ownDV, cD), sE = sV + sDV >= 1 ? 0 : cov(ownE, cE);
