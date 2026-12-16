@@ -1019,8 +1019,8 @@ function carveFog(octx: CanvasRenderingContext2D, fog: FogFrame | null, polys: L
 // es toquen en diagonal la vora es talla en diagonal. Les parets van senceres (dissolució amb la
 // mateixa trama, sense vora). Abans (fins a la v6.15) la memòria d'explorat guardava cada cercle de
 // llum al píxel i deixava un rastre de falques i mossegades.
-const TF_PX = 16;                 // punts de trama per casella (= píxels de l'art a 48 px)
-const TF_TAU = 110;               // ms: esvaïment de cada casella
+const TF_PX = 32;                 // punts de trama per casella (v6.17: la meitat del píxel de l'art; a la v6.16, 16)
+const TF_TAU = 220;               // ms: esvaïment de cada casella (~0,6 s; a la v6.16, 110)
 const TF_SLOPE = 1.6;             // amplada de la vora (1.6 = «vora mitjana» de la maqueta)
 const BAYER8 = (() => {
   let m = [[0, 2], [3, 1]];

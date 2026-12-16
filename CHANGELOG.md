@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.17 — Trama més fina i fosa més suau
+- Foscor per caselles: els punts de la trama són la meitat de grans
+- Cada casella s'encén i s'apaga més a poc a poc (uns 0,6 s en lloc de 0,3 s)
+- Cap canvi a la API
+
 ### v6.16 — Foscor per caselles amb trama de píxels
 - Pantalla de jugador amb mapa de caselles: el que es veu i el que s'ha explorat ara va per caselles, com a Age of Empires. La visió es compta des del centre de la casella on és el token, així que només canvia quan el token canvia de casella (el rastre d'explorat ja no queda ple de falques i mossegades)
 - La vora de la foscor es pinta amb una trama Bayer 8×8 enganxada al mapa, a la mida del píxel de l'art, i es talla en diagonal on dues caselles es toquen per la cantonada
