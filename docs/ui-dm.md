@@ -190,7 +190,7 @@
 
 ## Moure el mapa (pan) — `useMouseHandlers` + `useWheelZoom`
 - Formes de fer-ho: **botó central**, **Espai + arrossegar** (qualsevol eina), **arrossegar en buit amb l'eina de selecció**, i al trackpad **dos dits** (la **pinça** fa zoom continu). Sense botó central abans no es podia moure el mapa des d'un portàtil.
-- **Clic o pan** (`panDragRef.onClick`): un mousedown en buit amb l'eina de selecció arma un pan i DESA l'acció del clic (deseleccionar o revelar la sala fosca). Si en deixar anar no s'ha mogut més de 4 px, s'executa el clic; si s'ha arrossegat, només s'ha mogut el mapa. Així començar un pan damunt d'una sala fosca **no la revela**.
+- **Clic o pan** (`panDragRef.onClick`): un mousedown en buit amb l'eina de selecció arma un pan i DESA l'acció del clic (deseleccionar; des de la v6.22 un clic ja **no revela ni tapa** cap sala fosca, era massa fàcil fer-ho sense voler: només el menú del clic dret dins la sala). Si en deixar anar no s'ha mogut més de 4 px, s'executa el clic; si s'ha arrossegat, només s'ha mogut el mapa. Així començar un pan damunt d'una sala fosca **no la revela**.
 - **Roda**: el primer esdeveniment de cada ràfega (220 ms sense rodes la tanquen) decideix si és zoom o pan i es manté: `ctrlKey` o `deltaMode ≠ 0` → zoom; `deltaX ≠ 0` o `|deltaY| < 50` → pan (trackpad); la resta (osques de 100/120 px) → zoom. Amb la vista privada activa, el pan va a `dmLocalPan`.
 
 ## Vista privada DM

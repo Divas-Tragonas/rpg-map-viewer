@@ -1,6 +1,6 @@
 'use client';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Layers, CrosshairIcon } from '@/components/icons';
+import { Layers } from '@/components/icons';
 import { TurnBanner } from '@/components/player/TurnBanner';
 import { SheetCard } from '@/components/player/SheetCard';
 import { SceneOverlay, type SceneController } from '@/components/player/SceneOverlay';
@@ -9,7 +9,7 @@ import { BC_CHANNEL, APP_VERSION, FORCED_PATH_SPEED } from '@/constants';
 import {
   renderPaintedZones, renderShapePreview,
 } from '@/lib/render/zones';
-import { renderRooms, clearExploredAt, doorsShown, doorsLight, itemsHidden, tileStill } from '@/lib/render/darkrooms';
+import { renderRooms, clearExploredAt, doorsShown, doorsLight, itemsHidden, tileStill, tileStillLast } from '@/lib/render/darkrooms';
 import { advanceStrokeAnim as _advStroke, replayStroke as _replayStroke } from '@/lib/render/drawing';
 import { renderSpells, spellShake, followSpellPreview, spellsSettled } from '@/lib/render/spells';
 import { renderTokenScene, blitLayer, renderDragGhost, nameScaleFor } from '@/lib/render/tokens';
@@ -18,7 +18,7 @@ import { playBossIntro, playPixelIntro, isPixelIntro, bossCamRect, seedFor, newC
 import { createSyncSocket, syncUrl, syncBlockedByMixedContent, hasSyncKey, probeApiReachable } from '@/lib/ws';
 import { relayToParent } from '@/lib/relay';
 import { usePlayerTokenDrag } from '@/hooks/usePlayerTokenDrag';
-import { usePlayerLocalView } from '@/hooks/usePlayerLocalView';
+import { usePlayerLocalView, offsetCam } from '@/hooks/usePlayerLocalView';
 import { useCoarsePointer } from '@/hooks/useCompact';
 import { advanceTokenSpread } from '@/lib/render/token-geom';
 import { buildMovePath, cellOf } from '@/lib/rooms/pathing';
@@ -33,6 +33,7 @@ import { ensurePack, packReady, subscribePack } from '@/lib/sprites/pack';
 import { FramePacer, wake, installWakeListeners, anyKey } from '@/lib/render/wake';
 import { DialogHost } from '@/lib/dialog/host';
 import { drawTileLive, drawTileVoid, drawTileDoorsOver, drawTileDoorEdgesOver, drawTileHidden, clipTileDoors, doorOpenById, tileBlocker, type TileLive } from '@/lib/tilemap/render';
+import { tileLiveMoves } from '@/lib/tilemap/flies';
 import { PhosphorScreen, scanlinePx } from '@/lib/phosphor/screen';
 import { drawScreen, snapDiff, SNAP_W } from '@/lib/tracker/snapshot';
 import { startTrackerBridge, type TrackerBridge } from '@/lib/tracker/bridge';
@@ -539,21 +540,22 @@ export function PlayerView() {
   );
   const tokenDragRef = tokenDrag.dragRef;
 
-  // Mòbil: pessigar i arrossegar el mapa (vista pròpia) i «Seguir el DM». Veure el hook.
+  // Mòbil: pessigar i arrossegar el mapa, com a molt dues caselles respecte del DM. Veure el hook.
   const localView = usePlayerLocalView(
     canvasRef,
-    () => !isTableRef.current && !embedRef.current.on && !!rMapSize.current,
+    () => !isTableRef.current && !embedRef.current.on && !!rMapSize.current && !!rCam.current,
     () => {
       const c = canvasRef.current;
       const W = c?.clientWidth ?? 0, H = c?.clientHeight ?? 0;
-      if (!W || !H) return null;
+      const dm = rCam.current;
+      if (!W || !H || !dm) return null;
       const { mw, mh } = mapSizeFor(mediaRef.current as HTMLElement | null, rBgSize.current);
-      return { W, H, mw, mh, view: viewRect(W, H, mw, mh, visualZoomRef.current, visualPanRef.current) };
+      return { W, H, mw, mh, dm, tile: rGridSize.current };
     },
     tokenDrag.owns,
     tokenDrag.cancel,
   );
-  const localCamRef = localView.localRef, localGestureRef = localView.gestureRef, followDM = localView.follow;
+  const localOffRef = localView.localRef, localGestureRef = localView.gestureRef, resetLocalView = localView.reset;
 
   /**
    * El STATE no repeteix la imatge (base64) dels enemics que aquesta pantalla ja té: un enemic
@@ -981,7 +983,8 @@ export function PlayerView() {
       const figAnim = isTableRef.current && figOverlayAnimating({ back: rFigBack.current, place: rFigPlace.current, pulses: rFigPulse.current, now: performance.now() });
       const ambient = hot || figAnim || rHiddenTokens.current.size > 0 || !!rTurn.current?.active || anyKey(rConditions.current)
         || rPaintedZones.current.length > 0 || spells.length > 0
-        || (rTileLive.current?.anims.length ?? 0) > 0
+        // Peces animades i mosques: només si alguna es veu ara (a la foscor o a la memòria són quietes).
+        || tileLiveMoves(rTileLive.current, tileStillLast())
         // Vídeo de fons amb sales fosques: el terreny memoritzat es pinta al canvas a partir del vídeo.
         || (md?.tagName === 'VIDEO' && rRooms.current.some(r => r.dark && !r.revealed))
         || (rAppStyle.current === 'pixel' && (rPlayers.current.length > 0 || rLibEnemies.current.length > 0));
@@ -1023,11 +1026,13 @@ export function PlayerView() {
       // perquè la resta del codi (LERP i hit-test del drag) el llegeixi com sempre.
       // Pantalla del tauler en mode tauler: l'enquadrament és el del tauler, no el del DM.
       const tableCam = isTableRef.current ? boardCam(rBoard.current, W, H, rGridSize.current) : null;
-      // Vista pròpia del mòbil (pessigar): mana sobre la del DM, però no sobre el tauler. Si el DM
-      // canvia de mapa, la vista pròpia ja no té sentit i es torna a seguir el DM.
-      let own = localCamRef.current;
-      if (own && (own.mw !== mw || own.mh !== mh)) { own = null; followDM(); }
-      const camNow = tableCam ?? own?.cam ?? rCam.current;
+      // Vista pròpia del mòbil (pessigar i arrossegar): un desplaçament sobre la càmera del DM
+      // (com a molt dues caselles), així la pantalla el segueix igualment. No mana sobre el tauler.
+      // Si el DM canvia de mapa, el desplaçament ja no té sentit i es treu.
+      let own = localOffRef.current;
+      if (own && (own.mw !== mw || own.mh !== mh)) { own = null; resetLocalView(); }
+      const dmCam = rCam.current;
+      const camNow = tableCam ?? (own && dmCam ? offsetCam(dmCam, own) : dmCam);
       if (camNow) {
         const t = camToView(camNow, W, H, mw, mh);
         rZoom.current = t.zoom; rPanOffset.current = t.pan;
@@ -1376,12 +1381,6 @@ export function PlayerView() {
       {!isTable && <TurnBanner data={turnBanner} pixel={pixel} />}
       {isTable && figCalib && <FigCalibOverlay mode={figCalib.mode} />}
       <SheetCard sheet={sheet} />
-      {/* Mòbil amb vista pròpia (pessigar): un botó per tornar a veure el que ensenya el DM. */}
-      {localView.local && playerReady && !isTable && (
-        <button onClick={followDM} className="player-follow">
-          <CrosshairIcon size={16} /> Seguir el DM
-        </button>
-      )}
       {!playerReady && (
         <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.9)', color: '#8b949e', flexDirection: 'column', gap: 16, padding: 24, fontFamily: 'system-ui,sans-serif', textAlign: 'center' }}>
           <Layers size={40} color="#21262d" />

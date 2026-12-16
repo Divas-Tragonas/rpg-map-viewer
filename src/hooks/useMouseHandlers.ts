@@ -528,21 +528,13 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
       }
     }
 
-    // Clic en buit: deseleccionar i, si és damunt d'una sala, revelar-la. Però si en lloc de
-    // clicar s'ARROSSEGA, el que es fa és moure el mapa (i no es revela res ni es perd la
-    // selecció). Per això l'acció del clic es desa i s'executa en deixar anar sense moure's.
-    const hovR = R.rHoveredRoomId.current;
+    // Clic en buit: deseleccionar. Si en lloc de clicar s'ARROSSEGA, el que es fa és moure el mapa
+    // (i no es perd la selecció). Per això l'acció del clic es desa i s'executa en deixar anar
+    // sense moure's. Revelar o tapar una sala fosca ja NO es fa amb un clic (v6.22: era massa fàcil
+    // fer-ho sense voler): només amb el clic dret dins de la sala (menú de sala).
     const clickAction = () => {
       S.setSelectedToken(null); R.rSelectedToken.current = null;
       R.rMultiSelected.current = new Set(); R.groupDragRef.current = null;
-
-      // Clic sobre la sala fosca ressaltada (la de l'ull) = commutar-la: revelar-la o tornar-la
-      // a amagar, d'un sol gest. Un clic sense voler es desfà amb Ctrl+Z. Els tokens i les
-      // portes de dins la sala tenen prioritat (s'han resolt abans i ja han sortit).
-      if (hovR) {
-        const rm = R.rRooms.current.find(r => r.id === hovR);
-        if (rm && rm.dark) { S.setRoomRevealed(hovR, !rm.revealed); return; }
-      }
     };
     startPan(e, clickAction);
     e.preventDefault();
@@ -680,7 +672,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
     const tool = R.rDrawTool.current;
 
     if (tool === 'none' && !R.dragRef.current && !R.isDrawingRef.current) {
-      // Sala fosca sota el cursor (per a l'ull de revelar)
+      // Sala fosca sota el cursor (es ressalta el contorn; revelar-la és al clic dret)
       let hovRoom: string | null = null;
       for (let i = R.rRooms.current.length - 1; i >= 0; i--) {
         const rm = R.rRooms.current[i];

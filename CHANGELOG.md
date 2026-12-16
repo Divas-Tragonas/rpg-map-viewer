@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.22 — Càmera del jugador acotada, torn compacte al mòbil i sales només amb clic dret
+- Pantalla de jugador al mòbil: arrossegar el mapa només el desplaça com a molt dues caselles per banda respecte de la càmera del DM, i el desplaçament es manté quan el DM mou la càmera (ja no es perd el seguiment). No es pot allunyar més que el DM. Fora el botó «Seguir el DM»
+- Mosques dels decorats: a la pantalla de jugador s'aturen quan són a la foscor o a la memòria, i ja no mantenen el bucle despert. Al DM, ara també animen el mapa encara que no hi hagi aigua ni torxes
+- Mòbil i tauleta (pantalla de jugador): el rètol de torn és una píndola petita a dalt a l'esquerra (cara, nom i peus que queden). La TV no canvia
+- DM: revelar o tapar una sala fosca només amb el clic dret dins la sala (al mòbil, mantenir premut). El clic esquerre i l'ull de sobre la sala s'han tret
+- Cap canvi a la API
+
 ### v6.21 — La fosa de la trama acaba sola, sense salt
 - Foscor per caselles: quan una sala deixa de veure's (o comença a veure's), uns quants punts de la trama (~4%) es quedaven encallats mig encesos gairebé un segon i després desapareixien de cop. Ara cada punt es fon en el seu tram: a 0 tots apagats i a 1 tots encesos, i la fosa arriba sola al final
 - Cap canvi a la API

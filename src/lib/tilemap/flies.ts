@@ -34,10 +34,13 @@ const rnd = (n: number) => { const s = Math.sin(n * 12.9898) * 43758.5453; retur
  * diferent, a vegades eixamplats) i bat les ales, amb l'estil de l'art d'abans (cos fosc de 2 px
  * i ales blanques que s'alcen i baixen), sempre a píxels sencers perquè no es vegi borrós.
  */
-export function drawFlies(ctx: CanvasRenderingContext2D, flies: readonly FlySpot[] | undefined, now: number) {
+export function drawFlies(ctx: CanvasRenderingContext2D, flies: readonly FlySpot[] | undefined, now0: number,
+  still?: (x: number, y: number) => boolean) {
   if (!flies?.length) return;
   ctx.save();
   for (const f of flies) {
+    // `still`: pantalla de jugador, mosca a la foscor o a la memòria → quieta (com les peces animades).
+    const now = still?.(f.x, f.y) ? 0 : now0;
     const seed = f.x * 0.37 + f.y * 0.91;
     const t = now / 1000, a = rnd(seed), b = rnd(seed + 5);
     const rx = 3 + a * 4, ry = 2 + b * 3;
@@ -52,4 +55,18 @@ export function drawFlies(ctx: CanvasRenderingContext2D, flies: readonly FlySpot
     }
   }
   ctx.restore();
+}
+
+/**
+ * Hi ha res del mapa de caselles que es mogui (peces animades o mosques)? Per al ritme del bucle
+ * (graó «ambient», `lib/render/wake.ts`): `still` és el mateix de `drawTileLive` (pantalla de jugador:
+ * a la foscor o a la memòria → quiet). Si tot el que s'anima és quiet, el bucle es pot adormir.
+ */
+export function tileLiveMoves(live: { anims: readonly { x: number; y: number }[]; flies?: readonly FlySpot[] } | null | undefined,
+  still?: (x: number, y: number) => boolean): boolean {
+  if (!live) return false;
+  if (!still) return live.anims.length > 0 || (live.flies?.length ?? 0) > 0;
+  for (const a of live.anims) if (!still(a.x + TILE / 2, a.y + TILE / 2)) return true;
+  if (live.flies) for (const f of live.flies) if (!still(f.x, f.y)) return true;
+  return false;
 }

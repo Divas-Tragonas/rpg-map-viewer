@@ -140,24 +140,20 @@ input[type=color] { cursor: pointer; }
 }
 
 /* ══ Pantalla de jugador al mòbil (v5.97) ═════════════════════════════════════════════════ */
-/* «Seguir el DM»: surt quan el jugador ha pessigat o arrossegat el mapa (vista pròpia). */
-.player-follow {
-  position: absolute; z-index: 19;
-  right: calc(12px + var(--safe-right)); bottom: calc(14px + var(--safe-bottom));
-  display: flex; align-items: center; gap: 8px; min-height: var(--touch-comfy); padding: 0 16px;
-  border-radius: 999px; border: 1px solid rgba(255,255,255,0.18); background: rgba(13,17,23,0.88);
-  color: #e6edf3; font: 600 14px system-ui, -apple-system, sans-serif; cursor: pointer;
-  box-shadow: 0 6px 24px rgba(0,0,0,0.5); -webkit-tap-highlight-color: transparent;
-}
+/* Rètol de torn compacte del mòbil i la tauleta (`player/TurnBanner.tsx`, `CompactTurnBanner`):
+   entra amb un lliscament curt cada cop que canvia el torn (només opacitat i transform). */
+@keyframes turn-pill-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.turn-pill { animation: turn-pill-in .28s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .turn-pill { animation: none; } }
 /* Fitxa de personatge (`player/SheetCard.tsx`): a la TV, una targeta a la dreta que escala amb
    l'amplada. Al telèfon dret és un full a baix a tota l'amplada; ajagut, una mica més gran. */
 .player-sheet { --su: calc(100vw / 1550); }
 @media (max-width: 760px) {
   .player-sheet {
     --su: 0.9px;
-    top: calc(96px + var(--safe-top)) !important; left: calc(10px + var(--safe-left)) !important; right: calc(10px + var(--safe-right)) !important;
+    top: calc(52px + var(--safe-top)) !important; left: calc(10px + var(--safe-left)) !important; right: calc(10px + var(--safe-right)) !important;
     bottom: calc(10px + var(--safe-bottom)) !important; width: auto !important; max-width: none !important;
-    justify-content: flex-end !important; /* a baix, per sota del rètol de torn */
+    justify-content: flex-end !important; /* a baix, per sota de la píndola del torn */
   }
   .player-sheet[data-shown="0"] { transform: translateY(24px) !important; }
 }

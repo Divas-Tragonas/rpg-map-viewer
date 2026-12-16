@@ -513,7 +513,7 @@ export function drawTileLive(ctx: CanvasRenderingContext2D, live: TileLive | nul
     if (a.rot) drawRot(ctx, a.x, a.y, TILE, a.rot, (x, y) => drawTile(ctx, tile, x, y));
     else drawTile(ctx, tile, a.x, a.y);
   }
-  drawFlies(ctx, live.flies, now);
+  drawFlies(ctx, live.flies, now, still);
   for (const d of live.doors) {
     // Porta amagada (pantalla de jugador): la muntant de la porta lateral sobresurt a la casella de
     // dalt, fora de la foscor. `drawTileDoorsOver` hi posarà la paret.

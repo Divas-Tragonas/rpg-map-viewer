@@ -13,6 +13,7 @@ import { TILE, decorCode } from '@/lib/tilemap/model';
 import { objectBox } from '@/lib/tilemap/objects';
 import { itemAt, itemBox, refreshItem } from '@/lib/tilemap/layers';
 import { WALL_BY_ID } from '@/lib/tilemap/palette';
+import { tileLiveMoves } from '@/lib/tilemap/flies';
 import { FramePacer, wake, installWakeListeners, anyKey } from '@/lib/render/wake';
 import { renderBoardOverlay } from '@/lib/render/board';
 import { spellsSettled } from '@/lib/render/spells';
@@ -74,7 +75,7 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
           || R.rSelectedToken.current != null || R.rMultiSelected.current.size > 0
           || !!R.rTurn.current?.active || anyKey(R.rConditions.current)
           || R.rPaintedZones.current.length > 0 || spells.length > 0
-          || (R.rTileLive.current?.anims.length ?? 0) > 0
+          || tileLiveMoves(R.rTileLive.current)
           || !!R.rLightSelected.current
           || (R.rAppStyle.current === 'pixel' && (R.rPlayers.current.length > 0 || R.rLibEnemies.current.length > 0));
         if (!pacer.due(performance.now(), hot, ambient)) return;

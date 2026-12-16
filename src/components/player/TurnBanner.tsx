@@ -3,6 +3,7 @@ import React from 'react';
 import type { TurnBanner as BannerData } from '@/lib/turn-banner';
 import { creatureThumb } from '@/lib/sprites/draw';
 import { useSpritePack } from '@/hooks/useSpritePack';
+import { HANDHELD_QUERY, useMediaQuery } from '@/hooks/useCompact';
 
 /** Amplada de finestra a la qual el rètol té exactament la mida de disseny. */
 const DESIGN_W = 1550;
@@ -29,7 +30,10 @@ const s = (px: number, min = 0.42, max = 1.12) =>
 export function TurnBanner({ data, pixel }: { data: BannerData; pixel?: boolean }) {
   // Es re-renderitza quan arriba el paquet de sprites (la figureta del rètol en surt).
   useSpritePack();
+  // Telèfon o tauleta: només una píndola a la cantonada. La TV ja ensenya el rètol sencer.
+  const handheld = useMediaQuery(HANDHELD_QUERY);
   if (!data.active) return null;
+  if (handheld) return <CompactTurnBanner data={data} pixel={pixel} />;
   if (pixel) return <PixelTurnBanner data={data} />;
   const hasFeet = data.remainingFt >= 0 && data.totalFt > 0;
   const pct = hasFeet ? Math.max(0, Math.min(1, data.remainingFt / data.totalFt)) : 0;
@@ -192,6 +196,70 @@ function PixelTurnBanner({ data }: { data: BannerData }) {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+// ── Mòbil i tauleta ─────────────────────────────────────────────────────────
+/**
+ * Rètol de torn compacte (v6.22): al telèfon i a la tauleta el rètol sencer es menjava el
+ * mapa, i qui juga des del mòbil té la TV al davant amb el rètol gran. Aquí només hi ha una
+ * píndola a dalt a l'esquerra amb la cara (retrat o figureta) i el nom de qui té el torn i,
+ * si és un jugador, els peus que li queden (o «No es mou» si un estat el bloqueja). Fora la
+ * ronda, el total, la barra i les etiquetes. Mides fixes en px (no `s()`): la píndola ja és
+ * petita i no ha de créixer amb la tauleta.
+ *
+ * La pantalla de jugador no sap de quin jugador és (totes són iguals), així que no pot
+ * ressaltar «és el teu torn»: el color del token a l'anell de la cara fa de distintiu.
+ */
+function CompactTurnBanner({ data, pixel }: { data: BannerData; pixel?: boolean }) {
+  const hasFeet = data.remainingFt >= 0 && data.totalFt > 0;
+  const thumb = !data.img && data.sprite ? creatureThumb(data.sprite) : null;
+  const avatar = data.img ?? thumb;
+  const name = pixel ? data.name.toUpperCase() : data.name;
+  const dim = pixel ? PX_DIM : '#8b949e';
+  const extra = data.blockedBy
+    ? <span style={{ color: pixel ? '#ff6b5e' : '#f85149', whiteSpace: 'nowrap' }}>{pixel ? 'NO ES MOU' : 'No es mou'}</span>
+    : hasFeet
+      ? (
+        <span style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', color: data.remainingFt <= 5 ? (pixel ? '#ffd257' : '#e3b341') : (pixel ? PX_TEXT : '#e6edf3') }}>
+          {data.remainingFt}<span style={{ color: dim, fontSize: 11, marginLeft: 2 }}>{pixel ? 'FT' : 'ft'}</span>
+        </span>
+      )
+      : null;
+  return (
+    <div
+      key={data.name}
+      className="turn-pill"
+      role="status"
+      aria-label={`Torn de ${data.name}${data.blockedBy ? `, no es pot moure (${data.blockedBy})` : hasFeet ? `, ${data.remainingFt} peus` : ''}`}
+      style={{
+        position: 'absolute', zIndex: 20, pointerEvents: 'none',
+        top: 'calc(8px + var(--safe-top))', left: 'calc(8px + var(--safe-left))',
+        display: 'flex', alignItems: 'center', gap: 7, height: 32, maxWidth: 'min(60vw, 320px)',
+        padding: pixel ? '0 9px 0 4px' : '0 11px 0 3px',
+        fontSize: 13, fontWeight: 800, lineHeight: 1,
+        ...(pixel
+          ? { background: PX_BG, color: PX_TEXT, fontFamily: PX_FONT, boxShadow: `0 0 0 2px ${PX_EDGE}, 0 0 0 4px #000` }
+          : {
+            background: 'rgba(8,10,14,0.88)', color: '#fff', fontFamily: 'system-ui, -apple-system, sans-serif',
+            borderRadius: 999, border: '1px solid rgba(255,255,255,0.14)', boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
+          }),
+      }}
+    >
+      <div style={{
+        width: 24, height: 24, flexShrink: 0, overflow: 'hidden',
+        borderRadius: pixel ? 0 : '50%', background: avatar ? '#000' : data.color,
+        boxShadow: `0 0 0 2px ${data.color}`,
+        display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: '#fff',
+      }}>
+        {avatar
+          ? <img src={avatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', imageRendering: pixel || !data.img ? 'pixelated' : undefined }} />
+          : data.name.slice(0, 2).toUpperCase()}
+      </div>
+      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
+      {extra && <span style={{ width: 1, alignSelf: 'stretch', margin: '8px 0', background: pixel ? PX_EDGE : 'rgba(255,255,255,0.18)', flexShrink: 0 }} />}
+      {extra}
     </div>
   );
 }

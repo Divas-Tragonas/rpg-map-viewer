@@ -673,24 +673,6 @@ function fillDarkness(ctx: CanvasRenderingContext2D, fills: { room: Room; alpha:
   }
 }
 
-// Ull (obert/tancat) dibuixat en coords de mapa però a mida constant de pantalla (÷ sc).
-function drawEye(ctx: CanvasRenderingContext2D, cx: number, cy: number, sc: number, open: boolean): void {
-  const s = 1 / sc;
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(s, s);
-  ctx.fillStyle = open ? 'rgba(255,255,255,0.92)' : 'rgba(28,28,28,0.9)';
-  ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = open ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.5)';
-  ctx.lineWidth = 1.5; ctx.stroke();
-  const col = open ? '#111' : '#eee';
-  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(-8, 0); ctx.bezierCurveTo(-8, -5, 8, -5, 8, 0); ctx.bezierCurveTo(8, 5, -8, 5, -8, 0); ctx.stroke();
-  if (open) { ctx.beginPath(); ctx.arc(0, 0, 3, 0, Math.PI * 2); ctx.fill(); }
-  else { ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(-8, 5); ctx.lineTo(8, -5); ctx.stroke(); }
-  ctx.restore();
-}
-
 // ── Parets per descobrir (pantalla de jugador, mapa de caselles) ─────────────────
 // La foscor tapa l'interior de les sales, però les parets queden fora del polígon i es veien
 // sempre: les sales fosques sortien com a rectangles negres voltats de parets i el plànol
@@ -1297,6 +1279,16 @@ export function tileStill(fc: FrameContext): ((x: number, y: number) => boolean)
   return (x, y) => tileHiddenAt(x, y) === true;
 }
 
+/**
+ * El mateix que `tileStill`, però amb el càlcul de l'últim fotograma pintat i sense `FrameContext`:
+ * per al ritme del bucle (`framePace` de `PlayerView`), que decideix ABANS de pintar si cal pintar.
+ * No recalcula res; si la llum o les sales canvien, ja hi ha un `wake()` i el fotograma ho posa al dia.
+ */
+export function tileStillLast(): ((x: number, y: number) => boolean) | undefined {
+  if (!_prep?.tile || !_prep.dark.length || !_tf) return undefined;
+  return (x, y) => tileHiddenAt(x, y) === true;
+}
+
 /** Foscor per caselles: el punt és a la foscor (casella fosca que ara no veu cap llum)? */
 function tileHiddenAt(x: number, y: number): boolean | null {
   const tf = _tf;
@@ -1835,9 +1827,9 @@ export function renderRooms(ctx: CanvasRenderingContext2D, fc: FrameContext): vo
 
   if (!isDM) return;
 
-  // 3) DM: contorns, noms i ull per sobre de la foscor (només les sales visibles).
+  // 3) DM: contorns i noms per sobre de la foscor (només les sales visibles).
   // Jugant, les sales normals no porten contorn ni nom (són línies de preparar i molesten a la
-  // taula); les fosques sí, perquè s'hi revela clicant l'ull.
+  // taula); les fosques sí, perquè el DM sàpiga quines són (es revelen amb el clic dret, v6.22).
   const playing = fc.rDmMode?.current === 'jugar';
   for (const room of rooms) {
     if (!onScreen(room)) continue;
@@ -1858,11 +1850,9 @@ export function renderRooms(ctx: CanvasRenderingContext2D, fc: FrameContext): vo
       ctx.fillStyle = `${C.room}0d`; ctx.fill();
     }
 
-    // Nom (o ull en hover) al centroide.
+    // Nom al centroide (abans, en hover, un ull que convidava a clicar: ja no es revela amb un clic).
     const { cx, cy } = room.bbox;
-    if (isHov) {
-      drawEye(ctx, cx, cy, sc, room.dark ? tgt === 0 : true);
-    } else {
+    {
       ctx.font = `600 ${12 / sc}px system-ui`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = room.dark ? (room.revealed ? 'rgba(255,255,255,0.4)' : 'rgba(180,205,255,0.7)') : `${C.room}cc`;
