@@ -309,6 +309,7 @@ function collectLights(fc: FrameContext): Light[] {
  */
 export function resetExplored(): void {
   _seen.clear();
+  if (_tf) { _tf.E.fill(0); _tf.dirty = [0, 0, _tf.cols - 1, _tf.rows - 1]; }
   _exploredDirty = true;
   _exploredVer++;
   _exploredSig = '';
@@ -320,6 +321,18 @@ export function clearExploredAt(points: { x: number; y: number }[]): void {
   _exploredDirty = true;
   _exploredVer++;
   if (points.length >= 3) for (const [k, p] of _seen) if (pointInPoly(p.x, p.y, points)) _seen.delete(k);
+  if (_tf && points.length >= 3) {
+    // Foscor per caselles: les caselles de la sala i les parets que es veien des de dins.
+    const tf = _tf;
+    for (let i = 0; i < tf.cols * tf.rows; i++) {
+      const c = i % tf.cols, r = (i - c) / tf.cols;
+      let inside = pointInPoly((c + 0.5) * TILE, (r + 0.5) * TILE, points);
+      const k = tf.fogOf[i];
+      if (!inside && k >= 0) { const pts = tf.st.cells[k].pts; for (let q = 0; q < pts.length && !inside; q += 2) inside = pointInPoly(pts[q], pts[q + 1], points); }
+      if (inside) tf.E[i] = 0;
+    }
+    tf.dirty = [0, 0, tf.cols - 1, tf.rows - 1];
+  }
   if (!_exploredCanvas || points.length < 3) return;
   const ectx = _exploredCanvas.getContext('2d')!;
   ectx.save();
@@ -995,6 +1008,246 @@ function carveFog(octx: CanvasRenderingContext2D, fog: FogFrame | null, polys: L
   octx.restore();
 }
 
+
+// ── Foscor per caselles (v6.16, pantalla de jugador amb mapa de caselles) ─────────────
+// Com Age of Empires: el que es veu i el que s'ha explorat és per CASELLA, no per píxel. La visió
+// de cada llum es compta des del centre de la casella on és (`prepareDarkness` hi quantitza
+// l'origen), així que només es recalcula quan el token canvia de casella. Cada casella s'encén i
+// s'apaga en uns 0,3 s (`TF_TAU`). La vora es pinta amb una trama Bayer 8×8 enganxada al mapa, a la
+// mida del píxel de l'art (16 per casella): el valor de cada punt és la interpolació des de les
+// cantonades de les caselles (mitjana de les quatre que hi toquen), de manera que on dues caselles
+// es toquen en diagonal la vora es talla en diagonal. Les parets van senceres (dissolució amb la
+// mateixa trama, sense vora). Abans (fins a la v6.15) la memòria d'explorat guardava cada cercle de
+// llum al píxel i deixava un rastre de falques i mossegades.
+const TF_PX = 16;                 // punts de trama per casella (= píxels de l'art a 48 px)
+const TF_TAU = 110;               // ms: esvaïment de cada casella
+const TF_SLOPE = 1.6;             // amplada de la vora (1.6 = «vora mitjana» de la maqueta)
+const BAYER8 = (() => {
+  let m = [[0, 2], [3, 1]];
+  while (m.length < 8) {
+    const n = m.length, o: number[][] = [];
+    for (let r = 0; r < n * 2; r++) { o.push([]); for (let c = 0; c < n * 2; c++) o[r].push(4 * m[r % n][c % n] + [0, 2, 3, 1][(r >= n ? 2 : 0) + (c >= n ? 1 : 0)]); }
+    m = o;
+  }
+  const out = new Float32Array(64);
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) out[r * 8 + c] = (m[r][c] + 0.5) / 64;
+  return out;
+})();
+const TF_SAMPLES = [0.5, 0.5, 0.2, 0.2, 0.8, 0.2, 0.2, 0.8, 0.8, 0.8];
+
+interface TileFog {
+  solid: NonNullable<TileLive['solid']>; rooms: Room[]; st: FogStatic;
+  cols: number; rows: number;
+  /** Casella de terra → índex de la seva sala a `rooms` (−1: cap). */
+  roomOf: Int32Array;
+  /** Casella de paret tapable → índex a `st.cells` (−1: no es tapa mai). */
+  fogOf: Int32Array;
+  isSolid: Uint8Array;
+  D: Float32Array;                 // foscor de base (la de la sala; ja porta l'animació de revelat)
+  Vt: Uint8Array; DVt: Uint8Array; // es veu ara (llum / només visió a les fosques)
+  V: Float32Array; DV: Float32Array; E: Float32Array;  // animats; E = explorat
+  dD: Float32Array; dV: Float32Array; dDV: Float32Array; dE: Float32Array;  // l'últim que s'ha pintat
+  sig: string; at: number;
+  cv: HTMLCanvasElement; img: ImageData; dvCv: HTMLCanvasElement; dvImg: ImageData;
+  /** Rectangle (caselles) per repintar. */
+  dirty: [number, number, number, number] | null;
+  anyDv: boolean;
+}
+let _tf: TileFog | null = null;
+const _polyIds = new WeakMap<Point[], number>();
+let _polySeq = 0;
+
+function tileFogFor(solid: NonNullable<TileLive['solid']>, rooms: Room[], voids?: string): TileFog {
+  if (_tf && _tf.solid === solid && _tf.rooms === rooms) return _tf;
+  const { cols, rows } = solid, n = cols * rows;
+  const st = fogStatic(solid, rooms, voids);
+  const isSolid = new Uint8Array(n), roomOf = new Int32Array(n).fill(-1), fogOf = new Int32Array(n).fill(-1);
+  for (let i = 0; i < n; i++) {
+    isSolid[i] = solid.cells.charCodeAt(i) === 49 ? 1 : 0;
+    if (isSolid[i]) continue;
+    const c = i % cols, r = (i - c) / cols;
+    const rm = roomAt(rooms, (c + 0.5) * TILE, (r + 0.5) * TILE);
+    if (rm) roomOf[i] = rooms.indexOf(rm);
+  }
+  st.cells.forEach((cell, k) => { fogOf[cell.i] = k; });
+  // Si és el mateix mapa (només han canviat les sales), es conserva el que s'ha explorat.
+  const keep = _tf && _tf.cols === cols && _tf.rows === rows ? _tf : null;
+  const mk = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  const cv = keep?.cv ?? mk(cols * TF_PX, rows * TF_PX), dvCv = keep?.dvCv ?? mk(cols * TF_PX, rows * TF_PX);
+  _tf = {
+    solid, rooms, st, cols, rows, roomOf, fogOf, isSolid,
+    D: new Float32Array(n), Vt: new Uint8Array(n), DVt: new Uint8Array(n),
+    V: keep?.V ?? new Float32Array(n), DV: keep?.DV ?? new Float32Array(n), E: keep?.E ?? new Float32Array(n),
+    dD: new Float32Array(n).fill(-1), dV: new Float32Array(n), dDV: new Float32Array(n), dE: new Float32Array(n),
+    sig: '', at: 0,
+    cv, img: keep?.img ?? cv.getContext('2d')!.createImageData(cv.width, cv.height),
+    dvCv, dvImg: keep?.dvImg ?? dvCv.getContext('2d')!.createImageData(dvCv.width, dvCv.height),
+    dirty: [0, 0, cols - 1, rows - 1], anyDv: false,
+  };
+  return _tf;
+}
+
+/** Què veu cada llum, per casella (només quan canvia algun polígon de visió) i un pas de l'animació. */
+function updateTileFog(fc: FrameContext, rooms: Room[], fills: { room: Room; alpha: number }[], polys: LightPoly[]): void {
+  const live = fc.rTileLive?.current;
+  if (!live?.solid) return;
+  const tf = tileFogFor(live.solid, rooms, live.out);
+  const { cols, rows, st } = tf, n = cols * rows;
+  // 1) Foscor de base de cada casella.
+  const alphaOf = new Float32Array(rooms.length);
+  const idxOf = new Map<string, number>();
+  rooms.forEach((rm, i) => idxOf.set(rm.id, i));
+  for (const f of fills) { const i = idxOf.get(f.room.id); if (i !== undefined) alphaOf[i] = f.alpha; }
+  const wallD = new Float32Array(st.cells.length);
+  st.cells.forEach((cell, k) => {
+    if (cell.parent >= 0) { wallD[k] = wallD[cell.parent]; return; }
+    let v = 1;
+    for (const id of cell.rooms) { const i = idxOf.get(id); v = Math.min(v, i === undefined ? 0 : alphaOf[i]); }
+    wallD[k] = v;
+  });
+  for (let i = 0; i < n; i++) tf.D[i] = tf.isSolid[i] ? (tf.fogOf[i] >= 0 ? wallD[tf.fogOf[i]] : 0) : (tf.roomOf[i] >= 0 ? alphaOf[tf.roomOf[i]] : 0);
+  // 2) Què es veu (objectiu), només si ha canviat algun polígon.
+  const sig = polys.map(({ li, poly }) => {
+    let id = _polyIds.get(poly); if (id === undefined) { id = ++_polySeq; _polyIds.set(poly, id); }
+    return `${li.key}:${id}:${li.intensity >= 0.5 ? 1 : 0}`;
+  }).join('|');
+  if (sig !== tf.sig) {
+    tf.sig = sig;
+    tf.Vt.fill(0); tf.DVt.fill(0);
+    for (const { li, poly } of polys) {
+      if (li.intensity < 0.5) continue;
+      const T = li.dv ? tf.DVt : tf.Vt, r2 = li.r * li.r;
+      const c0 = Math.max(0, Math.floor((li.x - li.r) / TILE) - 1), c1 = Math.min(cols - 1, Math.floor((li.x + li.r) / TILE) + 1);
+      const r0 = Math.max(0, Math.floor((li.y - li.r) / TILE) - 1), r1 = Math.min(rows - 1, Math.floor((li.y + li.r) / TILE) + 1);
+      const see = (x: number, y: number) => (x - li.x) ** 2 + (y - li.y) ** 2 <= r2 && pointInPoly(x, y, poly);
+      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+        const i = r * cols + c;
+        if (T[i]) continue;
+        if (tf.isSolid[i]) {
+          // Paret: es veu (sencera) si es veu el terra del davant (com la v6.15).
+          const k = tf.fogOf[i];
+          if (k < 0 || st.cells[k].parent >= 0) continue;
+          const pts = st.cells[k].pts;
+          for (let q = 0; q < pts.length; q += 2) if (see(pts[q], pts[q + 1])) { T[i] = 1; break; }
+        } else {
+          for (let q = 0; q < TF_SAMPLES.length; q += 2) if (see((c + TF_SAMPLES[q]) * TILE, (r + TF_SAMPLES[q + 1]) * TILE)) { T[i] = 1; break; }
+        }
+      }
+      // Parets gruixudes: les caselles de dins fan el que faci la seva de vora.
+      st.cells.forEach(cell => { if (cell.parent >= 0 && T[st.cells[cell.parent].i]) T[cell.i] = 1; });
+    }
+  }
+  // 3) Un pas de l'animació i el rectangle que cal repintar.
+  const now = performance.now();
+  const k = tf.at ? 1 - Math.exp(-Math.min(50, Math.max(1, now - tf.at)) / TF_TAU) : 1;
+  tf.at = now;
+  let anim = false, anyDv = false;
+  let x0 = cols, y0 = rows, x1 = -1, y1 = -1;
+  const step = (a: Float32Array, i: number, t: number) => {
+    let v = a[i] + (t - a[i]) * k;
+    if (Math.abs(v - t) < 0.01) v = t; else anim = true;
+    a[i] = v;
+  };
+  for (let i = 0; i < n; i++) {
+    step(tf.V, i, tf.Vt[i]);
+    step(tf.DV, i, tf.DVt[i]);
+    if (tf.Vt[i] || tf.DVt[i]) step(tf.E, i, 1);
+    if (tf.DV[i] > 0) anyDv = true;
+    if (Math.abs(tf.V[i] - tf.dV[i]) > 0.004 || Math.abs(tf.DV[i] - tf.dDV[i]) > 0.004 || Math.abs(tf.E[i] - tf.dE[i]) > 0.004 || Math.abs(tf.D[i] - tf.dD[i]) > 0.004) {
+      const c = i % cols, r = (i - c) / cols;
+      if (c < x0) x0 = c; if (c > x1) x1 = c; if (r < y0) y0 = r; if (r > y1) y1 = r;
+    }
+  }
+  tf.anyDv = anyDv;
+  if (x1 >= 0) {
+    // La interpolació des de les cantonades fa que una casella toqui les veïnes.
+    const d = [Math.max(0, x0 - 1), Math.max(0, y0 - 1), Math.min(cols - 1, x1 + 1), Math.min(rows - 1, y1 + 1)] as [number, number, number, number];
+    tf.dirty = tf.dirty ? [Math.min(tf.dirty[0], d[0]), Math.min(tf.dirty[1], d[1]), Math.max(tf.dirty[2], d[2]), Math.max(tf.dirty[3], d[3])] : d;
+  }
+  if (anim) wake();
+}
+
+/** Repinta (a la trama) el rectangle de caselles brut. */
+function paintTileFog(tf: TileFog): void {
+  if (!tf.dirty) return;
+  const [c0, r0, c1, r1] = tf.dirty;
+  tf.dirty = null;
+  const { cols, rows } = tf, W = cols * TF_PX, P = TF_PX;
+  const px = tf.img.data, dv = tf.dvImg.data;
+  // Valor a la cantonada (cx, cy) = mitjana de les quatre caselles que hi toquen (vora: la de dins).
+  // Una casella que no és fosca (paret del contorn, pati, passadís sense sala) compta com a vista:
+  // si no, el terra il·luminat del costat d'una paret de fora sortia tramat, com si fos la vora.
+  const corner = (a: Float32Array, cx: number, cy: number) => {
+    const xa = Math.max(0, cx - 1), xb = Math.min(cols - 1, cx), ya = Math.max(0, cy - 1), yb = Math.min(rows - 1, cy);
+    const v = (i: number) => (tf.D[i] <= 0.004 ? 1 : a[i]);
+    return (v(ya * cols + xa) + v(ya * cols + xb) + v(yb * cols + xa) + v(yb * cols + xb)) / 4;
+  };
+  const MEM_A = 1 - MEM_DIM;
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    const i = r * cols + c;
+    tf.dD[i] = tf.D[i]; tf.dV[i] = tf.V[i]; tf.dDV[i] = tf.DV[i]; tf.dE[i] = tf.E[i];
+    const D = tf.D[i], solid = tf.isSolid[i];
+    const cV = [corner(tf.V, c, r), corner(tf.V, c + 1, r), corner(tf.V, c, r + 1), corner(tf.V, c + 1, r + 1)];
+    const cD = [corner(tf.DV, c, r), corner(tf.DV, c + 1, r), corner(tf.DV, c, r + 1), corner(tf.DV, c + 1, r + 1)];
+    const cE = [corner(tf.E, c, r), corner(tf.E, c + 1, r), corner(tf.E, c, r + 1), corner(tf.E, c + 1, r + 1)];
+    const ownV = tf.V[i], ownDV = tf.DV[i], ownE = tf.E[i];
+    for (let y = 0; y < P; y++) {
+      const fy = (y + 0.5) / P, gy = r * P + y;
+      for (let x = 0; x < P; x++) {
+        const fx = (x + 0.5) / P, gx = c * P + x;
+        const o = (gy * W + gx) * 4;
+        let a = 0, grey = false;
+        if (D > 0.004) {
+          const th = BAYER8[(gy & 7) * 8 + (gx & 7)];
+          // Parets: senceres, només es dissolen amb la trama mentre s'encenen o s'apaguen.
+          const on = (own: number, cs: number[]) => {
+            if (own <= 0.004) return false;
+            if (solid) return own > th;
+            const f = cs[0] * (1 - fx) * (1 - fy) + cs[1] * fx * (1 - fy) + cs[2] * (1 - fx) * fy + cs[3] * fx * fy;
+            return (f - 0.5) * TF_SLOPE + 0.5 > th;
+          };
+          if (on(ownV, cV)) a = 0;
+          else if (on(ownDV, cD)) { a = D * DV_CARVE; grey = D >= 0.5; }
+          else if (on(ownE, cE)) a = D * MEM_A;
+          else a = D;
+        }
+        px[o] = 3; px[o + 1] = 4; px[o + 2] = 7; px[o + 3] = Math.round(a * 255);
+        dv[o] = dv[o + 1] = dv[o + 2] = 128; dv[o + 3] = grey ? 255 : 0;
+      }
+    }
+  }
+  const sx = c0 * P, sy = r0 * P, sw = (c1 - c0 + 1) * P, sh = (r1 - r0 + 1) * P;
+  tf.cv.getContext('2d')!.putImageData(tf.img, 0, 0, sx, sy, sw, sh);
+  tf.dvCv.getContext('2d')!.putImageData(tf.dvImg, 0, 0, sx, sy, sw, sh);
+}
+
+/** Pinta la foscor per caselles (dins de la transformació de mapa). */
+function drawTileFog(ctx: CanvasRenderingContext2D): void {
+  const tf = _tf;
+  if (!tf) return;
+  paintTileFog(tf);
+  const w = tf.cols * TILE, h = tf.rows * TILE;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(tf.cv, 0, 0, tf.cv.width, tf.cv.height, 0, 0, w, h);
+  if (tf.anyDv) {
+    // On només hi veu amb visió a les fosques: en gris (com abans).
+    ctx.globalCompositeOperation = 'saturation';
+    ctx.drawImage(tf.dvCv, 0, 0, tf.dvCv.width, tf.dvCv.height, 0, 0, w, h);
+  }
+  ctx.restore();
+}
+
+/** Foscor per caselles: el punt és a la foscor (casella fosca que ara no veu cap llum)? */
+function tileHiddenAt(x: number, y: number): boolean | null {
+  const tf = _tf;
+  if (!tf) return null;
+  const c = Math.floor(x / TILE), r = Math.floor(y / TILE);
+  if (c < 0 || r < 0 || c >= tf.cols || r >= tf.rows) return false;
+  const i = r * tf.cols + c;
+  return tf.D[i] >= 0.5 && !tf.Vt[i] && !tf.DVt[i];
+}
+
 // ── Què queda a la foscor (pantalla de jugador) ─────────────────────────────────
 // La foscor tapa el polígon de cada sala, però un token, una torxa o un objecte que en sobresurt
 // es veia per fora (el cap d'una figureta, la flama d'una torxa de paret), i les portes de caselles
@@ -1018,6 +1271,8 @@ interface DarkPrep {
   anyRecomputed: boolean;
   /** Parets per descobrir (pantalla de jugador amb mapa de caselles); `null` si no n'hi ha. */
   fog: FogFrame | null;
+  /** Foscor per caselles (v6.16): pantalla de jugador amb mapa de caselles. */
+  tile: boolean;
 }
 let _prep: DarkPrep | null = null;
 
@@ -1048,8 +1303,12 @@ function prepareDarkness(fc: FrameContext): DarkPrep {
   let lw: DarkPrep['lw'] = null;
   const polys: LightPoly[] = [];
   let anyRecomputed = false;
+  // Pantalla de jugador amb mapa de caselles: foscor per caselles (v6.16).
+  const tile = !isDM && !!fc.rTileLive?.current?.solid;
   if (fills.length > 0) {
     lights = collectLights(fc);
+    // La visió es compta des del centre de la casella: només canvia quan el token canvia de casella.
+    if (tile) lights = lights.map(li => ({ ...li, x: (Math.floor(li.x / TILE) + 0.5) * TILE, y: (Math.floor(li.y / TILE) + 0.5) * TILE, r: Math.round(li.r / (TILE / 4)) * (TILE / 4) }));
     // Parets efectives per a la llum: amb els forats de porta ANIMATS (obrir/tancar suau).
     lw = lights.length > 0 ? lightWalls(fc) : null;
     if (lw) {
@@ -1079,13 +1338,15 @@ function prepareDarkness(fc: FrameContext): DarkPrep {
       for (const k of _visCache.keys()) if (!seenVis.has(k)) { _visCache.delete(k); anyRecomputed = true; }
     }
   }
-  const fog = prepareFog(fc, rooms, fills, polys);
-  _prep = { fc, rooms, anim: animOut, fills, dark, lights, lw, polys, anyRecomputed, fog };
+  const fog = tile ? null : prepareFog(fc, rooms, fills, polys);
+  if (tile) updateTileFog(fc, rooms, fills, polys);
+  _prep = { fc, rooms, anim: animOut, fills, dark, lights, lw, polys, anyRecomputed, fog, tile };
   return _prep;
 }
 
 /** El punt (px de mapa) és a la foscor: dins d'una sala fosca i on cap llum no hi arriba. */
 function hiddenAt(p: DarkPrep, x: number, y: number): boolean {
+  if (p.tile) { const h = tileHiddenAt(x, y); if (h !== null) return h; }
   let inDark = false;
   for (const rm of p.dark) {
     const b = rm.bbox;
@@ -1249,7 +1510,8 @@ export function renderRooms(ctx: CanvasRenderingContext2D, fc: FrameContext): vo
   const visFills = fills.filter(f => onScreen(f.room));
 
   // 2) Capa de foscor amb la llum dels tokens de jugador retallada (línia de visió).
-  if (fills.length > 0) {
+  if (fills.length > 0 && prep.tile) drawTileFog(ctx);
+  else if (fills.length > 0) {
     const walls = lw?.walls ?? [];
     if (lights.length === 0) {
       // Sense fonts de llum: pintar la foscor directament (com sempre).

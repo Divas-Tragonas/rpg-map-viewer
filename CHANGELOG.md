@@ -3,6 +3,15 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.16 — Foscor per caselles amb trama de píxels
+- Pantalla de jugador amb mapa de caselles: el que es veu i el que s'ha explorat ara va per caselles, com a Age of Empires. La visió es compta des del centre de la casella on és el token, així que només canvia quan el token canvia de casella (el rastre d'explorat ja no queda ple de falques i mossegades)
+- La vora de la foscor es pinta amb una trama Bayer 8×8 enganxada al mapa, a la mida del píxel de l'art, i es talla en diagonal on dues caselles es toquen per la cantonada
+- Cada casella s'encén i s'apaga en uns 0,3 s; les parets surten senceres
+- Es respecta el rang de cada token i la visió a les fosques (en gris)
+- Molt més lleuger: al navegador de proves, la pantalla de jugador passa de 19 a 60 fotogrames per segon en repòs i de 16 a 55 movent un token
+- Els mapes d'imatge i la vista del DM no canvien
+- Cap canvi a la API
+
 ### v6.15 — Parets senceres i contorn de l'edifici
 - Pantalla de jugador: una paret es destapa sencera (dalt i cara) en quan se'n veu un tros. Abans (des de la v5.67) només sortia el tros que el token veia i les parets quedaven a trossos
 - Torna el contorn de l'edifici: les parets que donen a fora (al buit sense pintar o a la vora del mapa) es veuen sempre, i així es veu la mida de l'edifici sense veure'n les sales. S'havia perdut en deixar l'exterior sense pintar (v5.69)
