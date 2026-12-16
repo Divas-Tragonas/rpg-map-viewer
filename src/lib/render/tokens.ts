@@ -410,8 +410,8 @@ function drawPixelFigure(ctx: CanvasRenderingContext2D, fc: FrameContext, key: s
 // Moviment del token seguint el camí (corba suau de Chaikin): velocitat de creuer (fracció
 // de la mida de casella per frame) + frenada suau (ease-out) al final. Ajusta PATH_CRUISE
 // per fer-lo més ràpid/lent.
-const PATH_CRUISE = 0.08;  // ~4.8 caselles/s a 60fps (gs·0.08 px/frame)
-const PATH_BRAKE  = 0.14;  // ease-out de frenada a prop del destí
+const PATH_CRUISE = 0.076; // ~4.6 caselles/s a 60fps (v6.18: un 5% més lent; abans 0.08)
+const PATH_BRAKE  = 0.133;  // ease-out de frenada a prop del destí
 
 /**
  * Avança un frame el token `key` pel camí de moviment pendent (`rMovePath`) i retorna la

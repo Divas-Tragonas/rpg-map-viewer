@@ -1020,8 +1020,10 @@ function carveFog(octx: CanvasRenderingContext2D, fog: FogFrame | null, polys: L
 // mateixa trama, sense vora). Abans (fins a la v6.15) la memòria d'explorat guardava cada cercle de
 // llum al píxel i deixava un rastre de falques i mossegades.
 const TF_PX = 32;                 // punts de trama per casella (v6.17: la meitat del píxel de l'art; a la v6.16, 16)
-const TF_TAU = 220;               // ms: esvaïment de cada casella (~0,6 s; a la v6.16, 110)
-const TF_SLOPE = 1.6;             // amplada de la vora (1.6 = «vora mitjana» de la maqueta)
+const TF_TAU = 260;               // ms: esvaïment de cada casella (~0,7 s; v6.16: 110, v6.17: 220)
+const TF_SLOPE = 1.6;
+/** Suavitat del llindar de la trama: com més baix, més es fonen els punts (v6.18). */
+const TF_SOFT = 3;             // amplada de la vora (1.6 = «vora mitjana» de la maqueta)
 const BAYER8 = (() => {
   let m = [[0, 2], [3, 1]];
   while (m.length < 8) {
@@ -1196,23 +1198,33 @@ function paintTileFog(tf: TileFog): void {
       for (let x = 0; x < P; x++) {
         const fx = (x + 0.5) / P, gx = c * P + x;
         const o = (gy * W + gx) * 4;
-        let a = 0, grey = false;
+        let a = 0, grey = 0;
         if (D > 0.004) {
           const th = BAYER8[(gy & 7) * 8 + (gx & 7)];
-          // Parets: senceres, només es dissolen amb la trama mentre s'encenen o s'apaguen.
-          const on = (own: number, cs: number[]) => {
-            if (own <= 0.004) return false;
-            if (solid) return own > th;
-            const f = cs[0] * (1 - fx) * (1 - fy) + cs[1] * fx * (1 - fy) + cs[2] * (1 - fx) * fy + cs[3] * fx * fy;
-            return (f - 0.5) * TF_SLOPE + 0.5 > th;
+          // Cobertura (0..1) de cada capa en aquest punt. El llindar de la trama és suau (`TF_SOFT`):
+          // un punt no salta de cop de fosc a clar, s'hi fon. El valor de la vora es multiplica pel
+          // de la mateixa casella: una casella que tot just s'encén no destapa de cop la meitat
+          // dels punts perquè les veïnes ja són a la llum (v6.18; era el salt de mig tramat a ple).
+          // Parets: senceres, es dissolen amb la mateixa trama segons el seu propi valor.
+          const cov = (own: number, cs: number[]) => {
+            if (own <= 0.004) return 0;
+            let f: number;
+            if (solid) f = own;
+            else {
+              f = cs[0] * (1 - fx) * (1 - fy) + cs[1] * fx * (1 - fy) + cs[2] * (1 - fx) * fy + cs[3] * fx * fy;
+              f = ((f - 0.5) * TF_SLOPE + 0.5) * own;
+            }
+            const v = (f - th) * TF_SOFT + 0.5;
+            return v <= 0 ? 0 : v >= 1 ? 1 : v;
           };
-          if (on(ownV, cV)) a = 0;
-          else if (on(ownDV, cD)) { a = D * DV_CARVE; grey = D >= 0.5; }
-          else if (on(ownE, cE)) a = D * MEM_A;
-          else a = D;
+          const sV = cov(ownV, cV), sDV = sV >= 1 ? 0 : cov(ownDV, cD), sE = sV + sDV >= 1 ? 0 : cov(ownE, cE);
+          // Llum → transparent; visió a les fosques → `DV_CARVE` en gris; explorat → memòria; resta → `D`.
+          const rest = 1 - sV;
+          a = D * rest * (sDV * DV_CARVE + (1 - sDV) * (sE * MEM_A + (1 - sE)));
+          if (D >= 0.5) grey = rest * sDV;
         }
         px[o] = 3; px[o + 1] = 4; px[o + 2] = 7; px[o + 3] = Math.round(a * 255);
-        dv[o] = dv[o + 1] = dv[o + 2] = 128; dv[o + 3] = grey ? 255 : 0;
+        dv[o] = dv[o + 1] = dv[o + 2] = 128; dv[o + 3] = Math.round(grey * 255);
       }
     }
   }

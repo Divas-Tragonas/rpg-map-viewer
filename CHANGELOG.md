@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.18 — Foscor que es fon més suau i tokens una mica més lents
+- Foscor per caselles: els punts de la trama ja no salten de fosc a clar, s'hi fonen, i una casella que s'encén ja no destapa de cop la meitat dels punts (era el salt de mig tramat a gris ple)
+- La fosa de cada casella dura una mica més (uns 0,7 s)
+- Els tokens es mouen un 5% més a poc a poc
+- Cap canvi a la API
+
 ### v6.17 — Trama més fina i fosa més suau
 - Foscor per caselles: els punts de la trama són la meitat de grans
 - Cada casella s'encén i s'apaga més a poc a poc (uns 0,6 s en lloc de 0,3 s)
