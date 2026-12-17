@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.28 — Fora «Moure a la força» del menú del token
+- El menú del clic dret d'un token ja no té «Moure a la força» (5/10/15/20 ft). El DM ja pot arrossegar qualsevol token on vulgui i no calia un botó a part
+- Els conjurs que empenyen o estiren (Ona atronadora, Fuet d'espines) continuen igual: fletxes on acabarà cadascú i el moviment en aplicar-los
+- Cap canvi a la API
+
 ### v6.27 — Tokens al llindar d'una porta, amb la foscor de la resta
 - Pantalla de jugador: un token plantat en una porta (per exemple un enemic al llindar) ja no surt amb tots els colors quan només s'hi veu amb visió a les fosques. Agafa el mateix gris i la mateixa foscor que el terra on és, i el seu nom també
 - Cap canvi a la API

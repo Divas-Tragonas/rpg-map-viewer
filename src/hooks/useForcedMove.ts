@@ -3,10 +3,9 @@ import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
 import { ELEMENTS_BY_ID, FORCED_PATH_SPEED } from '@/constants';
 import type { DMRefs } from '@/hooks/useDMRefs';
 import type { useDMActions } from '@/hooks/useDMActions';
-import { setForcedPreview } from '@/lib/render/forced';
 import { tokenSlots } from '@/lib/render/token-geom';
 import { gridOf } from '@/lib/rules/cells';
-import { forcedImpactStore, forcedMove, forcedMoveAll, forcedText, impactDice, type ForcedResult } from '@/lib/rules/forced-move';
+import { forcedImpactStore, forcedMoveAll, forcedText, impactDice, type ForcedResult } from '@/lib/rules/forced-move';
 import { effectiveWalls } from '@/lib/rooms/doors';
 import { mapToClient } from '@/lib/screen';
 import { tileBlocker } from '@/lib/tilemap/render';
@@ -15,7 +14,8 @@ import type { CombatLogEntry, DamagePrompt, Notify, Point, PosMap } from '@/type
 type Actions = ReturnType<typeof useDMActions>;
 
 /**
- * Moviment forçat (empènyer i estirar, v5.44; tret de `DMView` a la v5.64): previsualització amb
+ * Moviment forçat dels conjurs que empenyen o estiren (v5.44; tret de `DMView` a la v5.64; l'opció
+ * manual «Moure a la força» del menú del token es va treure a la v6.28): previsualització amb
  * fletxes, aplicar-lo amb un sol pas de desfer, i la cua de pop-ups de dany pels cops contra una
  * paret o una criatura (regla de la casa).
  */
@@ -106,21 +106,5 @@ export function useForcedMove(R: DMRefs, deps: {
     return { from: r.from, to: r.to, R: s?.R ?? 20, blocked: !!r.stop && r.stop.kind !== 'caster' && r.movedFt < r.wantedFt, label: r.movedFt < r.wantedFt && r.stop && r.stop.kind !== 'caster' ? `${r.movedFt} de ${r.wantedFt} ft` : `${r.movedFt} ft` };
   }), [R]);
 
-  /** Menú del token → «Moure a la força»: el ratolí tria la direcció (fletxa i silueta), el clic l'aplica. */
-  const startForced = useCallback((key: string, ft: number) => {
-    if (!gridOf(R.rGridSize.current, R.rGridOriginX.current, R.rGridOriginY.current)) { notify('Per moure a la força cal la graella (les distàncies es mesuren en caselles).', 'warn'); return; }
-    R.rAreaPlacementPending.current = null; R.rAttackPending.current = null; R.rSpellPreview.current = null;
-    R.rForcedPending.current = { key, ft };
-  }, [R, notify]);
-  const forcedAim = useCallback((p: Point, commit: boolean) => {
-    const pend = R.rForcedPending.current;
-    const base = pend ? forcedBase() : null;
-    if (!pend || !base) { R.rForcedPending.current = null; setForcedPreview(null); return; }
-    const r = forcedMove({ ...base, key: pend.key, origin: p, toward: p, ft: pend.ft });
-    if (!commit) { setForcedPreview(r ? forcedArrows([r]) : null); return; }
-    R.rForcedPending.current = null; setForcedPreview(null);
-    if (r) applyForced([r], `moure ${tokNameOf(pend.key)} a la força`);
-  }, [R, forcedBase, forcedArrows, applyForced]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  return { queueDamage, closeDamage, anchorOf, forcedBase, applyForced, planForced, forcedArrows, startForced, forcedAim };
+  return { queueDamage, closeDamage, anchorOf, forcedBase, applyForced, planForced, forcedArrows };
 }

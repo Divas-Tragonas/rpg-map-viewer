@@ -62,8 +62,6 @@ interface Props {
   /** Amb el combat començat: ¿el token és a la cua? (`null` = no hi ha combat) i afegir-lo o treure'l. */
   combatHas?: (tokenKey: string) => boolean | null;
   onToggleInCombat?: (tokenKey: string) => void;
-  /** Moure el token a la força (empènyer, estirar, l'Empenta): el ratolí tria la direcció. */
-  onForceMove?: (tokenKey: string, ft: number) => void;
   /** Token invisible: una ona a les pantalles on és (fa soroll, deixa petjades). */
   onRipple?: (tokenKey: string) => void;
   /** Diàlegs preparats de cada token (veure `useDialog`). */
@@ -238,7 +236,7 @@ export function ContextMenuOverlay({
   setDefeated, setConditions,
   removeLibEnemy,
   onCreateGroup, onDissolveGroup, onLeaveGroup,
-  onSetRoomDark, onToggleRoomReveal, onRenameRoom, onDeleteRoom, onAddDoor, onResetExplored, onOpenActions, combatHas, onToggleInCombat, onForceMove, onRipple,
+  onSetRoomDark, onToggleRoomReveal, onRenameRoom, onDeleteRoom, onAddDoor, onResetExplored, onOpenActions, combatHas, onToggleInCombat, onRipple,
   dialogs, onSpeak, onPlayDialog, onEditDialogs, floatPos, onFloat, characters,
 }: Props) {
   // Confirmació d'eliminar sala: esborrar una sala també n'esborra les parets exclusives,
@@ -490,17 +488,6 @@ export function ContextMenuOverlay({
           </div>
         );
       })()}
-
-      {onForceMove && (pl || lib) && (
-        <div style={{ padding: '6px 8px', borderTop: `1px solid ${C.border}`, display: 'flex', alignItems: 'center', gap: 4 }}
-          title="Empènyer o estirar: tria els peus i apunta">
-          <span style={{ flex: 1, fontSize: FS.xs, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Moure a la força</span>
-          {[5, 10, 15, 20].map(ft => (
-            <Button key={ft} size="sm" variant="secondary" onMouseDown={e => { e.stopPropagation(); onForceMove(t.key, ft); onClose(); }}>{ft}</Button>
-          ))}
-          <span style={{ fontSize: FS.xs, color: C.dim }}>ft</span>
-        </div>
-      )}
 
       {onRipple && (conditions[t.key] ?? []).includes('invisible') && (
         <div style={{ padding: '6px 8px', borderTop: `1px solid ${C.border}` }}>

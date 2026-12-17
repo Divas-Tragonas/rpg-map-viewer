@@ -5,7 +5,7 @@ import { wake } from '@/lib/render/wake';
  * Previsualització del moviment forçat (v5.44, només DM): per a cada token que serà empès o estirat,
  * una fletxa de on és fins on acabarà i la seva silueta al destí. En vermell si s'atura abans
  * d'hora (paret o criatura), amb una creu on xoca. Estat de mòdul (com la foscor): el posen el
- * pop-up dels conjurs i l'acció manual, i el pinta la capa «air» de `renderSpells`.
+ * pop-up dels conjurs que empenyen o estiren, i el pinta la capa «air» de `renderSpells`.
  */
 export interface ForcedArrow { from: Point; to: Point; R: number; blocked: boolean; label?: string }
 

@@ -7,7 +7,7 @@ import { cellKeyOf, cellSteps, cellsDistFt, tokenCells, tokenSpan, type Grid } f
 
 /**
  * Moviment forçat (v5.44): empènyer o estirar una criatura en línia recta (Ona atronadora, Fuet
- * d'espines, l'Empenta). Es recorre casella a casella: s'atura abans d'una paret, d'una porta tancada,
+ * d'espines). Es recorre casella a casella: s'atura abans d'una paret, d'una porta tancada,
  * d'un objecte sòlid del mapa de caselles o d'una altra criatura; estirant, també quan queda al costat
  * de qui estira. El terreny difícil no el frena i no gasta peus del torn (el DM mou el token).
  * Només amb graella: sense, no es pot mesurar en peus.
@@ -45,8 +45,6 @@ export interface ForcedOpts {
   origin: Point;
   /** Peus: positiu empeny, negatiu estira. */
   ft: number;
-  /** Direcció explícita (acció manual): un punt cap on va. Mana sobre `origin`. */
-  toward?: Point;
   /** Token que estira (no es pot travessar i s'atura al seu costat). */
   casterKey?: string;
   slots: readonly TokenSlot[];
@@ -63,9 +61,8 @@ export function forcedMove(o: ForcedOpts): ForcedResult | null {
   const me = o.slots.find(s => s.key === o.key);
   if (!me || o.ft === 0) return null;
   const pull = o.ft < 0;
-  const target = o.toward ?? o.origin;
-  let vx = o.toward ? target.x - me.x : (pull ? o.origin.x - me.x : me.x - o.origin.x);
-  let vy = o.toward ? target.y - me.y : (pull ? o.origin.y - me.y : me.y - o.origin.y);
+  let vx = pull ? o.origin.x - me.x : me.x - o.origin.x;
+  let vy = pull ? o.origin.y - me.y : me.y - o.origin.y;
   const len = Math.hypot(vx, vy);
   if (len < 1e-6) return null;
   vx /= len; vy /= len;

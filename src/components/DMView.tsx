@@ -1016,7 +1016,7 @@ export function DMView() {
   };
 
   // ── Moviment forçat: empènyer i estirar (veure `useForcedMove`) ───────────────────
-  const { closeDamage, applyForced, planForced, forcedArrows, startForced, forcedAim } =
+  const { closeDamage, applyForced, planForced, forcedArrows } =
     useForcedMove(R, { setDamagePrompt, setPos, _recordTokens, _broadcastState, notify, logCombat, tokNameOf });
 
   // Munició: cada tret d'un jugador (l'atac apuntat a un objectiu) en gasta una peça de la seva fitxa.
@@ -1069,7 +1069,7 @@ export function DMView() {
     addLight, removeLight, selectLight, setLights, pushMapEdit: _pushMapEdit, setPanning,
     setRoomRevealed, beginTokenDrag, beginMapGesture, beginTerrainGesture, beginZoneDrag, endUndoGesture,
     tileTool: { down: tileDown, move: tileMove, up: tileUp, leave: tileLeave, menu: tileMenuAt },
-    notify, openDamage: setDamagePrompt, onSpellCast, spendAmmo, forcedAim,
+    notify, openDamage: setDamagePrompt, onSpellCast, spendAmmo,
   }), [notify, spendAmmo, onSpellCast, redetectRooms, addDoor, removeDoor, toggleDoor, addLight, removeLight, selectLight]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { onMouseDown, onMouseMove, onMouseUp, onMouseLeaveCanvas, onContextMenu, onDoubleClick } =
@@ -2045,7 +2045,6 @@ export function DMView() {
           onOpenChange={o => { setActionsOpen(o); if (o) setStoryOpen(false); }}
           onCancelArmed={() => {
             R.rAreaPlacementPending.current = null; R.rAttackPending.current = null; R.rSpellPreview.current = null;
-            if (R.rForcedPending.current) { R.rForcedPending.current = null; setForcedPreview(null); }
             wake();
           }}
           onHeight={setDockH}
@@ -2361,7 +2360,7 @@ export function DMView() {
         onResetExplored={onResetExplored}
         onOpenActions={openActionsFor}
         combatHas={k => (turn.active ? turn.order.some(o => String(o) === k) : null)} onToggleInCombat={toggleInCombat}
-        onForceMove={startForced} onRipple={invisRipple}
+        onRipple={invisRipple}
         dialogs={dlg.dialogs}
         onSpeak={dlg.speak}
         onPlayDialog={dlg.playSaved}
