@@ -1,5 +1,5 @@
 'use client';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Switch } from '@/components/ui/Switch';
 import { C, FS, RADIUS, DEFAULT_SPEED_FT, DEFAULT_VISION_FT, feetFromRadius, FONT_SERIF, tint } from '@/constants';
 import type { LibEnemy, Player, TokenSizeMap } from '@/types';
@@ -87,37 +87,69 @@ function fieldKeys(e: React.KeyboardEvent<HTMLInputElement>, cancelled: React.Mu
   else if (e.key === 'Escape') { e.stopPropagation(); cancelled.current = true; e.currentTarget.blur(); }
 }
 
+/** Espera abans d'aplicar el que s'escriu a mà: «60» no ha de passar per «6» (fletxes i roda, al moment). */
+const TYPE_DELAY_MS = 350;
+
 /**
- * Camp numèric que només aplica en confirmar (Enter o perdre el focus; Esc cancel·la): mentre
- * s'escriu no es toca l'estat, o sigui que esborrar el número per escriure'n un altre no deixa
- * el token a 0 a mig camí (i no s'envia cap STATE per cada tecla).
+ * Camp numèric que s'aplica sol, sense Enter: les fletxes del camp (o ↑/↓ del teclat) al moment
+ * i el que s'escriu a mà al cap d'un instant. Un valor buit o fora de límits no s'aplica (esborrar
+ * el número per escriure'n un altre no deixa el token a 0) i, en sortir del camp, torna a ensenyar
+ * el valor de debò. Enter aplica i surt; Esc torna al valor que hi havia en entrar-hi.
  */
 function NumField({ label, value, min, max, step = 1, color, title, onCommit }: {
   label: string; value: number; min: number; max: number; step?: number; color?: string; title?: string;
   onCommit: (v: number) => void;
 }) {
+  // Mentre el camp té el focus s'hi ensenya el que s'escriu (no el valor que torna de l'estat).
   const [draft, setDraft] = useState<string | null>(null);
-  // L'Esc fa `blur()` abans que React hagi aplicat el `setDraft(null)`: sense aquesta marca,
-  // el `onBlur` encara veuria l'esborrany i l'aplicaria.
-  const cancelled = useRef(false);
-  const commit = () => {
-    const skip = cancelled.current;
-    cancelled.current = false;
-    if (draft === null) return;
-    setDraft(null);
-    if (skip) return;
-    const v = parseFloat(draft.replace(',', '.'));
-    if (Number.isFinite(v) && v >= min && v <= max && v !== value) onCommit(v);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef<string | null>(null); // el que s'ha escrit i encara espera el temporitzador
+  const sent = useRef(value);       // últim valor aplicat (per no repetir-lo)
+  const original = useRef(value);   // el que hi havia en entrar-hi (per a l'Esc)
+  // L'`onCommit` canvia a cada render: el temporitzador ha de cridar el d'ara.
+  const commitRef = useRef(onCommit);
+  commitRef.current = onCommit;
+  const apply = (text: string) => {
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    pending.current = null;
+    const v = parseFloat(text.replace(',', '.'));
+    if (!Number.isFinite(v) || v < min || v > max || v === sent.current) return;
+    sent.current = v;
+    commitRef.current(v);
   };
+  const flush = () => { if (pending.current !== null) apply(pending.current); };
+  // Si el menú es tanca mentre s'escriu, el que s'ha escrit no es perd.
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+  useEffect(() => () => flushRef.current(), []);
   return (
     <label title={title} style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
       <span style={{ fontSize: FS.xs, color: C.dim, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
       <input type="number" inputMode="decimal" min={min} max={max} step={step}
         value={draft ?? String(value)}
-        onFocus={e => { setDraft(String(value)); e.target.select(); }}
-        onChange={e => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={e => fieldKeys(e, cancelled)}
+        onFocus={e => { sent.current = original.current = value; setDraft(String(value)); e.target.select(); }}
+        onChange={e => {
+          const text = e.target.value;
+          setDraft(text);
+          // Les fletxes del camp i ↑/↓ no porten `inputType`; teclejar, sí (`insertText`, `deleteContent…`).
+          const typed = !!(e.nativeEvent as InputEvent).inputType;
+          if (!typed) { apply(text); return; }
+          if (timer.current) clearTimeout(timer.current);
+          pending.current = text;
+          timer.current = setTimeout(() => apply(text), TYPE_DELAY_MS);
+        }}
+        onBlur={() => { flush(); setDraft(null); }}
+        onKeyDown={e => {
+          if (e.key === 'Enter') { flush(); e.currentTarget.blur(); }
+          else if (e.key === 'Escape') {
+            e.stopPropagation(); // tanca l'edició però no el menú (que escolta l'Esc a `window`)
+            if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+            pending.current = null;
+            if (sent.current !== original.current) { sent.current = original.current; commitRef.current(original.current); }
+            setDraft(null);
+            e.currentTarget.blur();
+          }
+        }}
         style={{
           width: '100%', minWidth: 0, height: 24, boxSizing: 'border-box', background: C.bg, border: `1px solid ${C.border}`,
           borderRadius: RADIUS.sm, color: color ?? C.text, fontSize: FS.md, fontWeight: 700, textAlign: 'center', outline: 'none', padding: '0 2px',
