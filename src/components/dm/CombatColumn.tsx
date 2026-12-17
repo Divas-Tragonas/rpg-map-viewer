@@ -2,6 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { SwordsIcon, StepForward, GearIcon, FastForwardIcon, ScrollIcon, CheckIcon, RotateCcw, SkullIcon } from '@/components/icons';
 import { Button } from '@/components/ui/Button';
+import { Fold } from '@/components/ui/Fold';
 import { HpControl, hpColor } from '@/components/ui/HpControl';
 import { C, FS, RADIUS, tint, CONDITIONS_BY_ID } from '@/constants';
 import { resolveToken, TokenFields, type TokenEditProps } from '@/components/dm/TokenFields';
@@ -105,6 +106,7 @@ export function TokenDetail({ tokenKey, edit, conditions, onToggleCondition, arm
   tokenKey: string; edit: TokenEditProps; conditions: ConditionsMap; onToggleCondition: Props['onToggleCondition']; armed: string | null;
   actions: Props['actions']; feet?: { left: number; total: number };
 }) {
+  const [sheetOpen, setSheetOpen] = useState(false);
   const t = resolveToken(tokenKey, edit);
   if (!t) return null;
   const ch = t.player ? characterFor(t.player, actions.characters) : null;
@@ -122,11 +124,10 @@ export function TokenDetail({ tokenKey, edit, conditions, onToggleCondition, arm
       </div>
       <TokenActions tokenKey={t.key} player={t.player} lib={t.lib} armed={armed} {...actions} />
       {/* Inspector (v5.91): la fitxa i els camps del token, també aquí (el menú del clic dret és curt). */}
-      <details style={{ borderTop: `1px solid ${C.border}` }}>
-        <summary style={{ padding: '7px 8px', cursor: 'pointer', ...label, fontWeight: 700 }}>Fitxa i dades</summary>
+      <Fold title="Fitxa i dades" open={sheetOpen} onToggle={setSheetOpen} headPadding="7px 8px">
         <div style={{ padding: '0 8px 8px' }}><TokenFields t={t} p={edit} /></div>
         {mo && <MonsterBlock player={!!t.player} monster={mo} defenses={t.lib ? enemyDefenses(t.lib) : undefined} />}
-      </details>
+      </Fold>
     </div>
   );
 }

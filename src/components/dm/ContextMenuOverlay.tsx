@@ -5,6 +5,7 @@ import { ConditionPicker } from '@/components/ui/ConditionPicker';
 import { useSwipeDismiss } from '@/hooks/useSwipe';
 import { ConditionChips } from '@/components/ui/ConditionChips';
 import { useStoredFlag } from '@/hooks/useStoredFlag';
+import { Fold } from '@/components/ui/Fold';
 import { HpControl } from '@/components/ui/HpControl';
 import { MenuItem, MenuDivider } from '@/components/ui/MenuItem';
 import { Button } from '@/components/ui/Button';
@@ -135,16 +136,28 @@ const SIDE_GAP = 14;
  * (a la dreta; si no hi cap, a l'esquerra), centrat verticalment respecte d'ell i sempre dins de la
  * finestra. Abans s'obria sota el cursor i tapava el token que s'estava editant. `h`: alçada mesurada.
  */
-export const anchoredBox = (a: NonNullable<ContextMenuState['anchor']>, h: number): React.CSSProperties => {
+export const anchoredBox = (a: NonNullable<ContextMenuState['anchor']>, h: number, keepTop?: number): React.CSSProperties => {
   const sheet = phoneSheet();
   if (sheet) return sheet;
-  const W = window.innerWidth, H = window.innerHeight;
+  const W = window.innerWidth;
   let left = a.r + SIDE_GAP;
   if (left + MENU_W > W - 8) left = a.l - SIDE_GAP - MENU_W;
   if (left < 8) left = Math.max(8, Math.min(a.r + SIDE_GAP, W - MENU_W - 8));  // pantalla estreta: no hi cap a cap costat
-  const hh = Math.min(h, H - 16);
-  const top = Math.max(8, Math.min((a.t + a.b) / 2 - hh / 2, H - hh - 8));
+  const top = fitTop(keepTop ?? anchoredTop(a, h), h);
   return { ...menuBox(left, top, 0), left, top };
+};
+
+/** Dalt d'un menú centrat verticalment respecte del token (només en obrir-lo: després no es mou). */
+const anchoredTop = (a: NonNullable<ContextMenuState['anchor']>, h: number) =>
+  (a.t + a.b) / 2 - Math.min(h, window.innerHeight - 16) / 2;
+
+/**
+ * Dalt d'un menú d'alçada `h` que vol ser a `top`: hi és mentre hi càpiga, i només puja (i prou)
+ * quan la part de baix sortiria de la pantalla. En desplegar una secció el menú creix cap avall.
+ */
+const fitTop = (top: number, h: number) => {
+  const H = window.innerHeight;
+  return Math.max(8, Math.min(top, H - Math.min(h, H - 16) - 8));
 };
 
 /**
@@ -163,11 +176,16 @@ export const phoneSheet = (): React.CSSProperties | null => {
   };
 };
 
-/** Posició d'un menú flotant (l'ha mogut el DM): on l'ha deixat, amb la capçalera sempre a la vista. */
-const floatBox = (p: MenuPos): React.CSSProperties => {
-  const top = Math.max(8, Math.min(p.y, window.innerHeight - 48));
+/**
+ * Posició d'un menú flotant (l'ha mogut el DM): on l'ha deixat, amb la capçalera sempre a la vista.
+ * Si en desplegar-se no hi cap per sota, puja el just (v6.28); en plegar-se torna on era.
+ */
+const floatBox = (p: MenuPos, h: number): React.CSSProperties => {
+  const top = h ? fitTop(p.y, h) : Math.max(8, Math.min(p.y, window.innerHeight - 48));
   return {
-    ...menuBox(p.x, top, 0), top, maxHeight: window.innerHeight - top - 8,
+    // Amb l'alçada mesurada, `fitTop` ja el puja si no hi cap: el límit és la pantalla, no el que
+    // queda per sota (si no, en desplegar a baix de tot faria scroll en lloc de pujar).
+    ...menuBox(p.x, top, 0), top, maxHeight: h ? window.innerHeight - 16 : window.innerHeight - top - 8,
     border: `1px solid ${tint(C.accent, 0.45)}`,
   };
 };
@@ -257,10 +275,12 @@ export function ContextMenuOverlay({
   // Alçada real del menú del token, per centrar-lo verticalment respecte del token (`anchoredBox`).
   // ResizeObserver avisa després del layout i abans de pintar: no es veu cap salt.
   const [menuEl, setMenuEl] = useState<HTMLDivElement | null>(null);
-  const [menuH, setMenuH] = useState(0);
+  const [measured, setMeasured] = useState<{ el: HTMLDivElement; h: number } | null>(null);
+  // Només l'alçada del menú que hi ha ara (en canviar de token se'n munta un altre).
+  const menuH = measured && measured.el === menuEl ? measured.h : 0;
   useLayoutEffect(() => {
     if (!menuEl) return;
-    const ro = new ResizeObserver(() => setMenuH(menuEl.offsetHeight));
+    const ro = new ResizeObserver(() => setMeasured({ el: menuEl, h: menuEl.offsetHeight }));
     ro.observe(menuEl);
     return () => ro.disconnect();
   }, [menuEl]);
@@ -289,9 +309,20 @@ export function ContextMenuOverlay({
     window.addEventListener('pointerup', up);
     onFloat({ x: r.left, y: r.top });
   };
+  // Dalt del menú d'un token tal com s'ha obert (centrat al token, v6.28): després ja no es torna a
+  // centrar quan canvia d'alçada (desplegar «Fitxa i dades» el feia saltar amunt); creix cap avall.
+  // Es recorda per a cada obertura (mateix token i mateix clic) i es fixa amb la primera alçada mesurada.
+  const openKey = contextMenu ? `${contextMenu.id}|${contextMenu.x}|${contextMenu.y}` : '';
+  const [openTop, setOpenTop] = useState<{ key: string; top: number } | null>(null);
+  const anchor = contextMenu?.anchor;
+  if (anchor && menuH && openTop?.key !== openKey) setOpenTop({ key: openKey, top: anchoredTop(anchor, menuH) });
+  const keepTop = openTop?.key === openKey ? openTop.top : undefined;
   // Obert des d'un token del mapa (`anchor`): al seu costat; si no, sota el cursor (sales, zones, lateral).
-  const box = (x: number, y: number, maxH: number) => (phone ? { ...phoneSheet(), ...sd.style } : null) ?? (floatPos ? floatBox(floatPos)
-    : contextMenu?.anchor ? anchoredBox(contextMenu.anchor, menuH || maxH) : menuBox(x, y, maxH));
+  // Si en créixer topa amb la vora de baix, puja just el que cal a cada fotograma del desplegament
+  // (`Fold` anima l'alçada), o sigui que llisca amb ell. Una `transition` de `top` no serviria: es
+  // reiniciaria a cada fotograma i el menú no es mouria fins al final.
+  const box = (x: number, y: number, maxH: number) => (phone ? { ...phoneSheet(), ...sd.style } : null) ?? (floatPos ? floatBox(floatPos, menuH)
+    : anchor ? anchoredBox(anchor, menuH || maxH, keepTop) : menuBox(x, y, maxH));
   const phone = !!phoneSheet();
   const sd = useSwipeDismiss('down', onDismiss, { enabled: phone });
   const head = { onClose: onDismiss, onDrag: startDrag, floating, swipe: phone ? sd.handlers : undefined };
@@ -503,9 +534,7 @@ export function ContextMenuOverlay({
         onPlay={dlgId => { onPlayDialog(t.key, dlgId); onClose(); }}
         onEdit={() => { onEditDialogs(t.key); onClose(); }} />
 
-      <details open={sheetOpen} onToggle={e => setSheetOpen((e.currentTarget as HTMLDetailsElement).open)}
-        style={{ borderTop: `1px solid ${C.border}` }}>
-        <summary style={{ padding: '7px 10px', cursor: 'pointer', fontSize: FS.xs, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700 }}>Fitxa i dades</summary>
+      <Fold title="Fitxa i dades" open={sheetOpen} onToggle={setSheetOpen}>
         <div style={{ padding: '0 8px 8px', display: 'flex', flexDirection: 'column', gap: 7 }}>
           <TokenFields t={t} p={edit} />
         </div>
@@ -515,8 +544,8 @@ export function ContextMenuOverlay({
           const ch = characterFor(pl, characters.characters);
           return ch ? <MonsterBlock player monster={monsterFromCharacter(ch)} /> : null;
         })()}
-  {pl && <CharacterSection player={pl} p={{ ...characters, onShowSheet: (cid, key) => { characters.onShowSheet(cid, key); onClose(); } }} />}
-      </details>
+        {pl && <CharacterSection player={pl} p={{ ...characters, onShowSheet: (cid, key) => { characters.onShowSheet(cid, key); onClose(); } }} />}
+      </Fold>
 
       <div style={{ borderTop: `1px solid ${C.border}`, padding: '6px 8px 8px' }}>
         {pl && confirmDelPlayer === t.key ? (

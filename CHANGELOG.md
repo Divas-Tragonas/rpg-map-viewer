@@ -3,14 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
-### v6.29 — Els camps de la fitxa del token s'apliquen sense Enter
-- Fitxa i dades del token (vida màxima, mida, velocitat, llum, visió a les fosques, XP): ja no cal prémer Enter. Les fletxes del camp (o ↑/↓) s'apliquen a cada clic i el que s'escriu a mà s'aplica sol al cap d'un instant
-- Esborrar el número per escriure'n un altre continua sense deixar el token a 0; Esc torna al valor que hi havia en entrar al camp
-- Cap canvi a la API
-
-### v6.28 — Fora «Moure a la força» del menú del token
+### v6.28 — Menú del token més còmode: fora «Moure a la força», camps sense Enter i finestra que no salta
 - El menú del clic dret d'un token ja no té «Moure a la força» (5/10/15/20 ft). El DM ja pot arrossegar qualsevol token on vulgui i no calia un botó a part
 - Els conjurs que empenyen o estiren (Ona atronadora, Fuet d'espines) continuen igual: fletxes on acabarà cadascú i el moviment en aplicar-los
+- Fitxa i dades del token (vida màxima, mida, velocitat, llum, visió a les fosques, XP): ja no cal prémer Enter. Les fletxes del camp (o ↑/↓) s'apliquen a cada clic i el que s'escriu a mà s'aplica sol al cap d'un instant
+- Esborrar el número per escriure'n un altre continua sense deixar el token a 0; Esc torna al valor que hi havia en entrar al camp
+- En desplegar «Fitxa i dades», la finestra del token ja no es torna a centrar (saltava amunt): es queda on és i creix cap avall. Només si no hi cap per sota puja el just, lliscant mentre s'obre, i en plegar-la torna on era. També la finestra que el DM ha mogut a mà
+- «Fitxa i dades» s'obre i es plega amb una animació suau (també a la columna de combat), en lloc de fer-ho de cop
 - Cap canvi a la API
 
 ### v6.27 — Tokens al llindar d'una porta, amb la foscor de la resta
