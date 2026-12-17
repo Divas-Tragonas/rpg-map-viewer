@@ -152,7 +152,15 @@ export function wallTileFor(m: TileMap, c: number, r: number): number {
     return W(FACE_COLS[h % FACE_COLS.length], 2);
   }
   // Vora de dalt si el mur de dues files continua al costat (també on hi arriba una columna).
-  if (!wall(c, r - 1) && (band(c - 1) || band(c + 1))) return W(TOP_COLS[h % TOP_COLS.length], 0);
+  // Només amb terra a dalt: la peça és mitja casella i la meitat de dalt deixa veure el terra
+  // de sota la paret. Contra el buit (vora de l'edifici) aquell terra sortia com una franja
+  // de terreny solta damunt del mur; allà va la peça del centre, sencera, com els veïns.
+  const floorUp = inMap(m, c, r - 1) && !wall(c, r - 1) && m.ground[cellOf(m, c, r - 1)] >= 0;
+  if (band(c - 1) || band(c + 1)) {
+    if (floorUp) return W(TOP_COLS[h % TOP_COLS.length], 0);
+    // Les variants 4–6 del centre porten decorat (taulons…) que no lliga a la vora del mur.
+    if (!wall(c, r - 1)) return W(1 + h % 3, 1);
+  }
   return W(MID_COLS[h % MID_COLS.length], 1);
 }
 

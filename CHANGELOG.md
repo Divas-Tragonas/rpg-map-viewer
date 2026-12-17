@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.29 — Fora el terreny fantasma de dalt de les parets
+- Mapes de caselles: a la vora de l'edifici, on un mur de dues files toca el buit, sortia mitja casella de terreny (marró al castell de la Fumarola) damunt de la paret i no es podia esborrar. Era el terra pintat sota la paret, que es veia per la meitat buida de la peça de «vora de dalt». Ara aquesta peça només hi va amb terra a sobre; contra el buit hi va la paret sencera, com les del costat
+- En carregar una partida el mapa es torna a cuinar amb les peces d'ara, perquè l'arreglo surti també a les partides desades abans
+
 ### v6.28 — Menú del token més còmode: fora «Moure a la força», camps sense Enter i finestra que no salta
 - El menú del clic dret d'un token ja no té «Moure a la força» (5/10/15/20 ft). El DM ja pot arrossegar qualsevol token on vulgui i no calia un botó a part
 - Els conjurs que empenyen o estiren (Ona atronadora, Fuet d'espines) continuen igual: fletxes on acabarà cadascú i el moviment en aplicar-los

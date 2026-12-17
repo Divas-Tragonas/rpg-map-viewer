@@ -151,6 +151,10 @@ export function useTileMap(R: DMRefs, D: Deps) {
         const ext = rooms.map(r => { const p = extendRoomFace(m, r.points); return p === r.points ? r : { ...r, points: p, bbox: getBBox(p) }; });
         if (ext.some((r, i) => r !== rooms[i])) { R.rRooms.current = ext; Dref.current.setRooms(ext); }
         R.rTileLive.current = liveOf(m, R.rRooms.current);
+        // El fons desat és el cuinat de quan es va desar: si el dibuix de les peces ha canviat
+        // des de llavors (p. ex. la vora de dalt contra el buit, v6.29), es quedaria vell fins a
+        // la primera edició. S'envia el cuinat d'ara.
+        if (R.rTileCanvas.current) scheduleSend();
         return;
       }
       const cv = bakeTileMap(m);
