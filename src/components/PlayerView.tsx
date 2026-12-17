@@ -9,7 +9,7 @@ import { BC_CHANNEL, APP_VERSION, FORCED_PATH_SPEED } from '@/constants';
 import {
   renderPaintedZones, renderShapePreview,
 } from '@/lib/render/zones';
-import { renderRooms, clearExploredAt, doorsShown, doorsLight, itemsHidden, tileStill, tileStillLast } from '@/lib/render/darkrooms';
+import { renderRooms, clearExploredAt, doorsShown, doorsLight, doorsGrey, itemsHidden, tileStill, tileStillLast, drawTileDarkGround, setDarkvisionMap } from '@/lib/render/darkrooms';
 import { advanceStrokeAnim as _advStroke, replayStroke as _replayStroke } from '@/lib/render/drawing';
 import { renderSpells, spellShake, followSpellPreview, spellsSettled } from '@/lib/render/spells';
 import { renderTokenScene, blitLayer, renderDragGhost, nameScaleFor } from '@/lib/render/tokens';
@@ -1155,6 +1155,9 @@ export function PlayerView() {
       // Parts vives del mapa de caselles: sota de tot (la foscor de les sales les tapa).
       if (rTileLive.current) {
         const doors = rDoors.current;
+        // Visió a les fosques: el terreny que només es veu en gris, amb detall (sota de tot).
+        setDarkvisionMap(media instanceof HTMLImageElement ? media : null);
+        drawTileDarkGround(ctx, fc);
         drawTileLive(ctx, rTileLive.current, doorOpenById(doors), performance.now(), doorsShown(fc, doors), tileStill(fc));
         // El buit del mapa, gris fosc amb l'ombra del que hi ha pintat (abans de la foscor de les sales).
         drawTileVoid(ctx, rTileLive.current);
@@ -1198,14 +1201,14 @@ export function PlayerView() {
       // vista o ja vistes (`doorsShown`): una porta amb les dues bandes a la foscor no es veu.
       if (rTileLive.current) {
         const doors = rDoors.current;
-        const shown = doorsShown(fc, doors), light = doorsLight(fc, doors);
-        drawTileDoorsOver(ctx, rTileLive.current, doorOpenById(doors), shown, light);
+        const shown = doorsShown(fc, doors), light = doorsLight(fc, doors), grey = doorsGrey(fc, doors);
+        drawTileDoorsOver(ctx, rTileLive.current, doorOpenById(doors), shown, light, grey);
         if (scene.tokens) {
           const open = doorOpenById(doors);
           ctx.save();
           if (clipTileDoors(ctx, rTileLive.current, open, shown)) blitLayer(ctx, scene.tokens);
           ctx.restore();
-          drawTileDoorEdgesOver(ctx, rTileLive.current, open, shown, light);
+          drawTileDoorEdgesOver(ctx, rTileLive.current, open, shown, light, grey);
           if (scene.names) {
             ctx.save();
             if (clipTileDoors(ctx, rTileLive.current, open, shown)) blitLayer(ctx, scene.names);

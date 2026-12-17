@@ -15,6 +15,7 @@ import { PACK_COLS, PACK2_OFF } from './packs';
 import { t } from './model';
 import { flySpotsOf, drawFlies, type FlySpot } from './flies';
 import { placedParts, objectCells, objectDrawOrder, quarter } from './objects';
+import { darkvisionCanvas } from '@/lib/render/darkvision';
 
 /** D'on surt una peça codificada (veure `model.ts`): full i retall (quadrat de costat `s`). */
 function tileSrc(tile: number): { id: SheetId; sx: number; sy: number; s: number } {
@@ -540,6 +541,26 @@ function shadeCanvas(draw: (g: CanvasRenderingContext2D) => void): HTMLCanvasEle
   g.fillRect(0, 0, TILE, TILE);
   return c;
 }
+/** Peça en el gris de la visió a les fosques (`darkvision.ts`), una per peça. */
+const _greyOf = new Map<number, HTMLCanvasElement | null>();
+const _greyOfCv = new WeakMap<HTMLCanvasElement, HTMLCanvasElement | null>();
+function drawGrey(ctx: CanvasRenderingContext2D, src: number | HTMLCanvasElement, x: number, y: number, a: number): void {
+  if (a <= 0.004 || typeof document === 'undefined') return;
+  let gc = typeof src === 'number' ? _greyOf.get(src) : _greyOfCv.get(src);
+  if (gc === undefined) {
+    const c = document.createElement('canvas'); c.width = c.height = TILE;
+    const g = c.getContext('2d'); if (!g) return;
+    g.imageSmoothingEnabled = false;
+    if (typeof src === 'number') drawTile(g, src, 0, 0); else g.drawImage(src, 0, 0, TILE, TILE);
+    gc = darkvisionCanvas(c, TILE, TILE);
+    if (typeof src === 'number') _greyOf.set(src, gc); else _greyOfCv.set(src, gc);
+  }
+  if (!gc) return;
+  const ga = ctx.globalAlpha;
+  ctx.globalAlpha = ga * Math.min(1, a);
+  ctx.drawImage(gc, x, y, TILE, TILE);
+  ctx.globalAlpha = ga;
+}
 function drawShade(ctx: CanvasRenderingContext2D, src: number | HTMLCanvasElement, x: number, y: number, a: number): void {
   if (a <= 0.004) return;
   let sh: HTMLCanvasElement | null | undefined = typeof src === 'number' ? _shadeOf.get(src) : _shadeOfCv.get(src);
@@ -563,10 +584,12 @@ function drawShade(ctx: CanvasRenderingContext2D, src: number | HTMLCanvasElemen
  * ja s'havien vist; a la resta s'hi pinta la paret que hi hauria sense porta (`wall`). `light` (pantalla
  * de jugador, `doorsLight`): com es veu cada porta, de 0 a 1. Una porta vista però ara a la foscor
  * s'enfosqueix com el terreny de la memòria (abans es pintava sempre plena i semblava il·luminada
- * enmig del negre, amb el muntant de dalt surant damunt de la paret tapada).
+ * enmig del negre, amb el muntant de dalt surant damunt de la paret tapada). `grey` (pantalla de
+ * jugador, `doorsGrey`): la porta que només es veu amb visió a les fosques, en gris (v6.26; abans
+ * sortia amb els seus colors enmig del terreny gris).
  */
 export function drawTileDoorsOver(ctx: CanvasRenderingContext2D, live: TileLive | null, openById: (id: string) => boolean,
-  shown?: (id: string) => boolean, light?: (id: string) => number) {
+  shown?: (id: string) => boolean, light?: (id: string) => number, grey?: (id: string) => number) {
   if (!live || !live.doors.length || !sheet('terrain')) return;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
@@ -585,10 +608,11 @@ export function drawTileDoorsOver(ctx: CanvasRenderingContext2D, live: TileLive 
       }
       continue;
     }
-    const dark = light ? 1 - light(d.id) : 0;
+    const dark = light ? 1 - light(d.id) : 0, gv = grey ? grey(d.id) : 0;
     for (const p of openById(d.id) ? d.open : d.closed) {
       if (p.shadow) continue;
       drawTile(ctx, p.tile, d.x, d.y + p.dy * TILE);
+      drawGrey(ctx, p.tile, d.x, d.y + p.dy * TILE, gv);
       drawShade(ctx, p.tile, d.x, d.y + p.dy * TILE, dark);
     }
   }
@@ -655,7 +679,7 @@ function edgeMinus(edge: number, over: number[]): HTMLCanvasElement | null {
  * sobre de la porta i per sota de la paret, al DM i a la pantalla de jugador igual.
  */
 export function drawTileDoorEdgesOver(ctx: CanvasRenderingContext2D, live: TileLive | null, openById: (id: string) => boolean,
-  shown?: (id: string) => boolean, light?: (id: string) => number) {
+  shown?: (id: string) => boolean, light?: (id: string) => number, grey?: (id: string) => number) {
   if (!live || !live.doors.length || !sheet('terrain')) return;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
@@ -668,6 +692,7 @@ export function drawTileDoorEdgesOver(ctx: CanvasRenderingContext2D, live: TileL
       const cut = edgeMinus(p.tile, over);
       if (!cut) return;
       ctx.drawImage(cut, d.x, d.y + p.dy * TILE, TILE, TILE);
+      if (grey) drawGrey(ctx, cut, d.x, d.y + p.dy * TILE, grey(d.id));
       if (light) drawShade(ctx, cut, d.x, d.y + p.dy * TILE, 1 - light(d.id));
     });
   }

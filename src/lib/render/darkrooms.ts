@@ -7,6 +7,7 @@ import { gapClosures } from '@/lib/rooms/gaps';
 import { TILE } from '@/lib/tilemap/model';
 import type { TileLive } from '@/lib/tilemap/render';
 import { wake } from './wake';
+import { darkvisionCanvas } from './darkvision';
 
 const REVEAL_LERP = 0.09;
 
@@ -123,6 +124,9 @@ const EXPLORED_MAX = 1600;   // costat màxim (px) de la màscara d'explorat
 // Visió a les fosques (v5.46): quanta foscor treu (la resta es queda: hi veu, però fosc) i el
 // llenç on s'acumula on hi veu en gris (pantalla de jugador: es dessatura amb `saturation`).
 const DV_CARVE = 0.5;
+/** Mapa de caselles (v6.26): el terreny ja es pinta en gris amb detall (`drawTileDarkGround`), i la
+ *  foscor que hi queda damunt és menys: hi veu com en penombra. */
+const DV_TILE = 0.25;
 let _dvCanvas: HTMLCanvasElement | null = null;
 const MEM_DIM = 0.38;        // brillantor del terreny memoritzat (0..1)
 
@@ -1040,6 +1044,8 @@ interface TileFog {
   /** Rectangle (caselles) per repintar. */
   dirty: [number, number, number, number] | null;
   anyDv: boolean;
+  /** Puja cada cop que es repinta la trama (per refer el terreny en gris, `drawTileDarkGround`). */
+  ver: number;
 }
 let _tf: TileFog | null = null;
 const _polyIds = new WeakMap<Point[], number>();
@@ -1072,7 +1078,7 @@ function tileFogFor(solid: NonNullable<TileLive['solid']>, rooms: Room[], voids?
     sig: '', at: 0,
     cv, img: keep?.img ?? cv.getContext('2d')!.createImageData(cv.width, cv.height),
     dvCv, dvImg: keep?.dvImg ?? dvCv.getContext('2d')!.createImageData(dvCv.width, dvCv.height),
-    dirty: [0, 0, cols - 1, rows - 1], anyDv: false,
+    dirty: [0, 0, cols - 1, rows - 1], anyDv: false, ver: (keep?.ver ?? 0) + 1,
   };
   return _tf;
 }
@@ -1162,6 +1168,7 @@ function paintTileFog(tf: TileFog): void {
   if (!tf.dirty) return;
   const [c0, r0, c1, r1] = tf.dirty;
   tf.dirty = null;
+  tf.ver++;
   const { cols, rows } = tf, W = cols * TF_PX, P = TF_PX;
   const px = tf.img.data, dv = tf.dvImg.data;
   // Valor a la cantonada (cx, cy) = mitjana de les quatre caselles que hi toquen (vora: la de dins).
@@ -1237,9 +1244,9 @@ function paintTileFog(tf: TileFog): void {
             return v <= 0 ? 0 : v >= 1 ? 1 : v;
           };
           const sV = cov(ownV, cV), sDV = sV >= 1 ? 0 : cov(ownDV, cD), sE = sV + sDV >= 1 ? 0 : cov(ownE, cE);
-          // Llum → transparent; visió a les fosques → `DV_CARVE` en gris; explorat → memòria; resta → `D`.
+          // Llum → transparent; visió a les fosques → `DV_TILE` en gris; explorat → memòria; resta → `D`.
           const rest = 1 - sV;
-          a = D * rest * (sDV * DV_CARVE + (1 - sDV) * (sE * MEM_A + (1 - sE)));
+          a = D * rest * (sDV * DV_TILE + (1 - sDV) * (sE * MEM_A + (1 - sE)));
           if (D >= 0.5) grey = rest * sDV;
         }
         px[o] = 3; px[o + 1] = 4; px[o + 2] = 7; px[o + 3] = Math.round(a * 255);
@@ -1266,6 +1273,68 @@ function drawTileFog(ctx: CanvasRenderingContext2D): void {
     ctx.globalCompositeOperation = 'saturation';
     ctx.drawImage(tf.dvCv, 0, 0, tf.dvCv.width, tf.dvCv.height, 0, 0, w, h);
   }
+  ctx.restore();
+}
+
+// ── Terreny en gris de la visió a les fosques (v6.26) ────────────────────────────────────────────
+/** El mapa de fons (la `<img>` de sota del llenç) i la seva còpia en gris (`darkvisionCanvas`). */
+let _dvMapSrc: HTMLImageElement | null = null;
+let _dvMapGrey: HTMLCanvasElement | null = null;
+let _dvMapTried: HTMLImageElement | null = null;
+/** Píxels màxims de la còpia en gris (i de la retallada): ~16 M, el límit d'àrea d'un llenç a l'iPhone. */
+const DV_MAP_MAX_PX = 16e6;
+/** La còpia en gris retallada a on només hi veu amb visió a les fosques (amb la trama). */
+let _dvGround: HTMLCanvasElement | null = null;
+let _dvGroundKey = '';
+
+/** Pantalla de jugador: el fons del mapa, per fer-ne la còpia en gris de la visió a les fosques. */
+export function setDarkvisionMap(img: HTMLImageElement | null): void {
+  if (img === _dvMapSrc) return;
+  _dvMapSrc = img; _dvMapGrey = null; _dvMapTried = null; _dvGroundKey = '';
+}
+
+function darkMapGrey(): HTMLCanvasElement | null {
+  const img = _dvMapSrc;
+  if (!img || !img.complete || !img.naturalWidth) return null;
+  if (_dvMapGrey || _dvMapTried === img) return _dvMapGrey;
+  _dvMapTried = img;
+  // Mapes molt grans: la còpia es fa més petita (els navegadors de mòbil no volen llenços enormes).
+  const k = Math.min(1, Math.sqrt(DV_MAP_MAX_PX / (img.naturalWidth * img.naturalHeight)));
+  _dvMapGrey = darkvisionCanvas(img, Math.round(img.naturalWidth * k), Math.round(img.naturalHeight * k));
+  return _dvMapGrey;
+}
+
+/**
+ * Pantalla de jugador, mapa de caselles: on només hi veu amb visió a les fosques, pinta el terreny en
+ * gris i amb detall (`darkvision.ts`) DAMUNT del fons. Va a sota de tot (abans de les parts vives i
+ * dels tokens), perquè el que hi ha a sobre ho dessaturi la capa `saturation` de `drawTileFog`.
+ * Abans no hi havia res a sota del llenç (el fons és una `<img>`) i el terra sortia d'un gris pla.
+ */
+export function drawTileDarkGround(ctx: CanvasRenderingContext2D, fc: FrameContext): void {
+  if (fc.isDM) return;
+  const p = prepSoFar(fc);
+  const tf = _tf;
+  if (!p.tile || !p.dark.length || !tf || !tf.anyDv) return;
+  const grey = darkMapGrey();
+  if (!grey) return;
+  paintTileFog(tf);
+  const key = `${tf.ver}|${grey.width}x${grey.height}|${tf.cols}x${tf.rows}`;
+  if (!_dvGround || key !== _dvGroundKey) {
+    if (!_dvGround) _dvGround = document.createElement('canvas');
+    const g0 = _dvGround;
+    if (g0.width !== grey.width || g0.height !== grey.height) { g0.width = grey.width; g0.height = grey.height; }
+    const g = g0.getContext('2d')!;
+    g.globalCompositeOperation = 'copy';
+    g.drawImage(grey, 0, 0);
+    g.globalCompositeOperation = 'destination-in';
+    g.imageSmoothingEnabled = false;
+    g.drawImage(tf.dvCv, 0, 0, grey.width, grey.height);
+    g.globalCompositeOperation = 'source-over';
+    _dvGroundKey = key;
+  }
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(_dvGround, 0, 0, tf.cols * TILE, tf.rows * TILE);
   ctx.restore();
 }
 
@@ -1455,26 +1524,49 @@ export function doorsLight(fc: FrameContext, doors: readonly Door[]): (id: strin
   return doorState(fc, doors).light;
 }
 
+/**
+ * Pantalla de jugador: quant es veu en gris cada porta (0 = colors, 1 = gris de visió a les fosques):
+ * la que es veu només amb visió a les fosques (cap banda a la llum de debò). Abans (fins a la v6.23)
+ * sortia amb els seus colors enmig del terreny gris.
+ */
+export function doorsGrey(fc: FrameContext, doors: readonly Door[]): (id: string) => number {
+  return doorState(fc, doors).grey;
+}
+
 /** Llum animada de cada porta (0..1). */
 const _doorLv = new Map<string, number>();
+/** Gris animat de cada porta (0..1, `doorsGrey`). */
+const _doorGv = new Map<string, number>();
 /** Una porta queda vista (memòria) quan ha arribat a aquesta llum. */
 const DOOR_SEEN = 0.7;
 let _doorFc: FrameContext | null = null;
 let _doorAt = 0;
-let _doorRes: { shown: (id: string) => boolean; light: (id: string) => number } | null = null;
-const ALL_DOORS = { shown: () => true, light: () => 1 };
+type DoorRes = { shown: (id: string) => boolean; light: (id: string) => number; grey: (id: string) => number };
+let _doorRes: DoorRes | null = null;
+const ALL_DOORS: DoorRes = { shown: () => true, light: () => 1, grey: () => 0 };
 
-function doorState(fc: FrameContext, doors: readonly Door[]): { shown: (id: string) => boolean; light: (id: string) => number } {
+/** Mapa de caselles: el punt (que ja es veu) és a la llum de debò, no només a la visió a les fosques? */
+function litByLight(p: DarkPrep, x: number, y: number): boolean {
+  const tf = _tf;
+  if (!p.tile || !tf) return true;
+  const c = Math.floor(x / TILE), r = Math.floor(y / TILE);
+  if (c < 0 || r < 0 || c >= tf.cols || r >= tf.rows) return true;
+  let i = r * tf.cols + c;
+  if (tf.faceOf[i] >= 0 && y - r * TILE >= TILE / 2) i = tf.faceOf[i];
+  return tf.D[i] < 0.5 || !!tf.Vt[i];
+}
+
+function doorState(fc: FrameContext, doors: readonly Door[]): DoorRes {
   if (_doorFc === fc && _doorRes) return _doorRes;
   _doorFc = fc;
   const p = prepSoFar(fc);
-  if (!p.dark.length) { _doorLv.clear(); _doorRes = ALL_DOORS; return ALL_DOORS; }
+  if (!p.dark.length) { _doorLv.clear(); _doorGv.clear(); _doorRes = ALL_DOORS; return ALL_DOORS; }
   const now = performance.now();
   // Pas de l'animació: el temps real des de l'últim fotograma, però com a molt 50 ms (després d'una
   // estona quieta, el primer canvi també ha de fondre's).
   const k = 1 - Math.exp(-Math.min(50, Math.max(1, now - _doorAt)) / FADE_TAU);
   _doorAt = now;
-  const shown = new Set<string>(), light = new Map<string, number>();
+  const shown = new Set<string>(), light = new Map<string, number>(), grey = new Map<string, number>();
   let anim = false;
   // A cada banda de la porta, a un quart de casella del tram (dins de la casella de la porta).
   const q = (fc.rGridSize.current > 0 ? fc.rGridSize.current : 48) / 4;
@@ -1496,12 +1588,18 @@ function doorState(fc: FrameContext, doors: readonly Door[]): { shown: (id: stri
       if (lit[s] && lv >= DOOR_SEEN) _seen.set(key, side[s]);
       if (_seen.has(key)) seen = true;
     }
-    const b = Math.max(lv, seen ? MEM_DIM : 0);
-    if (b > 0.004) { shown.add(d.id); light.set(d.id, b); }
+    // Visió a les fosques: en gris i amb la mateixa penombra que el terreny (`DV_TILE`).
+    const gt = tgt && !side.some((pt, s) => lit[s] && litByLight(p, pt.x, pt.y)) ? 1 : 0;
+    const gv0 = _doorGv.get(d.id) ?? gt;
+    let gv = gv0 + (gt - gv0) * k;
+    if (Math.abs(gv - gt) < 0.004) gv = gt; else anim = true;
+    _doorGv.set(d.id, gv);
+    const b = Math.max(lv, seen ? MEM_DIM : 0) * (1 - gv * DV_TILE);
+    if (b > 0.004) { shown.add(d.id); light.set(d.id, b); if (gv > 0.004) grey.set(d.id, gv); }
   }
-  for (const id of _doorLv.keys()) if (!doors.some(d => d.id === id)) _doorLv.delete(id);
+  for (const id of _doorLv.keys()) if (!doors.some(d => d.id === id)) { _doorLv.delete(id); _doorGv.delete(id); }
   if (anim) wake();
-  _doorRes = { shown: id => shown.has(id), light: id => light.get(id) ?? 0 };
+  _doorRes = { shown: id => shown.has(id), light: id => light.get(id) ?? 0, grey: id => grey.get(id) ?? 0 };
   return _doorRes;
 }
 

@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.26 — Visió a les fosques amb detall
+- Pantalla de jugador, mapa de caselles: on només s'hi veu amb visió a les fosques, el terra i les parets ja no són d'un gris pla. Es veuen en gris però amb tot el detall (juntes, esquerdes, decoració), amb una mica més de contrast i com en penombra. El gris llis venia de la capa que treia el color, que no tenia el mapa a sota
+- Les portes que només es veuen amb visió a les fosques també surten en gris (abans es veien amb els seus colors)
+- Cap canvi a la API
+
 ### v6.25 — L'abast d'un atac, tal com el veu el DM, també a la pantalla de jugador
 - Es treu la v6.24 (tocar el token, arrossegar-lo i el torn ja no pinten l'abast a la pantalla de jugador)
 - Quan el DM tria un atac d'un jugador al panell d'accions (p. ex. Javalina), la pantalla de jugador veu el mateix anell d'abast (i l'abast llarg amb guions) i el nom de l'atac damunt del token. No veu la línia cap on apunta, ni el token assenyalat ni els peus
