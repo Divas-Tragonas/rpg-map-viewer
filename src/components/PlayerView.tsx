@@ -11,10 +11,7 @@ import {
 } from '@/lib/render/zones';
 import { renderRooms, clearExploredAt, doorsShown, doorsLight, itemsHidden, tileStill, tileStillLast } from '@/lib/render/darkrooms';
 import { advanceStrokeAnim as _advStroke, replayStroke as _replayStroke } from '@/lib/render/drawing';
-import { renderSpells, spellShake, followSpellPreview, spellsSettled, renderAttackReach } from '@/lib/render/spells';
-import { gridOf } from '@/lib/rules/cells';
-import { isTurnToken } from '@/lib/turn';
-import type { ReachAttack } from '@/lib/characters';
+import { renderSpells, spellShake, followSpellPreview, spellsSettled } from '@/lib/render/spells';
 import { renderTokenScene, blitLayer, renderDragGhost, nameScaleFor } from '@/lib/render/tokens';
 import { renderGrid, renderDifficult, renderDMPointer, renderMeasureRuler, renderMoveRange } from '@/lib/render/grid';
 import { playBossIntro, playPixelIntro, isPixelIntro, bossCamRect, seedFor, newCinematicCam, type BossIntro, type CinematicCam } from '@/lib/cinematic';
@@ -118,11 +115,6 @@ function ConnDiag({ conn, info, reachable }: { conn: SyncState; info: ConnInfo |
 /** Color de les rodones de la pantalla de figures: gris clar (saturació ~5 %, mai una base de color). */
 const FIG_TOKEN_GREY = '#c3c7cc';
 
-/** Abast dels atacs d'un token tocat: quant dura (ms), quant triga a esvair-se, i el del torn (opacitat). */
-const REACH_SHOW_MS = 6000;
-const REACH_FADE_MS = 700;
-const REACH_TURN_ALPHA = 0.5;
-
 export function PlayerView() {
   const [,           setBgLoaded]   = useState(false);
   const [playerReady, setPlayerReady] = useState(false);
@@ -183,16 +175,6 @@ export function PlayerView() {
   // Camí de moviment pendent per token (vorejant parets, forma d'L; ease-out per arc).
   const rMovePath      = useRef<Record<string, { pts: { x: number; y: number }[]; t: number; speed?: number }>>({});
   const rTurn          = useRef<TurnState>({ active: false, order: [], turnIndex: 0, round: 1, activeRemainingFt: 0 });
-  // Abast dels atacs de cada token de jugador (`playerReach` del DM, de les fitxes) i el token que
-  // s'ha tocat per veure'l (`at`: quan; s'esvaeix sol al cap de `REACH_SHOW_MS`).
-  const rPlayerReach   = useRef<Record<string, ReachAttack[]>>({});
-  const rReachShow     = useRef<{ id: string; at: number } | null>(null);
-  const rOnTokenTap    = useRef<((id: string) => void) | null>((id: string) => {
-    const cur = rReachShow.current;
-    // Tornar a tocar el mateix token mentre es veu: l'amaga.
-    rReachShow.current = cur && cur.id === id && performance.now() - cur.at < REACH_SHOW_MS ? null : { id, at: performance.now() };
-    wake();
-  });
   // App Píxel: estil que mana el DM i parts vives del mapa de caselles (aigua, torxes, portes).
   const rAppStyle      = useRef<AppStyle>('pixel');
   const rTileLive      = useRef<TileLive | null>(null);
@@ -557,7 +539,6 @@ export function PlayerView() {
     rAppStyle,
     rDifficult,
     rBgSize,
-    rOnTokenTap,
   );
   const tokenDragRef = tokenDrag.dragRef;
 
@@ -652,7 +633,6 @@ export function PlayerView() {
         if (msg.dialog !== undefined) dialogHostRef.current?.apply(msg.dialog);
         // Fitxa d'un personatge (pesat: només arriba quan canvia; null = amagada).
         if (msg.sheet !== undefined) setSheet(msg.sheet);
-        if (msg.playerReach !== undefined) rPlayerReach.current = msg.playerReach;
         if (msg.measure) rMeasure.current = { a: msg.measure.a ?? null, b: msg.measure.b ?? null };
         if (msg.pointerPos !== undefined) rPointerPos.current = msg.pointerPos;
         if (msg.spellPreview !== undefined) rSpellPreviewTarget.current = msg.spellPreview;
@@ -762,7 +742,6 @@ export function PlayerView() {
         if (msg.dialog !== undefined) dialogHostRef.current?.apply(msg.dialog);
         // Fitxa d'un personatge (pesat: només arriba quan canvia; null = amagada).
         if (msg.sheet !== undefined) setSheet(msg.sheet);
-        if (msg.playerReach !== undefined) rPlayerReach.current = msg.playerReach;
         // Escena (imatge + subtítols): `scene` quan canvia (null = amagar), `sceneSync` ~30 fps.
         if (msg.scene !== undefined) sceneCtlRef.current?.apply(msg.scene);
         if (msg.sceneSync) sceneCtlRef.current?.sync(msg.sceneSync);
@@ -999,45 +978,6 @@ export function PlayerView() {
       if (g && glassLine !== lp) { g.style.backgroundSize = `100% ${lp}px`; glassLine = lp; }
     };
 
-    /**
-     * Abast dels atacs (v6.24), damunt de la foscor com el rang de moviment: el del token que s'arrossega
-     * (des d'on quedaria), el del token tocat (s'esvaeix sol) i, en combat, el del jugador que té el
-     * torn (més discret). Mai el d'un token amagat o invisible.
-     */
-    const _renderReach = (ctx: CanvasRenderingContext2D, sc: number, mw: number, mh: number) => {
-      const grid = gridOf(rGridSize.current, rGridOriginX.current, rGridOriginY.current);
-      const reach = rPlayerReach.current;
-      if (!grid) return;
-      const now = performance.now();
-      const drawn = new Set<string>();
-      // El rètol del torn tapa la part de dalt: les etiquetes s'hi queden a sota.
-      const banner = rTurn.current?.active ? document.querySelector('[data-turn-banner]') : null;
-      const cv = ctx.canvas, cr = cv.getBoundingClientRect();
-      const topInset = banner && cr.height > 0 ? Math.max(0, banner.getBoundingClientRect().bottom - cr.top) * cv.height / cr.height : 0;
-      const draw = (id: string, topLeft: Point | undefined, alpha: number, long = true) => {
-        if (drawn.has(id) || !topLeft) return;
-        const pl = rPlayers.current.find(p => `pl_${p.id}` === id);
-        if (!pl || pl.visible === false || (rConditions.current[id] ?? []).includes('invisible')) return;
-        const R = rTokenSizeOverride.current[id] ?? 22;
-        drawn.add(id);
-        renderAttackReach(ctx, { x: topLeft.x + R, y: topLeft.y + R }, R, reach[id] ?? [{ name: 'Cos a cos', normalFt: 5 }], grid, sc, mw, mh, { alpha, long, topInset });
-      };
-      const at = (id: string) => visualPosRef.current[id] ?? rPos.current[id];
-      const drag = tokenDragRef.current, ghost = rDragPreview.current;
-      if (drag) draw(drag.id, ghost?.id === drag.id ? ghost : at(drag.id), 1, false);
-      const tap = rReachShow.current;
-      if (tap) {
-        const age = now - tap.at;
-        if (age >= REACH_SHOW_MS) rReachShow.current = null;
-        else draw(tap.id, at(tap.id), Math.min(1, (REACH_SHOW_MS - age) / REACH_FADE_MS));
-      }
-      const turn = rTurn.current;
-      if (turn?.active) for (const p of rPlayers.current) {
-        const id = `pl_${p.id}`;
-        if (isTurnToken(turn, id)) draw(id, at(id), REACH_TURN_ALPHA);
-      }
-    };
-
     const pacer = new FramePacer();
     const unWake = installWakeListeners();
     const unPack = subscribePack(wake);
@@ -1054,7 +994,6 @@ export function PlayerView() {
       const hot = !!cinematicRef.current || !!cinematicCamRef.current.rect || !!dialogHostRef.current?.active
         || !!activeStrokeAnim.current || strokeQueueRef.current.length > 0
         || anyKey(rMovePath.current) || !!tokenDragRef.current || embedRef.current.glide || localGestureRef.current
-        || (!!rReachShow.current && now - rReachShow.current.at < REACH_SHOW_MS)
         || !!rEnemyHighlight.current || rHighlightAlpha.current > 0
         || !!rSpellPreview.current || !!rSpellPreviewTarget.current || !!rPointerPos.current
         || (spells.length > 0 && !spellsSettled(spells, now));
@@ -1281,7 +1220,6 @@ export function PlayerView() {
       {
         const drag = tokenDragRef.current;
         if (drag?.range) renderMoveRange(ctx, drag.range, mw, mh, sc);
-        _renderReach(ctx, sc, mw, mh);
       }
       renderDragGhost(ctx, fc);
 

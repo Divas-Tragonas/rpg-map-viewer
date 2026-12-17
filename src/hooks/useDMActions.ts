@@ -216,7 +216,6 @@ export function useDMActions(R: DMRefs, S: Setters) {
       rooms: rRooms.current, walls: rWalls.current, doors: rDoors.current, lights: rLights.current, difficult: R.rDifficult.current,
       activeSpells: rActiveSpells.current, tileLive: R.rTileLive.current,
       sheet: R.rSheetShow.current,
-      playerReach: R.rPlayerReach.current,
     };
   }, []);
 
@@ -294,7 +293,6 @@ export function useDMActions(R: DMRefs, S: Setters) {
       rooms: rRooms.current, walls: rWalls.current, doors: rDoors.current, lights: rLights.current, difficult: R.rDifficult.current,
       activeSpells: rActiveSpells.current, tileLive: R.rTileLive.current,
       sheet: R.rSheetShow.current,
-      playerReach: R.rPlayerReach.current,
     };
     for (const k of Object.keys(heavy)) {
       if (lastSentHeavyRef.current[k] !== heavy[k]) { msg[k] = heavy[k]; lastSentHeavyRef.current[k] = heavy[k]; }
@@ -337,7 +335,6 @@ export function useDMActions(R: DMRefs, S: Setters) {
       tileLive: R.rTileLive.current,
       dialog: _dialogNow(),
       sheet: R.rSheetShow.current,
-      playerReach: R.rPlayerReach.current,
       // Dibuix a ploma: perquè el jugador reconstrueixi el drawCanvas en connectar-se (late
       // join) o en carregar una partida (els STROKE són incrementals i un jugador que no hi
       // era quan es van dibuixar no els tenia). Els traços vells van rasteritzats a la base.

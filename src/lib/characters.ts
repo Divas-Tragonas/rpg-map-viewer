@@ -122,26 +122,6 @@ export function attackRanges(a: SheetAttack): { normalFt: number; longFt?: numbe
   return { normalFt, longFt };
 }
 
-/** Abast d'un atac tal com el veuen les pantalles de jugador (camp `playerReach` del STATE). */
-export type ReachAttack = { name: string; normalFt: number; longFt?: number };
-
-/**
- * Abast dels atacs de cada token de jugador (`pl_3` → atacs), de la seva fitxa: el que les
- * pantalles de jugador pinten quan toquen el seu token, l'arrosseguen o és el seu torn. Sense fitxa
- * o sense atacs, un «Cos a cos» de 5 ft (com al menú del token del DM).
- */
-export function playerReachMap(players: readonly Pick<Player, 'id' | 'name' | 'characterId'>[], chars: readonly ApiCharacter[]): Record<string, ReachAttack[]> {
-  const out: Record<string, ReachAttack[]> = {};
-  for (const p of players) {
-    const c = characterFor(p, chars);
-    const list = c ? attacksOf(sheetOf(c)) : [];
-    out[`pl_${p.id}`] = list.length
-      ? list.map(a => ({ name: a.name, ...attackRanges(a) }))
-      : [{ name: 'Cos a cos', normalFt: 5 }];
-  }
-  return out;
-}
-
 const DAMAGE_WORDS: Record<string, DamageType> = Object.fromEntries(
   DAMAGE_TYPES.map(d => [d.label, d.id] as [string, DamageType])
     .concat([['llamp', 'lightning'], ['elèctric', 'lightning'], ['electric', 'lightning'], ['àcid', 'acid'], ['acid', 'acid'], ['verí', 'poison'], ['veri', 'poison']]),

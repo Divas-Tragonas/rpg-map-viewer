@@ -178,6 +178,18 @@ function renderAttackPreview(ctx: CanvasRenderingContext2D, p: Extract<SpellPrev
     drawRange(ctx, mine, p.normalFt, grid, ringCol, sc);
     if (p.longFt) drawRange(ctx, mine, p.longFt, grid, ringCol, sc, true);
   }
+  // Pantalla de jugador: només l'anell i, damunt del token, el nom i l'abast («⚔ Javalina · 30/120 ft»).
+  if (p.ringOnly) {
+    const text = `⚔ ${p.label} · ${p.normalFt}${p.longFt ? `/${p.longFt}` : ''} ft`;
+    const ty = start.y - startR - 16 / sc;
+    ctx.globalAlpha = 0.95; ctx.font = `bold ${12 / sc}px monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(text).width;
+    ctx.fillStyle = 'rgba(10,13,18,0.85)';
+    ctx.fillRect(start.x - tw / 2 - 5 / sc, ty - 8 / sc, tw + 10 / sc, 16 / sc);
+    ctx.fillStyle = '#ffffff'; ctx.fillText(text, start.x, ty);
+    ctx.restore();
+    return;
+  }
   const d = Math.hypot(end.x - start.x, end.y - start.y);
   if (d > startR) {
     const sx = start.x + (end.x - start.x) / d * startR, sy = start.y + (end.y - start.y) / d * startR;
@@ -200,86 +212,6 @@ function renderAttackPreview(ctx: CanvasRenderingContext2D, p: Extract<SpellPrev
   }
   ctx.restore();
   if (p.hover) drawReachHover(ctx, p.hover, sc);
-}
-
-/**
- * Abast dels atacs d'un token de jugador a la pantalla de jugador (v6.24): un anell per abast normal
- * (farciment suau i vora) i un de guions per abast llarg (desavantatge), cadascun amb una etiqueta a
- * dalt amb els noms dels atacs i els peus. Mesurat des de les caselles del token, com l'apuntat del
- * DM (`renderAttackPreview`). Es retalla al mapa (`mw`×`mh`) i, si la vora de dalt d'un anell
- * queda fora de la pantalla, la seva etiqueta s'hi queda enganxada a dalt. `alpha` < 1: el del torn,
- * més discret; `long` = false: sense l'abast llarg (arrossegant, ja hi ha el groc del moviment);
- * `topInset`: píxels del canvas tapats a dalt (el rètol del torn), on no hi van etiquetes.
- * Sense graella no hi ha peus: no es pinta res.
- */
-export function renderAttackReach(
-  ctx: CanvasRenderingContext2D, center: Point, R: number,
-  attacks: readonly { name: string; normalFt: number; longFt?: number }[],
-  grid: Grid | null, sc: number, mw: number, mh: number,
-  opts: { alpha?: number; long?: boolean; topInset?: number } = {},
-): void {
-  const alpha = opts.alpha ?? 1;
-  if (!grid || attacks.length === 0 || alpha <= 0.01) return;
-  const mine = tokenCells(center, R, grid);
-  const top = Math.min(...mine.map(c => c[1]));
-  const group = (pick: (a: typeof attacks[number]) => number | undefined) => {
-    const m = new Map<number, string[]>();
-    for (const a of attacks) {
-      const ft = pick(a);
-      if (!ft || ft / 5 > MAX_REGION_CELLS) continue;
-      const names = m.get(ft) ?? [];
-      if (!names.includes(a.name)) names.push(a.name);
-      m.set(ft, names);
-    }
-    return [...m.entries()].sort((a, b) => a[0] - b[0]);
-  };
-  const normal = group(a => a.normalFt);
-  const long = opts.long === false ? [] : group(a => a.longFt);
-  // Part del mapa que es veu (coords de mapa): per enganxar-hi les etiquetes que en surten.
-  const inv = ctx.getTransform().inverse();
-  const p0 = inv.transformPoint({ x: 0, y: opts.topInset ?? 0 }), p1 = inv.transformPoint({ x: ctx.canvas.width, y: ctx.canvas.height });
-  const viewTop = Math.max(0, p0.y), viewL = Math.max(0, p0.x), viewR = Math.min(mw, p1.x), viewB = Math.min(mh, p1.y);
-  ctx.save();
-  ctx.beginPath(); ctx.rect(0, 0, mw, mh); ctx.clip();
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  for (const [ft] of normal) drawCells(ctx, rangePaths(mine, ft, grid), '#ffffff', 0.05, 0.7, sc);
-  for (const [ft] of long) drawCells(ctx, rangePaths(mine, ft, grid), '#ffffff', 0, 0.4, sc, true);
-  ctx.restore();
-  // Etiquetes a la vora de dalt de cada anell: «⚔ Espasa llarga · 5 ft».
-  ctx.font = `bold ${12 / sc}px monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  // Si no hi cap (mòbil, molts atacs amb el mateix abast): el primer nom i «+2»; si encara no, retallat.
-  const maxW = viewR - viewL - 26 / sc;
-  const fit = (names: string[], tail: string, head = '') => {
-    let t = `${head}${names.join(' / ')}${tail}`;
-    if (ctx.measureText(t).width <= maxW) return t;
-    const more = names.length > 1 ? ` +${names.length - 1}` : '';
-    let name = names[0];
-    t = `${head}${name}${more}${tail}`;
-    while (ctx.measureText(t).width > maxW && name.length > 3) { name = name.slice(0, -1); t = `${head}${name}…${more}${tail}`; }
-    return t;
-  };
-  const labels = [
-    ...normal.map(([ft, names]) => ({ ft, text: fit(names, ` · ${ft} ft`, '⚔ '), long: false })),
-    ...long.map(([ft, names]) => ({ ft, text: fit(names, ` · ${ft} ft · desavantatge`), long: true })),
-  ];
-  const h = 16 / sc, used: number[] = [];
-  for (const l of labels) {
-    let y = Math.max(grid.goy + (top - Math.floor(l.ft / 5)) * grid.gs, viewTop + h / 2 + 4 / sc);
-    // Dues etiquetes enganxades al mateix lloc (a dalt de la pantalla): una sota l'altra.
-    while (used.some(u => Math.abs(u - y) < h + 2 / sc)) y += h + 2 / sc;
-    if (y > viewB) continue;
-    used.push(y);
-    const tw = ctx.measureText(l.text).width;
-    const x = Math.min(Math.max(center.x, viewL + tw / 2 + 8 / sc), viewR - tw / 2 - 8 / sc);
-    // Les etiquetes, una mica més visibles que l'anell (el del torn és tènue però s'ha de llegir).
-    const la = Math.min(1, alpha + 0.35);
-    ctx.globalAlpha = 0.85 * la; ctx.fillStyle = 'rgba(10,13,18,0.9)';
-    ctx.fillRect(x - tw / 2 - 5 / sc, y - h / 2, tw + 10 / sc, h);
-    ctx.globalAlpha = la; ctx.fillStyle = l.long ? 'rgba(255,255,255,0.75)' : '#ffffff';
-    ctx.fillText(l.text, x, y);
-  }
-  ctx.restore();
 }
 
 export function renderSpellPreview(ctx: CanvasRenderingContext2D, preview: SpellPreview, sc: number, gridSize: number, grid: Grid | null = null): void {

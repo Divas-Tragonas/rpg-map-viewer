@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.25 — L'abast d'un atac, tal com el veu el DM, també a la pantalla de jugador
+- Es treu la v6.24 (tocar el token, arrossegar-lo i el torn ja no pinten l'abast a la pantalla de jugador)
+- Quan el DM tria un atac d'un jugador al panell d'accions (p. ex. Javalina), la pantalla de jugador veu el mateix anell d'abast (i l'abast llarg amb guions) i el nom de l'atac damunt del token. No veu la línia cap on apunta, ni el token assenyalat ni els peus
+- Els atacs dels enemics no surten a la pantalla de jugador. Cap canvi a la API
+
 ### v6.24 — Els jugadors veuen l'abast dels seus atacs
 - Pantalla de jugador: tocar (o clicar) un token de jugador ensenya l'abast dels seus atacs, de la fitxa: un anell per abast amb el nom i els peus a dalt («⚔ Gran hacha · 5 ft») i, amb guions, l'abast llarg (desavantatge). S'esvaeix sol al cap de 6 s, o tornant-lo a tocar
 - Arrossegant el teu token, l'abast es pinta des d'on el deixaries (sense l'abast llarg, per no tapar el groc del moviment)

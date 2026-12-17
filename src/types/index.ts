@@ -161,7 +161,9 @@ export type SpellPreview =
    * Atac d'un token (menú «Atacs»): línia de la vora del token al cursor, anell de l'abast i,
    * si en té, de l'abast llarg. Distàncies vora a vora. Només avís: el clic s'accepta sempre.
    */
-  | { mode: 'attack'; start: Point; startR: number; end: Point; label: string; normalFt: number; longFt?: number; zone: ReachZone; ft: number | null; hover?: ReachHover };
+  | { mode: 'attack'; key?: string; start: Point; startR: number; end: Point; label: string; normalFt: number; longFt?: number; zone: ReachZone; ft: number | null; hover?: ReachHover;
+      /** Pantalles de jugador: només l'anell de l'abast i el nom, sense la línia cap on apunta (`previewForPlayers`). */
+      ringOnly?: boolean };
 
 /** Atac triat al menú d'un token que espera l'objectiu (veure `aimAttack`). */
 export interface AttackPending {
@@ -522,8 +524,6 @@ export interface BCStateMessage {
   dialog?: DialogSync | null;
   // Fitxa d'un personatge a les pantalles (pesat: només quan canvia; `null` = amagada).
   sheet?: SheetShow | null;
-  // Abast dels atacs de cada token de jugador (`pl_3` → atacs), de les fitxes (pesat: només quan canvia).
-  playerReach?: Record<string, import('@/lib/characters').ReachAttack[]>;
   // Escena (imatge + subtítols, `lib/scene`): `scene` només quan canvia (`null` = amagada);
   // `sceneSync` (~30 fps) va en un STATE que no porta res més.
   scene?: import('@/lib/scene').SceneShow | null;
@@ -576,7 +576,6 @@ export interface BCStructMessage {
   tileLive?: import('@/lib/tilemap/render').TileLive | null;
   dialog?: DialogSync | null;
   sheet?: SheetShow | null;
-  playerReach?: Record<string, import('@/lib/characters').ReachAttack[]>;
   /**
    * Dibuix a ploma per a qui es connecta tard o carrega una partida. Els traços més antics
    * surten de `strokeHistory` i viatgen ja rasteritzats a `strokeBaseline` (PNG en dataURL),

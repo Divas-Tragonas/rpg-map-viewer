@@ -75,9 +75,15 @@ export function aimSpell(
 
 /** El que veuen les pantalles de jugador: sense el ressaltat del token (podria delatar un enemic amagat). */
 export function previewForPlayers(p: SpellPreview | null): SpellPreview | null {
-  // L'apuntat d'un atac és una eina del DM: la línia s'enganxa al token assenyalat (podria
-  // delatar un enemic amagat) i a la taula ja es veu qui ataca a qui.
-  if (p?.mode === 'attack') return null;
+  // Atac: els jugadors veuen l'anell de l'abast (i l'abast llarg) del token que ataca, però no la
+  // línia ni el token assenyalat: no han de saber cap on apunta el DM (podria delatar un enemic
+  // amagat). Sempre «dins» (blanc), sense distància: el punt i els peus són del cursor del DM.
+  // Només els atacs dels jugadors: l'anell d'un enemic delataria on és encara que no es vegi.
+  if (p?.mode === 'attack') {
+    if (!p.key?.startsWith('pl_')) return null;
+    return { mode: 'attack', start: p.start, startR: p.startR, end: p.start, label: p.label,
+      normalFt: p.normalFt, longFt: p.longFt, zone: 'in', ft: null, ringOnly: true };
+  }
   if (!p || !p.hover) return p;
   const { hover: _h, ...rest } = p; void _h;
   return rest as SpellPreview;
@@ -111,7 +117,7 @@ export function aimAttack(refs: TokenRefs, pend: AttackPending, cursor: Point, g
   const hover: ReachHover | undefined = tok
     ? { x: tok.x, y: tok.y, R: tok.R, ft, out: zone === 'out', long: zone === 'long' } : undefined;
   return {
-    mode: 'attack', start: from, startR: fromR, end: tok ? { x: tok.x, y: tok.y } : cursor,
+    mode: 'attack', key: pend.key, start: from, startR: fromR, end: tok ? { x: tok.x, y: tok.y } : cursor,
     label: pend.label, normalFt: pend.normalFt, longFt: pend.longFt, zone, ft, hover,
   };
 }

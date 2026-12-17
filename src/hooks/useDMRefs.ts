@@ -9,7 +9,6 @@ import type {
 import type { PhysPending } from '@/lib/board';
 import type { TileMap } from '@/lib/tilemap/model';
 import type { SheetShow } from '@/types';
-import type { ReachAttack } from '@/lib/characters';
 import type { TileLive } from '@/lib/tilemap/render';
 import type { TileBrush } from '@/lib/tilemap/editor';
 import type { TileItem } from '@/lib/tilemap/layers';
@@ -261,8 +260,6 @@ export function useDMRefs() {
 
   // Fitxa d'un personatge a les pantalles de jugador (camp pesat `sheet` del STATE; null = cap).
   const rSheetShow           = useRef<SheetShow | null>(null);
-  // Abast dels atacs de cada token de jugador (camp pesat `playerReach`; el calcula `DMView` de les fitxes).
-  const rPlayerReach         = useRef<Record<string, ReachAttack[]>>({});
 
   return {
     stageRef, canvasRef, mediaRef,
@@ -286,7 +283,7 @@ export function useDMRefs() {
     rCtrlPanToggle, rCtrlPanSnapshot, rShiftPanToggle, rSpaceHeld,
     rAppStyle, rPhosphor, rTileMap, rTileCanvas, rTileLive, rTileBrush, rTileDrag, rTileHover, rTileHoverPx, rTileSel, rTileFocus, rTileRestore, rTileRegen,
     rDialog, rDialogT0, rDialogs, dialogHostRef,
-    rSheetShow, rPlayerReach, rBoard, rPhysPending,
+    rSheetShow, rBoard, rPhysPending,
   };
 }
 

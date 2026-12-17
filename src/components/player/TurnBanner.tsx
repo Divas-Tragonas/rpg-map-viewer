@@ -46,7 +46,6 @@ export function TurnBanner({ data, pixel }: { data: BannerData; pixel?: boolean 
 
   return (
     <div
-      data-turn-banner=""
       style={{
         position: 'absolute', top: 'var(--safe-top)', left: '50%', transform: 'translateX(-50%)',
         zIndex: 20, pointerEvents: 'none',
@@ -148,7 +147,7 @@ function PixelTurnBanner({ data }: { data: BannerData }) {
   const avatar = data.img ?? thumb;
   const label: React.CSSProperties = { fontSize: s(12, 0.64, 1.1), letterSpacing: '0.12em', color: PX_DIM, fontWeight: 700, whiteSpace: 'nowrap' };
   return (
-    <div data-turn-banner="" style={{
+    <div style={{
       position: 'absolute', top: `calc(${s(14)} + var(--safe-top))`, left: '50%', transform: 'translateX(-50%)', zIndex: 20, pointerEvents: 'none',
       display: 'flex', alignItems: 'center', gap: s(20), padding: `${s(12)} ${s(24)}`,
       background: PX_BG, boxShadow: pxBorder(PX_EDGE), fontFamily: PX_FONT, maxWidth: '94vw',
@@ -231,7 +230,6 @@ function CompactTurnBanner({ data, pixel }: { data: BannerData; pixel?: boolean 
   return (
     <div
       key={data.name}
-      data-turn-banner=""
       className="turn-pill"
       role="status"
       aria-label={`Torn de ${data.name}${data.blockedBy ? `, no es pot moure (${data.blockedBy})` : hasFeet ? `, ${data.remainingFt} peus` : ''}`}
