@@ -1276,6 +1276,41 @@ function drawTileFog(ctx: CanvasRenderingContext2D): void {
   ctx.restore();
 }
 
+let _fogLayerCv: HTMLCanvasElement | null = null;
+/**
+ * Pantalla de jugador: la capa dels tokens (o dels noms) que es torna a posar damunt de les portes,
+ * amb la mateixa foscor i el mateix gris que la resta (v6.27). Abans un token plantat al llindar d'una
+ * porta sortia amb tots els colors, encara que només s'hi veiés amb visió a les fosques. `ctx` ha de
+ * tenir la transformació de mapa. Sense foscor de caselles, torna la capa tal qual.
+ */
+export function fogTileLayer(ctx: CanvasRenderingContext2D, layer: HTMLCanvasElement): HTMLCanvasElement {
+  const tf = _tf;
+  if (!tf || !_prep?.tile || !_prep.dark.length || typeof document === 'undefined') return layer;
+  paintTileFog(tf);
+  const cv = _fogLayerCv ?? (_fogLayerCv = document.createElement('canvas'));
+  if (cv.width !== layer.width || cv.height !== layer.height) { cv.width = layer.width; cv.height = layer.height; }
+  const g = cv.getContext('2d')!;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'copy';
+  g.drawImage(layer, 0, 0);
+  g.setTransform(ctx.getTransform());
+  g.imageSmoothingEnabled = false;
+  const w = tf.cols * TILE, h = tf.rows * TILE;
+  g.globalCompositeOperation = 'source-atop';
+  g.drawImage(tf.cv, 0, 0, tf.cv.width, tf.cv.height, 0, 0, w, h);
+  if (tf.anyDv) {
+    g.globalCompositeOperation = 'saturation';
+    g.drawImage(tf.dvCv, 0, 0, tf.dvCv.width, tf.dvCv.height, 0, 0, w, h);
+    // `saturation` també pinta on la capa era transparent: es torna a retallar a la capa.
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'destination-in';
+    g.drawImage(layer, 0, 0);
+  }
+  g.globalCompositeOperation = 'source-over';
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  return cv;
+}
+
 // ── Terreny en gris de la visió a les fosques (v6.26) ────────────────────────────────────────────
 /** El mapa de fons (la `<img>` de sota del llenç) i la seva còpia en gris (`darkvisionCanvas`). */
 let _dvMapSrc: HTMLImageElement | null = null;

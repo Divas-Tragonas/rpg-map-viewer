@@ -9,7 +9,7 @@ import { BC_CHANNEL, APP_VERSION, FORCED_PATH_SPEED } from '@/constants';
 import {
   renderPaintedZones, renderShapePreview,
 } from '@/lib/render/zones';
-import { renderRooms, clearExploredAt, doorsShown, doorsLight, doorsGrey, itemsHidden, tileStill, tileStillLast, drawTileDarkGround, setDarkvisionMap } from '@/lib/render/darkrooms';
+import { renderRooms, clearExploredAt, doorsShown, doorsLight, doorsGrey, itemsHidden, tileStill, tileStillLast, drawTileDarkGround, setDarkvisionMap, fogTileLayer } from '@/lib/render/darkrooms';
 import { advanceStrokeAnim as _advStroke, replayStroke as _replayStroke } from '@/lib/render/drawing';
 import { renderSpells, spellShake, followSpellPreview, spellsSettled } from '@/lib/render/spells';
 import { renderTokenScene, blitLayer, renderDragGhost, nameScaleFor } from '@/lib/render/tokens';
@@ -1206,12 +1206,12 @@ export function PlayerView() {
         if (scene.tokens) {
           const open = doorOpenById(doors);
           ctx.save();
-          if (clipTileDoors(ctx, rTileLive.current, open, shown)) blitLayer(ctx, scene.tokens);
+          if (clipTileDoors(ctx, rTileLive.current, open, shown)) blitLayer(ctx, fogTileLayer(ctx, scene.tokens));
           ctx.restore();
           drawTileDoorEdgesOver(ctx, rTileLive.current, open, shown, light, grey);
           if (scene.names) {
             ctx.save();
-            if (clipTileDoors(ctx, rTileLive.current, open, shown)) blitLayer(ctx, scene.names);
+            if (clipTileDoors(ctx, rTileLive.current, open, shown)) blitLayer(ctx, fogTileLayer(ctx, scene.names));
             ctx.restore();
           }
         }

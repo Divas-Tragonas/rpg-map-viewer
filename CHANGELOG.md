@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.27 — Tokens al llindar d'una porta, amb la foscor de la resta
+- Pantalla de jugador: un token plantat en una porta (per exemple un enemic al llindar) ja no surt amb tots els colors quan només s'hi veu amb visió a les fosques. Agafa el mateix gris i la mateixa foscor que el terra on és, i el seu nom també
+- Cap canvi a la API
+
 ### v6.26 — Visió a les fosques amb detall
 - Pantalla de jugador, mapa de caselles: on només s'hi veu amb visió a les fosques, el terra i les parets ja no són d'un gris pla. Es veuen en gris però amb tot el detall (juntes, esquerdes, decoració), amb una mica més de contrast i com en penombra. El gris llis venia de la capa que treia el color, que no tenia el mapa a sota
 - Les portes que només es veuen amb visió a les fosques també surten en gris (abans es veien amb els seus colors)
