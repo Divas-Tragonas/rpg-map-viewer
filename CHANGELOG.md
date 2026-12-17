@@ -9,7 +9,7 @@ La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/
 - Fitxa i dades del token (vida màxima, mida, velocitat, llum, visió a les fosques, XP): ja no cal prémer Enter. Les fletxes del camp (o ↑/↓) s'apliquen a cada clic i el que s'escriu a mà s'aplica sol al cap d'un instant
 - Esborrar el número per escriure'n un altre continua sense deixar el token a 0; Esc torna al valor que hi havia en entrar al camp
 - En desplegar «Fitxa i dades», la finestra del token ja no es torna a centrar (saltava amunt): es queda on és i creix cap avall. Només si no hi cap per sota puja el just, lliscant mentre s'obre, i en plegar-la torna on era. També la finestra que el DM ha mogut a mà
-- «Fitxa i dades» s'obre i es plega amb una animació suau (també a la columna de combat), en lloc de fer-ho de cop
+- Tots els desplegables s'obren i es pleguen amb una animació suau en lloc de fer-ho de cop: «Fitxa i dades» (també a la columna de combat), la «Fitxa 5e» de dins, «Més opcions» del menú principal, el «Més» de l'editor de mòduls i els plegables del back office. La llista de «+ Estat» apareix suau des del botó
 - Cap canvi a la API
 
 ### v6.27 — Tokens al llindar d'una porta, amb la foscor de la resta

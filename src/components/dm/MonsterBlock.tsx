@@ -4,6 +4,7 @@ import { C, FS, CONDITIONS_BY_ID } from '@/constants';
 import { ABILITIES, DAMAGE_TYPES, damageRollsOf, rollsText, splitExtraDamage, type DamageType } from '@/lib/characters';
 import { monsterSave, type Monster } from '@/lib/monsters';
 import type { Defenses } from '@/lib/rules/damage';
+import { FoldBody, FoldChevron } from '@/components/ui/Fold';
 
 const dmg = (list?: DamageType[]) => (list ?? []).map(t => DAMAGE_TYPES.find(d => d.id === t)?.label ?? t).join(', ');
 const signed = (n: number) => (n >= 0 ? `+${n}` : String(n));
@@ -12,7 +13,7 @@ const mod = (s: number) => Math.floor((s - 10) / 2);
 /**
  * Fitxa de 5e d'un enemic al menú del token (v5 snapshot 6): plegada per defecte, una línia amb
  * CA · PV · VD i, desplegada, característiques, salvacions, defenses, immunitats a estats, atacs i
- * trets. Del bestiari de l'app (`MONSTERS`) o, per als enemics de la BD, només les defenses. Els
+ * trets (s'obre lliscant, `FoldBody`, v6.28). Del bestiari de l'app (`MONSTERS`) o, per als enemics de la BD, només les defenses. Els
  * jugadors de DIVAS hi tenen la mateixa fitxa feta des de la seva fitxa de personatge
  * (`monsterFromCharacter`, `player`: surt el nivell en lloc del valor de repte).
  */
@@ -29,10 +30,10 @@ export function MonsterBlock({ monster, defenses, player }: { monster: Monster |
     <div style={{ padding: '6px 8px', borderTop: `1px solid ${C.border}` }}>
       <button type="button" onMouseDown={e => { e.stopPropagation(); setOpen(o => !o); }}
         style={{ all: 'unset', cursor: 'pointer', display: 'flex', width: '100%', alignItems: 'center', gap: 6, fontSize: FS.xs, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-        <span>{open ? '▾' : '▸'} Fitxa 5e</span>
+        <FoldChevron open={open} size={9} /><span style={{ color: open ? C.text : undefined, transition: 'color .15s' }}>Fitxa 5e</span>
         {monster && <span style={{ marginLeft: 'auto', textTransform: 'none', letterSpacing: 0, color: C.text }}>CA {monster.ac} · {player ? monster.cr : `VD ${monster.cr}`} · {monster.speed} ft</span>}
       </button>
-      {open && (
+      <FoldBody open={open}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 5 }}>
           {monster && <div style={{ fontSize: FS.xs, color: C.bright, fontWeight: 700 }}>{monster.name}</div>}
           {monster?.abilities && (
@@ -54,7 +55,7 @@ export function MonsterBlock({ monster, defenses, player }: { monster: Monster |
           {monster?.attacks.map(a => line(a.name, `${a.bonus ?? ''} · ${rollsText(damageRollsOf(splitExtraDamage(a))) || '—'} · ${a.kind === 'ranged' ? `${a.rangeFt}/${a.longFt} ft` : a.kind === 'thrown' ? `${a.reachFt ?? 5} ft o ${a.rangeFt}/${a.longFt} ft` : `${a.reachFt ?? 5} ft`}`))}
           {monster?.traits?.map(tr => <div key={tr} style={{ fontSize: FS.xs, color: C.dim, lineHeight: 1.35 }}>• {tr}</div>)}
         </div>
-      )}
+      </FoldBody>
     </div>
   );
 }

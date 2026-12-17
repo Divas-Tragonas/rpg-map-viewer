@@ -80,7 +80,7 @@ export function ConditionChips({ active, onToggle }: { active: string[]; onToggl
           + Estat
         </button>
         {open && at && createPortal(
-          <div ref={popRef} data-ctxmenu="1" style={{ position: 'fixed', ...(at.up ? { bottom: at.y } : { top: at.y }), left: at.x, zIndex: 10001, fontFamily: 'system-ui,sans-serif', width: 200, background: C.panel, border: `1px solid ${C.border}`, borderRadius: RADIUS.md, boxShadow: SHADOW.float, overflow: 'hidden' }}>
+          <div ref={popRef} data-ctxmenu="1" style={{ position: 'fixed', ...(at.up ? { bottom: at.y } : { top: at.y }), left: at.x, zIndex: 10001, fontFamily: 'system-ui,sans-serif', width: 200, background: C.panel, border: `1px solid ${C.border}`, borderRadius: RADIUS.md, boxShadow: SHADOW.float, overflow: 'hidden', transformOrigin: at.up ? 'bottom left' : 'top left', animation: 'ui-pop-in .16s cubic-bezier(.2,.8,.2,1)' }}>
             <input autoFocus={!coarse} value={q} placeholder="Cercar…" aria-label="Cercar un estat"
               onChange={e => { setQ(e.target.value); setSel(0); }} onKeyDown={onKey}
               style={{ width: '100%', boxSizing: 'border-box', border: 'none', borderBottom: `1px solid ${C.border}`, outline: 'none', background: 'transparent', color: C.bright, fontSize: FS.sm, padding: '7px 9px', fontFamily: 'inherit' }} />

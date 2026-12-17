@@ -132,6 +132,19 @@ input[type=color] { cursor: pointer; }
   .ui-dialog { max-height: calc(100dvh - 12px) !important; }
 }
 @keyframes ui-sheet-in { from { transform: translateY(40px); opacity: .4 } to { transform: none; opacity: 1 } }
+/* Llistes que s'obren d'un botó (p. ex. «+ Estat»): apareixen creixent una mica des del botó (v6.28). */
+@keyframes ui-pop-in { from { transform: scale(.96) translateY(-3px); opacity: 0 } to { transform: none; opacity: 1 } }
+/*
+ * Tots els <details> de l'app (Més opcions, mòduls, back office…) s'obren i es pleguen lliscant (v6.28),
+ * com el `Fold` de React. On el navegador no ho sap fer (`interpolate-size`), s'obren de cop com abans.
+ */
+details { interpolate-size: allow-keywords; }
+details::details-content {
+  block-size: 0; overflow-y: clip;
+  transition: block-size .24s cubic-bezier(.2,.8,.2,1), content-visibility .24s allow-discrete;
+}
+details[open]::details-content { block-size: auto; }
+@media (prefers-reduced-motion: reduce) { details::details-content { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .ui-dialog, .ui-sheet { animation: none !important; } }
 /* Nansa dels fulls (només es veu al mòbil). */
 .ui-sheet-grip { display: none; }
