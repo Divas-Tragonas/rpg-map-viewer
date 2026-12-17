@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.24 — Els jugadors veuen l'abast dels seus atacs
+- Pantalla de jugador: tocar (o clicar) un token de jugador ensenya l'abast dels seus atacs, de la fitxa: un anell per abast amb el nom i els peus a dalt («⚔ Gran hacha · 5 ft») i, amb guions, l'abast llarg (desavantatge). S'esvaeix sol al cap de 6 s, o tornant-lo a tocar
+- Arrossegant el teu token, l'abast es pinta des d'on el deixaries (sense l'abast llarg, per no tapar el groc del moviment)
+- En combat, el jugador que té el torn el veu sempre, més tènue (per a la TV, on ningú toca res). Les etiquetes no queden sota el rètol del torn i, al mòbil, s'escurcen si no hi caben
+- Sense fitxa, un «Cos a cos» de 5 ft. Sense graella no es pinta res. Cap canvi a la API: l'abast viatja dins del STATE (`playerReach`)
+
 ### v6.23 — Els tokens que mou el DM salten i no revelen les sales de pas
 - Pantalla de jugador: quan el DM arrossega un token de jugador (un o un grup, o el desfà amb Ctrl+Z), el token ja no hi llisca en línia recta: s'esvaeix on era i apareix al destí. La visió va directa al destí, o sigui que les sales per on passaria no es destapen ni queden explorades. La sala on el deixa es destapa com sempre
 - Els moviments que fan els jugadors des de la seva pantalla i les empentes no canvien: caminen i exploren el que travessen

@@ -16,6 +16,9 @@ import { clearTokenSpread, insideTokenSpread, openTokenSpreadNow, spreadOffset, 
 /** Pulsació llarga (ms) que obre el ventall dels tokens apilats, i el moviment (px) que la cancel·la. */
 const LONG_PRESS_MS = 450;
 const LONG_PRESS_MOVE = 10;
+/** Toc curt: menys d'aquest temps (ms) i d'aquest moviment (px). */
+const TAP_MS = 400;
+const TAP_MOVE = 8;
 
 /**
  * Regió de caselles on el jugador pot moure el token durant el drag.
@@ -85,6 +88,8 @@ function hitTest(
   rPos: RefObject<PosMap>,
   rPlayers: RefObject<Player[]>,
   rTokenSizeOverride: RefObject<TokenSizeMap>,
+  /** També els que no es poden moure (per al toc que ensenya l'abast dels atacs). */
+  all = false,
 ): { id: string; ox: number; oy: number; R: number; speed: number; startX: number; startY: number } | null {
   const players = rPlayers.current;
   // El més proper al dit (no el primer de la llista): amb el marge del tacte, dos tokens del
@@ -93,8 +98,8 @@ function hitTest(
   let bestD = Infinity;
   for (let i = players.length - 1; i >= 0; i--) {
     const pl = players[i];
-    if (pl.canMove === false) continue; // moviment desactivat pel DM
-    if (pl.hpMax > 0 && pl.hp <= 0) continue; // a 0 de vida no es pot moure (fins recuperar-ne)
+    if (!all && pl.canMove === false) continue; // moviment desactivat pel DM
+    if (!all && pl.hpMax > 0 && pl.hp <= 0) continue; // a 0 de vida no es pot moure (fins recuperar-ne)
     const pos = rPos.current[`pl_${pl.id}`] || { x: pl.x, y: pl.y };
     const R = rTokenSizeOverride.current[`pl_${pl.id}`] ?? 22;
     // Dins del ventall dels apilats, el token es toca on es veu (offset només visual).
@@ -147,12 +152,17 @@ export function usePlayerTokenDrag(
   rDifficult?: RefObject<readonly string[]>,
   // Mida real del fons del DM (`bgSize` del STRUCT): el jugador pot tenir-ne una còpia reduïda.
   rBgSize?: RefObject<BgSize>,
+  // Toc curt (sense arrossegar) sobre un token de jugador, encara que no es pugui moure: la
+  // pantalla de jugador hi ensenya l'abast dels seus atacs.
+  rOnTap?: RefObject<((id: string) => void) | null>,
 ) {
   const dragRef = useRef<DragState | null>(null);
   const pointerIdRef = useRef<number | null>(null);
   // Pulsació llarga en curs sobre un munt de tokens: si el dit no es mou, obre el ventall; si es
   // mou abans d'hora, és un drag normal (es comença des del punt on s'ha posat el dit).
   const pressRef = useRef<{ id: number; x: number; y: number; timer: number; start: () => void } | null>(null);
+  // Possible toc curt sobre un token (veure `rOnTap`).
+  const tapRef = useRef<{ pid: number; id: string; x: number; y: number; t: number } | null>(null);
 
   /**
    * Només els tokens de JUGADOR visibles: el ventall no pot delatar on és un enemic amagat (o un
@@ -195,6 +205,8 @@ export function usePlayerTokenDrag(
     // Amb el dit el hit ha de ser més generós que amb el ratolí
     const slop = e.pointerType === 'touch' ? 16 : 4;
     const hit = hitTest(mx, my, slop, rPos, rPlayers, rTokenSizeOverride);
+    const tapHit = hit ?? hitTest(mx, my, slop, rPos, rPlayers, rTokenSizeOverride, true);
+    tapRef.current = tapHit ? { pid: e.pointerId, id: tapHit.id, x: e.clientX, y: e.clientY, t: performance.now() } : null;
     // Un toc fora del ventall obert el tanca.
     if (tokenSpreadOpen() && !hit && !insideTokenSpread(mx, my)) clearTokenSpread();
     // Pulsació llarga sobre un munt (amb el ventall tancat): s'espera a veure si el dit es mou.
@@ -315,6 +327,12 @@ export function usePlayerTokenDrag(
 
   const onPointerUp = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     if (pressRef.current?.id === e.pointerId) cancelPress();  // toc curt: no fa res
+    // Toc curt sobre un token (gairebé sense moure el dit): ensenya l'abast dels seus atacs.
+    const tap = tapRef.current;
+    tapRef.current = null;
+    const isTap = !!tap && tap.pid === e.pointerId && e.type === 'pointerup'
+      && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < TAP_MOVE && performance.now() - tap.t < TAP_MS;
+    if (isTap) rOnTap?.current?.(tap!.id);
     if (!dragRef.current || e.pointerId !== pointerIdRef.current) return;
     const { id } = dragRef.current;
     const preview = rDragPreview.current;

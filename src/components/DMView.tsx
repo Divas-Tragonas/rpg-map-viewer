@@ -91,7 +91,7 @@ import { useCharacters } from '@/hooks/useCharacters';
 import { XpAwardDialog, type XpAward } from '@/components/dm/XpAwardDialog';
 import { GroupNamePopup } from '@/components/dm/GroupNamePopup';
 import { SheetPanel } from '@/components/dm/SheetPanel';
-import { buildSheetShow, characterFor, lookOf, partyFromCharacters, adjustAmmo, STATS_PART, sheetOf, abilityMod, sheetSave, spellcastingOf, darkvisionForRace } from '@/lib/characters';
+import { buildSheetShow, characterFor, playerReachMap, lookOf, partyFromCharacters, adjustAmmo, STATS_PART, sheetOf, abilityMod, sheetSave, spellcastingOf, darkvisionForRace } from '@/lib/characters';
 import { enemyDefenses, damageLabel } from '@/lib/rules/damage';
 import { monsterForEnemy, rememberDbEnemies } from '@/lib/db-enemies';
 import { monsterSave } from '@/lib/monsters';
@@ -1611,6 +1611,17 @@ export function DMView() {
     });
     if (pairs.length) syncPlayersHpMax(pairs);
   }, [players, chars.characters, syncPlayersHpMax]);
+  // Abast dels atacs de cada jugador (de la fitxa): les pantalles de jugador el pinten quan toquen
+  // el seu token, l'arrosseguen o és el seu torn. Només s'envia quan canvia (camp pesat del STATE).
+  useEffect(() => {
+    const next = playerReachMap(players, chars.characters);
+    if (JSON.stringify(next) === JSON.stringify(R.rPlayerReach.current)) return;
+    R.rPlayerReach.current = next;
+    // No és cap canvi de la partida (no es desa): no ha de marcar canvis per desar.
+    const dirty = R.rAutosaveDirty.current;
+    _broadcastState({});
+    R.rAutosaveDirty.current = dirty;
+  }, [R, players, chars.characters, _broadcastState]);
   // Visió a les fosques (v5.46): els jugadors que encara no en tenen, la de la raça de la seva fitxa.
   useEffect(() => {
     const pairs = players.flatMap(p => {
