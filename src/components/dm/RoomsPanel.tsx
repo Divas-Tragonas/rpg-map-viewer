@@ -5,6 +5,8 @@ import { C, FS, RADIUS, tint } from '@/constants';
 import { SidebarSection } from '@/components/ui/SidebarSection';
 import { MenuItem } from '@/components/ui/MenuItem';
 import type { Room, LightSource } from '@/types';
+import type { SpotifyRef } from '@/lib/spotify/api';
+import { RoomMusicItem } from './RoomMusicItem';
 
 interface Props {
   rooms: Room[];
@@ -17,6 +19,9 @@ interface Props {
   onToggleRoomReveal: (id: string) => void;
   onRenameRoom: (id: string, name: string) => void;
   onDeleteRoom: (id: string) => void;
+  /** Música de la sala (Spotify); `musicReady` = connectat (si no, la fila ho diu). */
+  onSetRoomMusic: (id: string, music: SpotifyRef | null) => void;
+  musicReady: boolean;
   onAddDoor: (id: string) => void;
   onResetExplored: (id: string) => void;
   onSelectLight: (id: string | null) => void;
@@ -25,7 +30,7 @@ interface Props {
 
 function RoomRow({
   room, open, onToggleOpen, confirmDel, setConfirmDel, hoveredRoomRef,
-  onSetRoomDark, onToggleRoomReveal, onRenameRoom, onDeleteRoom, onAddDoor, onResetExplored,
+  onSetRoomDark, onToggleRoomReveal, onRenameRoom, onDeleteRoom, onAddDoor, onResetExplored, onSetRoomMusic, musicReady,
 }: {
   room: Room; open: boolean; onToggleOpen: () => void;
   confirmDel: boolean; setConfirmDel: (v: string | null) => void;
@@ -36,6 +41,8 @@ function RoomRow({
   onDeleteRoom: (id: string) => void;
   onAddDoor: (id: string) => void;
   onResetExplored: (id: string) => void;
+  onSetRoomMusic: (id: string, music: SpotifyRef | null) => void;
+  musicReady: boolean;
 }) {
   return (
     <div
@@ -78,6 +85,7 @@ function RoomRow({
             {/* Les mateixes files que el menú del clic dret de la sala (v5.86). */}
             {room.dark && <MenuItem icon={<RotateCcw size={13} />} label="Tapar el que s'ha explorat" onClick={() => onResetExplored(room.id)} />}
             <MenuItem icon={<DoorIcon size={13} />} label="Afegir una porta" onClick={() => onAddDoor(room.id)} />
+            <RoomMusicItem music={room.music} ready={musicReady} onChange={m => onSetRoomMusic(room.id, m)} iconSize={13} />
             {confirmDel ? (
               <div style={{ display: 'flex', gap: 5, padding: '2px 4px' }}>
                 <button onClick={() => { onDeleteRoom(room.id); setConfirmDel(null); onToggleOpen(); }}
@@ -109,7 +117,7 @@ function RoomRow({
 export function RoomsPanel({
   rooms, lights, wallsCount, selectedLightId, hoveredRoomRef,
   onSetRoomDark, onToggleRoomReveal,
-  onRenameRoom, onDeleteRoom, onAddDoor, onResetExplored, onSelectLight, onRemoveLight,
+  onRenameRoom, onDeleteRoom, onAddDoor, onResetExplored, onSelectLight, onRemoveLight, onSetRoomMusic, musicReady,
 }: Props) {
   const [openId, setOpenId] = useState<string | null>(null);
   // Es desa l'id pendent de confirmar (no un booleà) perquè obrir una altra sala no
@@ -147,7 +155,8 @@ export function RoomsPanel({
                 hoveredRoomRef={hoveredRoomRef}
                 onSetRoomDark={onSetRoomDark} onToggleRoomReveal={onToggleRoomReveal}
                 onRenameRoom={onRenameRoom} onDeleteRoom={onDeleteRoom}
-                onAddDoor={onAddDoor} onResetExplored={onResetExplored} />
+                onAddDoor={onAddDoor} onResetExplored={onResetExplored}
+                onSetRoomMusic={onSetRoomMusic} musicReady={musicReady} />
             ))}
           </>
         )}

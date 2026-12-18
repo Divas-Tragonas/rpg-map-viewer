@@ -1,4 +1,5 @@
 'use client';
+import type { SpotifyRef } from '@/lib/spotify/api';
 import { useCallback, useRef } from 'react';
 import { pushUndo, stepUndo, clearHistory, snapCmd, type UndoCmd, type UndoDir } from '@/lib/undo';
 import { replayStroke } from '@/lib/render/drawing';
@@ -1522,6 +1523,17 @@ export function useDMActions(R: DMRefs, S: Setters) {
     rRooms.current = nr; S.setRooms(nr); _broadcastState({});
   }, [_broadcastState]);
 
+  /** Música de la sala (v6.30, Spotify): `null` la treu (torna a la del mapa). */
+  const setRoomMusic = useCallback((id: string, music: SpotifyRef | null) => {
+    _pushMapEdit(music ? 'música de la sala' : 'treure la música de la sala');
+    const nr = rRooms.current.map(r => {
+      if (r.id !== id) return r;
+      const { music: _old, ...rest } = r; void _old;
+      return music ? { ...rest, music } : rest;
+    });
+    rRooms.current = nr; S.setRooms(nr); _broadcastState({});
+  }, [_broadcastState]);
+
   // Elimina les parets exclusives d'aquesta sala (les que no comparteix amb cap altra),
   // i re-detecta. Per una sala aïllada això n'esborra tot el contorn; per una sala
   // subdividida, les parets compartides es conserven i les dues sales es fusionen.
@@ -1596,7 +1608,7 @@ export function useDMActions(R: DMRefs, S: Setters) {
     addPaintedZone, deletePaintedZone, deleteAreaSpell, clearPaintedZones, toggleCondition, openPlayerWindow,
     addLibEnemy, addDbEnemy, adjustLibEnemyHp, setLibEnemyProps,
     removeLibEnemy, toggleLibEnemyVisibility, setTokenSize,
-    redetectRooms, setRoomDark, toggleRoomReveal, renameRoom, deleteRoom, clearWalls, finishWallChain,
+    redetectRooms, setRoomDark, toggleRoomReveal, renameRoom, setRoomMusic, deleteRoom, clearWalls, finishWallChain,
     addDoor, removeDoor, toggleDoor, startDoorPlacement,
   };
 }

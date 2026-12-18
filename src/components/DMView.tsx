@@ -104,6 +104,7 @@ import { StoryPanel, type StoryTab } from '@/components/dm/StoryPanel';
 import type { CapsuleScene } from '@/lib/capsules';
 import { useStory } from '@/hooks/useStory';
 import { useJournalWatchers } from '@/hooks/useJournalWatchers';
+import { useMusic } from '@/hooks/useMusic';
 import { logJournal, setJournalRemoveHook, takeEntries, restoreEntries } from '@/lib/journal';
 
 /** Amplada del panell «Mostrar als jugadors» (la mateixa per a les dues pestanyes: canviar
@@ -426,9 +427,13 @@ export function DMView() {
     addPaintedZone, deletePaintedZone, deleteAreaSpell, clearPaintedZones, toggleCondition, openPlayerWindow,
     addLibEnemy, addDbEnemy, adjustLibEnemyHp, setLibEnemyProps,
     removeLibEnemy, toggleLibEnemyVisibility, setTokenSize,
-    redetectRooms, setRoomDark, toggleRoomReveal, renameRoom, deleteRoom, finishWallChain,
+    redetectRooms, setRoomDark, toggleRoomReveal, renameRoom, setRoomMusic, deleteRoom, finishWallChain,
     addDoor, removeDoor, toggleDoor, startDoorPlacement,
   } = useDMActions(R, S);
+  // Música amb Spotify (v6.30): combat, sala del grup, mapa i moments (veure `hooks/useMusic.ts`).
+  const music = useMusic({
+    mapName: bgLoaded ? bgName : null, rooms, pos, players, defeated, tokenSize: tokenSizeOverride, combat: turn.active,
+  });
   /** Per a la demo (es defineix més avall, quan ja hi ha les fitxes). */
   const addPartyRef = useRef<() => void>(() => {});
   useEffect(() => { redetectRef.current = redetectRooms; }, [redetectRooms]);
@@ -1837,6 +1842,7 @@ export function DMView() {
 
       {/* ── Barra superior ───────────────────────────────────────────────── */}
       <TopBar
+        music={music}
         mapName={bgLoaded ? bgName : null}
         sidebarOpen={sideOpen} onToggleSidebar={toggleSide}
         mode={mode} onModeChange={switchMode}
@@ -1945,6 +1951,7 @@ export function DMView() {
                   hoveredRoomRef={R.rHoveredRoomId}
                   onSetRoomDark={handleSetRoomDark} onToggleRoomReveal={handleToggleRoomReveal}
                   onRenameRoom={renameRoom} onDeleteRoom={deleteRoom}
+                  onSetRoomMusic={setRoomMusic} musicReady={music.status === 'ready'}
                   onAddDoor={handleAddDoorToRoom} onResetExplored={onResetExplored}
                   onSelectLight={selectLight} onRemoveLight={removeLight}
                 />
@@ -2356,6 +2363,8 @@ export function DMView() {
         onCreateGroup={onCreateGroup} onDissolveGroup={onDissolveGroup} onLeaveGroup={onLeaveGroup}
         onSetRoomDark={handleSetRoomDark} onToggleRoomReveal={handleToggleRoomReveal}
         onRenameRoom={renameRoom} onDeleteRoom={deleteRoom}
+        roomMusic={contextMenu?.isRoom ? rooms.find(r => r.id === String(contextMenu.id))?.music ?? null : null}
+        onSetRoomMusic={setRoomMusic} musicReady={music.status === 'ready'}
         onAddDoor={handleAddDoorToRoom}
         onResetExplored={onResetExplored}
         onOpenActions={openActionsFor}

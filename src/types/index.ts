@@ -1,3 +1,5 @@
+import type { SpotifyRef } from '@/lib/spotify/api';
+
 /** Mida del mapa de fons en píxels. */
 export interface MapSize {
   width: number;
@@ -121,6 +123,8 @@ export interface Room {
   name: string;
   dark: boolean;      // true → habitació fosca (overlay de foscor + ull, com Photoshop)
   revealed: boolean;  // true → revelada als jugadors (només aplica quan dark)
+  /** Música de la sala (v6.30, Spotify): mana sobre la del mapa quan el grup hi és. */
+  music?: SpotifyRef;
 }
 
 export type SpellType =

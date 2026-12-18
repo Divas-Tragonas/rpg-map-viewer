@@ -3,6 +3,14 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.30 — Música amb Spotify: combat, localització i moments
+- Botó «Música» a la barra de dalt: connectes el teu Spotify (cal Premium) i el visor fa d'altaveu a l'ordinador. Al mòbil controla l'aparell on tinguis Spotify obert
+- La música canvia sola: en començar el combat baixa, entra la de combat i torna a pujar; en acabar, torna a la del lloc pel punt on anava
+- Fora de combat sona la de la sala on és el grup (clic dret a la sala → «Música de la sala»), si no la del mapa, i si no la de per defecte. Canviar de sala espera un moment que el grup s'hi quedi
+- Moments: botons (Tensió, Divertit, Èpic, Misteri, Trist, Calma; editables) que hi salten a l'instant, i «Tornar» recupera la música d'abans
+- La música es tria cercant o enganxant un enllaç de Spotify. Pausa, següent, volum i què sona (i per què) al mateix menú
+- Cap canvi a la API ni a la pantalla de jugador
+
 ### v6.29 — Fora el terreny fantasma de dalt de les parets
 - Mapes de caselles: a la vora de l'edifici, on un mur de dues files toca el buit, sortia mitja casella de terreny (marró al castell de la Fumarola) damunt de la paret i no es podia esborrar. Era el terra pintat sota la paret, que es veia per la meitat buida de la peça de «vora de dalt». Ara aquesta peça només hi va amb terra a sobre; contra el buit hi va la paret sencera, com les del costat
 - En carregar una partida el mapa es torna a cuinar amb les peces d'ara, perquè l'arreglo surti també a les partides desades abans

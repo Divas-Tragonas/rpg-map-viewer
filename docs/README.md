@@ -15,7 +15,7 @@ les regles de treball (git, versions, API) són a [CLAUDE.md](../CLAUDE.md).
 |---|---|---|
 | El bucle de render, `FrameContext`, refs del DM, constants | [arquitectura.md](arquitectura.md) | Stack, rutes, estructura de fitxers, render phases, patró state ↔ ref |
 | `BroadcastChannel`, WebSocket, càmera, pantalla de jugador | [sincronitzacio.md](sincronitzacio.md) | Missatges DM ↔ jugador, dieta del `STATE`, càmera compartida, mòbil, wiki |
-| Barra superior, lateral, eines, menús, dreceres, estil visual | [ui-dm.md](ui-dm.md) | Modes Preparar/Jugar, desfer únic, menú del token, sistema visual |
+| Barra superior, lateral, eines, menús, dreceres, estil visual | [ui-dm.md](ui-dm.md) | Modes Preparar/Jugar, desfer únic, menú del token, sistema visual, música amb Spotify |
 | Tokens, estats, torns, moviment, enemics | [tokens-i-combat.md](tokens-i-combat.md) | Condicions, iniciativa, moviment des del jugador, rètol de torn |
 | Mapa, parets, sales, portes, llums, desat | [mapa-sales-llum.md](mapa-sales-llum.md) | Sales fosques, il·luminació, col·lisions, desat automàtic |
 | App Píxel | [pixel-i-missions.md](pixel-i-missions.md) | Sprites, mapes de caselles, Forja de figuretes, animacions d'efectes (conjurs, cops, estats), icones de la interfície i els paquets d'`assets/fx-packs/`, `assets/icon-packs/` i `assets/decor-packs/` |

@@ -1,4 +1,6 @@
 'use client';
+import type { SpotifyRef } from '@/lib/spotify/api';
+import { RoomMusicItem } from './RoomMusicItem';
 import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { X, GripIcon, MoonIcon, Eye, EyeOff, DoorIcon, RotateCcw, Trash2, UnlinkIcon, LinkIcon, SkullIcon, ZapIcon, SpeechIcon, PlayIcon, SwordsIcon } from '@/components/icons';
 import { ConditionPicker } from '@/components/ui/ConditionPicker';
@@ -53,6 +55,10 @@ interface Props {
   onDissolveGroup: (groupId: string) => void;
   onLeaveGroup: (id: number | string) => void;
   onSetRoomDark: (id: string, dark: boolean) => void;
+  /** Música de la sala del menú (Spotify) i com canviar-la; `musicReady` = connectat. */
+  roomMusic: SpotifyRef | null;
+  onSetRoomMusic: (id: string, music: SpotifyRef | null) => void;
+  musicReady: boolean;
   onToggleRoomReveal: (id: string) => void;
   onRenameRoom: (id: string, name: string) => void;
   onDeleteRoom: (id: string) => void;
@@ -254,7 +260,7 @@ export function ContextMenuOverlay({
   setDefeated, setConditions,
   removeLibEnemy,
   onCreateGroup, onDissolveGroup, onLeaveGroup,
-  onSetRoomDark, onToggleRoomReveal, onRenameRoom, onDeleteRoom, onAddDoor, onResetExplored, onOpenActions, combatHas, onToggleInCombat, onRipple,
+  onSetRoomDark, roomMusic, onSetRoomMusic, musicReady, onToggleRoomReveal, onRenameRoom, onDeleteRoom, onAddDoor, onResetExplored, onOpenActions, combatHas, onToggleInCombat, onRipple,
   dialogs, onSpeak, onPlayDialog, onEditDialogs, floatPos, onFloat, characters,
 }: Props) {
   // Confirmació d'eliminar sala: esborrar una sala també n'esborra les parets exclusives,
@@ -355,6 +361,7 @@ export function ContextMenuOverlay({
           {dark && <MenuItem icon={<RotateCcw size={14} />} label="Tapar el que s'ha explorat" onClick={() => onResetExplored(rid)} />}
           <MenuItem icon={<DoorIcon size={14} />} label="Afegir una porta" hint="clic a la paret" onClick={() => onAddDoor(rid)} />
           <MenuItem icon={<MoonIcon size={14} />} label={dark ? 'Treure la boira' : 'Posar boira'} onClick={() => onSetRoomDark(rid, !dark)} />
+          <RoomMusicItem music={roomMusic} ready={musicReady} onChange={m => onSetRoomMusic(rid, m)} />
           <MenuDivider />
           {confirmDelRoomId === rid ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 5, padding: '7px 8px', borderRadius: RADIUS.md, background: tint(C.enemy, 0.1), border: `1px solid ${tint(C.enemy, 0.35)}` }}>
