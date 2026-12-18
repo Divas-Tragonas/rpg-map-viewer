@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.31 — Música: pausa i cançó següent sense error
+- En pausar o passar de cançó sortia «Unexpected token… is not valid JSON»: Spotify hi contesta amb un text que no és JSON. Ara no es tracta com un error
+
 ### v6.30 — Música amb Spotify: combat, localització i moments
 - Botó «Música» a la barra de dalt: connectes el teu Spotify (cal Premium) i el visor fa d'altaveu a l'ordinador. Al mòbil controla l'aparell on tinguis Spotify obert
 - La música canvia sola: en començar el combat baixa, entra la de combat i torna a pujar; en acabar, torna a la del lloc pel punt on anava

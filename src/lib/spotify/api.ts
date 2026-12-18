@@ -27,8 +27,10 @@ export async function sp<T = unknown>(path: string, init: RequestInit & { query?
     headers: { Authorization: `Bearer ${tok}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers },
   });
   if (res.status === 204 || res.status === 202) return null;
+  // Algunes ordres (pausa, següent) contesten 200 amb un text que no és JSON (un id): no és cap error.
   const txt = await res.text();
-  const j = txt ? JSON.parse(txt) : null;
+  let j: { error?: { reason?: string; message?: string } } | null = null;
+  try { j = txt ? JSON.parse(txt) : null; } catch { j = null; }
   if (!res.ok) {
     const reason = j?.error?.reason as string | undefined;
     throw new SpotifyError(spotifyMessage(res.status, reason, j?.error?.message), res.status, reason);
