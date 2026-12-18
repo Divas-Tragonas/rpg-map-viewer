@@ -7,6 +7,7 @@ import type { DMRefs } from './useDMRefs';
 import { packReady } from '@/lib/sprites/pack';
 import { drawCreature, hasCreature } from '@/lib/sprites/draw';
 import { logJournal } from '@/lib/journal';
+import { autoSfx } from '@/lib/audio/sfx';
 
 export interface BossIntroRequest {
   tokenId: number | string;
@@ -110,6 +111,7 @@ export function useCinematic(R: DMRefs) {
       ? playPixelIntro({ ...common, style: pixel.style, sprite: pixel.sprite, party: pixel.party, extras: pixel.extras, message: pixel.message })
       : playBossIntro(common);
     cinematicRef.current = intro;
+    autoSfx('boss', 'rugit', { delayMs: 700 });
   }, []);
 
   const launchBossIntro = useCallback(async (req: BossIntroRequest): Promise<string | null> => {

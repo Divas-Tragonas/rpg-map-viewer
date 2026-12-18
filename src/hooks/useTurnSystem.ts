@@ -12,6 +12,7 @@ import { computeReachableCells, segmentBlocked, buildMovePath } from '@/lib/room
 import { tileBlocker } from '@/lib/tilemap/render';
 import { addToTurn, budgetFor, firstActive, isTurnToken, nextActive, removeFromTurn } from '@/lib/turn';
 import type { PosMap, TurnState } from '@/types';
+import { autoSfx } from '@/lib/audio/sfx';
 
 type Actions = ReturnType<typeof useDMActions>;
 
@@ -78,6 +79,7 @@ export function useTurnSystem(R: DMRefs, deps: {
       active: true, order, turnIndex: first, round: 1, activeRemainingFt: _budgetFor(order[first]),
       ...(Object.keys(together).length ? { together, groupNames } : {}),
     });
+    autoSfx('combat', 'gong');
     const nPl = order.filter(id => String(id).startsWith('pl_')).length;
     logJournal('combat', `Comença el combat: ${nPl} jugadors i ${order.length - nPl} enemics`, { data: { started: true, players: nPl, foes: order.length - nPl } });
   }, [R, _applyTurn, _budgetFor]);
@@ -97,6 +99,7 @@ export function useTurnSystem(R: DMRefs, deps: {
     const round = t.round + wraps;
     const rem = wraps > 0 ? {} : remaining;  // volta completa → nova ronda (neteja saldos)
     _applyTurn({ ...t, turnIndex: ni, round, remaining: rem, activeRemainingFt: _budgetFor(t.order[ni]) });
+    autoSfx('torn', 'torn');
   }, [R, _applyTurn, _budgetFor]);
 
   const advanceRound = useCallback(() => {
@@ -104,6 +107,7 @@ export function useTurnSystem(R: DMRefs, deps: {
     if (!t.active || t.order.length === 0) return;  // salta els que queden i comença ronda nova
     const first = firstActive(t.order, R.rDefeated.current);
     _applyTurn({ ...t, turnIndex: first, round: t.round + 1, remaining: {}, activeRemainingFt: _budgetFor(t.order[first]) });
+    autoSfx('torn', 'torn');
   }, [R, _applyTurn, _budgetFor]);
 
   // Recupera el torn d'un token anterior tal com l'havia deixat (saldo de peus inclòs). Desa

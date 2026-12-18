@@ -27,6 +27,7 @@ import { monsterFromApi } from '@/lib/db-enemies';
 import { snapTokenCenter } from '@/lib/rules/cells';
 import { reviveTileMap, sameTiles, TILE, type TileMap } from '@/lib/tilemap/model';
 import { roomFloorCell } from '@/lib/tilemap/geometry';
+import { autoSfx } from '@/lib/audio/sfx';
 
 interface Setters {
   setBgLoaded: (v: boolean) => void;
@@ -884,6 +885,7 @@ export function useDMActions(R: DMRefs, S: Setters) {
       const isNowDefeated = changed.hp <= 0;
       const wasDefeated = !!rDefeated.current[key];
       if (isNowDefeated !== wasDefeated) {
+        if (isNowDefeated) autoSfx('derrotat', key.startsWith('pl_') ? 'caure' : 'derrotat', { delayMs: 180 });
         const nd = { ...rDefeated.current };
         if (isNowDefeated) nd[key] = true; else delete nd[key];
         rDefeated.current = nd; S.setDefeated({ ...nd });
@@ -1391,6 +1393,7 @@ export function useDMActions(R: DMRefs, S: Setters) {
       const isNowDefeated = changed.hp <= 0;
       const wasDefeated = !!rDefeated.current[key];
       if (isNowDefeated !== wasDefeated) {
+        if (isNowDefeated) autoSfx('derrotat', key.startsWith('pl_') ? 'caure' : 'derrotat', { delayMs: 180 });
         const nd = { ...rDefeated.current };
         if (isNowDefeated) nd[key] = true; else delete nd[key];
         rDefeated.current = nd; S.setDefeated({ ...nd });
@@ -1483,6 +1486,7 @@ export function useDMActions(R: DMRefs, S: Setters) {
   const toggleDoor = useCallback((id: string) => {
     const d0 = rDoors.current.find(d => d.id === id); if (!d0) return;
     _recordDoorOpen(d0.open === false ? 'obrir porta' : 'tancar porta', id);
+    autoSfx('portes', d0.open === false ? 'porta-obrir' : 'porta-tancar');
     const nd = rDoors.current.map(d => d.id === id ? { ...d, open: d.open === false } : d);
     rDoors.current = nd; S.setDoors(nd);
     _broadcastState({});

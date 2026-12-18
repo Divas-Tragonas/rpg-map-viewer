@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import type { DrawTool } from '@/types';
 import type { DMRefs } from './useDMRefs';
 import { toggleLightDebug } from '@/lib/render/darkrooms';
+import { playBoardSlot } from '@/lib/audio/sfx';
 
 /**
  * true si l'esdeveniment ve d'un camp on l'usuari està escrivint. TOTS els escoltadors
@@ -187,6 +188,10 @@ export function useKeyboardHandlers(R: DMRefs, opts: KBOpts) {
       // Supr (només Supr: el retrocés és massa fàcil de prémer sense voler) amb un token seleccionat.
       if (e.key === 'Delete' && R.rSelectedToken.current != null) { e.preventDefault(); onDeleteToken?.(String(R.rSelectedToken.current)); return; }
       if (e.ctrlKey || e.metaKey) return;
+      // Maj+1…9: els botons del tauler de sons (les xifres soles són les eines).
+      if (e.shiftKey && !e.altKey && /^Digit[1-9]$/.test(e.code)) {
+        if (playBoardSlot(Number(e.code.slice(5)) - 1)) { e.preventDefault(); return; }
+      }
       // Enter passa el torn. Si el focus és en un botó, Enter ja el prem: no ho fem dos cops.
       if (e.key === 'Enter' && R.rTurn.current.active && !(e.target instanceof HTMLButtonElement) && !(e.target instanceof HTMLSelectElement)) {
         e.preventDefault(); advanceTurn?.(); return;

@@ -105,6 +105,9 @@ import type { CapsuleScene } from '@/lib/capsules';
 import { useStory } from '@/hooks/useStory';
 import { useJournalWatchers } from '@/hooks/useJournalWatchers';
 import { useMusic } from '@/hooks/useMusic';
+import { useSfxSetup } from '@/hooks/useSfx';
+import { autoSfx } from '@/lib/audio/sfx';
+import { spellSound } from '@/lib/audio/sfx-catalog';
 import { logJournal, setJournalRemoveHook, takeEntries, restoreEntries } from '@/lib/journal';
 
 /** Amplada del panell «Mostrar als jugadors» (la mateixa per a les dues pestanyes: canviar
@@ -431,6 +434,16 @@ export function DMView() {
     addDoor, removeDoor, toggleDoor, startDoorPlacement,
   } = useDMActions(R, S);
   // Música amb Spotify (v6.30): combat, sala del grup, mapa i moments (veure `hooks/useMusic.ts`).
+  useSfxSetup();
+  // So de cada animació de màgia nova (n'hi ha de llançades des de diversos llocs: aquí les veiem totes).
+  const heardSpells = useRef(new Set<string>());
+  useEffect(() => {
+    for (const sp of activeSpells) {
+      if (heardSpells.current.has(sp.id)) continue;
+      heardSpells.current.add(sp.id);
+      autoSfx('conjurs', spellSound(sp.type));
+    }
+  }, [activeSpells]);
   const music = useMusic({
     mapName: bgLoaded ? bgName : null, rooms, pos, players, defeated, tokenSize: tokenSizeOverride, combat: turn.active,
   });
@@ -2330,6 +2343,8 @@ export function DMView() {
               // Invisibles: l'atacant es delata amb una ona (i potser torna a ser visible); l'objectiu, si rep.
               if (atkInvis && atkKey) { invisRipple(atkKey); if (info.endInvis) endInvisibility(atkKey); }
               if (amount > 0 && (conditions[k] ?? []).includes('invisible') && !info.endInvis) invisRipple(k);
+              // So: cop si fa mal, fallada si no fa res (ni dany ni estat).
+              autoSfx('atac', amount > 0 ? 'cop' : info.addConditions.length ? null : 'fallada');
               if (amount > 0) {
                 if (pl) adjustPlayerHp(pl.id, -amount, damagePrompt.hitKind, damagePrompt.attackerKey);
                 else if (en) adjustLibEnemyHp(en.id, -amount, damagePrompt.hitKind, damagePrompt.attackerKey);
