@@ -10,7 +10,6 @@ import type { Moment, SourceKind } from '@/lib/audio/music';
 import { clientIdFromEnv, redirectUri, setClientId } from '@/lib/spotify/auth';
 import { BarButton, Label, Popover, StateDot } from './TopBarParts';
 import { Cover, MusicPicker, MusicSlot } from './MusicPicker';
-import { SoundPanel } from './SoundMenu';
 
 const KIND_TEXT: Record<SourceKind, string> = {
   moment: 'Moment', combat: 'Combat', sala: 'Sala', mapa: 'Mapa', exploracio: 'Exploració',
@@ -28,8 +27,6 @@ const sectionTitle: React.CSSProperties = { fontSize: FS.xs, fontWeight: 800, co
 export function MusicMenu({ open, onToggle, onClose, music: m, mapName }: {
   open: boolean; onToggle: () => void; onClose: () => void; music: MusicApi; mapName: string | null;
 }) {
-  const compact = useCompact();
-  const [tab, setTab] = useState<'musica' | 'sons'>('musica');
   const playing = m.on && !!m.now?.playing;
   const title = m.status !== 'ready' ? 'Música amb Spotify (sense connectar)'
     : playing && m.now ? `Sona: ${m.now.title} · ${m.now.artist}` : 'Música amb Spotify (aturada)';
@@ -42,9 +39,7 @@ export function MusicMenu({ open, onToggle, onClose, music: m, mapName }: {
       </BarButton>
       {open && (
         <Popover onClose={onClose} width={380} padding={12}>
-          {/* Al mòbil la barra no té lloc per a un botó «Sons» a part: és una pestanya d'aquí. */}
-          {compact && <AudioTabs tab={tab} onTab={setTab} />}
-          {compact && tab === 'sons' ? <SoundPanel /> : m.status === 'ready' ? <Connected m={m} mapName={mapName} /> : <Setup m={m} />}
+          {m.status === 'ready' ? <Connected m={m} mapName={mapName} /> : <Setup m={m} />}
         </Popover>
       )}
     </div>
@@ -283,22 +278,6 @@ function MomentsEditor({ m }: { m: MusicApi }) {
         style={{ alignSelf: 'flex-start', gap: 4 }}>
         <PlusIcon size={11} /> Afegir un moment
       </Button>
-    </div>
-  );
-}
-
-/** Mòbil: Música i Sons al mateix menú (dues pestanyes). */
-function AudioTabs({ tab, onTab }: { tab: 'musica' | 'sons'; onTab: (t: 'musica' | 'sons') => void }) {
-  const b = (id: 'musica' | 'sons', label: string) => (
-    <button type="button" onClick={() => onTab(id)} aria-pressed={tab === id}
-      style={{ flex: 1, height: 36, borderRadius: RADIUS.md, border: 'none', cursor: 'pointer', fontSize: FS.md, fontWeight: 700,
-        background: tab === id ? C.bg : 'transparent', color: tab === id ? C.bright : C.dim }}>
-      {label}
-    </button>
-  );
-  return (
-    <div style={{ display: 'flex', gap: 4, padding: 3, marginBottom: 10, borderRadius: RADIUS.lg, background: tint(C.border, 0.6) }}>
-      {b('musica', 'Música')}{b('sons', 'Efectes de so')}
     </div>
   );
 }

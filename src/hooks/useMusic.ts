@@ -7,7 +7,6 @@ import {
   resumePlay, setRemoteVolume, SpotifyError, transfer, type Device, type NowPlaying,
 } from '@/lib/spotify/api';
 import { startLocalPlayer, type LocalPlayer } from '@/lib/spotify/sdk';
-import { setDuckHandler } from '@/lib/audio/sfx';
 import type { Player, PosMap, Room, DefeatedMap } from '@/types';
 
 const K_CONFIG = 'rpg_music';
@@ -164,30 +163,6 @@ export function useMusic(o: {
     void applyVolume(v);
   }, [applyVolume]);
 
-  // Efectes de so forts (v6.32, `lib/audio/sfx.ts`): la música baixa un moment i torna a pujar.
-  // Només amb el reproductor del navegador (a un altre aparell cada canvi de volum és una
-  // petició i arribaria tard) i mai enmig d'una transició (que ja mou el volum).
-  const busyRef = useRef(false);
-  useEffect(() => { busyRef.current = busy; }, [busy]);
-  const onRef = useRef(on);
-  useEffect(() => { onRef.current = on; }, [on]);
-  useEffect(() => {
-    if (!useLocal) { setDuckHandler(null); return; }
-    let restore: number | null = null;
-    let ducked = false;
-    setDuckHandler(ms => {
-      const p = local.current;
-      if (!p || !onRef.current || busyRef.current) return;
-      if (!ducked) { ducked = true; void p.setVolume(volRef.current / 100 * DUCK_TO); }
-      if (restore) window.clearTimeout(restore);
-      restore = window.setTimeout(() => {
-        restore = null; ducked = false;
-        if (!busyRef.current) void fadeLocal(p, volRef.current / 100 * DUCK_TO, volRef.current / 100);
-      }, ms + 150);
-    });
-    return () => { setDuckHandler(null); if (restore) window.clearTimeout(restore); };
-  }, [useLocal]);
-
   /** Canvia a una font (en cua: dues transicions no es trepitgen mai). */
   const switchTo = useCallback((src: Source, opts: { fresh?: boolean } = {}) => {
     queue.current = queue.current.then(async () => {
@@ -292,10 +267,3 @@ export function useMusic(o: {
 }
 
 export type MusicApi = ReturnType<typeof useMusic>;
-
-/** Fins on baixa la música mentre sona un efecte fort (fracció del volum). */
-const DUCK_TO = 0.4;
-
-async function fadeLocal(p: LocalPlayer, from: number, to: number) {
-  for (let i = 1; i <= 6; i++) { await p.setVolume(from + (to - from) * (i / 6)); await sleep(70); }
-}

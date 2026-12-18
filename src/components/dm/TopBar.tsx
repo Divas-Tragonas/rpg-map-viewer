@@ -16,7 +16,6 @@ import { agoLabel } from '@/lib/autosave';
 import type { DMMode } from '@/lib/dm-mode';
 import { CompactContext, useCompact, useCompactLayout } from '@/hooks/useCompact';
 import { MusicMenu } from './MusicMenu';
-import { SoundMenu } from './SoundMenu';
 import type { MusicApi } from '@/hooks/useMusic';
 import { TOP_BAR_H, Popover, Label, StateDot, CountDot, BarButton } from './TopBarParts';
 
@@ -24,7 +23,7 @@ export { TOP_BAR_H } from './TopBarParts';
 /** Amplada del bloc del nom del mapa: la mateixa que el lateral, perquè la resta s'alineï amb l'escenari. */
 const IDENTITY_W = 250;
 
-type MenuId = 'music' | 'sound' | 'screens' | 'game' | 'more';
+type MenuId = 'music' | 'screens' | 'game' | 'more';
 
 interface BoardProps { on: boolean; widthCm: number; hasGrid: boolean; follow: boolean }
 
@@ -636,7 +635,6 @@ export function TopBar(p: Props) {
           </BarButton>
         )}
         <MusicMenu open={menu === 'music'} onToggle={toggle('music')} onClose={close} music={p.music} mapName={p.mapName} />
-        {!compact && <SoundMenu open={menu === 'sound'} onToggle={toggle('sound')} onClose={close} />}
         <ScreensMenu open={menu === 'screens'} onToggle={toggle('screens')} onClose={close}
           playerScreens={p.playerScreens} camAr={p.camAr} onOpenPlayer={p.onOpenPlayer} onOpenBoard={p.onOpenBoard}
           phosphor={p.phosphor} onTogglePhosphor={p.onTogglePhosphor}

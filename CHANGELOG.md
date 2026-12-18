@@ -3,14 +3,6 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
-### v6.32 — Efectes de so
-- Botó «Sons» a la barra: tauler de botons (daus, cop, fallada, màgia, rugit, trampa, monedes, tro, passos…) que sonen amb un clic o amb Maj+1…9
-- Sons automàtics, cadascun amb el seu interruptor: cop en aplicar dany, enemic derrotat o jugador a 0 PV, conjurs amb animació (foc, explosió, tro, curació, màgia), portes, rugit a la cinemàtica del boss, i (apagats d'entrada) gong en començar el combat i un toc a cada torn
-- Sonen a l'ordinador del DM, damunt de la música de Spotify, que baixa un moment amb els sons forts
-- Qualsevol botó es pot canviar per un fitxer teu, o afegir-ne de nous (es desen al navegador)
-- Sons lliures (CC0): es poden emetre a Twitch. Al mòbil són una pestanya del menú Música
-- Cap canvi a la API ni a la pantalla de jugador
-
 ### v6.31 — Música: pausa i cançó següent sense error
 - En pausar o passar de cançó sortia «Unexpected token… is not valid JSON»: Spotify hi contesta amb un text que no és JSON. Ara no es tracta com un error
 
