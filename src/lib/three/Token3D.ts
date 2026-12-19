@@ -8,12 +8,20 @@
 import * as THREE from 'three';
 import type { Slot } from './catalog';
 import type { ModelInstance } from './loader';
-import { baseSlot, diffEvents, locomotionTimeScale, resolveSlot, type OneShot, type TokenSnap } from './events';
+import { baseSlot, diffEvents, locomotionTimeScale, pickGait, resolveSlot, type Gait, type GaitSpeeds, type OneShot, type TokenSnap } from './events';
+
+/** Marges del timeScale de walk/run (fora d'aquí els peus rellisquen massa a la vista). */
+export const TS_MIN = 0.3;
+export const TS_MAX = 1.7;
+/** Velocitat de creuer: la marxa més ràpida a aquest timeScale (per sota de TS_MAX, marge per atrapar). */
+export const TS_CRUISE = 1.5;
 
 const FADE = 0.2;
 const FADE_FAST = 0.1;
 
 interface Pending extends OneShot { t: number }
+
+const isLoco = (s: Slot): boolean => s === 'walk' || s === 'run' || s === 'sprint';
 
 export class Token3D {
   readonly key: string;
@@ -25,7 +33,11 @@ export class Token3D {
   private queue: Pending[] = [];
   private snap: TokenSnap | null = null;
   private attackN = 0;
-  speed = 0;           // m/s, la calcula Scene3D a partir del moviment al mapa
+  speed = 0;           // m/s, la del controlador de locomoció de Scene3D
+  intent = 0;          // m/s, velocitat de creuer cap on va (tria la marxa)
+  /** Escala del model: les velocitats natives dels clips (a escala 1) es multipliquen per aquesta. */
+  scale = 1;
+  private gait: Gait = 'idle';
   heading = 0;         // radians (0 = mirant cap a +Z)
   private headingTarget = 0;
   billboard: THREE.Sprite | null = null;
@@ -100,7 +112,12 @@ export class Token3D {
     const a = this.action(real);
     if (!a) return false;
     if (this.current && this.current.action === a && !opts.oneShot) return true;
+    // walk ↔ run: el clip nou comença a la mateixa fase del pas (mateixa pota a terra), no a 0.
+    const prev = this.current;
+    const phase = prev && !prev.oneShot && isLoco(prev.slot) && isLoco(real) && !opts.oneShot
+      ? (prev.action.time % prev.action.getClip().duration) / prev.action.getClip().duration : null;
     a.reset();
+    if (phase !== null) a.time = phase * a.getClip().duration;
     a.enabled = true;
     a.setEffectiveWeight(1);
     a.setEffectiveTimeScale(1);
@@ -120,7 +137,7 @@ export class Token3D {
 
   private playBase(instant = false): void {
     if (!this.snap) this.snap = { hp: null, hpMax: null, defeated: false, conditions: [], combat: false };
-    const s = baseSlot(this.snap, this.speed);
+    const s = baseSlot(this.snap, this.speed, this.gait);
     if (s === 'death') {
       // Mort/inconscient: posa final de death, sense tornar a reproduir-la.
       this.crossTo('death', { oneShot: true, hold: true, fade: instant ? 0 : FADE_FAST });
@@ -198,8 +215,10 @@ export class Token3D {
       const p = this.queue.splice(ready, 1)[0];
       this.crossTo(p.slot, { oneShot: true, hold: p.hold });
     }
+    const gs = this.gaitSpeeds();
+    this.gait = gs ? pickGait(this.gait, this.speed, this.intent, gs) : this.speed > 0.05 ? 'walk' : 'idle';
     const cur = this.current;
-    const base = this.snap ? baseSlot(this.snap, this.speed) : 'idle';
+    const base = this.snap ? baseSlot(this.snap, this.speed, this.gait) : 'idle';
     if (cur && cur.oneShot) {
       const done = !cur.action.isRunning();
       if (done && !cur.hold) this.playBase();
@@ -213,11 +232,60 @@ export class Token3D {
       this.playBase(true);
     }
     // Velocitat del clip de locomoció.
-    if (this.current && (this.current.slot === 'walk' || this.current.slot === 'run')) {
+    if (this.current && isLoco(this.current.slot)) {
       const native = this.inst?.rig?.velocitats[this.current.slot];
-      this.current.action.setEffectiveTimeScale(locomotionTimeScale(this.speed, native));
+      this.current.action.setEffectiveTimeScale(locomotionTimeScale(this.speed, native ? native * this.scale : undefined, TS_MIN, TS_MAX));
     }
     if (!this.frozen) this.mixer.update(dt);
+  }
+
+  /** Estat de l'animació actual (banc de proves, `perf.ts`). */
+  animInfo(): { clip: string; at: number; dur: number; ts: number; native: number } | null {
+    const c = this.current;
+    if (!c) return null;
+    return {
+      clip: c.slot, at: c.action.time, dur: c.action.getClip().duration, ts: c.action.getEffectiveTimeScale(),
+      native: ((isLoco(c.slot) ? this.inst?.rig?.velocitats[c.slot] : 0) ?? 0) * this.scale,
+    };
+  }
+
+  private probe: THREE.Object3D | null | undefined;
+  private probeQ = new THREE.Quaternion();
+  /**
+   * Banc de proves: graus que ha girat des de l'últim fotograma un os de la pota (el primer amb
+   * «leg»/«knee» al nom). Amb claus STEP, molts fotogrames giren 0° i d'altres a salts.
+   */
+  poseStepDeg(): number {
+    if (this.probe === undefined) {
+      let found: THREE.Object3D | null = null;
+      this.inst?.inner.traverse(o => { if (!found && (o as THREE.Bone).isBone && /^(knee|ankle)_|^(l|r)_?(knee|calf)|knee$/i.test(o.name) && !/dummy|fx/i.test(o.name)) found = o; });
+      this.probe = found;
+      if (found) this.probeQ.copy((found as THREE.Object3D).quaternion);
+      return 0;
+    }
+    if (!this.probe) return 0;
+    const d = this.probeQ.angleTo(this.probe.quaternion) * 180 / Math.PI;
+    this.probeQ.copy(this.probe.quaternion);
+    return d;
+  }
+
+  /** Té un model amb animació que corre i es veu (cal pintar-lo a cada fotograma). */
+  animating(): boolean {
+    return !!this.mixer && !this.frozen && this.root.visible;
+  }
+
+  /** Velocitats natives de walk/run/sprint a l'escala del model (només les que té el rig). */
+  private gaitSpeeds(): GaitSpeeds | null {
+    const v = this.inst?.rig?.velocitats, k = this.scale;
+    if (!v?.walk) return null;
+    return { walk: v.walk * k, run: v.run && this.has('run') ? v.run * k : undefined, sprint: v.sprint && this.has('sprint') ? v.sprint * k : undefined };
+  }
+
+  /** Velocitat de creuer (m/s): la marxa més ràpida que té, a TS_CRUISE. Sense model, 4 m/s. */
+  maxSpeed(): number {
+    const g = this.gaitSpeeds();
+    const top = g ? (g.sprint ?? g.run ?? g.walk) : 0;
+    return top ? top * TS_CRUISE : 4;
   }
 
   setOpacity(o: number): void {

@@ -14,7 +14,8 @@ import { cameraFromRect, frameForGrid, mapToWorld, worldToMap, modelScaleFor, sc
 import { catalogNow, modelById, type Catalog } from './catalog';
 import { instantiateModel, type Quality } from './loader';
 import { Token3D } from './Token3D';
-import { attackerFor, type TokenSnap } from './events';
+import { attackerFor, locoStep, newLoco, type Loco, type TokenSnap } from './events';
+import { perf3d, perfOverlayDone, knobs } from './perf';
 
 export const VFOV = 40;
 
@@ -34,6 +35,8 @@ export interface TokenInput {
   alpha: number;
   selected: boolean;
   activeTurn: boolean;
+  /** Recol·locat pel DM (salt, no camina): el model s'hi posa sense locomoció. */
+  snap?: boolean;
 }
 
 export interface FrameInput {
@@ -55,9 +58,8 @@ interface Entry {
   sel: THREE.Mesh;
   modelId: string | null;
   loadingId: string | null;
-  last: { x: number; z: number } | null;
-  speed: number;
-  still: number;
+  /** Locomoció pròpia del model (segueix la posició 2D; `events.ts`, locoStep). */
+  loco: Loco | null;
   heightM: number;
   scale: number;
   billboardSrc: string | null;
@@ -89,6 +91,7 @@ export class Scene3D {
   private frame: MapFrame = frameForGrid(70);
   private entries = new Map<string, Entry>();
   private lastT = performance.now();
+  private dtAvg = 0;
   private camDist = 10;
   private viewH = 1;
   private prevSnaps = new Map<string, TokenSnap>();
@@ -101,12 +104,13 @@ export class Scene3D {
     // Just darrere del canvas 2D, al seu mateix pare (a la pantalla de jugador no penja de l'escenari).
     const parent = before?.parentElement ?? host;
     parent.insertBefore(this.canvas, before && before.parentElement === parent ? before : null);
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: knobs.aa, alpha: false, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(knobs.pixelRatio ?? Math.min(2, window.devicePixelRatio || 1));
+    if (knobs.quality) this.quality = knobs.quality;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = knobs.shadow;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene.background = new THREE.Color(0x05070a);
 
@@ -119,14 +123,18 @@ export class Scene3D {
 
     this.overlay = document.createElement('canvas');
     this.overlay.width = this.overlay.height = 2;
-    this.ovTex = new THREE.CanvasTexture(this.overlay);
-    this.ovTex.colorSpace = THREE.SRGBColorSpace;
-    this.ovTex.anisotropy = 8;
+    this.ovTex = this.makeOverlayTex();
 
     const plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0.5);
     this.bgMesh = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ color: 0x222222 }));
     this.bgMesh.name = 'ground';
-    this.ovMesh = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ map: this.ovTex, transparent: true, depthWrite: false }));
+    const ovMat = new THREE.MeshBasicMaterial({ map: this.ovTex, transparent: true, depthWrite: false });
+    // La textura de la capa 2D es puja a cada fotograma i en format intern sRGB (SRGB8_ALPHA8)
+    // Chrome/ANGLE la copia pel camí lent: ~10 ms de GPU per megapíxel (118 ms amb una capa de
+    // 3732×3052). Es puja «tal qual» (RGBA8) i l'sRGB es descodifica al shader, com fa three.js
+    // amb els vídeos (DECODE_VIDEO_TEXTURE): 5 ms. Mesures a docs/3d.md (Fluïdesa).
+    if (!knobs.ovSrgb) ovMat.defines = { DECODE_VIDEO_TEXTURE: '' };
+    this.ovMesh = new THREE.Mesh(plane, ovMat);
     this.ovMesh.position.y = 0.01;
     this.ovMesh.renderOrder = 1;
     this.shadowMesh = new THREE.Mesh(plane, new THREE.ShadowMaterial({ opacity: 0.38, depthWrite: false }));
@@ -136,7 +144,14 @@ export class Scene3D {
     this.scene.add(this.ground);
   }
 
-  setVisible(on: boolean): void {
+  private makeOverlayTex(): THREE.CanvasTexture {
+    const t = new THREE.CanvasTexture(this.overlay);
+    t.colorSpace = knobs.ovSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.anisotropy = 8;
+    return t;
+  }
+
+    setVisible(on: boolean): void {
     const d = on ? 'block' : 'none';
     if (this.canvas.style.display !== d) this.canvas.style.display = d;
   }
@@ -146,14 +161,12 @@ export class Scene3D {
    * El `tick` hi pinta amb `sc = k` i `ox = oy = 0`.
    */
   beginOverlay(mw: number, mh: number, maxPx = 4096): CanvasRenderingContext2D | null {
-    const k = Math.min(1, maxPx / Math.max(mw, mh, 1));
+    const k = Math.min(knobs.ovScale, maxPx / Math.max(mw, mh, 1));
     const w = Math.max(2, Math.ceil(mw * k)), h = Math.max(2, Math.ceil(mh * k));
     if (this.overlay.width !== w || this.overlay.height !== h) {
       this.overlay.width = w; this.overlay.height = h;
       this.ovTex.dispose();
-      this.ovTex = new THREE.CanvasTexture(this.overlay);
-      this.ovTex.colorSpace = THREE.SRGBColorSpace;
-      this.ovTex.anisotropy = 8;
+      this.ovTex = this.makeOverlayTex();
       (this.ovMesh.material as THREE.MeshBasicMaterial).map = this.ovTex;
       (this.ovMesh.material as THREE.MeshBasicMaterial).needsUpdate = true;
     }
@@ -241,7 +254,12 @@ export class Scene3D {
 
   /** Algun token fent una cosa que cal veure a ritme ple (caminar, atacar, caure…). */
   busy(): boolean {
-    for (const e of this.entries.values()) if (e.speed > 0.05 || e.tok.isBusy()) return true;
+    for (const e of this.entries.values()) {
+      if (e.tok.isBusy() || (e.loco && (e.loco.v > 0 || e.loco.x !== e.loco.tx || e.loco.z !== e.loco.tz))) return true;
+      // Qualitat alta: un model animat visible demana el ritme del monitor (a ~30 fps «ambient»
+      // la respiració i la cua es veuen a salts). En baixa (tauletes), n'hi ha prou amb l'ambient.
+      if (this.quality === 'hi' && e.tok.animating()) return true;
+    }
     return false;
   }
 
@@ -249,7 +267,9 @@ export class Scene3D {
   screenOf(key: string): { x: number; y: number; r: number; headY: number } | null {
     const e = this.entries.get(key);
     if (!e?.input || !e.tok.root.visible) return null;
-    const p = { x: e.input.x, y: e.input.y };
+    // On és el model (la locomoció el pot tenir uns passos enrere del punt 2D), no el punt 2D:
+    // el nom i la vida van amb el llop.
+    const p = e.loco ? worldToMap(this.frame, e.loco) : { x: e.input.x, y: e.input.y };
     const s = this.project(p);
     const head = this.project(p, Math.max(0.3, e.heightM * e.scale));
     return { x: s.x, y: s.y, r: e.input.R * this.scaleAt(p), headY: head.y };
@@ -311,7 +331,7 @@ export class Scene3D {
       sel.renderOrder = 2;
       tok.root.add(ring, sel);
       this.scene.add(tok.root);
-      e = { tok, ring, sel, modelId: null, loadingId: null, last: null, speed: 0, still: 0, heightM: 1.8, scale: 1, billboardSrc: null, input: null };
+      e = { tok, ring, sel, modelId: null, loadingId: null, loco: null, heightM: 1.8, scale: 1, billboardSrc: null, input: null };
       this.entries.set(t.key, e);
     }
     return e;
@@ -341,12 +361,49 @@ export class Scene3D {
     }
   }
 
+  private gpuQ: { ext: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null; pending: WebGLQuery[] } | null = null;
+
+  /** GPU (ms) amb EXT_disjoint_timer_query_webgl2, només amb el banc de proves engegat. */
+  private gpuBegin(): WebGLQuery | null {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    if (!this.gpuQ) {
+      const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2') as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null;
+      this.gpuQ = { ext, pending: [] };
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      perf3d.info.gpu = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'desconegut';
+      perf3d.info.timerQuery = !!ext;
+      perf3d.info.pixelRatio = this.renderer.getPixelRatio();
+    }
+    const ext = this.gpuQ.ext;
+    // Resultats dels fotogrames anteriors (arriben amb retard): s'apunten al fotograma més recent.
+    while (ext && this.gpuQ.pending.length && gl.getQueryParameter(this.gpuQ.pending[0], gl.QUERY_RESULT_AVAILABLE)) {
+      const qq = this.gpuQ.pending.shift()!;
+      const ns = gl.getQueryParameter(qq, gl.QUERY_RESULT) as number;
+      gl.deleteQuery(qq);
+      const last = perf3d.frames[perf3d.frames.length - 1];
+      if (last && !gl.getParameter(ext.GPU_DISJOINT_EXT)) last.gpu = ns / 1e6;
+    }
+    if (!ext) return null;
+    const qq = gl.createQuery();
+    if (!qq) return null;
+    gl.beginQuery(ext.TIME_ELAPSED_EXT, qq);
+    return qq;
+  }
+
   render(f: FrameInput): void {
+    const pc = perf3d.on ? perf3d.cur : null;
+    const tScene = pc ? performance.now() : 0;
+    if (pc) perfOverlayDone();
     const now = performance.now();
-    const dt = Math.min(0.1, Math.max(0, (now - this.lastT) / 1000));
+    const raw = Math.min(0.1, Math.max(0, (now - this.lastT) / 1000));
+    // Pas de temps estable: el moment en què corre el codi tremola ±0,5 ms respecte a la
+    // sincronia de pantalla, i amb dt cru la posició i l'animació avancen a pas irregular (soroll
+    // de velocitat). Si el fotograma dura el de sempre (±20 %), es fa servir la mitjana.
+    this.dtAvg = this.dtAvg > 0 ? this.dtAvg + (raw - this.dtAvg) * 0.05 : raw;
+    const dt = Math.abs(raw - this.dtAvg) < this.dtAvg * 0.2 ? this.dtAvg : raw;
     this.lastT = now;
     this.syncGround(f.mw, f.mh, f.media);
-    this.ovTex.needsUpdate = true;
+    if (knobs.overlay || !this.ovTex.image || !this.ovTex.version) this.ovTex.needsUpdate = true;
     const cat = catalogNow();
     const ppm = this.frame.pxPerMetre;
     const seen = new Set<string>();
@@ -372,25 +429,18 @@ export class Scene3D {
       e.input = t;
       this.ensureModel(e, t, cat);
       const w = mapToWorld(this.frame, { x: t.x, y: t.y });
-      // Velocitat (m/s) i direcció a partir del que s'ha mogut des de l'últim fotograma.
-      if (e.last && dt > 0) {
-        const dx = w.x - e.last.x, dz = w.z - e.last.z, d = Math.hypot(dx, dz);
-        if (d > 3) e.speed = 0;                          // salt (teletransport, càrrega): no camina
-        else if (d > 1e-4) {
-          e.speed += (d / dt - e.speed) * 0.35; e.still = 0;
-          e.tok.faceTowards(dx, dz);
-        } else {
-          e.still += dt;
-          if (e.still > 0.12) e.speed *= 0.5;
-          if (e.speed < 0.05) e.speed = 0;
-        }
-      }
-      e.last = { x: w.x, z: w.z };
-      e.tok.speed = e.speed;
-      e.tok.root.position.set(w.x, 0, w.z);
       const model = e.modelId ? modelById(cat, e.modelId) : null;
       const rM = t.R / ppm;
       e.scale = model ? modelScaleFor(t.R, f.gridSize, model.mida, (model.escala || 1) * (t.scale || 1)) : 1;
+      e.tok.scale = e.scale;
+      // El model segueix el punt 2D amb el seu controlador (velocitat que l'animació pot seguir,
+      // acceleració i frenada curtes); el primer cop, o després d'un salt, s'hi col·loca.
+      if (!e.loco || t.snap) e.loco = newLoco(w.x, w.z);
+      else locoStep(e.loco, w.x, w.z, dt, e.tok.maxSpeed());
+      if (e.loco.v > 0.02) e.tok.faceTowards(e.loco.dx, e.loco.dz);
+      e.tok.speed = e.loco.v;
+      e.tok.intent = e.loco.intent;
+      e.tok.root.position.set(e.loco.x, 0, e.loco.z);
       if (e.tok.inst) e.tok.inst.root.scale.setScalar(e.scale);
       if (e.tok.billboard) {
         const d = rM * 2;
@@ -409,13 +459,38 @@ export class Scene3D {
       e.tok.setOpacity(Math.min(1, t.alpha));
       e.tok.frozen = t.conditions.includes('petrified');
       e.tok.setState(snaps.get(t.key)!, delays.get(t.key) ?? 0);
-      e.tok.update(dt);
+      if (pc) {
+        const t0 = performance.now();
+        e.tok.update(dt);
+        pc.mixer += performance.now() - t0;
+        if (t.key === perf3d.track) {
+          const ai = e.tok.animInfo();
+          pc.track = { x: e.tok.root.position.x, z: e.tok.root.position.z, ts: ai?.ts ?? 0, clip: ai?.clip ?? '', at: ai?.at ?? 0, dur: ai?.dur ?? 0, native: ai?.native ?? 0, lag: e.loco ? Math.hypot(e.loco.tx - e.loco.x, e.loco.tz - e.loco.z) : 0, pose: e.tok.poseStepDeg() };
+        }
+      } else e.tok.update(dt);
     }
     this.prevSnaps = snaps;
     for (const [k, e] of this.entries) {
       if (!seen.has(k)) { e.tok.dispose(); this.entries.delete(k); }
     }
+    if (!pc) { this.renderer.render(this.scene, this.camera); return; }
+    pc.dt = dt;
+    const tR = performance.now();
+    pc.scene = tR - tScene;
+    const qq = knobs.gpuTimer ? this.gpuBegin() : null;
     this.renderer.render(this.scene, this.camera);
+    if (qq) {
+      const gl = this.renderer.getContext() as WebGL2RenderingContext;
+      gl.endQuery(this.gpuQ!.ext!.TIME_ELAPSED_EXT);
+      this.gpuQ!.pending.push(qq);
+    }
+    pc.render = performance.now() - tR;
+    pc.calls = this.renderer.info.render.calls;
+    pc.tris = this.renderer.info.render.triangles;
+    perf3d.info.textures = this.renderer.info.memory.textures;
+    perf3d.info.geometries = this.renderer.info.memory.geometries;
+    perf3d.info.programs = this.renderer.info.programs?.length ?? 0;
+    perf3d.info.overlayPx = `${this.overlay.width}x${this.overlay.height}`;
   }
 
   dispose(): void {

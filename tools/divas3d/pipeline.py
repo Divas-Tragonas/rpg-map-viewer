@@ -127,6 +127,12 @@ def cmd_catalog(a):
             'impacte': {x['slot']: x['impacte_t'] for x in rows if isinstance(x['impacte_t'], (int, float)) and x['clip_glb'] != 'cap'},
             'durades': {x['slot']: x['durada_s'] for x in rows if x['clip_glb'] != 'cap'},
             'extres': sorted(c['clip'] for c in summ['clips'] if c['clip'].startswith('x:'))})
+        # Esprint (opcional): el clip extra_sprint, si el rig en té, com a tercera marxa.
+        sp = next((c for c in summ['clips'] if c['clip'] == 'extra_sprint' and not c.get('missing')), None)
+        if sp and isinstance(sp.get('speed'), (int, float)) and sp['speed'] > 0:
+            cat['rigs'][-1]['slots']['sprint'] = 'extra_sprint'
+            cat['rigs'][-1]['velocitats']['sprint'] = sp['speed']
+            cat['rigs'][-1]['durades']['sprint'] = sp['dur']
     for m in sheets.load('maps'):
         if ok(m):
             cat['maps'].append({k: m.get(v) for k, v in (('id', 'id'), ('nom', 'nom_ca'), ('hi', 'glb_hi'), ('lo', 'glb_lo'),

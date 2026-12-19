@@ -3,6 +3,14 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.33 — App 3D: animacions fluides
+- Les animacions ja no van a salts: els clips es reprodueixen interpolats (abans saltaven de clau en clau; l'idle del llop canviava 7,5 cops per segon)
+- DM + pantalla de la TV alhora a 60 fps (abans 47): la capa 2D del 3D es pujava a la GPU pel camí lent; amb mapes grans, de 8 a 60 fps
+- Els models arrenquen, corren i s'aturen amb acceleració i frenada curtes, sense lliscar els peus; corren amb esprint si el token va de pressa, sense saltar entre caminar i córrer
+- Amb els models quiets el 3D continua a 60 fps (abans baixava a ~30 i la respiració es veia a salts)
+- El nom i la vida segueixen el model; el DM recol·locant un token fa que el model hi aparegui (no hi corre)
+- Banc de proves de fluïdesa a `tools/divas3d/` (`bench3d.mjs`, `summ.mjs`, `bench_plot.py`, `anim_stats.mjs`); mesures a `docs/3d.md`
+
 ### v6.32 — App 3D (primera fase): models animats sobre el mapa
 - Nova app «3D» al menú ☰ (Clàssica · Píxel · 3D). Els tokens són models 3D animats amb una càmera inclinada; tota la resta de l'app és la de sempre. Només funciona al PC del DM amb la carpeta d'assets 3D (`DIVAS_ASSETS_DIR` a `.env.local`); sense, avisa i torna a Clàssica
 - Els models caminen quan es mouen, ataquen quan baixa la vida d'un altre durant el seu torn, encaixen el cop i cauen a 0 PV. També derribat, atordit, invisible i reviscut

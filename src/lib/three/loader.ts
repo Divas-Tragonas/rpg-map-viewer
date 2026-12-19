@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { knobs } from './perf';
 import { assetUrl, type Catalog, type CatalogModel, type CatalogRig, modelById, rigById } from './catalog';
 
 let loader: GLTFLoader | null = null;
@@ -73,6 +74,8 @@ export function auditModel(id: string, obj: THREE.Object3D): string[] {
 export async function loadRigClips(rig: CatalogRig, q: Quality): Promise<Map<string, THREE.AnimationClip>> {
   const g = await loadGLB(q === 'hi' ? rig.hi : rig.lo);
   const m = new Map<string, THREE.AnimationClip>();
+  // Banc de proves: `?interp=step` torna a la interpolació STEP d'abans (comparar).
+  if (knobs.stepInterp) for (const c of g.animations) for (const t of c.tracks) t.setInterpolation(THREE.InterpolateDiscrete);
   for (const c of g.animations) m.set(c.name, c);
   return m;
 }

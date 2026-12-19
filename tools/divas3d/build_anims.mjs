@@ -17,20 +17,50 @@ const byName = new Map(root.listNodes().map(n => [n.getName(), n]));
 const buf = root.listBuffers()[0] || base.createBuffer();
 const summary = [];
 
+// Un clip pot ser una seqüència de trossos (c.glb és una llista: BG3 parteix els atacs dels humanoides en
+// Antic → Attack → Recover). S'encadenen canal a canal, cada tros desplaçat per la durada dels anteriors,
+// amb 1/30 s d'enllaç entre trossos perquè no hi hagi dos fotogrames al mateix instant.
+async function channelsOf(c) {
+  const parts = Array.isArray(c.glb) ? c.glb : [c.glb];
+  const chans = new Map();
+  let offset = 0, missing = 0, any = false;
+  for (const g of parts) {
+    const anims = (await io.read(g)).getRoot().listAnimations();
+    if (!anims.length) continue;
+    any = true;
+    let partMax = 0;
+    for (const ch of anims[0].listChannels()) {
+      const node = ch.getTargetNode(); const path = ch.getTargetPath();
+      const target = node && byName.get(node.getName());
+      if (!target) { missing++; continue; }
+      const s = ch.getSampler();
+      const inp = s.getInput().getArray(); const outArr = s.getOutput().getArray();
+      const key = target.getName() + '|' + path;
+      let e = chans.get(key);
+      // LSLib exporta les corbes de Granny mostrejades (~30 claus/s) però marcades STEP: la posa
+      // saltaria de clau en clau (l'idle del llop, 7,5 canvis per segon). Són mostres d'una corba
+      // contínua → LINEAR (three.js fa slerp als quaternions). Mesura: tools/divas3d/anim_stats.mjs.
+      const interp = s.getInterpolation() === 'STEP' ? 'LINEAR' : s.getInterpolation();
+      if (!e) chans.set(key, e = { target, path, type: s.getOutput().getType(), interp, inp: [], out: [] });
+      for (let i = 0; i < inp.length; i++) e.inp.push(inp[i] - inp[0] + offset);
+      for (let i = 0; i < outArr.length; i++) e.out.push(outArr[i]);
+      partMax = Math.max(partMax, inp[inp.length - 1] - inp[0]);
+    }
+    offset += partMax + 1 / 30;
+  }
+  return any ? { chans: [...chans.values()], missing } : null;
+}
+
 for (const c of spec.clips) {
-  const src = await io.read(c.glb);
-  const anims = src.getRoot().listAnimations();
-  if (!anims.length) { summary.push({ clip: c.clip, error: 'sense animació' }); continue; }
-  const a = anims[0];
+  const got = await channelsOf(c);
+  if (!got) { summary.push({ clip: c.clip, error: 'sense animació' }); continue; }
   const out = base.createAnimation(c.clip);
-  let tMax = 0, best = null, missing = 0, foot = 0;
-  for (const ch of a.listChannels()) {
-    const node = ch.getTargetNode(); const path = ch.getTargetPath();
-    const target = node && byName.get(node.getName());
-    if (!target) { missing++; continue; }
-    const s = ch.getSampler();
-    const inp = s.getInput().getArray().slice();
-    const outArr = s.getOutput().getArray().slice();
+  let tMax = 0, best = null, foot = 0;
+  const missing = got.missing;
+  for (const e of got.chans) {
+    const target = e.target; const path = e.path;
+    const inp = Float32Array.from(e.inp);
+    const outArr = Float32Array.from(e.out);
     tMax = Math.max(tMax, inp[inp.length - 1] - inp[0]);
     if (path === 'translation' && inp.length > 1) {
       const n = inp.length, l = (n - 1) * 3;
@@ -48,8 +78,8 @@ for (const c of spec.clips) {
       }
     }
     const ia = base.createAccessor().setType('SCALAR').setArray(inp).setBuffer(buf);
-    const oa = base.createAccessor().setType(s.getOutput().getType()).setArray(outArr).setBuffer(buf);
-    const ns = base.createAnimationSampler().setInput(ia).setOutput(oa).setInterpolation(s.getInterpolation());
+    const oa = base.createAccessor().setType(e.type).setArray(outArr).setBuffer(buf);
+    const ns = base.createAnimationSampler().setInput(ia).setOutput(oa).setInterpolation(e.interp);
     out.addSampler(ns);
     out.addChannel(base.createAnimationChannel().setTargetNode(target).setTargetPath(path).setSampler(ns));
   }

@@ -36,25 +36,33 @@ def build(rig, all_clips=False):
             short = os.path.basename(r[1])[len(spec['prefix']):-4]
             if short not in used and not any(w in short for w in SKIP_WORDS):
                 jobs.append(('x:' + short, short)); used.add(short)
+    # «A+B+C»: seqüència de trossos que build_anims.mjs encadena (atacs dels humanoides: Antic+Attack+Recover)
     paths = {}
     for slot, short in jobs:
-        p = find_clip(spec, short)
-        if p:
-            paths[slot] = p
+        ps = [find_clip(spec, s) for s in short.split('+')]
+        if all(ps):
+            paths[slot] = ps
         else:
             print('FALTA', slot, short)
-    bg3x.extract(list(set(paths.values())))
+    bg3x.extract(list({p for ps in paths.values() for p in ps}))
     clips, errors = [], []
-    for slot, p in paths.items():
-        out = os.path.join(work, os.path.basename(p)[:-4] + '.glb')
-        if not os.path.exists(out):
-            try:
-                bg3x.run(['-a', 'convert-model', '-s', bg3x.local(p), '-d', out, '-e', 'conform',
-                          '--conform-path', bg3x.local(spec['skeleton_gr2'])])
-            except RuntimeError as e:
-                errors.append((slot, str(e).splitlines()[0][:200]))
-                continue
-        clips.append({'clip': slot, 'glb': out, 'inPlace': slot in IN_PLACE, 'src': p})
+    for slot, ps in paths.items():
+        outs = []
+        for p in ps:
+            out = os.path.join(work, os.path.basename(p)[:-4] + '.glb')
+            if not os.path.exists(out):
+                try:
+                    bg3x.run(['-a', 'convert-model', '-s', bg3x.local(p), '-d', out, '-e', 'conform',
+                              '--conform-path', bg3x.local(spec['skeleton_gr2'])])
+                except RuntimeError as e:
+                    errors.append((slot, str(e).splitlines()[0][:200]))
+                    outs = None
+                    break
+            outs.append(out)
+        if not outs:
+            continue
+        clips.append({'clip': slot, 'glb': outs if len(outs) > 1 else outs[0], 'inPlace': slot in IN_PLACE,
+                      'src': '+'.join(ps)})
     sp = os.path.join(work, 'spec.json')
     raw = os.path.join(work, f'{rig}.raw.glb')
     json.dump({'rig': rig, 'skeleton': skel, 'out': raw, 'clips': clips}, open(sp, 'w'), indent=1)

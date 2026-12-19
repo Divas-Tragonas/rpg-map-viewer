@@ -14,6 +14,7 @@ import { advanceStrokeAnim as _advStroke, replayStroke as _replayStroke } from '
 import { renderSpells, spellShake, followSpellPreview, spellsSettled } from '@/lib/render/spells';
 import { renderTokenScene, renderTokens, renderNameTags, blitLayer, renderDragGhost, nameScaleFor } from '@/lib/render/tokens';
 import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, loadCatalog3D } from '@/lib/three/bridge';
+import { perfRaf, perfFrameStart, perfFrameEnd } from '@/lib/three/perf';
 import type { Cam3D } from '@/lib/three/coords';
 import { renderGrid, renderDifficult, renderDMPointer, renderMeasureRuler, renderMoveRange } from '@/lib/render/grid';
 import { playBossIntro, playPixelIntro, isPixelIntro, bossCamRect, seedFor, newCinematicCam, type BossIntro, type CinematicCam } from '@/lib/cinematic';
@@ -1020,9 +1021,10 @@ export function PlayerView() {
       rafRef.current = requestAnimationFrame(tick);
       // Escena a pantalla (opaca, fos acabat): el mapa de sota no es veu, no el pintem.
       if (sceneCtlRef.current?.covering()) return;
+      perfRaf();
       const now = performance.now();
       const painted = framePace(now);
-      if (painted) frame();
+      if (painted) { perfFrameStart('player'); frame(); perfFrameEnd(); }
       // El Fòsfor té el seu parpelleig: segueix viu encara que el mapa no s'hagi repintat,
       // però sense tornar a pujar el canvas a la GPU (`fresh`) i, sense repintat, a ~30 fps.
       if (painted || now - phosAt >= 32) { phosAt = now; phosphorPass(painted); }

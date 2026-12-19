@@ -16,6 +16,8 @@ import { itemAt, itemBox, refreshItem } from '@/lib/tilemap/layers';
 import { WALL_BY_ID } from '@/lib/tilemap/palette';
 import { tileLiveMoves } from '@/lib/tilemap/flies';
 import { FramePacer, wake, installWakeListeners, anyKey } from '@/lib/render/wake';
+import { perfRaf, perfFrameStart, perfFrameEnd } from '@/lib/three/perf';
+import { benchEnabled, benchInstall, benchStep } from '@/lib/three/bench';
 import { renderBoardOverlay } from '@/lib/render/board';
 import { spellsSettled } from '@/lib/render/spells';
 import { subscribePack } from '@/lib/sprites/pack';
@@ -52,10 +54,14 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
     let previewBcastAt = 0;
     let sentCamSig = '';
     let camBcastAt = 0;
+    // Banc de proves de fluïdesa del 3D (`/?bench=1`, `lib/three/bench.ts`).
+    const unBench = benchEnabled() ? benchInstall(R, broadcastDmPreview) : null;
 
     const tick = () => {
       if (!alive) return;
       R.rafRef.current = requestAnimationFrame(tick);
+      perfRaf();
+      if (unBench) benchStep(performance.now());
       const W = canvas.clientWidth, H = canvas.clientHeight;
       if (!W || !H) return;
       // ── Ritme (veure `lib/render/wake.ts`): toca pintar aquest fotograma? ──
@@ -83,6 +89,7 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
           || ((R.rAppStyle.current === 'pixel' || R.rAppStyle.current === '3d') && (R.rPlayers.current.length > 0 || R.rLibEnemies.current.length > 0));
         if (!pacer.due(performance.now(), hot, ambient)) return;
       }
+      perfFrameStart('dm');
       if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; R._ctx2dRef.current = null; }
       if (!R._ctx2dRef.current) R._ctx2dRef.current = canvas.getContext('2d');
       const screenCtx = R._ctx2dRef.current!;
@@ -484,10 +491,11 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
 
       // Cinematic tick
       R.cinematicRef.current?.tick(performance.now());
+      perfFrameEnd();
 
     };
 
     R.rafRef.current = requestAnimationFrame(tick);
-    return () => { alive = false; cancelAnimationFrame(R.rafRef.current); unWake(); unPack(); };
+    return () => { alive = false; cancelAnimationFrame(R.rafRef.current); unWake(); unPack(); unBench?.(); };
   }, []);
 }

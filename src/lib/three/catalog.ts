@@ -6,14 +6,14 @@
 export const ASSET_BASE = '/api/a3d/';
 
 export type Slot =
-  | 'idle' | 'idle_combat' | 'walk' | 'run'
+  | 'idle' | 'idle_combat' | 'walk' | 'run' | 'sprint'
   | 'attack_melee_1' | 'attack_melee_2' | 'attack_melee_3' | 'attack_ranged'
   | 'cast_short' | 'cast_long' | 'hit' | 'hit_heavy' | 'dodge'
   | 'death' | 'knockdown' | 'prone_loop' | 'get_up' | 'stunned_loop' | 'heal_receive'
   | 'emote_ready' | 'emote_taunt' | 'emote_victory' | 'talk';
 
 export const ALL_SLOTS: Slot[] = [
-  'idle', 'idle_combat', 'walk', 'run', 'attack_melee_1', 'attack_melee_2', 'attack_melee_3',
+  'idle', 'idle_combat', 'walk', 'run', 'sprint', 'attack_melee_1', 'attack_melee_2', 'attack_melee_3',
   'attack_ranged', 'cast_short', 'cast_long', 'hit', 'hit_heavy', 'dodge', 'death', 'knockdown',
   'prone_loop', 'get_up', 'stunned_loop', 'heal_receive', 'emote_ready', 'emote_taunt',
   'emote_victory', 'talk',
@@ -32,7 +32,7 @@ export interface CatalogRig {
   id: string; hi: string; lo: string;
   /** slot → nom del clip dins la llibreria d'animacions del rig. */
   slots: Partial<Record<Slot, string>>;
-  velocitats: { walk?: number; run?: number };
+  velocitats: Partial<Record<Slot, number>>;
   impacte: Partial<Record<Slot, number>>;
   durades: Partial<Record<Slot, number>>;
   extres: string[];

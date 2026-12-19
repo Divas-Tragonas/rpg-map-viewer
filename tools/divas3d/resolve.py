@@ -89,6 +89,13 @@ def plan(q, model_id=None):
     t = find_template(q)
     cv_id = t[3] if t else q
     cv = res(cv_id, 'CharacterVisualBank')
+    if not cv and not t:
+        # també per nom de preset (p. ex. Goblins_Male_Melee_Preset_A): hi ha plantilles el visual de les
+        # quals és en un pak que no hem indexat, però els presets sí que hi són
+        r = banks.execute("SELECT id FROM res WHERE bank='CharacterVisualBank' AND name=?", (q,)).fetchone()
+        if r:
+            cv_id = r[0]
+            cv = res(cv_id, 'CharacterVisualBank')
     if not cv:
         raise SystemExit(f'No trobo CharacterVisual per a {q}')
     parts = []

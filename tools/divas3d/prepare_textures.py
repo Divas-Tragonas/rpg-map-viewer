@@ -52,6 +52,78 @@ def normal_from(x, y):
     return np.stack([x * 0.5 + 0.5, y * 0.5 + 0.5, z * 0.5 + 0.5], -1)
 
 
+# Màscara de color de roba i armadura (MSKColor / MSKcloth): cada regió porta un to pur i cada to és un
+# paràmetre de color del material (taula de bg3.wiki, Modding:Clothing_Texture_Maps). Negre = sense tint.
+MSK_TONES = {
+    'Cloth_Primary': (1, .5, 0), 'Cloth_Secondary': (1, 0, 0), 'Cloth_Tertiary': (1, .5, .5),
+    'Leather_Primary': (.5, 0, 1), 'Leather_Secondary': (0, 0, 1), 'Leather_Tertiary': (.5, .5, 1),
+    'Metal_Primary': (0, 1, .5), 'Metal_Secondary': (0, 1, 0), 'Metal_Tertiary': (.5, 1, .5),
+    'Accent_Color': (1, 0, .5), 'Custom_1': (0, .5, 1), 'Custom_2': (.5, 1, 0),
+}
+TINT_GREY = 0.6   # albedo lineal que es considera «neutre»: el tint multiplica albedo/TINT_GREY
+
+
+def srgb_to_lin(c):
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def lin_to_srgb(c):
+    c = np.clip(c, 0, 1)
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
+
+
+def vec3(s):
+    try:
+        v = [float(x) for x in str(s).split()]
+        return np.array(v[:3], np.float32) if len(v) >= 3 else None
+    except ValueError:
+        return None
+
+
+def apply_tints(bm, msk, vectors):
+    """bm: albedo sRGB (H,W,4); msk: màscara (H,W,4). Retorna l'albedo tenyit i quants paràmetres s'han fet servir."""
+    if msk.shape[:2] != bm.shape[:2]:
+        msk = np.asarray(Image.fromarray((msk * 255).astype(np.uint8)).resize(bm.shape[1::-1], Image.NEAREST)) / 255.0
+    q = np.round(msk[..., :3] * 2) / 2
+    lin = srgb_to_lin(bm[..., :3])
+    used = []
+    for name, tone in MSK_TONES.items():
+        col = vec3(vectors.get(name))
+        if col is None:
+            continue
+        sel = np.all(np.abs(q - np.array(tone)) < 0.01, -1)
+        if not sel.any():
+            continue
+        lin[sel] = np.clip(lin[sel] / TINT_GREY * col, 0, 1)
+        used.append(name)
+    out = bm.copy()
+    out[..., :3] = lin_to_srgb(lin)
+    return out, used
+
+
+def skin_albedo(hmvy, vectors, scalars):
+    """Pell de BG3 (CHAR_Skin_*): el color surt de la textura HMVY (R hemoglobina, G melanina, B venes,
+    A groguesa) barrejada amb els colors del material. Aproximació: es parteix d'un to clar i cada pigment
+    hi tira amb la seva quantitat; resultat en sRGB."""
+    def col(n, d):
+        v = vec3(vectors.get(n))
+        return v if v is not None else np.array(d, np.float32)
+    def amt(n, d):
+        try:
+            return float(scalars.get(n, d))
+        except (TypeError, ValueError):
+            return d
+    base = np.ones(hmvy.shape[:2] + (3,), np.float32) * 0.8
+    layers = [('YellowingColor', (1, .62, 0), 'YellowingAmount', 3),
+              ('VeinColor', (0, .27, .59), 'VeinAmount', 2),
+              ('HemoglobinColor', (.59, .01, .01), 'HemoglobinAmount', 0),
+              ('MelaninColor', (.019, .008, .001), 'MelaninAmount', 1)]
+    for cname, cd, aname, ch in layers:
+        w = np.clip(hmvy[..., ch:ch + 1] * amt(aname, 0.5), 0, 1)
+        base = base * (1 - w) + col(cname, cd) * w
+    return lin_to_srgb(base)
+
+
 def vt_layers(gtex, workdir):
     gtp = bg3x.find('name LIKE ?', (f'%\\_{gtex}.gtp',))
     gtp = [r for r in gtp if r[1].lower().endswith(f'_{gtex}.gtp')] or bg3x.find('name LIKE ?', (f'%{gtex}.gtp',))

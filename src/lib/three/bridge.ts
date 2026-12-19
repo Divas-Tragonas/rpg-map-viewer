@@ -12,7 +12,7 @@
  */
 import type { Scene3D, TokenInput } from './Scene3D';
 import type { FrameContext } from '@/lib/render/types';
-import type { NameTag } from '@/lib/render/tokens';
+import { tokenJumpPhase, type NameTag } from '@/lib/render/tokens';
 import { DEFAULT_CAM3D, clampPitch, type Cam3D } from './coords';
 import { catalogNow, loadCatalog, resolveModelId } from './catalog';
 import { inDarkness } from '@/lib/render/darkrooms';
@@ -144,6 +144,18 @@ export function begin3D(s: Scene3D, o: {
   return s.beginOverlay(o.mw, o.mh, o.maxPx ?? 4096);
 }
 
+/**
+ * On ha d'anar el model: amb un camí actiu (vorejant parets), el punt del camí; si no, la
+ * posició real del token i no la visual. La visual és el LERP exponencial del 2D (`TOKEN_LERP`,
+ * pantalla de jugador): el model ja té la seva locomoció (`locoStep`), i seguir la cua lenta
+ * del LERP el feia arrossegar-se a 0,1 m/s durant mig segon abans d'aturar-se.
+ */
+function target3D(fc: FrameContext, key: string): { x: number; y: number } | undefined {
+  const vp = fc.visualPosRef.current[key] as { x: number; y: number } | undefined;
+  if (vp && fc.rMovePath?.current[key]) return vp;
+  return (fc.pp[key] as { x: number; y: number } | undefined) ?? vp;
+}
+
 /** Tokens de l'estat 2D (mateixa posició visual, opacitat i visibilitat que el pintat 2D). */
 export function tokensFrom(fc: FrameContext): TokenInput[] {
   const cat = catalogNow();
@@ -151,10 +163,11 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
   const cond = fc.rConditions.current, def = fc.rDefeated.current;
   const turn = fc.rTurn?.current;
   const sel = fc.rSelectedToken.current, multi = fc.rMultiSelected.current;
-  const vp = fc.visualPosRef.current, pp = fc.pp, ov = fc.rTokenSizeOverride.current;
+  const ov = fc.rTokenSizeOverride.current;
   for (const en of fc.rLibEnemies.current) {
     const key = `lib_${en.id}`;
-    const p = (vp[key] ?? pp[key] ?? { x: 0, y: 0 }) as { x: number; y: number };
+    const jp = tokenJumpPhase(fc, key);
+    const p = (jp?.at ?? target3D(fc, key) ?? { x: 0, y: 0 }) as { x: number; y: number };
     const R = ov[key] ?? en.R;
     const cs = cond[key] ?? [];
     let alpha: number;
@@ -166,14 +179,15 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
       scale: en.model3dScale ?? 1,
       color: en.color, image: en.imageData ?? null, side: en.ally ? 'ally' : 'enemy',
       hp: en.hpMax > 0 ? en.hp : null, hpMax: en.hpMax > 0 ? en.hpMax : null,
-      defeated: !!def[key], conditions: cs, alpha,
+      defeated: !!def[key], conditions: cs, alpha: jp ? alpha * jp.alpha : alpha, snap: !!jp,
       selected: sel === key || multi.has(key), activeTurn: isTurnToken(turn, key),
     });
   }
   for (const pl of fc.rPlayers.current) {
     const key = `pl_${pl.id}`;
     const R = ov[key] ?? 22;
-    const corner = (vp[key] ?? pp[key] ?? { x: pl.x, y: pl.y }) as { x: number; y: number };
+    const jp = tokenJumpPhase(fc, key);
+    const corner = (jp?.at ?? target3D(fc, key) ?? { x: pl.x, y: pl.y }) as { x: number; y: number };
     const c = { x: corner.x + R, y: corner.y + R };
     const cs = cond[key] ?? [];
     let alpha = 1;
@@ -188,7 +202,7 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
       scale: pl.model3dScale ?? 1,
       color: pl.color, image: pl.portrait ?? null, side: 'pl',
       hp: pl.hpMax > 0 ? pl.hp : null, hpMax: pl.hpMax > 0 ? pl.hpMax : null,
-      defeated: !!def[key], conditions: cs, alpha,
+      defeated: !!def[key], conditions: cs, alpha: jp ? alpha * jp.alpha : alpha, snap: !!jp,
       selected: sel === key || multi.has(key), activeTurn: isTurnToken(turn, key),
     });
   }
