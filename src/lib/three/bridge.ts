@@ -1,0 +1,248 @@
+/**
+ * Mode 3D: pont entre els bucles de render 2D (`useRafLoop` del DM i el de `PlayerView`) i
+ * l'escena 3D. Sense three.js aquí: `Scene3D` es carrega amb importació dinàmica el primer cop
+ * que cal (res al servidor ni al paquet de qui no fa servir el 3D).
+ *
+ * Cada fotograma en 3D:
+ *   1. `begin3D()` prepara la càmera i torna el canvas de la capa 2D (coords de mapa, `sc = k`).
+ *   2. El bucle hi pinta les fases de sempre (zones, màgies, graella, foscor…).
+ *   3. `renderTokens()` corre contra un llenç buit (`sinkCtx`) perquè avancin els camins, els
+ *      LERP i les opacitats amb la MATEIXA lògica que en 2D, i omple els noms.
+ *   4. `finish3D()` pinta l'escena i els noms (a la pantalla 2D, damunt dels models).
+ */
+import type { Scene3D, TokenInput } from './Scene3D';
+import type { FrameContext } from '@/lib/render/types';
+import type { NameTag } from '@/lib/render/tokens';
+import { DEFAULT_CAM3D, clampPitch, type Cam3D } from './coords';
+import { catalogNow, loadCatalog, resolveModelId } from './catalog';
+import { inDarkness } from '@/lib/render/darkrooms';
+import { isTurnToken } from '@/lib/turn';
+import { wake } from '@/lib/render/wake';
+
+type SceneMod = typeof import('./Scene3D');
+let mod: SceneMod | null = null;
+let loading = false;
+const scenes = new WeakMap<HTMLElement, Scene3D>();
+let failReason: string | null = null;
+/** L'escena que ha pintat l'últim fotograma (per al raycast de l'entrada); null = 2D. */
+let drawing: Scene3D | null = null;
+
+/** Estat local del 3D en aquesta pantalla. `cam` viatja al STATE com a `cam3d` (lleuger). */
+export const view3d = {
+  cam: { ...DEFAULT_CAM3D } as Cam3D,
+  /** Vista cenital (tecla): pitch màxim i sense gir mentre dura. */
+  topDown: false,
+  /** DM en mode Preparar: es treballa en 2D (sobre la imatge cenital) encara que l'app sigui 3D. */
+  dmPrep: false,
+  /** Gir amb el botó del mig en curs. */
+  rot: null as null | { x: number; y: number; yaw: number; pitch: number },
+};
+
+/** Càmera efectiva (la cenital mana mentre és activa): la que es pinta i la que viatja al STATE. */
+export function effectiveCam(): Cam3D {
+  return view3d.topDown ? { yaw: 0, pitch: Math.PI / 2 - 0.01 } : { ...view3d.cam };
+}
+
+export function setCam3D(c: Partial<Cam3D>): void {
+  if (c.yaw !== undefined) view3d.cam.yaw = Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw));
+  if (c.pitch !== undefined) view3d.cam.pitch = clampPitch(c.pitch);
+  wake();
+}
+
+/** Gir amb el botó del mig: començar, seguir (true si n'hi ha un en curs) i acabar. */
+export function rotate3DStart(x: number, y: number): void { view3d.rot = { x, y, yaw: view3d.cam.yaw, pitch: view3d.cam.pitch }; }
+export function rotate3DMove(x: number, y: number): boolean {
+  const r0 = view3d.rot; if (!r0) return false;
+  setCam3D({ yaw: r0.yaw + (x - r0.x) * 0.008, pitch: r0.pitch + (y - r0.y) * 0.005 });
+  return true;
+}
+export function rotate3DEnd(): void { view3d.rot = null; }
+
+/** Comença a carregar el catàleg (la pantalla de jugador, en rebre `appStyle: '3d'`). */
+export function loadCatalog3D(): void { void loadCatalog(); }
+
+/** Per què el 3D no pot funcionar en aquesta pantalla (null = cap problema conegut). */
+export function fail3D(): string | null { return failReason; }
+
+export function webglAvailable(): boolean {
+  try {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+  } catch { return false; }
+}
+
+/**
+ * Comprova que el 3D pot arrencar: WebGL i catàleg d'assets. Torna el motiu si no (per avisar i
+ * tornar a Clàssica).
+ */
+export async function check3D(): Promise<string | null> {
+  if (!webglAvailable()) return 'Aquest navegador no té WebGL: el mode 3D no hi pot funcionar.';
+  const c = await loadCatalog();
+  if (!c || !c.models.length) return 'Els assets 3D només estan disponibles al PC del DM.';
+  if (!mod) { try { mod = await import('./Scene3D'); } catch { return 'No s\'ha pogut carregar el motor 3D.'; } }
+  return null;
+}
+
+/** Escena 3D d'aquest escenari (creada el primer cop); null mentre es carrega el mòdul o si falla. */
+export function scene3dFor(stage: HTMLElement | null, before: Element | null): Scene3D | null {
+  if (!stage || failReason) return null;
+  if (!mod) {
+    if (!loading) {
+      loading = true;
+      loadCatalog();
+      import('./Scene3D').then(m => { mod = m; wake(); }).catch(() => { failReason = 'No s\'ha pogut carregar el motor 3D.'; });
+    }
+    return null;
+  }
+  let s = scenes.get(stage);
+  if (!s) {
+    try {
+      s = new mod.Scene3D(stage, before); scenes.set(stage, s);
+      // Depuració i captures automàtiques (només en desenvolupament).
+      if (process.env.NODE_ENV !== 'production') (window as unknown as { __scene3d?: unknown }).__scene3d = s;
+    }
+    catch (err) { failReason = 'No s\'ha pogut crear el context WebGL.'; console.error('[3D]', err); return null; }
+  }
+  return s;
+}
+
+/** Amaga el 3D d'aquest escenari (en sortir del mode o en passar a Preparar). */
+export function hide3D(stage: HTMLElement | null): void {
+  const s = stage ? scenes.get(stage) : undefined;
+  s?.setVisible(false);
+  if (drawing === s) drawing = null;
+}
+
+/** Escena que ha pintat l'últim fotograma (per a l'entrada); null si la pantalla és en 2D. */
+export function drawing3D(): Scene3D | null { return drawing; }
+
+/** Hi ha alguna cosa animant-se en 3D (per a `wake.ts`: ritme ple). */
+export function busy3D(): boolean { return !!drawing && drawing.busy(); }
+
+let _sink: CanvasRenderingContext2D | null = null;
+/** Llenç d'1 px on els tokens 2D «es pinten» només perquè avanci la seva lògica. */
+export function sinkCtx(): CanvasRenderingContext2D | null {
+  if (!_sink && typeof document !== 'undefined') {
+    const c = document.createElement('canvas'); c.width = c.height = 1;
+    _sink = c.getContext('2d');
+  }
+  return _sink;
+}
+
+/**
+ * Comença un fotograma 3D. `rect`: el tros de mapa que la vista 2D mostraria (ja amb la càmera
+ * de cinemàtica, la vista privada o la local del mòbil). Torna el context de la capa 2D.
+ */
+export function begin3D(s: Scene3D, o: {
+  W: number; H: number; mw: number; mh: number; gridSize: number;
+  rect: { cx: number; cy: number; w: number; h: number }; cam?: Cam3D | null; maxPx?: number;
+}): CanvasRenderingContext2D | null {
+  const cam = o.cam ?? effectiveCam();
+  s.setView({ W: o.W, H: o.H, rect: o.rect, cam, gridSize: o.gridSize });
+  s.setVisible(true);
+  drawing = s;
+  return s.beginOverlay(o.mw, o.mh, o.maxPx ?? 4096);
+}
+
+/** Tokens de l'estat 2D (mateixa posició visual, opacitat i visibilitat que el pintat 2D). */
+export function tokensFrom(fc: FrameContext): TokenInput[] {
+  const cat = catalogNow();
+  const out: TokenInput[] = [];
+  const cond = fc.rConditions.current, def = fc.rDefeated.current;
+  const turn = fc.rTurn?.current;
+  const sel = fc.rSelectedToken.current, multi = fc.rMultiSelected.current;
+  const vp = fc.visualPosRef.current, pp = fc.pp, ov = fc.rTokenSizeOverride.current;
+  for (const en of fc.rLibEnemies.current) {
+    const key = `lib_${en.id}`;
+    const p = (vp[key] ?? pp[key] ?? { x: 0, y: 0 }) as { x: number; y: number };
+    const R = ov[key] ?? en.R;
+    const cs = cond[key] ?? [];
+    let alpha: number;
+    if (fc.isDM) alpha = en.visible === false || cs.includes('invisible') ? 0.3 : 1;
+    else alpha = (fc.invisAlphaRef.current[key] as number | undefined) ?? (en.visible === false ? 0 : 1);
+    out.push({
+      key, x: p.x, y: p.y, R,
+      modelId: resolveModelId(cat, { model3d: en.model3d, key, templateId: en.templateId }),
+      scale: en.model3dScale ?? 1,
+      color: en.color, image: en.imageData ?? null, side: en.ally ? 'ally' : 'enemy',
+      hp: en.hpMax > 0 ? en.hp : null, hpMax: en.hpMax > 0 ? en.hpMax : null,
+      defeated: !!def[key], conditions: cs, alpha,
+      selected: sel === key || multi.has(key), activeTurn: isTurnToken(turn, key),
+    });
+  }
+  for (const pl of fc.rPlayers.current) {
+    const key = `pl_${pl.id}`;
+    const R = ov[key] ?? 22;
+    const corner = (vp[key] ?? pp[key] ?? { x: pl.x, y: pl.y }) as { x: number; y: number };
+    const c = { x: corner.x + R, y: corner.y + R };
+    const cs = cond[key] ?? [];
+    let alpha = 1;
+    if (fc.isDM) alpha = pl.visible === false || cs.includes('invisible') ? 0.3 : 1;
+    else {
+      if (fc.rHiddenTokens?.current.has(key) || inDarkness(fc, c.x, c.y)) alpha = 0;
+      else if (cs.includes('invisible') && !cs.includes('outlined')) alpha = 0.55;
+    }
+    out.push({
+      key, x: c.x, y: c.y, R,
+      modelId: resolveModelId(cat, { model3d: pl.model3d, key }),
+      scale: pl.model3dScale ?? 1,
+      color: pl.color, image: pl.portrait ?? null, side: 'pl',
+      hp: pl.hpMax > 0 ? pl.hp : null, hpMax: pl.hpMax > 0 ? pl.hpMax : null,
+      defeated: !!def[key], conditions: cs, alpha,
+      selected: sel === key || multi.has(key), activeTurn: isTurnToken(turn, key),
+    });
+  }
+  return out;
+}
+
+/** Clau del token que té el torn (el primer, si juguen en grup). */
+export function activeKeyOf(fc: FrameContext): string | null {
+  const t = fc.rTurn?.current;
+  if (!t?.active || !t.order.length) return null;
+  return String(t.order[t.turnIndex]);
+}
+
+/**
+ * Acaba el fotograma: pinta l'escena i, damunt (a la pantalla 2D), els noms que la lògica 2D ha
+ * decidit mostrar, col·locats sota els peus de cada model.
+ */
+export function finish3D(s: Scene3D, screen: CanvasRenderingContext2D, fc: FrameContext, o: {
+  W: number; H: number; mw: number; mh: number; gridSize: number;
+  media: HTMLImageElement | HTMLVideoElement | null;
+  renderNames: (ctx: CanvasRenderingContext2D, fc: FrameContext) => void;
+}): void {
+  const tokens = tokensFrom(fc);
+  s.render({
+    W: o.W, H: o.H, rect: { cx: 0, cy: 0, w: 1, h: 1 }, cam: view3d.cam, mw: o.mw, mh: o.mh,
+    gridSize: o.gridSize, media: o.media, tokens,
+    combat: !!fc.rTurn?.current?.active, activeKey: activeKeyOf(fc), isDM: fc.isDM,
+  });
+  const tags = fc.nameTags;
+  if (!tags?.length) return;
+  const moved: NameTag[] = [];
+  for (const t of tags) {
+    const sp = s.screenOf(t.key);
+    if (!sp) continue;
+    moved.push({ ...t, cx: sp.x, cy: sp.y, r: Math.max(6, sp.r), fig: false, head: true });
+  }
+  const sfc = { ...fc, sc: 1, ox: 0, oy: 0, nameTags: moved } as FrameContext;
+  screen.save();
+  screen.setTransform(1, 0, 0, 1, 0, 0);
+  o.renderNames(screen, sfc);
+  screen.restore();
+}
+
+/**
+ * Entrada en 3D: clic de pantalla → mapa amb raycast. Null si la pantalla no és en 3D (el codi
+ * de sempre fa la conversió 2D).
+ */
+export function pick3D(clientX: number, clientY: number, r: DOMRect): { mx: number; my: number; sc: number } | null {
+  if (!drawing) return null;
+  const p = drawing.pick(clientX - r.left, clientY - r.top);
+  return p ? { mx: p.mx, my: p.my, sc: p.sc } : null;
+}
+
+/** Map → pantalla en 3D (diàlegs, globus). Null si no és en 3D. */
+export function project3D(p: { x: number; y: number }): { x: number; y: number } | null {
+  return drawing ? drawing.project(p) : null;
+}

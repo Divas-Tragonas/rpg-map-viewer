@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Extreu textures virtuals (GTex) d'un .gts de BG3 amb LSLib. LSLIB_DIR = carpeta de LSLib.dll (ExportTool). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>disable</Nullable>
+    <PlatformTarget>x64</PlatformTarget>
+    <LSLIB_DIR Condition="'$(LSLIB_DIR)'==''">D:\GAMES\DIVASRPG3D\tools\lslib\Packed\Tools</LSLIB_DIR>
+    <OutputPath>$(LSLIB_DIR)\</OutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="LSLib"><HintPath>$(LSLIB_DIR)\LSLib.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>

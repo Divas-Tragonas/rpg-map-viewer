@@ -27,6 +27,7 @@ import { monsterFromApi } from '@/lib/db-enemies';
 import { snapTokenCenter } from '@/lib/rules/cells';
 import { reviveTileMap, sameTiles, TILE, type TileMap } from '@/lib/tilemap/model';
 import { roomFloorCell } from '@/lib/tilemap/geometry';
+import { effectiveCam } from '@/lib/three/bridge';
 
 interface Setters {
   setBgLoaded: (v: boolean) => void;
@@ -277,6 +278,8 @@ export function useDMActions(R: DMRefs, S: Setters) {
       spellPreview: previewForPlayers(rSpellPreview.current),
       // Estil de l'app (Clàssic / Píxel): lleuger, s'envia sempre.
       appStyle: R.rAppStyle.current,
+      // Mode 3D: gir i inclinació de la càmera (lleuger, sempre).
+      cam3d: effectiveCam(),
       // Mode Fòsfor de les pantalles de jugador: lleuger, s'envia sempre.
       phosphor: R.rPhosphor.current,
       // Mode tauler de les figuretes físiques (lleuger, sempre).
@@ -330,6 +333,7 @@ export function useDMActions(R: DMRefs, S: Setters) {
       turn: rTurn.current,
       spellPreview: previewForPlayers(rSpellPreview.current),
       appStyle: R.rAppStyle.current,
+      cam3d: effectiveCam(),
       phosphor: R.rPhosphor.current,
       board: R.rBoard.current,
       figBack: Object.keys(R.rPhysPending.current),

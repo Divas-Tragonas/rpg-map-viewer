@@ -1,0 +1,146 @@
+"""Orquestra el pipeline i omple els fulls.
+
+  python pipeline.py model <id> --q <uuid|nom> --rig <RIG> --nom "<nom en català>" --mida Medium [--yaw 180]
+  python pipeline.py rig <RIG> [--all]
+  python pipeline.py catalog [--all]      (sense --all: només files 'verificat')
+  python pipeline.py verify <id> <ok|ko> "<nota>" [captura]   (marca el model, els seus materials i el rig)
+"""
+import json, os, sys, time
+import sheets
+from divas3d_config import BUILD, ASSETS
+
+SLOTS = ['idle', 'idle_combat', 'walk', 'run', 'attack_melee_1', 'attack_melee_2', 'attack_melee_3', 'attack_ranged',
+         'cast_short', 'cast_long', 'hit', 'hit_heavy', 'dodge', 'death', 'knockdown', 'prone_loop', 'get_up',
+         'stunned_loop', 'heal_receive', 'emote_ready', 'emote_taunt', 'emote_victory', 'talk']
+LOOP = {'idle', 'idle_combat', 'walk', 'run', 'prone_loop', 'stunned_loop'}
+IMPACT = {'attack_melee_1': 0.45, 'attack_melee_2': 0.45, 'attack_melee_3': 0.45, 'attack_ranged': 0.5,
+          'cast_short': 0.5, 'cast_long': 0.6}
+MIDA_M = {'Tiny': 0.5, 'Small': 1.0, 'Medium': 1.5, 'Large': 3.0, 'Huge': 4.5, 'Gargantuan': 6.0}
+
+
+def arg(a, k, d=None):
+    return a[a.index(k) + 1] if k in a else d
+
+
+def cmd_model(a):
+    import build_model, resolve
+    mid = a[0]
+    q = arg(a, '--q')
+    out = build_model.build(mid, q)
+    plan = json.load(open(os.path.join(BUILD, 'plans', f'{mid}.tex.json'), encoding='utf-8'))
+    hi = out['hi_info']
+    bounds = [p['bounds'] for p in plan['parts'] if p['slot'] in ('Body', 'NakedBody')]
+    alt = None
+    if bounds and bounds[0][1]:
+        alt = round(float(bounds[0][1].split()[1]), 2)
+    mats = []
+    for m_id, m in plan['materials'].items():
+        mats.append(m_id)
+        o = m.get('out', {})
+        sheets.upsert('materials', {
+            'id': m_id, 'model': mid, 'nom': m.get('name'), 'shader_bg3': m.get('shader'),
+            'bm': o.get('bm', 'cap'), 'nm': o.get('nm', 'cap'), 'pm': o.get('pm', 'cap'), 'msk': o.get('mask', 'cap'),
+            'vt_gtex': (m.get('vt') or {}).get('gtex', 'cap'),
+            'mapatge_canals': 'VT: c0=color, c1 normal X=A Y=G, c2 R=metall G=rugositat B=oclusió' if m.get('vt') else 'DDS directe',
+            'colors_tint': 'cap' if not o.get('bm') else 'textura', 'alpha': {'cut': 'tall', 'hide': 'amagat'}.get(m.get('alpha'), 'opac'),
+            'doble_cara': bool(m.get('double_sided')), 'estat': 'fet' if (o.get('bm') or m.get('alpha') == 'hide' or 'eye' in (m.get('name') or '').lower()) else 'pendent',
+            'verificat_visual': '', 'notes': o.get('error', '') or ('color pla (ulls)' if not o.get('bm') and m.get('alpha') != 'hide' else '')})
+    t = plan.get('template') or {}
+    row = {'id': mid, 'nom_ca': arg(a, '--nom', mid), 'origen': 'bg3', 'bg3_template': t.get('uuid', ''),
+           'bg3_visual': plan['character_visual']['id'], 'rig': arg(a, '--rig'),
+           'peces': [p['gr2'] for p in plan['parts']], 'materials': mats,
+           'glb_hi': out['hi'], 'glb_lo': out['lo'], 'alcada_m': alt, 'mida_5e': arg(a, '--mida', 'Medium'),
+           'escala': float(arg(a, '--escala', 1)), 'offset_peus_m': 0, 'yaw_deg': float(arg(a, '--yaw', 180)),
+           'arma_dreta': arg(a, '--arma', 'cap'), 'arma_esquerra': 'cap', 'miniatura': f'thumbs/{mid}.webp',
+           'estat': 'fet', 'verificat_visual': '', 'notes': f"ossos {hi['bones']}, afegits {hi.get('added_bones', 0)}"}
+    sheets.upsert('models', row)
+    print('model', row)
+
+
+def cmd_rig(a):
+    import build_rig
+    rig = a[0]
+    res = build_rig.build(rig, '--all' in a)
+    clips = {c['clip']: c for c in res['clips']}
+    spec = json.load(open(os.path.join(sheets.SHEETS, f'rig_{rig}_slots.json'), encoding='utf-8'))
+    for slot in SLOTS:
+        c = clips.get(slot)
+        short = spec['slots'].get(slot, 'cap')
+        sheets.upsert('animations', {
+            'rig': rig, 'slot': slot, 'anim_origen': short if c else 'cap', 'gr2_origen': c and c.get('src') or 'cap',
+            'durada_s': c and c['dur'] or 0, 'bucle': slot in LOOP, 'en_lloc': bool(c and c['inPlace']),
+            'velocitat_nativa_m_s': c['speed'] if c and slot in ('walk', 'run') else 'cap',
+            'impacte_t': IMPACT.get(slot, 'cap'), 'clip_glb': slot if c else 'cap',
+            'estat': 'fet' if c else ('bloquejat' if short != 'cap' else 'verificat'),
+            'verificat_visual': '' if c else 'no existeix per a aquest esquelet (cap)'})
+    sheets.upsert('rigs', {'id': rig, 'skeleton_gr2': spec['skeleton_gr2'], 'os_arrel': 'Root_M',
+                           'os_mans': spec.get('hands', 'cap'), 'nombre_ossos': None,
+                           'llibreria_anims_hi': res['hi'], 'llibreria_anims_lo': res['lo'],
+                           'eix_moviment_arrel': 'cap (BG3 ja dona els cicles en lloc)',
+                           'clips_extra': len([c for c in res['clips'] if c['clip'].startswith('x:')]),
+                           'estat': 'fet'})
+
+
+def cmd_verify(a):
+    mid, ok, note = a[0], a[1] == 'ok', a[2]
+    shot = a[3] if len(a) > 3 else ''
+    rows = sheets.load('models')
+    for r in rows:
+        if r['id'] == mid:
+            r['estat'] = 'verificat' if ok else 'pendent'
+            r['verificat_visual'] = shot or note
+            r['notes'] = (r.get('notes') or '') + f' | verificació: {note}'
+            for m in sheets.load('materials'):
+                if m.get('model') == mid and m['estat'] == 'fet':
+                    m['estat'] = 'verificat' if ok else m['estat']
+                    m['verificat_visual'] = shot or note
+                    sheets.upsert('materials', m)
+    sheets.save('models', rows)
+
+
+def cmd_catalog(a):
+    allrows = '--all' in a
+    ok = lambda r: allrows or r.get('estat') == 'verificat'
+    models = [r for r in sheets.load('models') if ok(r)]
+    rigs = {r['id']: r for r in sheets.load('rigs')}
+    anims = sheets.load('animations')
+    cat = {'version': time.strftime('%Y%m%d-%H%M'), 'models': [], 'rigs': [], 'maps': [], 'bestiari': {}}
+    used = set()
+    for m in models:
+        if not os.path.exists(os.path.join(ASSETS, m['glb_hi'])):
+            continue
+        cat['models'].append({'id': m['id'], 'nom': m['nom_ca'], 'rig': m['rig'], 'hi': m['glb_hi'], 'lo': m['glb_lo'],
+                              'thumb': m['miniatura'] if os.path.exists(os.path.join(ASSETS, m['miniatura'])) else None,
+                              'alcada': m['alcada_m'], 'mida': m['mida_5e'], 'escala': m['escala'],
+                              'offsetPeus': m['offset_peus_m'], 'yaw': m.get('yaw_deg', 0)})
+        used.add(m['rig'])
+    for rid in sorted(used):
+        r = rigs.get(rid)
+        if not r:
+            continue
+        rows = [x for x in anims if x['rig'] == rid]
+        summ = json.load(open(os.path.join(sheets.SHEETS, f'anims_{rid}.json'), encoding='utf-8'))
+        cat['rigs'].append({
+            'id': rid, 'hi': r['llibreria_anims_hi'], 'lo': r['llibreria_anims_lo'],
+            'slots': {x['slot']: x['clip_glb'] for x in rows if x['clip_glb'] != 'cap'},
+            'velocitats': {x['slot']: x['velocitat_nativa_m_s'] for x in rows if isinstance(x['velocitat_nativa_m_s'], (int, float))},
+            'impacte': {x['slot']: x['impacte_t'] for x in rows if isinstance(x['impacte_t'], (int, float)) and x['clip_glb'] != 'cap'},
+            'durades': {x['slot']: x['durada_s'] for x in rows if x['clip_glb'] != 'cap'},
+            'extres': sorted(c['clip'] for c in summ['clips'] if c['clip'].startswith('x:'))})
+    for m in sheets.load('maps'):
+        if ok(m):
+            cat['maps'].append({k: m.get(v) for k, v in (('id', 'id'), ('nom', 'nom_ca'), ('hi', 'glb_hi'), ('lo', 'glb_lo'),
+                                                       ('cenital', 'imatge_cenital'), ('alcades', 'mapa_alcades'),
+                                                       ('pxPerMetre', 'px_per_metre'), ('casellaPx', 'mida_casella_px'),
+                                                       ('limits', 'limits_xz'), ('tallSostre', 'tall_sostre_m'),
+                                                       ('alcadaMax', 'alcada_max_m'), ('llums', 'llums'))})
+    have = {m['id'] for m in cat['models']}
+    for b in sheets.load('bestiary-map'):
+        if b.get('model') in have:
+            cat['bestiari'][b['clau_app']] = b['model']
+    json.dump(cat, open(os.path.join(ASSETS, 'catalog.json'), 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
+    print('catalog', len(cat['models']), 'models', len(cat['rigs']), 'rigs', len(cat['maps']), 'maps', len(cat['bestiari']), 'bestiari')
+
+
+if __name__ == '__main__':
+    {'model': cmd_model, 'rig': cmd_rig, 'catalog': cmd_catalog, 'verify': cmd_verify}[sys.argv[1]](sys.argv[2:])

@@ -1,0 +1,91 @@
+"""Construeix un model a partir del seu pla (resolve.py):
+  python build_model.py <id> [--q <uuid|nom>] [--lod 0]
+1. resolve (si no hi ha pla) → 2. textures → 3. GR2 → GLB (Divine) → 4. Blender assemble →
+5. gltf-transform: assets3d/models/<id>.<hash>.hi.glb i .lo.glb"""
+import hashlib, json, os, re, shutil, subprocess, sys
+import bg3x, resolve, prepare_textures
+from divas3d_config import BUILD, ASSETS, BLENDER, DIVINE
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+GLTF = ['node', os.path.join(HERE, 'node_modules', '@gltf-transform', 'cli', 'bin', 'cli.js')]
+GR2_OPTS = []   # matriu de proves 2026-12-19: cap opció canvia el GLB del llop; per defecte, sense opcions
+
+
+def gr2_glb(gr2, out):
+    """Escala de recanvi: A = Divine directe a GLB; B = Divine a DAE (l'importa Blender 4.5)."""
+    dae = out[:-4] + '.dae'
+    if os.path.exists(out):
+        return out
+    if os.path.exists(dae):
+        return dae
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    try:
+        bg3x.run(['-a', 'convert-model', '-s', bg3x.local(gr2), '-d', out] + GR2_OPTS)
+        return out
+    except RuntimeError as e:
+        print('GLB directe falla (recanvi B, DAE):', os.path.basename(gr2), str(e).splitlines()[0][:160])
+        if os.path.exists(out):
+            os.remove(out)
+        bg3x.run(['-a', 'convert-model', '-s', bg3x.local(gr2), '-d', dae])
+        return dae
+
+
+def optimize(src, dst, size, extra=()):
+    cmd = ['node', os.path.join(HERE, 'gltf_post.mjs'), src, dst, '--size', str(size)] + list(extra)
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError(r.stderr[-800:])
+
+
+def build(mid, q=None):
+    plan_path = os.path.join(BUILD, 'plans', f'{mid}.json')
+    if q or not os.path.exists(plan_path):
+        p = resolve.plan(q or mid, mid)
+        os.makedirs(os.path.dirname(plan_path), exist_ok=True)
+        json.dump(p, open(plan_path, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
+    tex_path = prepare_textures.prepare(plan_path)
+    plan = json.load(open(tex_path, encoding='utf-8'))
+    work = os.path.join(BUILD, 'models', mid)
+    os.makedirs(work, exist_ok=True)
+    gr2s = [plan['skeleton']['gr2']] + [p['gr2'] for p in plan['parts']]
+    bg3x.extract([g for g in gr2s if g])
+    skel = gr2_glb(plan['skeleton']['gr2'], os.path.join(work, 'skeleton.glb'))
+    parts = []
+    for p in plan['parts']:
+        glb = gr2_glb(p['gr2'], os.path.join(work, os.path.basename(p['gr2'])[:-4] + '.glb'))
+        objs = {}
+        for o in p['objects']:
+            if o['lod'] == 0:
+                objs[o['object'].split('.')[1]] = o['material']
+        parts.append({'glb': glb, 'objects': objs})
+    out = {}
+    for q_, dec in (('hi', 1.0), ('lo', 0.5)):
+        cfg = {'skeleton': skel, 'parts': parts, 'materials': plan['materials'], 'decimate': dec,
+               'out': os.path.join(work, f'{mid}.{q_}.raw.glb'),
+               'blend': os.path.join(work, f'{mid}.{q_}.blend') if q_ == 'hi' else None}
+        cp = os.path.join(work, f'assemble_{q_}.json')
+        json.dump(cfg, open(cp, 'w', encoding='utf-8'), indent=1)
+        r = subprocess.run([BLENDER, '-b', '-P', os.path.join(HERE, 'blender', 'assemble.py'), '--', cp],
+                           capture_output=True, text=True, encoding='utf-8', errors='replace')
+        m = re.search(r'ASSEMBLE_JSON (.*)', r.stdout)
+        if not m:
+            raise RuntimeError('assemble: ' + r.stdout[-1500:] + r.stderr[-800:])
+        info = json.loads(m.group(1))
+        tmp = os.path.join(work, f'{mid}.{q_}.opt.glb')
+        cut = [m.get('name') for m in plan['materials'].values() if m.get('alpha') == 'cut']
+        optimize(cfg['out'], tmp, 2048 if q_ == 'hi' else 512, ['--cut', ','.join(c for c in cut if c)])
+        h = hashlib.sha1(open(tmp, 'rb').read()).hexdigest()[:6]
+        dst = os.path.join(ASSETS, 'models', f'{mid}.{h}.{q_}.glb')
+        for old in os.listdir(os.path.join(ASSETS, 'models')):
+            if old.startswith(mid + '.') and old.endswith(f'.{q_}.glb'):
+                os.remove(os.path.join(ASSETS, 'models', old))
+        shutil.copy(tmp, dst)
+        out[q_] = 'models/' + os.path.basename(dst)
+        out[q_ + '_info'] = info
+        print(q_, out[q_], os.path.getsize(dst) // 1024, 'KB', info)
+    return out
+
+
+if __name__ == '__main__':
+    a = sys.argv[1:]
+    print(json.dumps(build(a[0], a[a.index('--q') + 1] if '--q' in a else None), indent=1))

@@ -47,3 +47,21 @@ __pycache__/
 # gravacions del tracker i certificats de l'HTTPS local
 /recordings/
 /.certs/
+
+# mode 3D: assets del joc i intermedis, mai al repo (viuen a DIVAS_ASSETS_DIR)
+.env.local
+*.glb
+*.gltf
+*.gr2
+*.GR2
+*.dds
+*.DDS
+*.gts
+*.gtp
+*.pak
+*.blend
+*.blend1
+assets3d/
+tools/divas3d/node_modules/
+tools/divas3d/vtextract/bin/
+tools/divas3d/vtextract/obj/

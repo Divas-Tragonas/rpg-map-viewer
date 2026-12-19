@@ -44,6 +44,10 @@ export interface Player {
   portrait?: string;
   /** Fitxa de la API (`/characters`) triada a mà. Absent → la del mateix primer nom (`characterFor`). */
   characterId?: string;
+  /** Mode 3D: model del catàleg triat a mà (absent → el del personatge al catàleg, o cartell). */
+  model3d?: string;
+  /** Mode 3D: multiplicador d'escala del model (absent → 1). */
+  model3dScale?: number;
 }
 
 /**
@@ -68,7 +72,7 @@ export interface SheetShow {
 }
 
 /** Estil de l'app: el clàssic de sempre o el Píxel (sprites, mapes de caselles). */
-export type AppStyle = 'classic' | 'pixel';
+export type AppStyle = 'classic' | 'pixel' | '3d';
 
 
 export interface Point {
@@ -286,6 +290,10 @@ export interface LibEnemy {
   defenses?: import('@/lib/rules/damage').Defenses;
   /** Bloc de 5e de la BD copiat en afegir-lo (v5 snapshot 7). Com `defenses`, NO viatja als jugadors. */
   block?: import('@/lib/monsters').Monster;
+  /** Mode 3D: model del catàleg triat a mà (absent → el de la plantilla al catàleg, o cartell). */
+  model3d?: string;
+  /** Mode 3D: multiplicador d'escala del model (absent → 1). */
+  model3dScale?: number;
 }
 
 export interface ContextMenuState {
@@ -516,6 +524,8 @@ export interface BCStateMessage {
   spellPreview?: SpellPreview | null;
   // Estil Píxel (camp lleuger, sempre): les pantalles de jugador pinten sprites i el rètol píxel.
   appStyle?: AppStyle;
+  // Mode 3D: gir i inclinació de la càmera del DM (lleuger, ~20 Hz). Absent → per defecte.
+  cam3d?: { yaw: number; pitch: number };
   // Mode Fòsfor (lleuger, sempre): les pantalles de jugador es veuen com una TV de tub antiga.
   phosphor?: boolean;
   // Mode tauler de les figuretes físiques (lleuger, sempre; `null` = apagat). Veure `BoardView`.
@@ -572,6 +582,7 @@ export interface BCStructMessage {
   turn?: TurnState;
   spellPreview?: SpellPreview | null;
   appStyle?: AppStyle;
+  cam3d?: { yaw: number; pitch: number };
   phosphor?: boolean;
   // Mode tauler de les figuretes físiques (lleuger, sempre; `null` = apagat). Veure `BoardView`.
   board?: BoardView | null;

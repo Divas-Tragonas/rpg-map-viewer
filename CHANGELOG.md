@@ -3,6 +3,15 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.32 — App 3D (primera fase): models animats sobre el mapa
+- Nova app «3D» al menú ☰ (Clàssica · Píxel · 3D). Els tokens són models 3D animats amb una càmera inclinada; tota la resta de l'app és la de sempre. Només funciona al PC del DM amb la carpeta d'assets 3D (`DIVAS_ASSETS_DIR` a `.env.local`); sense, avisa i torna a Clàssica
+- Els models caminen quan es mouen, ataquen quan baixa la vida d'un altre durant el seu torn, encaixen el cop i cauen a 0 PV. També derribat, atordit, invisible i reviscut
+- Càmera: Q · E giren, botó central gira i inclina, T vista cenital; els jugadors la segueixen (`cam3d` dins del `STATE`)
+- Les pantalles de jugador també mostren el 3D (la pantalla de figures es queda en 2D)
+- Arreglat: el terra 3D sortia negre en recuperar una partida
+- Assets fora del repo; servidor d'assets `/api/a3d/…`; pipeline i preflight a `tools/divas3d/`; documentació a `docs/3d.md`
+- Cap canvi a la API
+
 ### v6.31 — Música: pausa i cançó següent sense error
 - En pausar o passar de cançó sortia «Unexpected token… is not valid JSON»: Spotify hi contesta amb un text que no és JSON. Ara no es tracta com un error
 

@@ -34,11 +34,20 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
     rows: [
       ['Espai + arrossegar', 'Moure el mapa amb qualsevol eina'],
       ['Arrossegar en buit', 'Moure el mapa (eina de selecció)'],
-      ['Botó central', 'Moure el mapa'],
+      ['Botó central', 'Moure el mapa (a l\'app 3D, girar la càmera)'],
       ['Roda · pinça', 'Zoom'],
       ['Dos dits (trackpad)', 'Moure el mapa'],
       ['Maj (toc)', 'Vista privada (com el selector de càmera del mapa)'],
       ['Ctrl (toc)', 'Vista compartida temporal: en sortir-ne, tothom torna on era'],
+    ],
+  },
+  {
+    title: 'App 3D (en Jugar; en Preparar es treballa en 2D)',
+    rows: [
+      ['Q · E', 'Girar la càmera 15° (els jugadors la segueixen)'],
+      ['Botó central + arrossegar', 'Girar i inclinar la càmera (35°–70°)'],
+      ['T', 'Vista cenital (i tornar a la inclinada)'],
+      ['Espai + arrossegar', 'Moure el mapa (segons cap on mira la càmera)'],
     ],
   },
   {

@@ -3,6 +3,8 @@ import { useEffect } from 'react';
 import type { DrawTool } from '@/types';
 import type { DMRefs } from './useDMRefs';
 import { toggleLightDebug } from '@/lib/render/darkrooms';
+import { view3d, setCam3D } from '@/lib/three/bridge';
+import { wake } from '@/lib/render/wake';
 
 /**
  * true si l'esdeveniment ve d'un camp on l'usuari està escrivint. TOTS els escoltadors
@@ -209,6 +211,12 @@ export function useKeyboardHandlers(R: DMRefs, opts: KBOpts) {
       if (e.key === 'a' || e.key === 'A') { toggleAreaSelect(); return; }
       // Tecla L: mode debug de llum (parets efectives + polígon de visió + radi).
       if (e.key === 'l' || e.key === 'L') { toggleLightDebug(); return; }
+      // App 3D en Jugar: Q/E giren la càmera 15°, T vista cenital (el tick envia `cam3d` als jugadors).
+      if (R.rAppStyle.current === '3d' && !view3d.dmPrep && !e.altKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'q' || k === 'e') { e.preventDefault(); setCam3D({ yaw: view3d.cam.yaw + (k === 'q' ? -1 : 1) * Math.PI / 12 }); return; }
+        if (k === 't') { e.preventDefault(); view3d.topDown = !view3d.topDown; wake(); return; }
+      }
       if (e.key === '1') setDrawTool(t => t === 'pen' ? 'none' : 'pen');
       else if (e.key === '2') setDrawTool(t => t === 'eraser' ? 'none' : 'eraser');
       else if (e.key === '3') setDrawTool(t => t === 'shape' ? 'none' : 'shape');

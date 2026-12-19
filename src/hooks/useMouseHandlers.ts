@@ -9,6 +9,8 @@ import { gridOf, snapTokenCenter } from '@/lib/rules/cells';
 import { cellAt, cellKey, paintCell } from '@/lib/rules/terrain';
 import { tokenMenuFor } from '@/lib/token-menu';
 import { tokenAt, tokenBounds, updateTokenSpread, clearTokenSpread } from '@/lib/render/token-geom';
+import { pick3D, drawing3D, effectiveCam, rotate3DStart, rotate3DMove, rotate3DEnd } from '@/lib/three/bridge';
+import { panDelta3D } from '@/lib/three/coords';
 
 const AREA_TYPES = PERSISTENT_SPELLS;
 const AREA_SETTLED = (sp: import('@/types').Spell) => {
@@ -110,6 +112,9 @@ function getTokenPos(R: DMRefs, id: number | string): { x: number; y: number } |
 }
 
 function mapCoords(e: React.MouseEvent | MouseEvent, r: DOMRect, media: HTMLImageElement | HTMLVideoElement | null, rZoom: { current: number }, rPanOffset: { current: { x: number; y: number } }, dmLocalPan: { current: { x: number; y: number } }, dmLocalZoom: { current: number }) {
+  // Mode 3D: el clic es converteix en coordenades de mapa amb un raycast (tokens i terra).
+  const p3 = pick3D(e.clientX, e.clientY, r);
+  if (p3) return p3;
   const W = r.width, H = r.height;
   let mw = 1920, mh = 1080;
   if (media?.tagName === 'IMG' && (media as HTMLImageElement).naturalWidth) { mw = (media as HTMLImageElement).naturalWidth; mh = (media as HTMLImageElement).naturalHeight; }
@@ -193,6 +198,12 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onMouseDown = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+    // App 3D: el botó central gira la càmera (Espai + clic continua arrossegant el mapa).
+    if (e.button === 1 && drawing3D()) {
+      e.preventDefault();
+      rotate3DStart(e.clientX, e.clientY);
+      return;
+    }
     // Botó central, o Espai + clic amb qualsevol eina: arrossegar el mapa.
     if (e.button === 1 || (e.button === 0 && R.rSpaceHeld.current)) {
       e.preventDefault();
@@ -536,6 +547,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
       const rect0 = getCanvasRect();
       R.rCursorScreenPos.current = { x: e.clientX - rect0.left, y: e.clientY - rect0.top };
     }
+    if (rotate3DMove(e.clientX, e.clientY)) return;
     if (R.panDragRef.current) {
       const pd = R.panDragRef.current;
       const { startX, startY, startPanX, startPanY, private: isPrivate } = pd;
@@ -544,7 +556,9 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
         if (Math.hypot(e.clientX - startX, e.clientY - startY) < 4) return;
         pd.moved = true; S.setPanning(true);
       }
-      const nx = startPanX + (e.clientX - startX), ny = startPanY + (e.clientY - startY);
+      // En 3D, el desplaçament de pantalla es gira amb la càmera (`panDelta3D`).
+      const dd = drawing3D() ? panDelta3D(e.clientX - startX, e.clientY - startY, effectiveCam()) : { x: e.clientX - startX, y: e.clientY - startY };
+      const nx = startPanX + dd.x, ny = startPanY + dd.y;
       if (isPrivate) {
         R.dmLocalPan.current = { x: nx, y: ny }; S.setDmPrivateActive(true);
         const now = Date.now();
@@ -999,6 +1013,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
     if (S.tileTool) { S.tileTool.up(); S.tileTool.leave(); }
     if (R.rTerrainDrag.current) S.endUndoGesture();
     R.rTerrainDrag.current = null;
+    rotate3DEnd();
     if (R.panDragRef.current) {
       if (R.panDragRef.current.moved) _broadcastState({});
       R.panDragRef.current = null; S.setPanning(false);

@@ -1,0 +1,461 @@
+/**
+ * Mode 3D: l'escena. Un `WebGLRenderer` en un <canvas> propi, darrere del canvas 2D (que continua
+ * rebent el ratolí i on es pinten els noms). No té estat de joc: cada fotograma rep què ha de
+ * pintar (rectangle de mapa visible, tokens ja resolts) des del `tick()` del DM o del bucle de
+ * `PlayerView` — vegeu `bridge.ts`. Només es carrega al client (importació dinàmica).
+ *
+ * Terra: el fons del mapa (imatge o vídeo) com a pla texturat, i a sobre la capa 2D (zones,
+ * màgies, graella, dibuix, foscor de les sales…) pintada en un canvas fora de pantalla en
+ * coordenades de mapa i projectada des de dalt.
+ */
+import * as THREE from 'three';
+import { wake } from '@/lib/render/wake';
+import { cameraFromRect, frameForGrid, mapToWorld, worldToMap, modelScaleFor, screenScaleAt, type Cam3D, type MapFrame } from './coords';
+import { catalogNow, modelById, type Catalog } from './catalog';
+import { instantiateModel, type Quality } from './loader';
+import { Token3D } from './Token3D';
+import { attackerFor, type TokenSnap } from './events';
+
+export const VFOV = 40;
+
+export interface TokenInput {
+  key: string;
+  /** Centre del token (px de mapa) i radi (px de mapa). */
+  x: number; y: number; R: number;
+  modelId: string | null;
+  scale: number;
+  color: string;
+  image: string | null;
+  side: 'pl' | 'enemy' | 'ally';
+  hp: number | null; hpMax: number | null;
+  defeated: boolean;
+  conditions: readonly string[];
+  /** 0 = amagat (foscor, invisible per als jugadors…), 1 = sencer. */
+  alpha: number;
+  selected: boolean;
+  activeTurn: boolean;
+}
+
+export interface FrameInput {
+  W: number; H: number;
+  /** Rectangle de mapa que la vista 2D mostraria (centre i mida en px de mapa). */
+  rect: { cx: number; cy: number; w: number; h: number };
+  cam: Cam3D;
+  mw: number; mh: number; gridSize: number;
+  media: HTMLImageElement | HTMLVideoElement | null;
+  tokens: TokenInput[];
+  combat: boolean;
+  activeKey: string | null;
+  isDM: boolean;
+}
+
+interface Entry {
+  tok: Token3D;
+  ring: THREE.Mesh;
+  sel: THREE.Mesh;
+  modelId: string | null;
+  loadingId: string | null;
+  last: { x: number; z: number } | null;
+  speed: number;
+  still: number;
+  heightM: number;
+  scale: number;
+  billboardSrc: string | null;
+  input: TokenInput | null;
+}
+
+const RING_GEO = new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2);
+const SEL_GEO = new THREE.RingGeometry(1.04, 1.14, 48).rotateX(-Math.PI / 2);
+const SIDE_COLOR: Record<TokenInput['side'], number> = { pl: 0x58a6ff, enemy: 0xf85149, ally: 0x3fb950 };
+
+export class Scene3D {
+  readonly canvas: HTMLCanvasElement;
+  readonly overlay: HTMLCanvasElement;
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(VFOV, 1, 0.1, 2000);
+  private sun: THREE.DirectionalLight;
+  private ground = new THREE.Group();
+  private bgMesh: THREE.Mesh;
+  private ovMesh: THREE.Mesh;
+  private shadowMesh: THREE.Mesh;
+  private bgTex: THREE.Texture | null = null;
+  private bgSrc = '';
+  private bgWait: HTMLImageElement | null = null;
+  private bgDecoded = new WeakSet<HTMLImageElement>();
+  private bgEl: HTMLElement | null = null;
+  private ovTex: THREE.CanvasTexture;
+  private groundSig = '';
+  private frame: MapFrame = frameForGrid(70);
+  private entries = new Map<string, Entry>();
+  private lastT = performance.now();
+  private camDist = 10;
+  private viewH = 1;
+  private prevSnaps = new Map<string, TokenSnap>();
+  quality: Quality = 'hi';
+  k = 1;
+
+  constructor(host: HTMLElement, before: Element | null) {
+    this.canvas = document.createElement('canvas');
+    this.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:none';
+    // Just darrere del canvas 2D, al seu mateix pare (a la pantalla de jugador no penja de l'escenari).
+    const parent = before?.parentElement ?? host;
+    parent.insertBefore(this.canvas, before && before.parentElement === parent ? before : null);
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.scene.background = new THREE.Color(0x05070a);
+
+    this.scene.add(new THREE.HemisphereLight(0xe8eeff, 0x40382c, 1.25));
+    this.sun = new THREE.DirectionalLight(0xfff4e0, 2.0);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0004;
+    this.scene.add(this.sun, this.sun.target);
+
+    this.overlay = document.createElement('canvas');
+    this.overlay.width = this.overlay.height = 2;
+    this.ovTex = new THREE.CanvasTexture(this.overlay);
+    this.ovTex.colorSpace = THREE.SRGBColorSpace;
+    this.ovTex.anisotropy = 8;
+
+    const plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0.5);
+    this.bgMesh = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ color: 0x222222 }));
+    this.bgMesh.name = 'ground';
+    this.ovMesh = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ map: this.ovTex, transparent: true, depthWrite: false }));
+    this.ovMesh.position.y = 0.01;
+    this.ovMesh.renderOrder = 1;
+    this.shadowMesh = new THREE.Mesh(plane, new THREE.ShadowMaterial({ opacity: 0.38, depthWrite: false }));
+    this.shadowMesh.position.y = 0.005;
+    this.shadowMesh.receiveShadow = true;
+    this.ground.add(this.bgMesh, this.shadowMesh, this.ovMesh);
+    this.scene.add(this.ground);
+  }
+
+  setVisible(on: boolean): void {
+    const d = on ? 'block' : 'none';
+    if (this.canvas.style.display !== d) this.canvas.style.display = d;
+  }
+
+  /**
+   * Canvas de la capa 2D, en coordenades de mapa a escala `k` (costat màxim `maxPx`), buidat.
+   * El `tick` hi pinta amb `sc = k` i `ox = oy = 0`.
+   */
+  beginOverlay(mw: number, mh: number, maxPx = 4096): CanvasRenderingContext2D | null {
+    const k = Math.min(1, maxPx / Math.max(mw, mh, 1));
+    const w = Math.max(2, Math.ceil(mw * k)), h = Math.max(2, Math.ceil(mh * k));
+    if (this.overlay.width !== w || this.overlay.height !== h) {
+      this.overlay.width = w; this.overlay.height = h;
+      this.ovTex.dispose();
+      this.ovTex = new THREE.CanvasTexture(this.overlay);
+      this.ovTex.colorSpace = THREE.SRGBColorSpace;
+      this.ovTex.anisotropy = 8;
+      (this.ovMesh.material as THREE.MeshBasicMaterial).map = this.ovTex;
+      (this.ovMesh.material as THREE.MeshBasicMaterial).needsUpdate = true;
+    }
+    this.k = k;
+    const ctx = this.overlay.getContext('2d');
+    if (!ctx) return null;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    return ctx;
+  }
+
+  /** Prepara la càmera d'aquest fotograma (abans de `project`/`pick` i de `render`). */
+  setView(f: Pick<FrameInput, 'W' | 'H' | 'rect' | 'cam' | 'gridSize'>): void {
+    this.frame = frameForGrid(f.gridSize);
+    const W = Math.max(1, f.W), H = Math.max(1, f.H);
+    const c = cameraFromRect(this.frame, f.rect, W / H, f.cam, VFOV);
+    this.camera.aspect = W / H;
+    this.camera.fov = VFOV;
+    this.camera.near = Math.max(0.05, c.distance / 200);
+    this.camera.far = c.distance * 20 + 100;
+    this.camera.position.set(...c.position);
+    this.camera.lookAt(...c.target);
+    this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld();
+    this.camDist = c.distance;
+    this.viewH = H;
+    const sz = this.renderer.getSize(new THREE.Vector2());
+    if (sz.x !== W || sz.y !== H) this.renderer.setSize(W, H, false);
+    // Ombres: la càmera de la llum segueix el que es veu.
+    const span = Math.max(4, c.distance * 0.9);
+    this.sun.position.set(c.target[0] - span * 0.45, span * 1.2, c.target[2] - span * 0.7);
+    this.sun.target.position.set(...c.target);
+    const sc = this.sun.shadow.camera;
+    if (sc.right !== span) {
+      sc.left = -span; sc.right = span; sc.top = span; sc.bottom = -span;
+      sc.near = 0.5; sc.far = span * 4;
+      sc.updateProjectionMatrix();
+    }
+  }
+
+  /** Punt de mapa (px) → pantalla (px CSS dins del canvas). */
+  project(p: { x: number; y: number }, yM = 0): { x: number; y: number } {
+    const w = mapToWorld(this.frame, p);
+    const v = new THREE.Vector3(w.x, yM, w.z).project(this.camera);
+    const W = this.canvas.clientWidth || 1, H = this.canvas.clientHeight || 1;
+    return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H };
+  }
+
+  /** Escala px de pantalla per px de mapa al voltant d'un punt de mapa (marges de clic, noms). */
+  scaleAt(p: { x: number; y: number }): number {
+    const w = mapToWorld(this.frame, p);
+    const d = this.camera.position.distanceTo(new THREE.Vector3(w.x, 0, w.z));
+    return screenScaleAt(this.frame, d, this.viewH, VFOV);
+  }
+
+  /**
+   * Clic de pantalla → mapa: primer els tokens (esfera simple al voltant del model), després el terra.
+   * `cx, cy`: px dins del canvas. Torna també l'escala equivalent per als marges de clic.
+   */
+  pick(cx: number, cy: number): { mx: number; my: number; sc: number; key: string | null } | null {
+    const W = this.canvas.clientWidth || 1, H = this.canvas.clientHeight || 1;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(cx / W * 2 - 1, -(cy / H) * 2 + 1), this.camera);
+    let best: { d: number; e: Entry } | null = null;
+    const hit = new THREE.Vector3();
+    for (const e of this.entries.values()) {
+      if (!e.input || e.input.alpha < 0.05 || !e.tok.root.visible) continue;
+      const rM = e.input.R / this.frame.pxPerMetre;
+      const h = Math.max(rM * 1.2, e.heightM * e.scale);
+      const s = new THREE.Sphere(new THREE.Vector3(e.tok.root.position.x, h * 0.45, e.tok.root.position.z), Math.max(rM, h * 0.5));
+      if (ray.ray.intersectSphere(s, hit)) {
+        const d = hit.distanceTo(ray.ray.origin);
+        if (!best || d < best.d) best = { d, e };
+      }
+    }
+    if (best?.e.input) {
+      const p = { x: best.e.input.x, y: best.e.input.y };
+      return { mx: p.x, my: p.y, sc: this.scaleAt(p), key: best.e.input.key };
+    }
+    const g = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    if (!ray.ray.intersectPlane(g, hit)) return null;
+    const m = worldToMap(this.frame, { x: hit.x, z: hit.z });
+    return { mx: m.x, my: m.y, sc: this.scaleAt(m), key: null };
+  }
+
+  /** Algun token fent una cosa que cal veure a ritme ple (caminar, atacar, caure…). */
+  busy(): boolean {
+    for (const e of this.entries.values()) if (e.speed > 0.05 || e.tok.isBusy()) return true;
+    return false;
+  }
+
+  /** Posició a pantalla dels peus d'un token i el seu radi en px (per als noms). */
+  screenOf(key: string): { x: number; y: number; r: number; headY: number } | null {
+    const e = this.entries.get(key);
+    if (!e?.input || !e.tok.root.visible) return null;
+    const p = { x: e.input.x, y: e.input.y };
+    const s = this.project(p);
+    const head = this.project(p, Math.max(0.3, e.heightM * e.scale));
+    return { x: s.x, y: s.y, r: e.input.R * this.scaleAt(p), headY: head.y };
+  }
+
+  private syncGround(mw: number, mh: number, media: FrameInput['media']): void {
+    const ppm = this.frame.pxPerMetre;
+    const sig = `${mw}x${mh}@${ppm}`;
+    if (sig !== this.groundSig) {
+      this.groundSig = sig;
+      const sx = mw / ppm, sz = mh / ppm;
+      for (const m of [this.bgMesh, this.ovMesh, this.shadowMesh]) m.scale.set(sx, 1, sz);
+    }
+    // El mateix `<img>` es reutilitza en canviar de mapa (o en recuperar la partida): també cal mirar el src.
+    const src = media ? (media as HTMLImageElement).currentSrc || (media as HTMLImageElement).src || '' : '';
+    if (media !== this.bgEl || src !== this.bgSrc) {
+      const mat = this.bgMesh.material as THREE.MeshBasicMaterial;
+      // La textura es crea quan la imatge ja és carregada: una de pujada abans de temps (en
+      // recuperar la partida) quedava negra per sempre, encara que després es marqués `needsUpdate`.
+      const img = media?.tagName === 'IMG' ? media as HTMLImageElement : null;
+      // `complete` no n'hi ha prou: una imatge carregada però encara no descodificada (blob
+      // d'una partida recuperada) es puja negra. S'espera `decode()`.
+      if (img && !this.bgDecoded.has(img)) {
+        if (mat.map) { mat.map = null; mat.color.set(0x222222); mat.needsUpdate = true; }
+        if (this.bgWait !== img) {
+          this.bgWait = img;
+          const done = () => { this.bgDecoded.add(img); wake(); };
+          img.decode().then(done, () => { if (img.naturalWidth > 0) done(); else img.addEventListener('load', done, { once: true }); });
+        }
+        return; // es torna a provar al frame següent
+      }
+      this.bgEl = media;
+      this.bgSrc = src;
+      this.bgTex?.dispose();
+      this.bgTex = null;
+      if (media) {
+        const tex = media.tagName === 'VIDEO' ? new THREE.VideoTexture(media as HTMLVideoElement) : new THREE.Texture(media as HTMLImageElement);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+        tex.generateMipmaps = true;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.needsUpdate = true;
+        this.bgTex = tex;
+        mat.map = tex; mat.color.set(0xffffff);
+      } else {
+        mat.map = null; mat.color.set(0x222222);
+      }
+      mat.needsUpdate = true;
+    }
+  }
+
+  private entry(t: TokenInput): Entry {
+    let e = this.entries.get(t.key);
+    if (!e) {
+      const tok = new Token3D(t.key);
+      const ring = new THREE.Mesh(RING_GEO, new THREE.MeshBasicMaterial({ color: SIDE_COLOR[t.side], transparent: true, opacity: 0.85, depthWrite: false }));
+      ring.renderOrder = 2;
+      const sel = new THREE.Mesh(SEL_GEO, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false }));
+      sel.renderOrder = 2;
+      tok.root.add(ring, sel);
+      this.scene.add(tok.root);
+      e = { tok, ring, sel, modelId: null, loadingId: null, last: null, speed: 0, still: 0, heightM: 1.8, scale: 1, billboardSrc: null, input: null };
+      this.entries.set(t.key, e);
+    }
+    return e;
+  }
+
+  private ensureModel(e: Entry, t: TokenInput, cat: Catalog | null): void {
+    const want = t.modelId && modelById(cat, t.modelId) ? t.modelId : null;
+    if (want && want !== e.modelId && want !== e.loadingId && cat) {
+      e.loadingId = want;
+      instantiateModel(cat, want, this.quality).then(inst => {
+        if (e.loadingId !== want) return;
+        if (e.tok.inst) e.tok.inst.root.removeFromParent();
+        e.tok.attach(inst);
+        e.modelId = want; e.loadingId = null;
+        e.heightM = inst.model.alcada || 1.8;
+        e.billboardSrc = null;
+      }).catch(() => { if (e.loadingId === want) e.loadingId = null; });
+    }
+    // Sense model (o mentre carrega): cartell amb la imatge del token.
+    if (!e.tok.inst) {
+      const src = t.image ?? `color:${t.color}`;
+      if (src !== e.billboardSrc) {
+        e.billboardSrc = src;
+        e.tok.setBillboard(makeBillboard(t.image, t.color));
+        e.heightM = 1;
+      }
+    }
+  }
+
+  render(f: FrameInput): void {
+    const now = performance.now();
+    const dt = Math.min(0.1, Math.max(0, (now - this.lastT) / 1000));
+    this.lastT = now;
+    this.syncGround(f.mw, f.mh, f.media);
+    this.ovTex.needsUpdate = true;
+    const cat = catalogNow();
+    const ppm = this.frame.pxPerMetre;
+    const seen = new Set<string>();
+    const snaps = new Map<string, TokenSnap>();
+    for (const t of f.tokens) {
+      seen.add(t.key);
+      snaps.set(t.key, { hp: t.hp, hpMax: t.hpMax, defeated: t.defeated, conditions: t.conditions, combat: f.combat });
+    }
+    // Atacs: un token que perd vida durant el torn d'un altre → l'altre ataca primer.
+    const delays = new Map<string, number>();
+    for (const t of f.tokens) {
+      const prev = this.prevSnaps.get(t.key), next = snaps.get(t.key)!;
+      if (!prev || prev.hp === null || next.hp === null || next.hp >= prev.hp) continue;
+      const atk = attackerFor(t.key, f.activeKey);
+      const ae = atk ? this.entries.get(atk) : undefined;
+      if (ae && ae.input) {
+        ae.tok.faceTowards((t.x - ae.input.x) / ppm, (t.y - ae.input.y) / ppm);
+        delays.set(t.key, ae.tok.attack('melee'));
+      }
+    }
+    for (const t of f.tokens) {
+      const e = this.entry(t);
+      e.input = t;
+      this.ensureModel(e, t, cat);
+      const w = mapToWorld(this.frame, { x: t.x, y: t.y });
+      // Velocitat (m/s) i direcció a partir del que s'ha mogut des de l'últim fotograma.
+      if (e.last && dt > 0) {
+        const dx = w.x - e.last.x, dz = w.z - e.last.z, d = Math.hypot(dx, dz);
+        if (d > 3) e.speed = 0;                          // salt (teletransport, càrrega): no camina
+        else if (d > 1e-4) {
+          e.speed += (d / dt - e.speed) * 0.35; e.still = 0;
+          e.tok.faceTowards(dx, dz);
+        } else {
+          e.still += dt;
+          if (e.still > 0.12) e.speed *= 0.5;
+          if (e.speed < 0.05) e.speed = 0;
+        }
+      }
+      e.last = { x: w.x, z: w.z };
+      e.tok.speed = e.speed;
+      e.tok.root.position.set(w.x, 0, w.z);
+      const model = e.modelId ? modelById(cat, e.modelId) : null;
+      const rM = t.R / ppm;
+      e.scale = model ? modelScaleFor(t.R, f.gridSize, model.mida, (model.escala || 1) * (t.scale || 1)) : 1;
+      if (e.tok.inst) e.tok.inst.root.scale.setScalar(e.scale);
+      if (e.tok.billboard) {
+        const d = rM * 2;
+        e.tok.billboard.scale.set(d, d, 1);
+        e.tok.billboard.position.y = d / 2 + 0.02;
+      }
+      e.ring.scale.setScalar(rM);
+      e.ring.rotation.y = -e.tok.root.rotation.y;
+      const pulse = t.activeTurn ? 0.6 + 0.4 * Math.sin(now / 180) : 0.85;
+      (e.ring.material as THREE.MeshBasicMaterial).opacity = (t.defeated ? 0.3 : pulse) * t.alpha;
+      e.ring.position.y = 0.03;
+      e.sel.visible = t.selected && f.isDM;
+      e.sel.scale.setScalar(rM);
+      e.sel.position.y = 0.03;
+      e.tok.root.visible = t.alpha > 0.02;
+      e.tok.setOpacity(Math.min(1, t.alpha));
+      e.tok.frozen = t.conditions.includes('petrified');
+      e.tok.setState(snaps.get(t.key)!, delays.get(t.key) ?? 0);
+      e.tok.update(dt);
+    }
+    this.prevSnaps = snaps;
+    for (const [k, e] of this.entries) {
+      if (!seen.has(k)) { e.tok.dispose(); this.entries.delete(k); }
+    }
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  dispose(): void {
+    for (const e of this.entries.values()) e.tok.dispose();
+    this.entries.clear();
+    this.bgTex?.dispose();
+    this.ovTex.dispose();
+    this.renderer.dispose();
+    this.canvas.remove();
+  }
+}
+
+const _bbCache = new Map<string, THREE.Texture>();
+/** Cartell rodó (com el disc 2D): la imatge del token o un cercle del seu color. */
+function makeBillboard(image: string | null, color: string): THREE.Sprite {
+  const key = image ?? `c:${color}`;
+  let tex = _bbCache.get(key);
+  if (!tex) {
+    const n = 128;
+    const cv = document.createElement('canvas'); cv.width = cv.height = n;
+    const c = cv.getContext('2d')!;
+    const paint = (img?: HTMLImageElement) => {
+      c.clearRect(0, 0, n, n);
+      c.save(); c.beginPath(); c.arc(n / 2, n / 2, n / 2 - 3, 0, Math.PI * 2); c.clip();
+      c.fillStyle = color; c.fillRect(0, 0, n, n);
+      if (img) c.drawImage(img, 0, 0, n, n);
+      c.restore();
+      c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.6)';
+      c.beginPath(); c.arc(n / 2, n / 2, n / 2 - 3, 0, Math.PI * 2); c.stroke();
+    };
+    paint();
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    if (image) {
+      const img = new Image();
+      img.onload = () => { paint(img); t.needsUpdate = true; };
+      img.src = image;
+    }
+    tex = t;
+    _bbCache.set(key, tex);
+  }
+  return new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+}

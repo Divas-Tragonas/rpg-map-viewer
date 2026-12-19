@@ -1,0 +1,131 @@
+"""Resol una criatura de BG3 en un pla d'extracció (JSON).
+
+  python resolve.py <uuid de plantilla | uuid de CharacterVisual | nom anglès> [--id model_id] [--out pla.json]
+
+Cadena: plantilla → CharacterVisual (BaseVisual, BodySetVisual, Slots) → VisualBank (GR2, objectes LOD,
+material de cada objecte, esquelet) → MaterialBank (Texture2D i VirtualTexture) → TextureBank (.dds) o
+VirtualTextureBank (GTex). Si un enllaç no resol, el camp queda buit i el preflight ho detecta."""
+import json, os, sqlite3, sys
+import bg3x
+from divas3d_config import INDEX, BUILD
+
+banks = sqlite3.connect(os.path.join(INDEX, 'banks.sqlite'))
+crs = sqlite3.connect(os.path.join(INDEX, 'creatures.sqlite'))
+
+
+def v(x):
+    return x.get('value', x.get('handle')) if isinstance(x, dict) else x
+
+
+def res(rid, bank=None):
+    q = 'SELECT bank, name, json, src FROM res WHERE id=?' + (' AND bank=?' if bank else '')
+    r = banks.execute(q, (rid, bank) if bank else (rid,)).fetchone()
+    if not r:
+        return None
+    d = json.loads(r[2])
+    d['_bank'], d['_name'], d['_src'] = r[0], r[1], r[3]
+    return d
+
+
+# paràmetres de textura que ens interessen (BG3 → rol)
+ROLE = {
+    'basecolor': 'BM', 'body_color_texture': 'BM', 'albedo': 'BM', 'diffuse': 'BM',
+    'normalmap': 'NM', 'normal': 'NM', 'fur_normalmap': 'NM',
+    'physicalmap': 'PM', 'physical': 'PM',
+    'msk': 'MSK', 'mskcloth': 'MSK', 'mskskin': 'MSK', 'idmsk': 'IDMSK', 'hairmsk': 'HMSK',
+}
+
+
+def material(mid):
+    m = res(mid, 'MaterialBank')
+    if not m:
+        return {'id': mid, 'estat': 'no_resol'}
+    out = {'id': mid, 'name': m['_name'], 'shader': v(m.get('SourceFile')), 'textures': {}, 'vt': None,
+           'vectors': {}, 'scalars': {}}
+    for p in m.get('Texture2DParameters', []):
+        name = (v(p.get('ParameterName')) or '').strip()
+        if not v(p.get('Enabled')) or not name:
+            continue
+        t = res(v(p.get('ID')), 'TextureBank')
+        out['textures'][name] = {'dds': v(t.get('SourceFile')) if t else None, 'name': t and t['_name'],
+                                 'srgb': t and v(t.get('SRGB')), 'role': ROLE.get(name.lower())}
+    for p in m.get('VirtualTextureParameters', []):
+        if not v(p.get('Enabled')):
+            continue
+        t = res(v(p.get('ID')), 'VirtualTextureBank')
+        if t:
+            out['vt'] = {'gtex': v(t.get('GTexFileName')), 'name': t['_name']}
+    for p in m.get('VectorParameters', []) + m.get('Vector3Parameters', []):
+        if v(p.get('Enabled')) is not False:
+            out['vectors'][v(p.get('ParameterName'))] = v(p.get('Value'))
+    for p in m.get('ScalarParameters', []):
+        if v(p.get('Enabled')) is not False:
+            out['scalars'][v(p.get('ParameterName'))] = v(p.get('Value'))
+    return out
+
+
+def visual(vid, slot=None):
+    d = res(vid, 'VisualBank')
+    if not d:
+        return None
+    objs = []
+    for o in d.get('Objects', []):
+        objs.append({'object': v(o.get('ObjectID')), 'lod': v(o.get('LOD')), 'material': v(o.get('MaterialID'))})
+    return {'visual': vid, 'name': d['_name'], 'slot': slot or v(d.get('Slot')), 'gr2': v(d.get('SourceFile')),
+            'skeleton': v(d.get('SkeletonResource')), 'attach_bone': v(d.get('AttachBone')),
+            'bounds': [v(d.get('BoundsMin')), v(d.get('BoundsMax'))], 'objects': objs}
+
+
+def find_template(q):
+    r = crs.execute('SELECT uuid, name, display, visual FROM creatures WHERE uuid=? OR visual=?', (q, q)).fetchone()
+    if r:
+        return r
+    rows = crs.execute('SELECT uuid, name, display, visual FROM creatures WHERE display=? COLLATE NOCASE '
+                       'AND visual IS NOT NULL ORDER BY length(name)', (q,)).fetchall()
+    return rows[0] if rows else None
+
+
+def plan(q, model_id=None):
+    t = find_template(q)
+    cv_id = t[3] if t else q
+    cv = res(cv_id, 'CharacterVisualBank')
+    if not cv:
+        raise SystemExit(f'No trobo CharacterVisual per a {q}')
+    parts = []
+    base = res(v(cv.get('BaseVisual')), 'VisualBank')
+    skel = None
+    if base:
+        skel = v(base.get('SkeletonResource'))
+    body = visual(v(cv.get('BodySetVisual')), 'Body') if v(cv.get('BodySetVisual')) else None
+    if body:
+        parts.append(body)
+    for s in cv.get('Slots', []):
+        p = visual(v(s.get('VisualResource')), v(s.get('Slot')))
+        if p:
+            p['bone'] = v(s.get('Bone'))
+            parts.append(p)
+    sk = res(skel, 'SkeletonBank') if skel else None
+    mats = {}
+    for p in parts:
+        for o in p['objects']:
+            if o['material'] and o['material'] not in mats:
+                mats[o['material']] = material(o['material'])
+    return {
+        'id': model_id or (t[1] if t else cv['_name']).lower(),
+        'template': t and {'uuid': t[0], 'name': t[1], 'display': t[2]},
+        'character_visual': {'id': cv_id, 'name': cv['_name']},
+        'skeleton': {'id': skel, 'gr2': sk and v(sk.get('SourceFile')), 'name': sk and sk['_name']},
+        'parts': parts, 'materials': mats,
+    }
+
+
+if __name__ == '__main__':
+    a = sys.argv[1:]
+    mid = a[a.index('--id') + 1] if '--id' in a else None
+    out = a[a.index('--out') + 1] if '--out' in a else None
+    p = plan(a[0], mid)
+    s = json.dumps(p, indent=1, ensure_ascii=False)
+    if out:
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        open(out, 'w', encoding='utf-8').write(s)
+    print(s)

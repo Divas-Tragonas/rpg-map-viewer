@@ -11,6 +11,7 @@ import { movementLimit } from '@/lib/rules/conditions';
 import type { PosMap, Player, TokenSizeMap, TurnState, Wall, Door, Point, ConditionsMap } from '@/types';
 import type { SyncSocket } from '@/lib/ws';
 import { mapSizeFor } from '@/lib/camera';
+import { pick3D } from '@/lib/three/bridge';
 import { clearTokenSpread, insideTokenSpread, openTokenSpreadNow, spreadOffset, stackAt, tokenSpreadOpen, type TokenRefs } from '@/lib/render/token-geom';
 
 /** Pulsació llarga (ms) que obre el ventall dels tokens apilats, i el moviment (px) que la cancel·la. */
@@ -68,6 +69,9 @@ function toMapCoords(
   bgSize?: BgSize,
 ): { mx: number; my: number } {
   const r = canvas.getBoundingClientRect();
+  // Mode 3D: raycast contra els models i el terra (`lib/three/bridge.ts`).
+  const p3 = pick3D(clientX, clientY, r);
+  if (p3) return { mx: p3.mx, my: p3.my };
   const { mw, mh } = getMediaDimensions(media, bgSize);
   const sc = Math.min(r.width / mw, r.height / mh) * zoom;
   return {

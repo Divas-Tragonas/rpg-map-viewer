@@ -65,7 +65,9 @@ import { activeKeys } from '@/lib/turn';
 import { useAutosave } from '@/hooks/useAutosave';
 import { useStoredFlag, useStoredString } from '@/hooks/useStoredFlag';
 import { useBoardFollow } from '@/hooks/useBoardFollow';
-import type { BoardView } from '@/types';
+import type { BoardView, AppStyle } from '@/types';
+import { check3D, view3d } from '@/lib/three/bridge';
+import { wake } from '@/lib/render/wake';
 import type { PhysPending } from '@/lib/board';
 import { PhysPendingPanel } from '@/components/dm/PhysPendingPanel';
 import { clearAutosave, readAutosave, readAutosaveMeta, type AutosaveMeta } from '@/lib/autosave';
@@ -98,7 +100,6 @@ import { monsterSave } from '@/lib/monsters';
 import { creatureStats } from '@/lib/bestiary';
 import { RightRail } from '@/components/dm/RightRail';
 import { CombatDock } from '@/components/dm/CombatDock';
-import { wake } from '@/lib/render/wake';
 import { CombatColumn } from '@/components/dm/CombatColumn';
 import { StoryPanel, type StoryTab } from '@/components/dm/StoryPanel';
 import type { CapsuleScene } from '@/lib/capsules';
@@ -219,6 +220,9 @@ export function DMView() {
   // App Píxel per defecte (v5). Clau nova: qui tenia desada la Clàssica com a «per defecte» de
   // l'antiga (`rpg_pixel`) també passa a la Píxel; a partir d'aquí es recorda el que triï.
   const [pixel, setPixel] = useStoredFlag('rpg_pixel_v5', true);
+  // App 3D (v5.60, `lib/three`): models animats. Es recorda a part; amaga Clàssica/Píxel mentre és activa.
+  const [three, setThree] = useStoredFlag('rpg_3d_v1', false);
+  const appStyle: AppStyle = three ? '3d' : pixel ? 'pixel' : 'classic';
   // Mode Fòsfor: les pantalles de jugador es veuen com una TV de tub antiga (menú Pantalles).
   const [phosphor, setPhosphor] = useStoredFlag('rpg_phosphor', false);
   const pack = useSpritePack();
@@ -450,11 +454,30 @@ export function DMView() {
   }, []);
   // L'estil viatja dins de cada STATE: canviar d'app ho canvia també a les pantalles de jugador.
   useEffect(() => {
-    R.rAppStyle.current = pixel ? 'pixel' : 'classic';
+    R.rAppStyle.current = three ? '3d' : pixel ? 'pixel' : 'classic';
     _broadcastState({});
+    wake();
     // L'eina Caselles no existeix a l'app Clàssica.
-    if (!pixel && R.rDrawTool.current === 'tiles') setDrawTool('none');
-  }, [pixel, _broadcastState]); // eslint-disable-line react-hooks/exhaustive-deps
+    if ((!pixel || three) && R.rDrawTool.current === 'tiles') setDrawTool('none');
+  }, [pixel, three, _broadcastState]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // App 3D: abans d'entrar-hi (i en obrir l'app amb el 3D desat) es comprova que hi ha WebGL i el
+  // catàleg d'assets; si no, avís i tornada a Clàssica (el 2D és sempre el pla B).
+  const setAppStyle = useCallback((s: AppStyle) => {
+    if (s !== '3d') { setThree(false); setPixel(s === 'pixel'); return; }
+    void check3D().then(err => {
+      if (err) { notify(err); setThree(false); setPixel(false); }
+      else { setPixel(false); setThree(true); } // el 3D no arrossega res de l'app Píxel
+    });
+  }, [setThree, setPixel, notify]);
+  useEffect(() => {
+    if (!three) return;
+    void check3D().then(err => { if (err) { notify(err); setThree(false); setPixel(false); } });
+  }, [three]); // eslint-disable-line react-hooks/exhaustive-deps
+  // El 3D no arrossega res de l'app Píxel (els dos indicadors es guarden per separat).
+  useEffect(() => { if (three && pixel) setPixel(false); }, [three, pixel, setPixel]);
+  // En Preparar es treballa en 2D sobre la imatge del mapa; el 3D és la vista de Jugar.
+  useEffect(() => { view3d.dmPrep = mode === 'preparar'; wake(); }, [mode]);
 
   // Mode Fòsfor: com l'estil, viatja dins de cada STATE (i del STRUCT, per a qui es connecta tard).
   useEffect(() => {
@@ -1864,7 +1887,7 @@ export function DMView() {
         onToggleEnemyHighlight={onToggleEnemyHighlight} onToggleHighlightLocked={onToggleHighlightLocked}
         onShowShortcuts={toggleShortcuts}
         onShowPalette={() => setPaletteOpen(true)}
-        pixel={pixel} onSetPixel={setPixel}
+        pixel={pixel} onSetPixel={setPixel} appStyle={appStyle} onSetAppStyle={setAppStyle}
       />
 
       {/* Desat automàtic que falla: un avís que es veu, amb l'única sortida (exportar). Abans només

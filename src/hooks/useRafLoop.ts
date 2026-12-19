@@ -3,7 +3,8 @@ import { useEffect } from 'react';
 import { renderPaintedZones, renderShapePreview } from '@/lib/render/zones';
 import { advanceStrokeAnim } from '@/lib/render/drawing';
 import { renderSpells, spellShake } from '@/lib/render/spells';
-import { renderTokenScene } from '@/lib/render/tokens';
+import { renderTokenScene, renderTokens, renderNameTags } from '@/lib/render/tokens';
+import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, view3d, effectiveCam } from '@/lib/three/bridge';
 import { advanceTokenSpread } from '@/lib/render/token-geom';
 import { renderGrid, renderDifficult, renderGridCalib, renderMeasureRuler } from '@/lib/render/grid';
 import { renderRooms, renderWalls, renderWallDraft, renderDoorDraft, renderLightSources } from '@/lib/render/darkrooms';
@@ -49,6 +50,8 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
     let resizeBcastAt = 0;
     let sentPreview: SpellPreview | null = null;
     let previewBcastAt = 0;
+    let sentCamSig = '';
+    let camBcastAt = 0;
 
     const tick = () => {
       if (!alive) return;
@@ -70,19 +73,20 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
           || anyKey(R.rMovePath.current)
           || !!R.rEnemyHighlight.current || R.rHighlightAlpha.current > 0
           || !!R.rSpellPreview.current || tool === 'pointer' || R.rGridCalibrating.current
-          || (spells.length > 0 && !spellsSettled(spells));
+          || (spells.length > 0 && !spellsSettled(spells)) || busy3D();
         const ambient = hot || tool !== 'none'
           || R.rSelectedToken.current != null || R.rMultiSelected.current.size > 0
           || !!R.rTurn.current?.active || anyKey(R.rConditions.current)
           || R.rPaintedZones.current.length > 0 || spells.length > 0
           || tileLiveMoves(R.rTileLive.current)
           || !!R.rLightSelected.current
-          || (R.rAppStyle.current === 'pixel' && (R.rPlayers.current.length > 0 || R.rLibEnemies.current.length > 0));
+          || ((R.rAppStyle.current === 'pixel' || R.rAppStyle.current === '3d') && (R.rPlayers.current.length > 0 || R.rLibEnemies.current.length > 0));
         if (!pacer.due(performance.now(), hot, ambient)) return;
       }
       if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; R._ctx2dRef.current = null; }
       if (!R._ctx2dRef.current) R._ctx2dRef.current = canvas.getContext('2d');
-      const ctx = R._ctx2dRef.current!;
+      const screenCtx = R._ctx2dRef.current!;
+      let ctx = screenCtx;
       ctx.clearRect(0, 0, W, H);
 
       const hasMap = !!R.rMapSize.current;
@@ -134,10 +138,10 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
       } else {
         z = normZ; pan = normPan;
       }
-      const sc = Math.min(W / mw, H / mh) * z;
+      let sc = Math.min(W / mw, H / mh) * z;
       // Sacsejada de càmera dels spells (explosió de la bola de foc, llamp): mou fons, mapa i tokens junts.
       const shake = spellShake(R.rActiveSpells.current, performance.now(), R.rAppStyle.current === 'pixel');
-      const ox = (W - mw * sc) / 2 + pan.x + shake.x, oy = (H - mh * sc) / 2 + pan.y + shake.y;
+      let ox = (W - mw * sc) / 2 + pan.x + shake.x, oy = (H - mh * sc) / 2 + pan.y + shake.y;
 
       // Enquadrament COMPARTIT en coordenades de MAPA: sense la vista privada (Ctrl) ni
       // la càmera de la cinemàtica, que són locals del DM. És el que viatja al jugador
@@ -163,6 +167,14 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
         const nowP = Date.now();
         if (nowP - previewBcastAt > 48) { previewBcastAt = nowP; sentPreview = R.rSpellPreview.current; broadcastDmPreview(); }
       }
+      // Càmera 3D (gir, inclinació, cenital): els jugadors la segueixen (`cam3d`, lleuger, ~20 Hz).
+      {
+        const ec = effectiveCam(), camSig = R.rAppStyle.current === '3d' ? `${ec.yaw.toFixed(3)},${ec.pitch.toFixed(3)}` : '';
+        if (camSig !== sentCamSig) {
+          const nowC = Date.now();
+          if (nowC - camBcastAt > 48) { camBcastAt = nowC; sentCamSig = camSig; broadcastDmPreview(); } else wake();
+        }
+      }
 
       // Sync background DOM element position
       if (media) {
@@ -187,9 +199,21 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
         if (pix !== prevPixelated) { media.style.imageRendering = pix ? 'pixelated' : ''; prevPixelated = pix; }
       }
 
+      // Mode 3D (app «3D» en Jugar): la mateixa escena pintada per three.js (`lib/three/bridge.ts`).
+      // Les fases 2D de sota pinten en una capa de mapa (`sc = k`, `ox = oy = 0`) que es projecta al
+      // terra; els tokens són models. La càmera surt del mateix tros de mapa que mostraria el 2D.
+      const s3 = hasMap && R.rAppStyle.current === '3d' && !view3d.dmPrep ? scene3dFor(R.stageRef.current, R.canvasRef.current) : null;
+      if (!s3) hide3D(R.stageRef.current);
+      if (media && media.style.visibility !== (s3 ? 'hidden' : '')) media.style.visibility = s3 ? 'hidden' : '';
+      if (s3) {
+        const c3 = begin3D(s3, { W, H, mw, mh, gridSize: R.rGridSize.current, rect: { cx: (W / 2 - ox) / sc, cy: (H / 2 - oy) / sc, w: W / sc, h: H / sc } });
+        if (c3) { ctx = c3; sc = s3.k; ox = 0; oy = 0; }
+      }
+
       // Diàleg: caixa, text que s'escriu i globus sobre el token (en píxels de l'escenari).
       // Abans del `if (!hasMap)`: el narrador també funciona sense mapa.
-      R.dialogHostRef.current?.tick(performance.now(), p => ({ x: ox + p.x * sc, y: oy + p.y * sc }));
+      const dsc = sc, dox = ox, doy = oy;
+      R.dialogHostRef.current?.tick(performance.now(), p => (s3 && project3D(p)) || ({ x: dox + p.x * dsc, y: doy + p.y * dsc }));
 
       if (!hasMap) {
         const oc2pre = R.drawCanvasRef.current;
@@ -296,7 +320,9 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
       // ventall dels apilats avança aquí, un cop per frame.
       advanceTokenSpread(performance.now());
       // Tokens, la paret de les portes (per sobre del token que hi passa) i els noms, com al jugador.
-      renderTokenScene(ctx, fc, {
+      // En 3D, els tokens són models: la lògica 2D (camins, LERP, opacitat, noms) corre igual contra un llenç buit.
+      if (s3) { const sink = sinkCtx(); if (sink) renderTokens(sink, fc); }
+      else renderTokenScene(ctx, fc, {
         between: () => { if (R.rTileLive.current) drawTileDoorEdgesOver(ctx, R.rTileLive.current, doorOpenById(R.rDoors.current)); },
       });
       renderSpells(ctx, fc, 'air');  // projectiles/bolts/cones fly OVER the tokens
@@ -402,7 +428,7 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
       // DM cursors — rendered last so they appear above everything
       {
         const tool = R.rDrawTool.current;
-        if ((tool === 'pen' || tool === 'eraser') && R.rCursorScreenPos.current) {
+        if (!s3 && (tool === 'pen' || tool === 'eraser') && R.rCursorScreenPos.current) {
           const { x: cx, y: cy } = R.rCursorScreenPos.current;
           const ds = R.rDrawSize.current;
           const radius = Math.max(3, (tool === 'eraser' ? ds * 4 : ds / 2) * sc);
@@ -433,7 +459,7 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
         renderMeasureRuler(ctx, fc);
         renderWallDraft(ctx, fc);
         renderDoorDraft(ctx, fc);
-        if (tool === 'shape' && R.rCursorScreenPos.current) {
+        if (!s3 && tool === 'shape' && R.rCursorScreenPos.current) {
           const { x: cx, y: cy } = R.rCursorScreenPos.current;
           const pT = performance.now() / 1000, pulse = 0.5 + 0.5 * Math.sin(pT * 4.5);
           ctx.save();
@@ -452,6 +478,9 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
           ctx.restore();
         }
       }
+
+      // Mode 3D: escena i noms (a la pantalla, damunt dels models).
+      if (s3) finish3D(s3, screenCtx, fc, { W, H, mw, mh, gridSize: R.rGridSize.current, media: media as HTMLImageElement | HTMLVideoElement | null, renderNames: renderNameTags });
 
       // Cinematic tick
       R.cinematicRef.current?.tick(performance.now());

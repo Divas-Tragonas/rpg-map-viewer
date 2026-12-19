@@ -1,0 +1,119 @@
+/**
+ * Mode 3D: catàleg d'assets (fitxer `catalog.json` a la carpeta d'assets, fora del repo, servit per
+ * `/api/a3d/`). És l'única porta d'entrada: l'app no coneix noms de fitxer, només ids de model.
+ * Sense catàleg (servidor sense DIVAS_ASSETS_DIR, xarxa caiguda…) → `null` i el mode 3D torna a 2D.
+ */
+export const ASSET_BASE = '/api/a3d/';
+
+export type Slot =
+  | 'idle' | 'idle_combat' | 'walk' | 'run'
+  | 'attack_melee_1' | 'attack_melee_2' | 'attack_melee_3' | 'attack_ranged'
+  | 'cast_short' | 'cast_long' | 'hit' | 'hit_heavy' | 'dodge'
+  | 'death' | 'knockdown' | 'prone_loop' | 'get_up' | 'stunned_loop' | 'heal_receive'
+  | 'emote_ready' | 'emote_taunt' | 'emote_victory' | 'talk';
+
+export const ALL_SLOTS: Slot[] = [
+  'idle', 'idle_combat', 'walk', 'run', 'attack_melee_1', 'attack_melee_2', 'attack_melee_3',
+  'attack_ranged', 'cast_short', 'cast_long', 'hit', 'hit_heavy', 'dodge', 'death', 'knockdown',
+  'prone_loop', 'get_up', 'stunned_loop', 'heal_receive', 'emote_ready', 'emote_taunt',
+  'emote_victory', 'talk',
+];
+export const MANDATORY_SLOTS: Slot[] = ['idle', 'walk', 'hit', 'death'];
+
+export interface CatalogModel {
+  id: string; nom: string; rig: string;
+  hi: string; lo: string; thumb: string | null;
+  alcada: number; mida: string; escala: number; offsetPeus: number; yaw: number;
+  /** Tints opcionals (humanoides multipart): nom de paràmetre → color css per defecte. */
+  tints?: Record<string, string>;
+  categoria?: string;
+}
+export interface CatalogRig {
+  id: string; hi: string; lo: string;
+  /** slot → nom del clip dins la llibreria d'animacions del rig. */
+  slots: Partial<Record<Slot, string>>;
+  velocitats: { walk?: number; run?: number };
+  impacte: Partial<Record<Slot, number>>;
+  durades: Partial<Record<Slot, number>>;
+  extres: string[];
+}
+export interface CatalogMap {
+  id: string; nom: string;
+  hi?: string | null; lo?: string | null;
+  /** Imatge cenital (fons 2D de Preparar) i mapa d'alçades (escala de grisos, 0..alcadaMax m). */
+  cenital?: string | null; alcades?: string | null;
+  /** px de la imatge cenital per metre, i mida de casella en px d'aquesta imatge. */
+  pxPerMetre?: number | null; casellaPx?: number | null;
+  /** [xmin, zmin, xmax, zmax] del món, en metres (l'origen de la imatge cenital és xmin,zmin). */
+  limits?: [number, number, number, number] | null;
+  /** Alçada (m) a partir de la qual es talla el sostre en vista Jugar. */
+  tallSostre?: number | null;
+  alcadaMax?: number | null;
+  llums?: { x: number; y: number; z: number; color: string; intensitat: number; abast: number }[] | null;
+}
+export interface Catalog {
+  version: string;
+  models: CatalogModel[];
+  rigs: CatalogRig[];
+  maps?: CatalogMap[];
+  /** id de plantilla del bestiari de l'app → id de model. */
+  bestiari?: Record<string, string>;
+  /** id de personatge (pl_*) → id de model. */
+  personatges?: Record<string, string>;
+}
+
+export function assetUrl(rel: string): string {
+  return ASSET_BASE + rel.replace(/^\/+/, '');
+}
+
+let cached: Promise<Catalog | null> | null = null;
+let current: Catalog | null = null;
+
+export function loadCatalog(force = false): Promise<Catalog | null> {
+  if (cached && !force) return cached;
+  cached = fetch(assetUrl('catalog.json'), { cache: 'no-cache' })
+    .then(r => (r.ok ? r.json() : null))
+    .then((c: Catalog | null) => {
+      current = c && Array.isArray(c.models) ? c : null;
+      return current;
+    })
+    .catch(() => { current = null; return null; });
+  return cached;
+}
+
+/** Catàleg ja carregat (síncron, per al tick); `null` si encara no o si no n'hi ha. */
+export function catalogNow(): Catalog | null { return current; }
+
+export function modelById(c: Catalog | null, id: string | undefined | null): CatalogModel | null {
+  if (!c || !id) return null;
+  return c.models.find(m => m.id === id) ?? null;
+}
+export function rigById(c: Catalog | null, id: string | undefined | null): CatalogRig | null {
+  if (!c || !id) return null;
+  return c.rigs.find(r => r.id === id) ?? null;
+}
+
+/** Slots disponibles d'un model (els que el rig té); la resta són «cap». */
+export function slotsOf(c: Catalog | null, modelId: string): Slot[] {
+  const m = modelById(c, modelId);
+  const r = m ? rigById(c, m.rig) : null;
+  if (!r) return [];
+  return ALL_SLOTS.filter(s => !!r.slots[s]);
+}
+
+/**
+ * Tria el model d'un token: camp `model3d` explícit → personatge → plantilla del bestiari → cap.
+ * Sense model, el renderer dibuixa un disc-billboard amb la imatge del token (mai res invisible).
+ */
+export function resolveModelId(
+  c: Catalog | null,
+  opts: { model3d?: string | null; key: string; templateId?: string | null },
+): string | null {
+  if (!c) return null;
+  if (opts.model3d && modelById(c, opts.model3d)) return opts.model3d;
+  const p = c.personatges?.[opts.key];
+  if (p && modelById(c, p)) return p;
+  const t = opts.templateId ? c.bestiari?.[opts.templateId] : undefined;
+  if (t && modelById(c, t)) return t;
+  return null;
+}

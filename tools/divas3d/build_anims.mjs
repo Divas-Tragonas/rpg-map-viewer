@@ -1,0 +1,68 @@
+// node build_anims.mjs spec.json
+// spec: { rig, skeleton: "skeleton.glb", out: "RIG.glb", clips: [{ clip, glb, inPlace }] }
+// Ajunta en una sola llibreria (un GLB amb l'esquelet base i cap malla) els clips convertits per Divine,
+// reanomenats com el seu slot. Per a cada clip: durada, os que porta el moviment d'arrel, velocitat nativa
+// (desplaçament horitzontal ÷ durada) i, si inPlace, la translació horitzontal d'aquell os fixada a la
+// del primer fotograma (la vertical es conserva). Escriu el resum en JSON per stdout.
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import fs from 'node:fs';
+
+const spec = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+const base = await io.read(spec.skeleton);
+const root = base.getRoot();
+for (const a of root.listAnimations()) a.dispose();
+const byName = new Map(root.listNodes().map(n => [n.getName(), n]));
+const buf = root.listBuffers()[0] || base.createBuffer();
+const summary = [];
+
+for (const c of spec.clips) {
+  const src = await io.read(c.glb);
+  const anims = src.getRoot().listAnimations();
+  if (!anims.length) { summary.push({ clip: c.clip, error: 'sense animació' }); continue; }
+  const a = anims[0];
+  const out = base.createAnimation(c.clip);
+  let tMax = 0, best = null, missing = 0, foot = 0;
+  for (const ch of a.listChannels()) {
+    const node = ch.getTargetNode(); const path = ch.getTargetPath();
+    const target = node && byName.get(node.getName());
+    if (!target) { missing++; continue; }
+    const s = ch.getSampler();
+    const inp = s.getInput().getArray().slice();
+    const outArr = s.getOutput().getArray().slice();
+    tMax = Math.max(tMax, inp[inp.length - 1] - inp[0]);
+    if (path === 'translation' && inp.length > 1) {
+      const n = inp.length, l = (n - 1) * 3;
+      const dx = outArr[l] - outArr[0], dz = outArr[l + 2] - outArr[2];
+      const d = Math.hypot(dx, dz);
+      if (/root/i.test(target.getName()) && (!best || d > best.d)) best = { d, node: target.getName(), arr: outArr, dur: inp[n - 1] - inp[0] };
+      if (/foot|ankle/i.test(target.getName())) {
+        // recorregut horitzontal del peu dins del cicle (per als cicles «en lloc»)
+        let mn = [1e9, 1e9], mx = [-1e9, -1e9];
+        for (let i = 0; i < outArr.length; i += 3) {
+          mn = [Math.min(mn[0], outArr[i]), Math.min(mn[1], outArr[i + 2])];
+          mx = [Math.max(mx[0], outArr[i]), Math.max(mx[1], outArr[i + 2])];
+        }
+        foot = Math.max(foot, Math.hypot(mx[0] - mn[0], mx[1] - mn[1]));
+      }
+    }
+    const ia = base.createAccessor().setType('SCALAR').setArray(inp).setBuffer(buf);
+    const oa = base.createAccessor().setType(s.getOutput().getType()).setArray(outArr).setBuffer(buf);
+    const ns = base.createAnimationSampler().setInput(ia).setOutput(oa).setInterpolation(s.getInterpolation());
+    out.addSampler(ns);
+    out.addChannel(base.createAnimationChannel().setTargetNode(target).setTargetPath(path).setSampler(ns));
+  }
+  let speed = best && best.dur > 0 ? best.d / best.dur : 0;
+  // cicle en lloc: cada peu fa una gambada (recorregut) mentre toca a terra (~mig cicle)
+  const strideSpeed = tMax > 0 ? foot / (tMax * 0.5) : 0;
+  if (speed < 0.1 && strideSpeed > 0) speed = strideSpeed;
+  if (c.inPlace && best && best.d > 0.05) {
+    const arr = best.arr; const x0 = arr[0], z0 = arr[2];
+    for (let i = 0; i < arr.length; i += 3) { arr[i] = x0; arr[i + 2] = z0; }
+  }
+  summary.push({ clip: c.clip, dur: +tMax.toFixed(3), rootBone: best?.node ?? null,
+    disp: best ? +best.d.toFixed(3) : 0, foot: +foot.toFixed(3), speed: +speed.toFixed(3), inPlace: !!c.inPlace, missing });
+}
+await io.write(spec.out, base);
+console.log(JSON.stringify(summary));

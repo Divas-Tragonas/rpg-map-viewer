@@ -1,0 +1,151 @@
+'use client';
+/**
+ * /dev/models3d — banc de proves: carrega un model del catàleg amb el seu rig, reixeta d'1 m,
+ * cilindre de referència d'1,8 m i llums. Paràmetres d'URL:
+ *   ?model=<id>&slot=<slot>&t=<0..1>&view=front|34|side&q=hi|lo
+ * Amb `t`, la posa queda congelada en aquell moment del clip (per a captures). Sense, en bucle.
+ * Errors (textures, ossos, clips) a la consola amb el prefix [3D].
+ */
+import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { loadCatalog, modelById, slotsOf, ALL_SLOTS, MANDATORY_SLOTS, type Catalog, type Slot } from '@/lib/three/catalog';
+import { instantiateModel, auditModel, type Quality } from '@/lib/three/loader';
+import { Token3D } from '@/lib/three/Token3D';
+
+export function Models3DDev() {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [cat, setCat] = useState<Catalog | null | undefined>(undefined);
+  const [info, setInfo] = useState<string>('');
+  const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+  const [modelId, setModelId] = useState(params.get('model') ?? '');
+  const [slot, setSlot] = useState<string>(params.get('slot') ?? 'idle');
+  const tParam = params.get('t');
+  const showUi = params.get('ui') !== '0';
+  const view = params.get('view') ?? '34';
+  const q = (params.get('q') === 'lo' ? 'lo' : 'hi') as Quality;
+  const tokRef = useRef<Token3D | null>(null);
+
+  useEffect(() => { loadCatalog().then(c => { setCat(c); if (c && !modelId && c.models[0]) setModelId(c.models[0].id); }); }, [modelId]);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host || !cat || !modelId) return;
+    let disposed = false;
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true });
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+    renderer.setSize(host.clientWidth, host.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    host.appendChild(renderer.domElement);
+    const gl = renderer.getContext();
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    console.info('[3D] WEBGL renderer:', dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x2a2d33);
+    scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a3020, 1.2));
+    const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+    sun.position.set(3, 6, 4);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 });
+    scene.add(sun);
+    const grid = new THREE.GridHelper(10, 10, 0x8899aa, 0x556070);
+    scene.add(grid);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.ShadowMaterial({ opacity: 0.35 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+    const ref = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.8, 16), new THREE.MeshStandardMaterial({ color: 0xd04040 }));
+    ref.position.set(-1.5, 0.9, 0);
+    scene.add(ref);
+    if (!showUi) { grid.visible = false; ref.visible = false; scene.background = null; }
+
+    const camera = new THREE.PerspectiveCamera(35, host.clientWidth / host.clientHeight, 0.05, 100);
+    const m = modelById(cat, modelId);
+    const h = m?.alcada ?? 1.8;
+    const dist = Math.max(3.5, h * 2.6);
+    const ang = view === 'front' ? 0 : view === 'side' ? Math.PI / 2 : Math.PI / 4;
+    camera.position.set(Math.sin(ang) * dist, h * 0.9, Math.cos(ang) * dist);
+    camera.lookAt(0, h * 0.45, 0);
+
+    const tok = new Token3D(modelId);
+    tokRef.current = tok;
+    scene.add(tok.root);
+    instantiateModel(cat, modelId, q).then(inst => {
+      if (disposed) return;
+      tok.attach(inst);
+      const problems = auditModel(modelId, inst.inner);
+      const have = slotsOf(cat, modelId);
+      const missing = MANDATORY_SLOTS.filter(s => !have.includes(s));
+      if (!have.includes('attack_melee_1') && !have.includes('attack_ranged')) missing.push('attack_melee_1');
+      for (const s of missing) console.error(`[3D] ${modelId}: falta el slot obligatori ${s}`);
+      for (const s of have) {
+        const name = inst.rig?.slots[s];
+        if (name && !inst.clips.has(name)) console.error(`[3D] ${modelId}: el clip ${name} (${s}) no és a la llibreria`);
+      }
+      let bones = 0;
+      inst.inner.traverse(o => { if ((o as THREE.Bone).isBone) bones++; });
+      setInfo(`${inst.model.nom} · ${bones} ossos · ${have.length}/${ALL_SLOTS.length} slots · ${inst.clips.size} clips` +
+        (problems.length ? ` · avisos: ${problems.length}` : '') + (missing.length ? ` · FALTEN: ${missing.join(', ')}` : ''));
+      if (tParam !== null) {
+        const dur = tok.duration(slot as Slot);
+        tok.pose(slot as Slot, Number(tParam) * dur);
+        tok.frozen = true;
+      } else {
+        tok.play(slot as Slot, true);
+      }
+      (window as unknown as { __m3dReady?: boolean }).__m3dReady = true;
+    }).catch(err => { console.error('[3D] error carregant', modelId, err); setInfo('ERROR: ' + String(err)); });
+
+    const clock = new THREE.Clock();
+    let raf = 0;
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      tok.update(clock.getDelta());
+      renderer.render(scene, camera);
+    };
+    loop();
+    const onResize = () => {
+      renderer.setSize(host.clientWidth, host.clientHeight);
+      camera.aspect = host.clientWidth / host.clientHeight;
+      camera.updateProjectionMatrix();
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', onResize);
+      tok.dispose();
+      renderer.dispose();
+      renderer.domElement.remove();
+    };
+    // slot només s'aplica a la càrrega (els botons fan servir tokRef)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cat, modelId, view, q]);
+
+  if (cat === undefined) return <div style={{ padding: 20, color: '#ccc', background: '#111', height: '100vh' }}>Carregant catàleg…</div>;
+  if (cat === null) return <div style={{ padding: 20, color: '#f88', background: '#111', height: '100vh' }}>Sense catàleg: cal DIVAS_ASSETS_DIR a .env.local.</div>;
+  const have = modelId ? slotsOf(cat, modelId) : [];
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: '#111', color: '#ddd', font: '13px system-ui' }}>
+      <div ref={hostRef} style={{ position: 'absolute', inset: 0 }} />
+      {showUi && <div style={{ position: 'absolute', left: 8, top: 8, background: '#000a', padding: 8, borderRadius: 6, maxWidth: 420 }}>
+        <select value={modelId} onChange={e => setModelId(e.target.value)}>
+          {cat.models.map(m => <option key={m.id} value={m.id}>{m.nom} ({m.id})</option>)}
+        </select>
+        <div data-testid="m3d-info" style={{ margin: '6px 0' }}>{info}</div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+          {ALL_SLOTS.map(s => (
+            <button key={s} disabled={!have.includes(s)}
+              onClick={() => { setSlot(s); if (tokRef.current) tokRef.current.frozen = false; tokRef.current?.play(s, true); }}
+              style={{ fontSize: 11, padding: '2px 5px', opacity: have.includes(s) ? 1 : 0.35, background: s === slot ? '#468' : '#333', color: '#eee', border: 0, borderRadius: 3 }}>
+              {s}
+            </button>
+          ))}
+        </div>
+      </div>}
+    </div>
+  );
+}

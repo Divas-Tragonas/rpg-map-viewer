@@ -1,0 +1,200 @@
+[
+  {
+    "esdeveniment": "moviment_inici_fi",
+    "on_es_produeix": "DMView.tsx:moveToken (rMovePath) · PlayerView.tsx:LERP TOKEN_LERP · Scene3D.ts:render (velocitat EMA)",
+    "slot": "walk|run|idle|idle_combat",
+    "fusio_entrada_s": 0.2,
+    "fusio_sortida_s": 0.2,
+    "que_fa_el_model": "walk o run segons la velocitat (>2,6 m/s), girant cap a la direcció; en aturar-se, idle o idle_combat",
+    "implementat": "sí",
+    "provat": "sí — evidence/app/fase4/05_player_caminant.jpg",
+    "estat": "verificat"
+  },
+  {
+    "esdeveniment": "combat_inici_fi",
+    "on_es_produeix": "DMView.tsx:startTurnCombat / endTurnCombat (TurnState.active)",
+    "slot": "idle_combat|idle",
+    "fusio_entrada_s": 0.2,
+    "fusio_sortida_s": 0.2,
+    "que_fa_el_model": "idle_combat mentre el combat és actiu; idle fora de combat",
+    "implementat": "sí",
+    "provat": "sí — evidence/app/fase4/04_dm_combat.jpg",
+    "estat": "verificat"
+  },
+  {
+    "esdeveniment": "torn_inici",
+    "on_es_produeix": "DMView.tsx:advanceTurn (TurnState.turnIndex)",
+    "slot": "emote_ready",
+    "fusio_entrada_s": 0.2,
+    "fusio_sortida_s": 0.2,
+    "que_fa_el_model": "pols de l'anell (fet); gest emote_ready (pendent)",
+    "implementat": "parcial",
+    "provat": "no",
+    "estat": "pendent"
+  },
+  {
+    "esdeveniment": "atac_cos_a_cos",
+    "on_es_produeix": "useDMActions.ts:adjustLibEnemyHp / adjustPlayerHp (baixa de vida durant el torn d'un altre) · Scene3D.ts:render",
+    "slot": "attack_melee_1|attack_melee_2|attack_melee_3",
+    "fusio_entrada_s": 0.15,
+    "fusio_sortida_s": 0.2,
+    "que_fa_el_model": "l'atacant (token del torn) es gira cap a l'objectiu i fa attack_melee_N en rotació; el cop de l'objectiu espera impacte_t",
+    "implementat": "sí",
+    "provat": "sí — evidence/app/fase4/06_dm_atac_a.png, 08_player_atac.png",
+    "estat": "verificat"
+  },
+  {
+    "esdeveniment": "atac_distancia",
+    "on_es_produeix": "useDMActions.ts:adjustLibEnemyHp (atac a distància: > abast cos a cos)",
+    "slot": "attack_ranged",
+    "fusio_entrada_s": 0.15,
+    "fusio_sortida_s": 0.2,
+    "que_fa_el_model": "attack_ranged si l'atacant és lluny de l'objectiu",
+    "implementat": "no",
+    "provat": "no",
+    "estat": "pendent"
+  },
+  {
+    "esdeveniment": "dany_rebut",
+    "on_es_produeix": "useDMActions.ts:adjustLibEnemyHp / adjustPlayerHp · events.ts:diffEvents",
+    "slot": "hit|hit_heavy",
+    "fusio_entrada_s": 0.15,
+    "fusio_sortida_s": 0.2,
+    "que_fa_el_model": "hit; hit_heavy si el dany supera el 25 % de la vida màxima",
+    "implementat": "sí",
+    "provat": "sí — evidence/app/fase4/07_dm_atac_b.png",
+    "estat": "verificat"
+  },
+  {
+    "esdeveniment": "atac_fallat",
+    "on_es_produeix": "useDMActions.ts:adjustLibEnemyHp (HitKind) — per confirmar si l'app distingeix la fallada",
+    "slot": "dodge",
+    "fusio_entrada_s": 0.15,
+    "fusio_sortida_s": 0.2,
+    "que_fa_el_model": "dodge a l'objectiu",
+    "implementat": "no",
+    "provat": "no",
+    "estat": "pendent"
+  },
+  {
+    "esdeveniment": "conjur_llancat",
+    "on_es_produeix": "useDMActions.ts:addSpell · DMView.tsx:castSpellFromKey · lib/render/spells.ts",
+    "slot": "cast_short|cast_long",
+    "fusio_entrada_s": 0.2,
+    "fusio_sortida_s": 0.2,
+    "que_fa_el_model": "cast_short (truc o una acció) o cast_long (concentració, àrees grans), sincronitzat amb l'efecte 2D",
+    "implementat": "no",
+    "provat": "no",
+    "estat": "pendent"
+  },
+  {
+    "esdeveniment": "curacio_rebuda",
+    "on_es_produeix": "useDMActions.ts:adjustLibEnemyHp / adjustPlayerHp (delta > 0) · events.ts:diffEvents",
+    "slot": "heal_receive",
+    "fusio_entrada_s": 0.2,
+    "fusio_sortida_s": 0.2,
+    "que_fa_el_model": "heal_receive si existeix; si no, cap animació",
+    "implementat": "sí",
+    "provat": "no",
+    "estat": "implementat"
+  },
+  {
+    "esdeveniment": "vida_a_zero",
+    "on_es_produeix": "useDMActions.ts:adjustLibEnemyHp (hp 0 → defeated) · events.ts:diffEvents",
+    "slot": "death",
+    "fusio_entrada_s": 0.1,
+    "fusio_sortida_s": 0,
+    "que_fa_el_model": "death i es queda a l'últim fotograma",
+    "implementat": "sí",
+    "provat": "sí — evidence/app/fase4/10_dm_mort_zoom.png, 11_player_mort.png",
+    "estat": "verificat"
+  },
+  {
+    "esdeveniment": "reviscut",
+    "on_es_produeix": "useDMActions.ts:adjustLibEnemyHp / recoverTurn (hp > 0 després de 0) · events.ts:diffEvents",
+    "slot": "get_up",
+    "fusio_entrada_s": 0.2,
+    "fusio_sortida_s": 0.2,
+    "que_fa_el_model": "get_up i després idle",
+    "implementat": "sí",
+    "provat": "no",
+    "estat": "implementat"
+  },
+  {
+    "esdeveniment": "derribat",
+    "on_es_produeix": "useDMActions.ts:toggleCondition('prone') · events.ts:diffEvents",
+    "slot": "knockdown|prone_loop|get_up",
+    "fusio_entrada_s": 0.1,
+    "fusio_sortida_s": 0.2,
+    "que_fa_el_model": "knockdown + prone_loop en posar-lo; get_up en treure'l",
+    "implementat": "sí",
+    "provat": "no",
+    "estat": "implementat"
+  },
+  {
+    "esdeveniment": "paralitzat_atordit_inconscient",
+    "on_es_produeix": "useDMActions.ts:toggleCondition · events.ts:baseSlot",
+    "slot": "stunned_loop|death",
+    "fusio_entrada_s": 0.2,
+    "fusio_sortida_s": 0.2,
+    "que_fa_el_model": "stunned_loop (paralitzat, atordit); inconscient com un mort sense marca (pendent); petrificat: congelat",
+    "implementat": "parcial",
+    "provat": "no",
+    "estat": "pendent"
+  },
+  {
+    "esdeveniment": "invisible",
+    "on_es_produeix": "useDMActions.ts:toggleCondition('invisible') · bridge.ts:tokensFrom",
+    "slot": "cap",
+    "fusio_entrada_s": 0,
+    "fusio_sortida_s": 0,
+    "que_fa_el_model": "DM: model al 30 % d'opacitat; jugadors: no el veuen",
+    "implementat": "sí",
+    "provat": "no",
+    "estat": "implementat"
+  },
+  {
+    "esdeveniment": "moviment_forcat",
+    "on_es_produeix": "DMView.tsx:rMovePath amb FORCED_PATH_SPEED · lib/rules/forced-move.ts:forcedMove",
+    "slot": "hit",
+    "fusio_entrada_s": 0.15,
+    "fusio_sortida_s": 0.2,
+    "que_fa_el_model": "hit + lliscament ràpid en línia recta, sense caminar",
+    "implementat": "no",
+    "provat": "no",
+    "estat": "pendent"
+  },
+  {
+    "esdeveniment": "cinematica_boss",
+    "on_es_produeix": "useCinematic.ts:launchBossIntro / _play",
+    "slot": "emote_taunt|attack_melee_1",
+    "fusio_entrada_s": 0.2,
+    "fusio_sortida_s": 0.2,
+    "que_fa_el_model": "càmera cap al boss; emote_taunt (o attack_melee_1); després la cinemàtica de sempre",
+    "implementat": "no",
+    "provat": "no",
+    "estat": "pendent"
+  },
+  {
+    "esdeveniment": "dialeg_parla",
+    "on_es_produeix": "useDialog.ts:tokenOf / refreshUi",
+    "slot": "talk|idle",
+    "fusio_entrada_s": 0.2,
+    "fusio_sortida_s": 0.2,
+    "que_fa_el_model": "talk si existeix; si no, idle",
+    "implementat": "no",
+    "provat": "no",
+    "estat": "pendent"
+  },
+  {
+    "esdeveniment": "victoria",
+    "on_es_produeix": "DMView.tsx:endTurnCombat (cap enemic viu)",
+    "slot": "emote_victory",
+    "fusio_entrada_s": 0.2,
+    "fusio_sortida_s": 0.2,
+    "que_fa_el_model": "emote_victory per als jugadors vius",
+    "implementat": "no",
+    "provat": "no",
+    "estat": "pendent"
+  }
+]

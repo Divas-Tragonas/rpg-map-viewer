@@ -12,7 +12,9 @@ import {
 import { renderRooms, clearExploredAt, doorsShown, doorsLight, doorsGrey, itemsHidden, tileStill, tileStillLast, drawTileDarkGround, setDarkvisionMap, fogTileLayer } from '@/lib/render/darkrooms';
 import { advanceStrokeAnim as _advStroke, replayStroke as _replayStroke } from '@/lib/render/drawing';
 import { renderSpells, spellShake, followSpellPreview, spellsSettled } from '@/lib/render/spells';
-import { renderTokenScene, blitLayer, renderDragGhost, nameScaleFor } from '@/lib/render/tokens';
+import { renderTokenScene, renderTokens, renderNameTags, blitLayer, renderDragGhost, nameScaleFor } from '@/lib/render/tokens';
+import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, loadCatalog3D } from '@/lib/three/bridge';
+import type { Cam3D } from '@/lib/three/coords';
 import { renderGrid, renderDifficult, renderDMPointer, renderMeasureRuler, renderMoveRange } from '@/lib/render/grid';
 import { playBossIntro, playPixelIntro, isPixelIntro, bossCamRect, seedFor, newCinematicCam, type BossIntro, type CinematicCam } from '@/lib/cinematic';
 import { createSyncSocket, syncUrl, syncBlockedByMixedContent, hasSyncKey, probeApiReachable } from '@/lib/ws';
@@ -208,6 +210,8 @@ export function PlayerView() {
   // Pantalla de figures: tokens sempre en rodona clàssica (encara que l'app sigui Píxel), i els que
   // el tracker diu que s'estan movent (`FIG_HIDE`) no es pinten fins que es confirma el moviment.
   const classicStyleRef = useRef<AppStyle>('classic');
+  // Mode 3D: gir i inclinació de la càmera del DM (`cam3d` del STATE).
+  const rCam3d = useRef<Cam3D | null>(null);
   const rHiddenTokens   = useRef<Set<string>>(new Set());
   // I en gris, no del color del jugador: la càmera classifica les bases per color (saturació
   // mínima), i una rodona grisa no pot passar mai per una base (la càmera veu la pantalla sencera:
@@ -625,7 +629,8 @@ export function PlayerView() {
         if (msg.highlightLocked !== undefined) rHighlightLocked.current = msg.highlightLocked;
         if (msg.tokenSizeOverride !== undefined) rTokenSizeOverride.current = msg.tokenSizeOverride;
         if (msg.libEnemies) rLibEnemies.current = msg.libEnemies;
-        if (msg.appStyle) { rAppStyle.current = msg.appStyle; setPixel(msg.appStyle === 'pixel'); }
+        if (msg.appStyle) { rAppStyle.current = msg.appStyle; setPixel(msg.appStyle === 'pixel'); if (msg.appStyle === '3d') loadCatalog3D(); }
+        if (msg.cam3d) rCam3d.current = msg.cam3d;
         // Mode Fòsfor (lleuger, sempre). Absent → DM antic: no tocar res.
         if (msg.phosphor !== undefined) _setPhosphor(!!msg.phosphor);
         if (msg.tileLive !== undefined) rTileLive.current = msg.tileLive;
@@ -734,7 +739,8 @@ export function PlayerView() {
         if (msg.highlightLocked !== undefined) rHighlightLocked.current = msg.highlightLocked;
         if (msg.tokenSizeOverride !== undefined) rTokenSizeOverride.current = msg.tokenSizeOverride;
         if (msg.libEnemies) rLibEnemies.current = _keepEnemyImages(msg.libEnemies, rLibEnemies.current);
-        if (msg.appStyle) { rAppStyle.current = msg.appStyle; setPixel(msg.appStyle === 'pixel'); }
+        if (msg.appStyle) { rAppStyle.current = msg.appStyle; setPixel(msg.appStyle === 'pixel'); if (msg.appStyle === '3d') loadCatalog3D(); }
+        if (msg.cam3d) rCam3d.current = msg.cam3d;
         // Mode Fòsfor (lleuger, sempre). Absent → DM antic: no tocar res.
         if (msg.phosphor !== undefined) _setPhosphor(!!msg.phosphor);
         if (msg.tileLive !== undefined) rTileLive.current = msg.tileLive;
@@ -996,7 +1002,7 @@ export function PlayerView() {
         || anyKey(rMovePath.current) || !!tokenDragRef.current || embedRef.current.glide || localGestureRef.current
         || !!rEnemyHighlight.current || rHighlightAlpha.current > 0
         || !!rSpellPreview.current || !!rSpellPreviewTarget.current || !!rPointerPos.current
-        || (spells.length > 0 && !spellsSettled(spells, now));
+        || (spells.length > 0 && !spellsSettled(spells, now)) || busy3D();
       // Pantalla de figures amb tokens amagats: cal repintar quan caduquin (tracker tancat).
       const figAnim = isTableRef.current && figOverlayAnimating({ back: rFigBack.current, place: rFigPlace.current, pulses: rFigPulse.current, now: performance.now() });
       const ambient = hot || figAnim || rHiddenTokens.current.size > 0 || !!rTurn.current?.active || anyKey(rConditions.current)
@@ -1005,7 +1011,7 @@ export function PlayerView() {
         || tileLiveMoves(rTileLive.current, tileStillLast())
         // Vídeo de fons amb sales fosques: el terreny memoritzat es pinta al canvas a partir del vídeo.
         || (md?.tagName === 'VIDEO' && rRooms.current.some(r => r.dark && !r.revealed))
-        || (rAppStyle.current === 'pixel' && (rPlayers.current.length > 0 || rLibEnemies.current.length > 0));
+        || ((rAppStyle.current === 'pixel' || rAppStyle.current === '3d') && (rPlayers.current.length > 0 || rLibEnemies.current.length > 0));
       return pacer.due(now, hot, ambient);
     };
 
@@ -1027,7 +1033,8 @@ export function PlayerView() {
       if (!W || !H) return;
       if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; _ctx2dRef.current = null; }
       if (!_ctx2dRef.current) _ctx2dRef.current = canvas.getContext('2d');
-      const ctx = _ctx2dRef.current!;
+      const screenCtx = _ctx2dRef.current!;
+      let ctx = screenCtx;
       ctx.clearRect(0, 0, W, H);
       const hasMap = !!rMapSize.current;
       const pp = rPos.current;
@@ -1087,10 +1094,10 @@ export function PlayerView() {
         } else { visualZoomRef.current += dzP * lerpF; visualPanRef.current.x += dxP * lerpF; visualPanRef.current.y += dyP * lerpF; }
       }
       const z = visualZoomRef.current, pan = visualPanRef.current;
-      const sc = Math.min(W / mw, H / mh) * z;
+      let sc = Math.min(W / mw, H / mh) * z;
       // Sacsejada de càmera dels spells (explosió de la bola de foc, llamp): mou fons, mapa i tokens junts.
       const shake = spellShake(rActiveSpells.current, performance.now(), rAppStyle.current === 'pixel');
-      const ox = (W - mw * sc) / 2 + pan.x + shake.x, oy = (H - mh * sc) / 2 + pan.y + shake.y;
+      let ox = (W - mw * sc) / 2 + pan.x + shake.x, oy = (H - mh * sc) / 2 + pan.y + shake.y;
 
       if (media) {
         const bgW = Math.round(mw * sc), bgH = Math.round(mh * sc);
@@ -1115,8 +1122,19 @@ export function PlayerView() {
         if (pix !== prevPixelated) { (media as HTMLElement).style.imageRendering = pix ? 'pixelated' : ''; prevPixelated = pix; }
       }
 
+      // Mode 3D (`lib/three/bridge.ts`): la mateixa escena amb models; les fases 2D van a una capa
+      // de mapa projectada al terra. La pantalla de figures (tauler) es queda sempre en 2D.
+      const s3 = hasMap && rAppStyle.current === '3d' && !isTableRef.current ? scene3dFor(stageRef.current, canvasRef.current) : null;
+      if (!s3) hide3D(stageRef.current);
+      if (media && media.style.visibility !== (s3 ? 'hidden' : '')) media.style.visibility = s3 ? 'hidden' : '';
+      if (s3) {
+        const c3 = begin3D(s3, { W, H, mw, mh, gridSize: rGridSize.current, cam: rCam3d.current, maxPx: 2048, rect: { cx: (W / 2 - ox) / sc, cy: (H / 2 - oy) / sc, w: W / sc, h: H / sc } });
+        if (c3) { ctx = c3; sc = s3.k; ox = 0; oy = 0; }
+      }
+
       // Diàleg: abans del `if (!hasMap)` (el narrador també funciona sense mapa).
-      dialogHostRef.current?.tick(performance.now(), p => ({ x: ox + p.x * sc, y: oy + p.y * sc }));
+      const dsc = sc, dox = ox, doy = oy;
+      dialogHostRef.current?.tick(performance.now(), p => (s3 && project3D(p)) || ({ x: dox + p.x * dsc, y: doy + p.y * dsc }));
 
       if (!hasMap) return;
 
@@ -1190,7 +1208,10 @@ export function PlayerView() {
       // Amb portes de caselles, els tokens i els noms es queden en capes: les portes van damunt de
       // la foscor (i del token) i després les capes es tornen a posar només a les caselles de les
       // portes, perquè el token que hi passa quedi per sobre de la porta (i per sota de la paret).
-      const scene = renderTokenScene(ctx, fc, { keepTokens: !!rTileLive.current?.doors.length });
+      // En 3D, els tokens són models: la lògica 2D (LERP, foscor, invisibles, noms) corre contra un llenç buit.
+      let scene: { tokens: HTMLCanvasElement | null; names: HTMLCanvasElement | null } = { tokens: null, names: null };
+      if (s3) { const sink = sinkCtx(); if (sink) renderTokens(sink, fc); }
+      else scene = renderTokenScene(ctx, fc, { keepTokens: !!rTileLive.current?.doors.length });
       renderSpells(ctx, fc, 'air');  // projectiles/bolts/cones fly OVER the tokens
 
       // La foscor de les sales fosques es pinta DAMUNT de tot: així qualsevol token,
@@ -1246,6 +1267,8 @@ export function PlayerView() {
       renderDifficult(ctx, rDifficult.current, fc);
       renderDMPointer(ctx, fc);
       renderMeasureRuler(ctx, fc);
+
+      if (s3) finish3D(s3, screenCtx, fc, { W, H, mw, mh, gridSize: rGridSize.current, media, renderNames: renderNameTags });
 
       cinematicRef.current?.tick(performance.now());
 

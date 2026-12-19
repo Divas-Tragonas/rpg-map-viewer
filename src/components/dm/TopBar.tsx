@@ -14,6 +14,7 @@ import { extraSeen } from '@/lib/camera';
 import { boardCells } from '@/lib/board';
 import { agoLabel } from '@/lib/autosave';
 import type { DMMode } from '@/lib/dm-mode';
+import type { AppStyle } from '@/types';
 import { CompactContext, useCompact, useCompactLayout } from '@/hooks/useCompact';
 import { MusicMenu } from './MusicMenu';
 import type { MusicApi } from '@/hooks/useMusic';
@@ -79,6 +80,8 @@ interface Props {
   pixel: boolean; onSetPixel: (v: boolean) => void;
   /** Música amb Spotify (`hooks/useMusic.ts`). */
   music: MusicApi;
+  /** App activa (Clàssica · Píxel · 3D) i canvi d'app. */
+  appStyle: AppStyle; onSetAppStyle: (s: AppStyle) => void;
 }
 
 /** Nom del fons quan és un mapa de caselles cuinat (veure `useTileMap`). */
@@ -407,11 +410,11 @@ const SectionLabel = ({ children }: { children: React.ReactNode }) => (
  * Menú principal (☰): Vista, App i Ajuda en un sol nivell. Substitueix els menús «Vista» i ⋯.
  * El canvi d'app (Clàssica · Píxel) és una preferència, no una decisió de cada moment.
  */
-function MainMenu({ open, onToggle, onClose, hasMap, onShowShortcuts, onShowPalette, onHideBar, pixel, onSetPixel, view }: {
+function MainMenu({ open, onToggle, onClose, hasMap, onShowShortcuts, onShowPalette, onHideBar, appStyle, onSetAppStyle, view }: {
   open: boolean; onToggle: () => void; onClose: () => void; hasMap: boolean; onShowShortcuts: () => void; onShowPalette: () => void;
   /** Mòbil: amaga la barra de dalt (més mapa); torna amb la pestanya de dalt. */
   onHideBar: () => void;
-  pixel: boolean; onSetPixel: (v: boolean) => void; view: Parameters<typeof ViewSection>[0];
+  appStyle: AppStyle; onSetAppStyle: (s: AppStyle) => void; view: Parameters<typeof ViewSection>[0];
 }) {
   const compact = useCompact();
   // Al mòbil no hi ha Ctrl+K: «Cercar» és la primera fila del menú (és la porta a totes les ordres).
@@ -435,7 +438,7 @@ function MainMenu({ open, onToggle, onClose, hasMap, onShowShortcuts, onShowPale
           {hasMap && <><ViewSection {...view} /><MenuDivider /></>}
           <div style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: 10 }}>
             <span style={{ flex: 1, fontSize: FS.md, fontWeight: 600, color: C.text }}>App{compact && <span style={{ marginLeft: 6, fontSize: FS.xs, fontWeight: 500, color: C.dim }}>{APP_VERSION}</span>}</span>
-            <AppSwitch pixel={pixel} onChange={onSetPixel} />
+            <AppSwitch value={appStyle} onChange={onSetAppStyle} />
           </div>
           <MenuDivider />
           {!compact && search}
@@ -490,18 +493,19 @@ function ModeSwitch({ mode, onChange }: { mode: DMMode; onChange: (m: DMMode) =>
 }
 
 /**
- * Canvi d'«app»: Clàssica (mapes d'imatge, tokens rodons) o Píxel (sprites del paquet Oryx,
- * mapes de caselles). Les dues comparteixen la partida: és com es pinta i quines eines hi ha.
+ * Canvi d'«app»: Clàssica (mapes d'imatge, tokens rodons), Píxel (sprites del paquet Oryx,
+ * mapes de caselles) o 3D (models animats, lib/three). Comparteixen la partida: és com es pinta i quines eines hi ha.
  */
-function AppSwitch({ pixel, onChange }: { pixel: boolean; onChange: (v: boolean) => void }) {
-  const opts: [boolean, string, string][] = [
-    [false, 'Clàssica', 'Mapes d\'imatge i tokens rodons'],
-    [true, 'Píxel', 'Sprites de pixel art i mapes de caselles (també a les pantalles de jugador)'],
+function AppSwitch({ value, onChange }: { value: AppStyle; onChange: (v: AppStyle) => void }) {
+  const opts: [AppStyle, string, string][] = [
+    ['classic', 'Clàssica', 'Mapes d\'imatge i tokens rodons'],
+    ['pixel', 'Píxel', 'Sprites de pixel art i mapes de caselles (també a les pantalles de jugador)'],
+    ['3d', '3D', 'Models 3D animats sobre el mapa (només amb els assets 3D al PC del DM)'],
   ];
   return (
     <div role="radiogroup" aria-label="App" className="ui-seg" style={{ display: 'flex', gap: 2, padding: 2, borderRadius: RADIUS.md + 2, background: C.bg, border: `1px solid ${C.border}`, flexShrink: 0 }}>
       {opts.map(([v, label, title]) => {
-        const on = pixel === v;
+        const on = value === v;
         return (
           <button key={label} role="radio" aria-checked={on} onClick={() => onChange(v)} title={title}
             style={{
@@ -646,7 +650,7 @@ export function TopBar(p: Props) {
           onToggleAutosave={p.onToggleAutosave} onSaveNow={p.onSaveNow}
           onExport={p.onExport} onImport={p.onImport} onOpenServer={p.onOpenServer} />
         <MainMenu open={menu === 'more'} onToggle={toggle('more')} onClose={close} hasMap={hasMap}
-          onShowShortcuts={p.onShowShortcuts} onShowPalette={p.onShowPalette} onHideBar={hideBar} pixel={p.pixel} onSetPixel={p.onSetPixel}
+          onShowShortcuts={p.onShowShortcuts} onShowPalette={p.onShowPalette} onHideBar={hideBar} appStyle={p.appStyle} onSetAppStyle={p.onSetAppStyle}
           view={{ bgOpacity: p.bgOpacity, onBgOpacityChange: p.onBgOpacityChange, gridVisible: p.gridVisible, onToggleGrid: p.onToggleGrid,
             enemyHighlight: p.enemyHighlight, highlightLocked: p.highlightLocked, onToggleEnemyHighlight: p.onToggleEnemyHighlight,
             onToggleHighlightLocked: p.onToggleHighlightLocked }} />

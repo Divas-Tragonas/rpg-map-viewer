@@ -19,7 +19,9 @@ export const SITE_SESSION_DAYS = 30;
 /** Rutes que no demanen contrasenya (la pantalla de jugador i la mateixa porta). */
 export function isPublicPath(pathname: string): boolean {
   return pathname === '/player' || pathname.startsWith('/player/')
-    || pathname === '/login' || pathname === '/api/site-login';
+    || pathname === '/login' || pathname === '/api/site-login'
+    // assets del mode 3D: la pantalla de jugador (tablet) els carrega sense contrasenya
+    || pathname.startsWith('/api/a3d/');
 }
 
 export function siteAuthEnabled(): boolean {
