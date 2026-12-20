@@ -24,6 +24,7 @@ import { wake } from '@/lib/render/wake';
 import { cameraFromRect, frameForGrid, mapToWorld, worldToMap, modelScaleFor, screenScaleAt, type Cam3D, type MapFrame } from './coords';
 import { assetUrl, catalogNow, mapById, modelById, type Catalog, type CatalogMap, type Slot } from './catalog';
 import { instantiateModel, loadGLB, type Quality } from './loader';
+import { applyModelEnv, modelEnvMap } from './env';
 import { decodeHeightmap, heightAt, type HeightMap } from './heightmap';
 import { Token3D } from './Token3D';
 import { frameCues, locoStep, newLoco, type CueFrame, type Loco, type TokenSnap } from './events';
@@ -491,6 +492,7 @@ export class Scene3D {
       instantiateModel(cat, want, this.quality).then(inst => {
         if (e.loadingId !== want) return;
         if (e.tok.inst) e.tok.inst.root.removeFromParent();
+        applyModelEnv(inst.inner, modelEnvMap(this.renderer));
         e.tok.attach(inst);
         e.modelId = want; e.loadingId = null;
         e.heightM = inst.model.alcada || 1.8;

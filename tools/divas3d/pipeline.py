@@ -38,7 +38,7 @@ def cmd_model(a):
         mats.append(m_id)
         o = m.get('out', {})
         sheets.upsert('materials', {
-            'id': m_id, 'model': mid, 'nom': m.get('name'), 'shader_bg3': m.get('shader'),
+            'id': m_id, 'model': mid, 'nom': m.get('name') or 'cap (no és al MaterialBank)', 'shader_bg3': m.get('shader') or 'cap',
             'bm': o.get('bm', 'cap'), 'nm': o.get('nm', 'cap'), 'pm': o.get('pm', 'cap'), 'msk': o.get('mask', 'cap'),
             'vt_gtex': (m.get('vt') or {}).get('gtex', 'cap'),
             'mapatge_canals': 'VT: c0=color, c1 normal X=A Y=G, c2 R=metall G=rugositat B=oclusió' if m.get('vt') else 'DDS directe',

@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { loadCatalog, modelById, slotsOf, ALL_SLOTS, MANDATORY_SLOTS, type Catalog, type Slot } from '@/lib/three/catalog';
 import { instantiateModel, auditModel, type Quality } from '@/lib/three/loader';
+import { applyModelEnv, modelEnvMap, MODEL_ENV_INTENSITY } from '@/lib/three/env';
 import { Token3D } from '@/lib/three/Token3D';
 
 export function Models3DDev() {
@@ -23,6 +24,8 @@ export function Models3DDev() {
   const showUi = params.get('ui') !== '0';
   const view = params.get('view') ?? '34';
   const q = (params.get('q') === 'lo' ? 'lo' : 'hi') as Quality;
+  // ?env=0..1: pes de l'entorn als models (per comparar; per defecte el de l'app)
+  const envI = params.get('env') !== null ? Number(params.get('env')) : MODEL_ENV_INTENSITY;
   const tokRef = useRef<Token3D | null>(null);
 
   useEffect(() => { loadCatalog().then(c => { setCat(c); if (c && !modelId && c.models[0]) setModelId(c.models[0].id); }); }, [modelId]);
@@ -75,6 +78,7 @@ export function Models3DDev() {
     scene.add(tok.root);
     instantiateModel(cat, modelId, q).then(inst => {
       if (disposed) return;
+      applyModelEnv(inst.inner, envI > 0 ? modelEnvMap(renderer) : null, envI);
       tok.attach(inst);
       const problems = auditModel(modelId, inst.inner);
       const have = slotsOf(cat, modelId);

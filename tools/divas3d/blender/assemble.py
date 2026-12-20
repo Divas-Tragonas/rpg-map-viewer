@@ -135,6 +135,10 @@ def bake_fur_colors(ob, bm_path):
     xs = np.clip((uv[:, 0] * w).astype(int), 0, w - 1)
     ys = np.clip((uv[:, 1] * h).astype(int), 0, h - 1)
     col = px[ys, xs].copy()
+    # els píxels del PNG són sRGB i 'color' espera lineal (glTF COLOR_0 és lineal): sense això el
+    # pelatge sortia molt més clar que el cos (v6.38)
+    c = np.clip(col[:, :3], 0, 1)
+    col[:, :3] = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
     col[:, 3] = 1.0
     ca.data.foreach_set('color', col.ravel())
     # el segon UV ja no cal (glTF exportaria TEXCOORD_1 inútil)

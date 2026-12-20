@@ -101,6 +101,64 @@ def apply_tints(bm, msk, vectors):
     return out, used
 
 
+# Màscara de pesos (MSKcloth dels shaders CHAR_BASE_*_MSK_* i del pelatge): R, G i B són quant pesa
+# Color_01, Color_02 i Color_03 a cada punt; on la suma és 0 (boca, nas, ungles) l'albedo queda igual.
+WEIGHT_TINTS = ('Color_01', 'Color_02', 'Color_03')
+
+
+def apply_weight_tint(bm, msk, vectors):
+    """Tint per pesos: l'albedo lineal es multiplica per la barreja dels colors. Retorna (albedo, usats)."""
+    cols = [vec3(vectors.get(n)) for n in WEIGHT_TINTS]
+    if all(c is None for c in cols):
+        return bm, []
+    if msk.shape[:2] != bm.shape[:2]:
+        msk = np.asarray(Image.fromarray((msk * 255).astype(np.uint8)).resize(bm.shape[1::-1], Image.BILINEAR)) / 255.0
+    w = msk[..., :3].astype(np.float32)
+    tot = w.sum(-1, keepdims=True)
+    w = np.where(tot > 1, w / np.maximum(tot, 1e-6), w)
+    s = np.clip(w.sum(-1, keepdims=True), 0, 1)
+    mix = np.zeros(bm.shape[:2] + (3,), np.float32)
+    used = []
+    for i, (n, c) in enumerate(zip(WEIGHT_TINTS, cols)):
+        if c is None:
+            c = np.ones(3, np.float32)
+        else:
+            used.append(n)
+        mix += w[..., i:i + 1] * c
+    lin = srgb_to_lin(bm[..., :3]) * ((1 - s) + mix)
+    out = bm.copy()
+    out[..., :3] = lin_to_srgb(lin)
+    return out, used
+
+
+def cv_vectors(cv_name):
+    """Colors que el CharacterVisual imposa a tots els seus materials (MaterialOverrides: paràmetres i
+    presets). P. ex. WOLF_Brown_A canvia Color_01..03; WOLF_A no en canvia cap."""
+    import sqlite3
+    from divas3d_config import INDEX
+    if not cv_name:
+        return {}
+    db = sqlite3.connect(os.path.join(INDEX, 'banks.sqlite'))
+    val = lambda x: x.get('value') if isinstance(x, dict) else x
+    r = db.execute("SELECT json FROM res WHERE bank='CharacterVisualBank' AND name=?", (cv_name,)).fetchone()
+    vecs = {}
+    if not r:
+        return vecs
+    def take(ps):
+        for p in ps or []:
+            if val(p.get('Enabled')) is not False and val(p.get('Parameter')):
+                vecs[val(p.get('Parameter'))] = val(p.get('Value'))
+    for mo in json.loads(r[0]).get('MaterialOverrides', []):
+        for mp in mo.get('MaterialPresets', []) or []:
+            for o in (mp.get('Object') or []):
+                pr = db.execute("SELECT json FROM res WHERE id=? AND bank='MaterialPresetBank'",
+                                (val(o.get('MaterialPresetResource')),)).fetchone()
+                for pre in (json.loads(pr[0]).get('Presets', []) if pr else []):
+                    take((pre.get('Vector3Parameters') or []) + (pre.get('VectorParameters') or []))
+        take((mo.get('Vector3Parameters') or []) + (mo.get('VectorParameters') or []))
+    return vecs
+
+
 def skin_albedo(hmvy, vectors, scalars):
     """Pell de BG3 (CHAR_Skin_*): el color surt de la textura HMVY (R hemoglobina, G melanina, B venes,
     A groguesa) barrejada amb els colors del material. Aproximació: es parteix d'un to clar i cada pigment
@@ -130,8 +188,10 @@ def creature_skin(hmvy):
     pur de la textura no surti fluorescent. Aproximació: colors_tint = aprox."""
     rgb = hmvy[..., :3]
     lum = (rgb * np.array([0.2126, 0.7152, 0.0722], np.float32)).sum(-1, keepdims=True)
-    # cap a un verd oliva (més groc, menys saturat) i més fosc
-    return np.clip((rgb * 0.45 + lum * 0.55) * np.array([0.78, 0.66, 0.42], np.float32), 0, 1)
+    # cap a un verd sàlvia apagat (v6.38: abans sortia verd llimona): poca saturació, i el contrast de la
+    # lluminositat es reforça una mica perquè no quedi pla
+    lum = np.clip((lum - lum.mean()) * 1.6 + lum.mean(), 0, 1)
+    return np.clip((rgb * 0.3 + lum * 0.7) * np.array([0.88, 0.74, 0.70], np.float32), 0, 1)
 
 
 def outfit_colors(cv_name):
@@ -189,7 +249,15 @@ def prepare(plan_path):
     plan = json.load(open(plan_path, encoding='utf-8'))
     work = os.path.join(BUILD, 'tex', plan['id'])
     os.makedirs(work, exist_ok=True)
-    outfit, outfit_name = outfit_colors((plan.get('character_visual') or {}).get('name') or '')
+    cv_name = (plan.get('character_visual') or {}).get('name') or ''
+    outfit, outfit_name = outfit_colors(cv_name)
+    cv_vecs = cv_vectors(cv_name)
+    # el pelatge agafa el color del cos (Body_color_texture) ja tenyit amb els colors del material del cos
+    body_vecs = {}
+    for m in plan['materials'].values():
+        if 'fur' not in (m.get('shader') or '').lower() and any(k in (m.get('vectors') or {}) for k in WEIGHT_TINTS):
+            body_vecs = dict(m.get('vectors') or {})
+            break
     for mid, m in plan['materials'].items():
         name = (m.get('name') or mid).replace(' ', '_')
         out = {}
@@ -244,6 +312,15 @@ def prepare(plan_path):
                     if used:
                         save(bm, out['bm'])
                 out['tint'] = (f'màscara ({src}): ' + ', '.join(used)) if used else 'textura (sense colors)'
+            mc = tex.get('MSKcloth')
+            if out.get('bm') and mc and mc.get('dds'):
+                vecs = dict(body_vecs if 'fur' in shader else (m.get('vectors') or {}))
+                vecs.update({k: v for k, v in cv_vecs.items() if k in WEIGHT_TINTS})
+                bm, used = apply_weight_tint(load(out['bm']), tex_png(mc, work), vecs)
+                if used:
+                    save(bm, out['bm'])
+                    src = 'cos' if 'fur' in shader else 'material'
+                    out['tint'] = f'pesos ({src}' + (f' + {cv_name}' if any(k in cv_vecs for k in WEIGHT_TINTS) else '') + '): ' + ', '.join(used)
         except Exception as e:
             out['error'] = str(e)[:300]
             print('ERR', name, e)

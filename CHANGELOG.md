@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.38 — App 3D: textures dels models corregides
+- El llop és el gris genèric del joc (abans el blanc de Shar) i el pelatge pren el color del cos (abans sortia molt més clar)
+- Colors de pelatge i pell per màscara de pesos, amb els colors del visual del joc
+- Pell dels goblins verd sàlvia, amb més detall (abans verd llimona)
+- Reflexos suaus d'entorn als models: el metall ja no queda negre
+
 ### v6.37 — App 3D: tots els esdeveniments animats
 - Atacs a distància (arc, o cos a cos lluny), conjurs (curts i llargs), gest d'inici de torn, empentes, cinemàtica de boss (provocació), diàleg i victòria
 - Qui ataca és qui ha fet el cop al menú d'atacs o de màgies, no només el token del torn
