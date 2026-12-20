@@ -13,7 +13,7 @@ import { renderRooms, clearExploredAt, doorsShown, doorsLight, doorsGrey, itemsH
 import { advanceStrokeAnim as _advStroke, replayStroke as _replayStroke } from '@/lib/render/drawing';
 import { renderSpells, spellShake, followSpellPreview, spellsSettled } from '@/lib/render/spells';
 import { renderTokenScene, renderTokens, renderNameTags, blitLayer, renderDragGhost, nameScaleFor } from '@/lib/render/tokens';
-import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, loadCatalog3D, cutOf } from '@/lib/three/bridge';
+import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, loadCatalog3D, cutOf, cue3D } from '@/lib/three/bridge';
 import { perfRaf, perfFrameStart, perfFrameEnd } from '@/lib/three/perf';
 import type { Cam3D } from '@/lib/three/coords';
 import { renderGrid, renderDifficult, renderDMPointer, renderMeasureRuler, renderMoveRange } from '@/lib/render/grid';
@@ -470,6 +470,8 @@ export function PlayerView() {
     extras?: { name: string; sprite?: string | null; img?: string | null }[]; message?: string | null;
   }) => {
     const stage = stageRef.current; if (!stage) return;
+    // Mode 3D: el boss provoca (emote_taunt) mentre la càmera s'hi acosta.
+    cue3D(d.tokenId, 'emote_taunt');
     // El DM no en llança cap altra fins que s'acaba la que corre: si n'arriba una,
     // aquesta pantalla anava endarrerida. Es reemplaça.
     cinematicRef.current?.dispose();
@@ -1274,7 +1276,7 @@ export function PlayerView() {
       renderDMPointer(ctx, fc);
       renderMeasureRuler(ctx, fc);
 
-      if (s3) finish3D(s3, screenCtx, fc, { W, H, mw, mh, gridSize: rGridSize.current, media, renderNames: renderNameTags, map3d: rScene3d.current?.mapId ?? null, cut: cutOf(rScene3d.current) });
+      if (s3) finish3D(s3, screenCtx, fc, { W, H, mw, mh, gridSize: rGridSize.current, media, renderNames: renderNameTags, map3d: rScene3d.current?.mapId ?? null, cut: cutOf(rScene3d.current), talkKey: dialogHostRef.current?.speaker(performance.now()) ?? null });
 
       cinematicRef.current?.tick(performance.now());
 

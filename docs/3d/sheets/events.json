@@ -23,36 +23,36 @@
   },
   {
     "esdeveniment": "torn_inici",
-    "on_es_produeix": "DMView.tsx:advanceTurn (TurnState.turnIndex)",
+    "on_es_produeix": "useTurnSystem (TurnState.turnIndex) · events.ts:frameCues (activeKey nou)",
     "slot": "emote_ready",
     "fusio_entrada_s": 0.2,
     "fusio_sortida_s": 0.2,
-    "que_fa_el_model": "pols de l'anell (fet); gest emote_ready (pendent)",
-    "implementat": "parcial",
-    "provat": "no",
-    "estat": "pendent"
+    "que_fa_el_model": "emote_ready + pols de l'anell; un atac l'interromp",
+    "implementat": "sí",
+    "provat": "sí — evidence/fase8/registre.md",
+    "estat": "verificat"
   },
   {
     "esdeveniment": "atac_cos_a_cos",
-    "on_es_produeix": "useDMActions.ts:adjustLibEnemyHp / adjustPlayerHp (baixa de vida durant el torn d'un altre) · Scene3D.ts:render",
+    "on_es_produeix": "HpHit (a, k) de adjustLibEnemyHp / adjustPlayerHp · events.ts:frameCues; sense HpHit.a, el token del torn",
     "slot": "attack_melee_1|attack_melee_2|attack_melee_3",
     "fusio_entrada_s": 0.15,
     "fusio_sortida_s": 0.2,
     "que_fa_el_model": "l'atacant (token del torn) es gira cap a l'objectiu i fa attack_melee_N en rotació; el cop de l'objectiu espera impacte_t",
     "implementat": "sí",
-    "provat": "sí — evidence/app/fase4/06_dm_atac_a.png, 08_player_atac.png",
+    "provat": "sí — evidence/fase8/01_atac_cos_a_cos.jpg, registre.md",
     "estat": "verificat"
   },
   {
     "esdeveniment": "atac_distancia",
-    "on_es_produeix": "useDMActions.ts:adjustLibEnemyHp (atac a distància: > abast cos a cos)",
+    "on_es_produeix": "HpHit.k = ranged, o cos a cos a més de 1,6 m de vora a vora · events.ts:frameCues",
     "slot": "attack_ranged",
     "fusio_entrada_s": 0.15,
     "fusio_sortida_s": 0.2,
     "que_fa_el_model": "attack_ranged si l'atacant és lluny de l'objectiu",
-    "implementat": "no",
-    "provat": "no",
-    "estat": "pendent"
+    "implementat": "sí",
+    "provat": "sí — evidence/fase8/02_atac_distancia.png, registre.md",
+    "estat": "verificat"
   },
   {
     "esdeveniment": "dany_rebut",
@@ -62,30 +62,30 @@
     "fusio_sortida_s": 0.2,
     "que_fa_el_model": "hit; hit_heavy si el dany supera el 25 % de la vida màxima",
     "implementat": "sí",
-    "provat": "sí — evidence/app/fase4/07_dm_atac_b.png",
+    "provat": "sí — evidence/fase8/registre.md",
     "estat": "verificat"
   },
   {
     "esdeveniment": "atac_fallat",
-    "on_es_produeix": "useDMActions.ts:adjustLibEnemyHp (HitKind) — per confirmar si l'app distingeix la fallada",
+    "on_es_produeix": "cap: l'app no registra fallades (el DM entra el dany a mà; un canvi de 0 no és un cop)",
     "slot": "dodge",
     "fusio_entrada_s": 0.15,
     "fusio_sortida_s": 0.2,
-    "que_fa_el_model": "dodge a l'objectiu",
-    "implementat": "no",
-    "provat": "no",
-    "estat": "pendent"
+    "que_fa_el_model": "res (§8.2: sense dany no es fa res)",
+    "implementat": "no aplica",
+    "provat": "sí — comprovat que no hi ha cap esdeveniment de fallada",
+    "estat": "bloquejat"
   },
   {
     "esdeveniment": "conjur_llancat",
-    "on_es_produeix": "useDMActions.ts:addSpell · DMView.tsx:castSpellFromKey · lib/render/spells.ts",
+    "on_es_produeix": "rActiveSpells (efecte nou: l'origen damunt d'un token) · HpHit.k = spell · events.ts:frameCues, isLongSpell",
     "slot": "cast_short|cast_long",
     "fusio_entrada_s": 0.2,
     "fusio_sortida_s": 0.2,
-    "que_fa_el_model": "cast_short (truc o una acció) o cast_long (concentració, àrees grans), sincronitzat amb l'efecte 2D",
-    "implementat": "no",
-    "provat": "no",
-    "estat": "pendent"
+    "que_fa_el_model": "cast_short o cast_long (àrees, alès, concentració); el dany que arriba després no el repeteix",
+    "implementat": "sí",
+    "provat": "sí — evidence/fase8/03_conjur_raig.jpg, registre.md",
+    "estat": "verificat"
   },
   {
     "esdeveniment": "curacio_rebuda",
@@ -95,8 +95,8 @@
     "fusio_sortida_s": 0.2,
     "que_fa_el_model": "heal_receive si existeix; si no, cap animació",
     "implementat": "sí",
-    "provat": "no",
-    "estat": "implementat"
+    "provat": "sí — evidence/fase8/registre.md",
+    "estat": "verificat"
   },
   {
     "esdeveniment": "vida_a_zero",
@@ -104,9 +104,9 @@
     "slot": "death",
     "fusio_entrada_s": 0.1,
     "fusio_sortida_s": 0,
-    "que_fa_el_model": "death i es queda a l'últim fotograma",
+    "que_fa_el_model": "death a l'impacte de l'atacant i es queda a l'última posa",
     "implementat": "sí",
-    "provat": "sí — evidence/app/fase4/10_dm_mort_zoom.png, 11_player_mort.png",
+    "provat": "sí — evidence/fase8/06_mort.jpg, registre.md",
     "estat": "verificat"
   },
   {
@@ -117,8 +117,8 @@
     "fusio_sortida_s": 0.2,
     "que_fa_el_model": "get_up i després idle",
     "implementat": "sí",
-    "provat": "no",
-    "estat": "implementat"
+    "provat": "sí — evidence/fase8/registre.md",
+    "estat": "verificat"
   },
   {
     "esdeveniment": "derribat",
@@ -128,8 +128,8 @@
     "fusio_sortida_s": 0.2,
     "que_fa_el_model": "knockdown + prone_loop en posar-lo; get_up en treure'l",
     "implementat": "sí",
-    "provat": "no",
-    "estat": "implementat"
+    "provat": "sí — evidence/fase8/04_derribat.png, registre.md",
+    "estat": "verificat"
   },
   {
     "esdeveniment": "paralitzat_atordit_inconscient",
@@ -137,10 +137,10 @@
     "slot": "stunned_loop|death",
     "fusio_entrada_s": 0.2,
     "fusio_sortida_s": 0.2,
-    "que_fa_el_model": "stunned_loop (paralitzat, atordit); inconscient com un mort sense marca (pendent); petrificat: congelat",
-    "implementat": "parcial",
-    "provat": "no",
-    "estat": "pendent"
+    "que_fa_el_model": "stunned_loop (paralitzat, atordit); inconscient: posa de death sense la marca de mort; petrificat: congelat",
+    "implementat": "sí",
+    "provat": "sí — evidence/fase8/05_inconscient.jpg, registre.md",
+    "estat": "verificat"
   },
   {
     "esdeveniment": "invisible",
@@ -150,51 +150,51 @@
     "fusio_sortida_s": 0,
     "que_fa_el_model": "DM: model al 30 % d'opacitat; jugadors: no el veuen",
     "implementat": "sí",
-    "provat": "no",
-    "estat": "implementat"
+    "provat": "sí — evidence/fase8/09_invisible_jugador.jpg, registre.md",
+    "estat": "verificat"
   },
   {
     "esdeveniment": "moviment_forcat",
-    "on_es_produeix": "DMView.tsx:rMovePath amb FORCED_PATH_SPEED · lib/rules/forced-move.ts:forcedMove",
+    "on_es_produeix": "rMovePath amb FORCED_PATH_SPEED (useForcedMove · PlayerView TOKEN_RELAY fast) · bridge.ts:hitOf · events.ts:frameCues",
     "slot": "hit",
     "fusio_entrada_s": 0.15,
     "fusio_sortida_s": 0.2,
     "que_fa_el_model": "hit + lliscament ràpid en línia recta, sense caminar",
-    "implementat": "no",
-    "provat": "no",
-    "estat": "pendent"
+    "implementat": "sí",
+    "provat": "sí — evidence/fase8/10_empenta_jugador.jpg, registre.md (simulat amb TOKEN_RELAY fast: cap criatura de prova té Ona atronadora a la biblioteca)",
+    "estat": "verificat"
   },
   {
     "esdeveniment": "cinematica_boss",
-    "on_es_produeix": "useCinematic.ts:launchBossIntro / _play",
+    "on_es_produeix": "useCinematic.ts:_play · PlayerView.tsx:triggerBossIntro → bridge.ts:cue3D",
     "slot": "emote_taunt|attack_melee_1",
     "fusio_entrada_s": 0.2,
     "fusio_sortida_s": 0.2,
-    "que_fa_el_model": "càmera cap al boss; emote_taunt (o attack_melee_1); després la cinemàtica de sempre",
-    "implementat": "no",
-    "provat": "no",
-    "estat": "pendent"
+    "que_fa_el_model": "emote_taunt mentre la càmera s'hi acosta (la mateixa de sempre); després la cinemàtica",
+    "implementat": "sí",
+    "provat": "sí — evidence/fase8/08_boss_taunt.jpg, registre.md",
+    "estat": "verificat"
   },
   {
     "esdeveniment": "dialeg_parla",
-    "on_es_produeix": "useDialog.ts:tokenOf / refreshUi",
+    "on_es_produeix": "DialogHost.speaker (mentre s'escriu la línia) · finish3D talkKey",
     "slot": "talk|idle",
     "fusio_entrada_s": 0.2,
     "fusio_sortida_s": 0.2,
     "que_fa_el_model": "talk si existeix; si no, idle",
-    "implementat": "no",
-    "provat": "no",
-    "estat": "pendent"
+    "implementat": "sí",
+    "provat": "sí — evidence/fase8/07_dialeg.jpg, registre.md (cap rig actual té talk: idle)",
+    "estat": "verificat"
   },
   {
     "esdeveniment": "victoria",
-    "on_es_produeix": "DMView.tsx:endTurnCombat (cap enemic viu)",
+    "on_es_produeix": "fi del combat (TurnState.active → false) amb tots els enemics a terra · events.ts:frameCues",
     "slot": "emote_victory",
     "fusio_entrada_s": 0.2,
     "fusio_sortida_s": 0.2,
     "que_fa_el_model": "emote_victory per als jugadors vius",
-    "implementat": "no",
-    "provat": "no",
-    "estat": "pendent"
+    "implementat": "sí",
+    "provat": "sí — evidence/fase8/registre.md (crida verificada; el jugador de prova no té model fins al selector, fase 9)",
+    "estat": "verificat"
   }
 ]

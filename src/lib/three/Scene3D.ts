@@ -22,11 +22,11 @@
 import * as THREE from 'three';
 import { wake } from '@/lib/render/wake';
 import { cameraFromRect, frameForGrid, mapToWorld, worldToMap, modelScaleFor, screenScaleAt, type Cam3D, type MapFrame } from './coords';
-import { assetUrl, catalogNow, mapById, modelById, type Catalog, type CatalogMap } from './catalog';
+import { assetUrl, catalogNow, mapById, modelById, type Catalog, type CatalogMap, type Slot } from './catalog';
 import { instantiateModel, loadGLB, type Quality } from './loader';
 import { decodeHeightmap, heightAt, type HeightMap } from './heightmap';
 import { Token3D } from './Token3D';
-import { attackerFor, locoStep, newLoco, type Loco, type TokenSnap } from './events';
+import { frameCues, locoStep, newLoco, type CueFrame, type Loco, type TokenSnap } from './events';
 import { perf3d, perfOverlayDone, knobs } from './perf';
 
 export const VFOV = 40;
@@ -49,6 +49,10 @@ export interface TokenInput {
   activeTurn: boolean;
   /** Recol·locat pel DM (salt, no camina): el model s'hi posa sense locomoció. */
   snap?: boolean;
+  /** Últim cop del DM (`HpHit`): comptador, tipus i qui l'ha fet. */
+  hitN?: number; hitK?: 'melee' | 'ranged' | 'spell'; hitA?: string;
+  /** Empès o estirat: llisca seguint el 2D, sense caminar. */
+  forced?: boolean;
 }
 
 export interface FrameInput {
@@ -68,6 +72,12 @@ export interface FrameInput {
   cut?: number | null;
   /** Fonts de llum de l'app (Preparar): centre en px de mapa i radi en peus. */
   lights?: readonly { x: number; y: number; radiusFt: number }[];
+  /** Efectes de màgia actius: origen en px de mapa i si són llargs (`cast_long`). */
+  spells?: readonly { id: string; x: number; y: number; long: boolean }[];
+  /** Token que parla ara mateix (diàleg). */
+  talkKey?: string | null;
+  /** Gestos demanats des de fora (cinemàtica de boss: `emote_taunt`). */
+  cues?: readonly { key: string; slot: Slot }[];
 }
 
 /** Com a màxim tantes llums de l'escenari a la vegada (les més properes al centre de la vista). */
@@ -116,6 +126,7 @@ export class Scene3D {
   private camDist = 10;
   private viewH = 1;
   private prevSnaps = new Map<string, TokenSnap>();
+  private prevCue: CueFrame | null = null;
   /** Escenari 3D carregat (o carregant-se) i el seu mapa d'alçades. */
   private mapRoot: THREE.Object3D | null = null;
   private mapId: string | null = null;
@@ -556,18 +567,28 @@ export class Scene3D {
       seen.add(t.key);
       snaps.set(t.key, { hp: t.hp, hpMax: t.hpMax, defeated: t.defeated, conditions: t.conditions, combat: f.combat });
     }
-    // Atacs: un token que perd vida durant el torn d'un altre → l'altre ataca primer.
+    // Esdeveniments d'escena (`frameCues`): atacs, conjurs, torn, empentes, victòria.
     const delays = new Map<string, number>();
-    for (const t of f.tokens) {
-      const prev = this.prevSnaps.get(t.key), next = snaps.get(t.key)!;
-      if (!prev || prev.hp === null || next.hp === null || next.hp >= prev.hp) continue;
-      const atk = attackerFor(t.key, f.activeKey);
-      const ae = atk ? this.entries.get(atk) : undefined;
-      if (ae && ae.input) {
-        ae.tok.faceTowards((t.x - ae.input.x) / ppm, (t.y - ae.input.y) / ppm);
-        delays.set(t.key, ae.tok.attack('melee'));
-      }
+    const cueNow: CueFrame = {
+      combat: f.combat, activeKey: f.activeKey,
+      tokens: f.tokens.map(t => ({
+        key: t.key, x: t.x / ppm, z: t.y / ppm, r: t.R / ppm, side: t.side, hp: t.hp,
+        down: t.defeated || (t.hp !== null && t.hp <= 0) || t.conditions.includes('unconscious') || t.conditions.includes('dying'),
+        hitN: t.hitN, hitK: t.hitK, hitA: t.hitA, forced: t.forced,
+      })),
+      spells: (f.spells ?? []).map(s => ({ id: s.id, x: s.x / ppm, z: s.y / ppm, long: s.long })),
+    };
+    const cues = frameCues(this.prevCue, cueNow);
+    this.prevCue = cueNow;
+    const pos = new Map(f.tokens.map(t => [t.key, t]));
+    for (const a of cues.attacks) {
+      const ae = this.entries.get(a.attacker), at = pos.get(a.attacker), vt = a.victim ? pos.get(a.victim) : undefined;
+      if (!ae || !at) continue;
+      if (vt) ae.tok.faceTowards((vt.x - at.x) / ppm, (vt.y - at.y) / ppm);
+      const d = ae.tok.attack(a.kind);
+      if (a.victim) delays.set(a.victim, d);
     }
+    for (const c of [...cues.ones, ...(f.cues ?? [])]) this.entries.get(c.key)?.tok.cue(c.slot);
     for (const t of f.tokens) {
       const e = this.entry(t);
       e.input = t;
@@ -579,7 +600,8 @@ export class Scene3D {
       e.tok.scale = e.scale;
       // El model segueix el punt 2D amb el seu controlador (velocitat que l'animació pot seguir,
       // acceleració i frenada curtes); el primer cop, o després d'un salt, s'hi col·loca.
-      if (!e.loco || t.snap) e.loco = newLoco(w.x, w.z);
+      // Empès o estirat: llisca amb el 2D, sense caminar (velocitat 0 → espera).
+      if (!e.loco || t.snap || t.forced) e.loco = newLoco(w.x, w.z);
       else locoStep(e.loco, w.x, w.z, dt, e.tok.maxSpeed());
       if (e.loco.v > 0.02) e.tok.faceTowards(e.loco.dx, e.loco.dz);
       e.tok.speed = e.loco.v;
@@ -602,6 +624,7 @@ export class Scene3D {
       e.tok.root.visible = t.alpha > 0.02;
       e.tok.setOpacity(Math.min(1, t.alpha));
       e.tok.frozen = t.conditions.includes('petrified');
+      e.tok.talking = f.talkKey === t.key;
       e.tok.setState(snaps.get(t.key)!, delays.get(t.key) ?? 0);
       if (pc) {
         const t0 = performance.now();

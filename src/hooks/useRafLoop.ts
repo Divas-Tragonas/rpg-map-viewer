@@ -487,7 +487,7 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
       }
 
       // Mode 3D: escena i noms (a la pantalla, damunt dels models).
-      if (s3) finish3D(s3, screenCtx, fc, { W, H, mw, mh, gridSize: R.rGridSize.current, media: media as HTMLImageElement | HTMLVideoElement | null, renderNames: renderNameTags, map3d: R.rScene3d.current?.mapId ?? null, cut: cutOf(R.rScene3d.current) });
+      if (s3) finish3D(s3, screenCtx, fc, { W, H, mw, mh, gridSize: R.rGridSize.current, media: media as HTMLImageElement | HTMLVideoElement | null, renderNames: renderNameTags, map3d: R.rScene3d.current?.mapId ?? null, cut: cutOf(R.rScene3d.current), talkKey: R.dialogHostRef.current?.speaker(performance.now()) ?? null });
 
       // Cinematic tick
       R.cinematicRef.current?.tick(performance.now());

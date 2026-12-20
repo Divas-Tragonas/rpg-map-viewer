@@ -14,6 +14,8 @@
  *   - prone → knockdown + prone_loop; deixa de ser-ho → get_up.
  *   - paralyzed / stunned / petrified → stunned_loop (petrified, a més, congela).
  *   - Combat actiu → idle_combat en lloc d'idle.
+ * I entre tokens (`frameCues`, v6.37): atac amb l'atacant del cop del DM (`HpHit`), a distància,
+ * conjur, gest de torn, empenta i victòria.
  */
 import type { Slot } from './catalog';
 
@@ -222,4 +224,94 @@ export function pickGait(prev: Gait, v: number, intent: number, n: GaitSpeeds): 
   while (i + 1 < order.length && intent > upAt(order[i], order[i + 1])) i++;
   while (i > 0 && intent < downAt(order[i - 1], order[i])) i--;
   return order[i];
+}
+
+// ── Esdeveniments d'escena (v6.37): el que passa entre tokens d'un fotograma a l'altre ──────────
+
+/** El que cal saber d'un token per decidir els esdeveniments d'escena (posició i radi en m). */
+export interface CueToken {
+  key: string;
+  x: number; z: number; r: number;
+  side: 'pl' | 'enemy' | 'ally';
+  hp: number | null;
+  down: boolean;
+  /** Últim cop del DM (`HpHit`): comptador, tipus i qui l'ha fet. */
+  hitN?: number; hitK?: 'melee' | 'ranged' | 'spell'; hitA?: string;
+  /** Empès o estirat ara mateix (camí a `FORCED_PATH_SPEED`). */
+  forced?: boolean;
+}
+
+/** Efecte de màgia actiu: origen (m) i si és de les llargues (àrea, concentració). */
+export interface CueSpell { id: string; x: number; z: number; long: boolean }
+
+export interface CueFrame {
+  combat: boolean;
+  activeKey: string | null;
+  tokens: CueToken[];
+  spells: CueSpell[];
+}
+
+export type AttackKind = 'melee' | 'ranged' | 'cast' | 'cast_long';
+
+/** Un token ataca (o llança): `victim` null = conjur sense víctima (l'efecte sol). */
+export interface CueAttack { attacker: string; victim: string | null; kind: AttackKind }
+/** Una animació puntual sense víctima (gest de torn, victòria, empenta). */
+export interface CueOne { key: string; slot: Slot }
+
+/** Abast del cos a cos de vora a vora (5 peus ≈ 1,5 m) amb una mica de marge. */
+export const MELEE_REACH_M = 1.6;
+
+/** Efectes llargs (àrea o concentració): `cast_long`; la resta, `cast_short`. */
+const LONG_SPELLS = new Set(['fireball', 'sleep', 'grease', 'hideous_laughter', 'bless', 'charm_person', 'burning_hands']);
+export function isLongSpell(type: string, aoeFt?: number): boolean {
+  return (aoeFt ?? 0) > 0 || LONG_SPELLS.has(type) || type.startsWith('breath_');
+}
+
+/**
+ * Què ha passat entre dos fotogrames (taula `events.json`): atacs (qui, a qui, de quin tipus),
+ * conjurs llançats, gest d'inici de torn, empentes i victòria. Pur: es prova sense three.js.
+ */
+export function frameCues(prev: CueFrame | null, cur: CueFrame): { attacks: CueAttack[]; ones: CueOne[] } {
+  const attacks: CueAttack[] = [], ones: CueOne[] = [];
+  if (!prev) return { attacks, ones };
+  const before = new Map(prev.tokens.map(t => [t.key, t]));
+  const byKey = new Map(cur.tokens.map(t => [t.key, t]));
+  // Torn nou.
+  if (cur.combat && cur.activeKey && cur.activeKey !== prev.activeKey) {
+    const t = byKey.get(cur.activeKey);
+    if (t && !t.down) ones.push({ key: t.key, slot: 'emote_ready' });
+  }
+  // Cops: la vida baixa. Qui ataca: el que diu el cop del DM; si no, el token del torn.
+  for (const t of cur.tokens) {
+    const p = before.get(t.key);
+    if (!p || p.hp === null || t.hp === null || t.hp >= p.hp) continue;
+    const fresh = t.hitN !== undefined && t.hitN !== p.hitN;
+    const by = fresh && t.hitA && t.hitA !== t.key ? t.hitA : attackerFor(t.key, cur.activeKey);
+    const a = by ? byKey.get(by) : undefined;
+    if (!a || a.down) continue;
+    let kind: AttackKind = fresh && t.hitK === 'spell' ? 'cast' : fresh && t.hitK === 'ranged' ? 'ranged' : 'melee';
+    if (kind === 'melee' && Math.hypot(t.x - a.x, t.z - a.z) - t.r - a.r > MELEE_REACH_M) kind = 'ranged';
+    attacks.push({ attacker: a.key, victim: t.key, kind });
+  }
+  // Conjurs: un efecte nou que neix damunt d'un token → aquest el llança.
+  const seen = new Set(prev.spells.map(s => s.id));
+  for (const s of cur.spells) {
+    if (seen.has(s.id)) continue;
+    let best: CueToken | null = null, bd = Infinity;
+    for (const t of cur.tokens) {
+      if (t.down) continue;
+      const d = Math.hypot(t.x - s.x, t.z - s.z);
+      if (d <= Math.max(t.r * 1.3, 0.8) && d < bd) { best = t; bd = d; }
+    }
+    if (best) attacks.push({ attacker: best.key, victim: null, kind: s.long ? 'cast_long' : 'cast' });
+  }
+  // Empentes: en començar el moviment forçat, el cop.
+  for (const t of cur.tokens) if (t.forced && !before.get(t.key)?.forced && !t.down) ones.push({ key: t.key, slot: 'hit' });
+  // Victòria: s'acaba el combat amb tots els enemics a terra → els jugadors drets celebren.
+  if (prev.combat && !cur.combat) {
+    const foes = cur.tokens.filter(t => t.side === 'enemy');
+    if (foes.length && foes.every(t => t.down))
+      for (const t of cur.tokens) if (t.side === 'pl' && !t.down) ones.push({ key: t.key, slot: 'emote_victory' });
+  }
+  return { attacks, ones };
 }

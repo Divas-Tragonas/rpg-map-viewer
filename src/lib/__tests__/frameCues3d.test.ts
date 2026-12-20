@@ -1,0 +1,73 @@
+import { describe, it, expect } from 'vitest';
+import { frameCues, isLongSpell, type CueFrame, type CueToken } from '@/lib/three/events';
+
+const tok = (key: string, x: number, o: Partial<CueToken> = {}): CueToken =>
+  ({ key, x, z: 0, r: 0.5, side: key.startsWith('pl_') ? 'pl' : 'enemy', hp: 10, down: false, ...o });
+const frame = (tokens: CueToken[], o: Partial<CueFrame> = {}): CueFrame =>
+  ({ combat: true, activeKey: null, tokens, spells: [], ...o });
+
+describe('frameCues (esdeveniments d\'escena 3D)', () => {
+  it('el primer fotograma no dispara res', () => {
+    expect(frameCues(null, frame([tok('pl_1', 0)], { activeKey: 'pl_1' }))).toEqual({ attacks: [], ones: [] });
+  });
+
+  it('torn nou → emote_ready del token del torn', () => {
+    const a = frame([tok('pl_1', 0), tok('lib_1', 2)], { activeKey: 'pl_1' });
+    const b = frame([tok('pl_1', 0), tok('lib_1', 2)], { activeKey: 'lib_1' });
+    expect(frameCues(a, b).ones).toEqual([{ key: 'lib_1', slot: 'emote_ready' }]);
+  });
+
+  it('cop sense origen: ataca el del torn, cos a cos si és a tocar', () => {
+    const a = frame([tok('pl_1', 0), tok('lib_1', 1.5)], { activeKey: 'pl_1' });
+    const b = frame([tok('pl_1', 0), tok('lib_1', 1.5, { hp: 6 })], { activeKey: 'pl_1' });
+    expect(frameCues(a, b).attacks).toEqual([{ attacker: 'pl_1', victim: 'lib_1', kind: 'melee' }]);
+  });
+
+  it('lluny de l\'abast → attack_ranged', () => {
+    const a = frame([tok('pl_1', 0), tok('lib_1', 9)], { activeKey: 'pl_1' });
+    const b = frame([tok('pl_1', 0), tok('lib_1', 9, { hp: 6 })], { activeKey: 'pl_1' });
+    expect(frameCues(a, b).attacks[0].kind).toBe('ranged');
+  });
+
+  it('el cop del DM (HpHit) mana sobre el torn: atacant i tipus', () => {
+    const a = frame([tok('pl_1', 0), tok('pl_2', 1), tok('lib_1', 1.5, { hitN: 1 })], { activeKey: 'pl_1' });
+    const b = frame([tok('pl_1', 0), tok('pl_2', 1), tok('lib_1', 1.5, { hp: 4, hitN: 2, hitK: 'spell', hitA: 'pl_2' })], { activeKey: 'pl_1' });
+    expect(frameCues(a, b).attacks).toEqual([{ attacker: 'pl_2', victim: 'lib_1', kind: 'cast' }]);
+  });
+
+  it('sense torn ni origen, un cop no fa atacar ningú', () => {
+    const a = frame([tok('pl_1', 0), tok('lib_1', 1)]);
+    const b = frame([tok('pl_1', 0), tok('lib_1', 1, { hp: 3 })]);
+    expect(frameCues(a, b).attacks).toEqual([]);
+  });
+
+  it('efecte nou damunt d\'un token → aquest llança (curt o llarg)', () => {
+    const t = [tok('pl_1', 0), tok('lib_1', 4)];
+    const a = frame(t);
+    const b = frame(t, { spells: [{ id: 's1', x: 0.2, z: 0, long: true }, { id: 's2', x: 20, z: 0, long: false }] });
+    expect(frameCues(a, b).attacks).toEqual([{ attacker: 'pl_1', victim: null, kind: 'cast_long' }]);
+    expect(frameCues(b, b).attacks).toEqual([]);
+  });
+
+  it('empenta: hit en començar el moviment forçat', () => {
+    const a = frame([tok('lib_1', 0)]);
+    const b = frame([tok('lib_1', 0, { forced: true })]);
+    expect(frameCues(a, b).ones).toEqual([{ key: 'lib_1', slot: 'hit' }]);
+    expect(frameCues(b, b).ones).toEqual([]);
+  });
+
+  it('victòria: fi del combat amb tots els enemics a terra → els jugadors drets celebren', () => {
+    const a = frame([tok('pl_1', 0), tok('pl_2', 1, { down: true }), tok('lib_1', 3, { down: true })]);
+    const b = frame(a.tokens, { combat: false });
+    expect(frameCues(a, b).ones).toEqual([{ key: 'pl_1', slot: 'emote_victory' }]);
+    const c = frame([tok('pl_1', 0), tok('lib_1', 3)]);
+    expect(frameCues(c, frame(c.tokens, { combat: false })).ones).toEqual([]);
+  });
+
+  it('efectes llargs: àrees i alès', () => {
+    expect(isLongSpell('fireball')).toBe(true);
+    expect(isLongSpell('breath_fire')).toBe(true);
+    expect(isLongSpell('lightning')).toBe(false);
+    expect(isLongSpell('fire_bolt', 15)).toBe(true);
+  });
+});

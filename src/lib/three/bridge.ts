@@ -14,7 +14,10 @@ import type { Scene3D, TokenInput } from './Scene3D';
 import type { FrameContext } from '@/lib/render/types';
 import { tokenJumpPhase, type NameTag } from '@/lib/render/tokens';
 import { DEFAULT_CAM3D, clampPitch, type Cam3D } from './coords';
-import { catalogNow, loadCatalog, resolveModelId } from './catalog';
+import { catalogNow, loadCatalog, resolveModelId, type Slot } from './catalog';
+import { isLongSpell } from './events';
+import { FORCED_PATH_SPEED } from '@/constants';
+import type { HpHit } from '@/types';
 import { inDarkness } from '@/lib/render/darkrooms';
 import { isTurnToken } from '@/lib/turn';
 import { wake } from '@/lib/render/wake';
@@ -158,6 +161,27 @@ function target3D(fc: FrameContext, key: string): { x: number; y: number } | und
   return (fc.pp[key] as { x: number; y: number } | undefined) ?? vp;
 }
 
+/** Camps del cop del DM i de l'empenta que l'escena 3D fa servir per als esdeveniments. */
+function hitOf(fc: FrameContext, key: string, h: HpHit | undefined): Pick<TokenInput, 'hitN' | 'hitK' | 'hitA' | 'forced'> {
+  return {
+    hitN: h?.n, hitK: h?.k, hitA: h?.a,
+    forced: fc.rMovePath?.current[key]?.speed === FORCED_PATH_SPEED,
+  };
+}
+
+/**
+ * Gestos demanats des de fora del fotograma (la cinemàtica de boss fa `emote_taunt`): es
+ * guarden aquí i el pròxim `finish3D` els passa a l'escena. Sense escena 3D es perden (2D).
+ */
+let pendingCues: { key: string; slot: Slot }[] = [];
+export function cue3D(key: string | number, slot: Slot): void {
+  const k = String(key);
+  if (!k.startsWith('pl_') && !k.startsWith('lib_')) return;
+  pendingCues.push({ key: k, slot });
+  if (pendingCues.length > 16) pendingCues = pendingCues.slice(-16);
+  wake();
+}
+
 /** Tokens de l'estat 2D (mateixa posició visual, opacitat i visibilitat que el pintat 2D). */
 export function tokensFrom(fc: FrameContext): TokenInput[] {
   const cat = catalogNow();
@@ -183,6 +207,7 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
       hp: en.hpMax > 0 ? en.hp : null, hpMax: en.hpMax > 0 ? en.hpMax : null,
       defeated: !!def[key], conditions: cs, alpha: jp ? alpha * jp.alpha : alpha, snap: !!jp,
       selected: sel === key || multi.has(key), activeTurn: isTurnToken(turn, key),
+      ...hitOf(fc, key, en.hpHit),
     });
   }
   for (const pl of fc.rPlayers.current) {
@@ -206,6 +231,7 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
       hp: pl.hpMax > 0 ? pl.hp : null, hpMax: pl.hpMax > 0 ? pl.hpMax : null,
       defeated: !!def[key], conditions: cs, alpha: jp ? alpha * jp.alpha : alpha, snap: !!jp,
       selected: sel === key || multi.has(key), activeTurn: isTurnToken(turn, key),
+      ...hitOf(fc, key, pl.hpHit),
     });
   }
   return out;
@@ -230,13 +256,19 @@ export function finish3D(s: Scene3D, screen: CanvasRenderingContext2D, fc: Frame
   map3d?: string | null;
   /** Tall de sostre (m) de l'escenari; null = sense tall. */
   cut?: number | null;
+  /** Token que parla ara (diàleg). */
+  talkKey?: string | null;
 }): void {
   const tokens = tokensFrom(fc);
+  const spells = fc.rActiveSpells.current.filter(sp => sp.points.length > 0)
+    .map(sp => ({ id: sp.id, x: sp.points[0].x, y: sp.points[0].y, long: isLongSpell(sp.type, sp.aoeFt) }));
+  const cues = pendingCues; pendingCues = [];
   s.render({
     W: o.W, H: o.H, rect: { cx: 0, cy: 0, w: 1, h: 1 }, cam: view3d.cam, mw: o.mw, mh: o.mh,
     gridSize: o.gridSize, media: o.media, tokens,
     combat: !!fc.rTurn?.current?.active, activeKey: activeKeyOf(fc), isDM: fc.isDM, map3d: o.map3d ?? null,
     cut: o.cut ?? null, lights: fc.rLights?.current ?? [],
+    spells, talkKey: o.talkKey ?? null, cues,
   });
   const tags = fc.nameTags;
   if (!tags?.length) return;

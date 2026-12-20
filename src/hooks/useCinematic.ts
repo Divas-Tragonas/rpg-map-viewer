@@ -1,4 +1,5 @@
 'use client';
+import { cue3D } from '@/lib/three/bridge';
 import { useCallback } from 'react';
 import { playBossIntro, playPixelIntro, isPixelIntro, bossCamRect, encodePortrait, seedFor, MAX_FOES, type BossIntroStyle, type PixelFoe } from '@/lib/cinematic';
 import { clampCamToMap, mediaSize, viewRect } from '@/lib/camera';
@@ -88,6 +89,8 @@ export function useCinematic(R: DMRefs) {
   const _play = useCallback((bossName: string, tokenId: number | string, portrait: BossIntroRequest['portrait'], cam: CamRect | null,
     pixel: { style: BossIntroStyle; sprite: string | null; party: { name: string; sprite?: string }[]; extras: PixelFoe[]; message: string | null } | null) => {
     const stage = stageRef.current; if (!stage) return;
+    // Mode 3D: el boss provoca (emote_taunt) mentre la càmera s'hi acosta.
+    cue3D(tokenId, 'emote_taunt');
     cinematicActiveRef.current = true;
     const cc = cinematicCamRef.current;
     if (cam) {

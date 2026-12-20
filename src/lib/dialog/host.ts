@@ -30,6 +30,18 @@ export class DialogHost {
   ) {}
 
   get cam(): CamRect | null { return this.camNow; }
+  private appliedAt = 0;
+
+  /**
+   * Token que parla ara mateix (mode 3D: anima `talk`): el de la línia mentre s'escriu el text
+   * (o fins que el DM la completa). Null amb veu sense token o quan ja ha acabat.
+   */
+  speaker(now: number): string | null {
+    const d = this.d;
+    if (!d || d.voice || !d.tokenId || d.done) return null;
+    const typing = (d.text.length / Math.max(1, d.cps)) * 1000;
+    return now - this.appliedAt < typing ? d.tokenId : null;
+  }
   get active(): boolean { return !!this.d; }
 
   private look(): DialogLook {
@@ -61,6 +73,7 @@ export class DialogHost {
       this.view = playDialog({ stage, id: d.id, kind: d.kind });
     }
     this.d = d;
+    this.appliedAt = performance.now() - (d.age ?? 0);
     const look = this.look();
     this.lookKey = JSON.stringify([look.pixel, look.portrait?.defeated, look.portrait?.sprite, !!look.portrait]);
     this.view.update(d, look);
