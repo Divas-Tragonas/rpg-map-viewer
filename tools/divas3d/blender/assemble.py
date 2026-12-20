@@ -317,6 +317,7 @@ for o in kept:
     report.append((o.name, mats_cache[key].name, len(o.data.uv_layers)))
 
 dec = cfg.get('decimate', 1.0)
+subdivided = []
 if dec < 1.0:
     for o in [x for x in bpy.data.objects if x.type == 'MESH']:
         m = o.modifiers.new('Decimate', 'DECIMATE'); m.ratio = dec
@@ -326,6 +327,36 @@ if dec < 1.0:
             bpy.ops.object.modifier_move_up(modifier='Decimate')
         bpy.ops.object.modifier_apply(modifier='Decimate')
 
+# Alta qualitat: el joc tessel·la les cares en temps real; aquí fem una subdivisió
+# Catmull-Clark (nivell 1) al cap i a les orelles perquè el perfil no es vegi poligonal.
+if dec >= 1.0 and not os.environ.get('DIVAS_NO_SUBDIV'):
+    for o in [x for x in bpy.data.objects if x.type == 'MESH']:
+        n = o.name
+        if '_NKD_Head_' in n and not any(k in n for k in ('Eyes', 'Mouth', 'Tear', 'Lashes')):
+            if o.data.shape_keys:
+                continue
+            # el joc parteix els vèrtexs a les costures d'UV: soldar-los o la subdivisió hi obre esquerdes
+            import bmesh
+            bm = bmesh.new(); bm.from_mesh(o.data)
+            bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+            bm.to_mesh(o.data); bm.free()
+            if hasattr(o.data, 'free_normals_split'):
+                pass
+            try:
+                bpy.context.view_layer.objects.active = o
+                bpy.ops.mesh.customdata_custom_splitnormals_clear()
+            except Exception:
+                pass
+            for poly in o.data.polygons:
+                poly.use_smooth = True
+            m = o.modifiers.new('Subdiv', 'SUBSURF'); m.levels = 1; m.render_levels = 1
+            m.boundary_smooth = 'PRESERVE_CORNERS'; m.uv_smooth = 'PRESERVE_BOUNDARIES'
+            bpy.context.view_layer.objects.active = o
+            while o.modifiers.find('Subdiv') > 0:
+                bpy.ops.object.modifier_move_up(modifier='Subdiv')
+            bpy.ops.object.modifier_apply(modifier='Subdiv')
+            subdivided.append(n)
+
 os.makedirs(os.path.dirname(cfg['out']), exist_ok=True)
 if cfg.get('blend'):
     bpy.ops.wm.save_as_mainfile(filepath=cfg['blend'])
@@ -334,4 +365,4 @@ bpy.ops.export_scene.gltf(filepath=cfg['out'], export_format='GLB', export_anima
                           export_image_format='AUTO')
 print('ASSEMBLE_JSON ' + json.dumps({'meshes': report, 'bones': len(bone_names),
                                      'missing_bones': sorted(missing_bones), 'added_bones': len(added_bones),
-                                     'retargeted': retargeted}))
+                                     'retargeted': retargeted, 'subdivided': subdivided}))
