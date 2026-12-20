@@ -50,8 +50,9 @@ export function modelScaleFor(R: number, gridSize: number, mida: string | undefi
  * a dalt de la pantalla, com en 2D.
  */
 export interface Cam3D { yaw: number; pitch: number }
-export const PITCH_MIN = (35 * Math.PI) / 180;
-export const PITCH_MAX = (70 * Math.PI) / 180;
+// Orbitar a l'estil Maya (v6.40): de 20° (gairebé de costat) fins a gairebé vertical.
+export const PITCH_MIN = (20 * Math.PI) / 180;
+export const PITCH_MAX = Math.PI / 2 - 0.01;
 export const DEFAULT_CAM3D: Cam3D = { yaw: 0, pitch: (55 * Math.PI) / 180 };
 
 export function clampPitch(p: number): number {
@@ -101,4 +102,45 @@ export function panDelta3D(dx: number, dy: number, cam: Cam3D): { x: number; y: 
 export function screenScaleAt(f: MapFrame, distanceM: number, viewH: number, vfovDeg = 40): number {
   const visibleM = 2 * distanceM * Math.tan(((vfovDeg * Math.PI) / 180) / 2);
   return viewH / (visibleM * f.pxPerMetre);
+}
+
+// ── Navegació estil Maya (v6.40): dolly i enquadrar sobre la vista 2D (zoom + pan) ─────────────
+
+/** Vista 2D compartida: el 3D en treu la càmera (`cameraFromRect`). */
+export interface View2D { zoom: number; pan: { x: number; y: number } }
+export interface ViewBox { W: number; H: number; mw: number; mh: number }
+export const ZOOM_MIN = 0.2;
+export const ZOOM_MAX = 10;
+
+const baseScale = (b: ViewBox) => Math.min(b.W / b.mw, b.H / b.mh);
+
+/**
+ * Dolly: multiplica el zoom per `k` mantenint fix el punt de pantalla `anchor` (px dins del
+ * canvas). Maya fa el dolly cap al centre d'interès: s'hi passa el centre del canvas.
+ */
+export function dollyView(v: View2D, k: number, anchor: { x: number; y: number }, b: ViewBox): View2D {
+  const base = baseScale(b);
+  const zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, v.zoom * k));
+  const sc0 = base * v.zoom, sc1 = base * zoom;
+  const ux = (anchor.x - ((b.W - b.mw * sc0) / 2 + v.pan.x)) / sc0;
+  const uy = (anchor.y - ((b.H - b.mh * sc0) / 2 + v.pan.y)) / sc0;
+  return { zoom, pan: { x: anchor.x - ux * sc1 - (b.W - b.mw * sc1) / 2, y: anchor.y - uy * sc1 - (b.H - b.mh * sc1) / 2 } };
+}
+
+/** Factor de zoom d'un arrossegament Alt + botó dret: a la dreta o avall apropa (com Maya). */
+export function dollyFactor(dx: number, dy: number): number {
+  return Math.exp((dx + dy) * 0.005);
+}
+
+/**
+ * Enquadrar (F de Maya): vista que centra la caixa de mapa i la fa cabre amb `margin` px de mapa
+ * a cada costat.
+ */
+export function frameView(box: { x0: number; y0: number; x1: number; y1: number }, margin: number, b: ViewBox): View2D {
+  const w = Math.max(1, box.x1 - box.x0 + margin * 2), h = Math.max(1, box.y1 - box.y0 + margin * 2);
+  const base = baseScale(b);
+  const zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.min(b.W / w, b.H / h) / base));
+  const sc = base * zoom;
+  const cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2;
+  return { zoom, pan: { x: (b.mw / 2 - cx) * sc, y: (b.mh / 2 - cy) * sc } };
 }

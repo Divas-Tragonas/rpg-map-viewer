@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.40 — App 3D: controls de càmera com Autodesk Maya
+- Alt + botó esquerre orbita, Alt + botó del mig desplaça, Alt + botó dret fa dolly
+- F enquadra la selecció (sense selecció, tots els tokens), amb una transició curta
+- La inclinació arriba de 20° fins a la vista cenital (abans 35°–70°)
+- Alt sol ja no activa el menú del navegador en 3D
+
 ### v6.39 — App 3D: arrossegar i cops seguits sense salts
 - Arrossegar un token en 3D segueix el terra sota el cursor: el model ja no va a salts (esprint i parada a cada salt) ni salta en començar
 - Treure vida clic a clic ja no encadena un atac i un cop per clic: els cops seguits es fusionen en un, i la mort arriba al primer impacte

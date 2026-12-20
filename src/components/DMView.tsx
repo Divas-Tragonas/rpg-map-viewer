@@ -29,6 +29,7 @@ import { useForcedMove } from '@/hooks/useForcedMove';
 import { useRafLoop } from '@/hooks/useRafLoop';
 import { useMouseHandlers } from '@/hooks/useMouseHandlers';
 import { useWheelZoom } from '@/hooks/useWheelZoom';
+import { useMayaNav3D } from '@/hooks/useMayaNav3D';
 import { useKeyboardHandlers } from '@/hooks/useKeyboardHandlers';
 import { createSyncSocket } from '@/lib/ws';
 import { TILE, usedBounds } from '@/lib/tilemap/model';
@@ -851,6 +852,8 @@ export function DMView() {
 
   // ── Wheel zoom ────────────────────────────────────────────────────────────
   useWheelZoom(R, setZoom, setDmPrivateActive, _broadcastState);
+  // App 3D: càmera amb els controls d'Autodesk Maya (Alt + botons, F per enquadrar).
+  useMayaNav3D(R, setZoom, setDmPrivateActive, () => _broadcastState({}));
 
   // ── Mouse handlers ────────────────────────────────────────────────────────
   // ── Durades en combat (Dormir, Riure horrible, Escut, Beneir…) ────────────────────────────

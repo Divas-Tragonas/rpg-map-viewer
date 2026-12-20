@@ -100,7 +100,7 @@ interface MouseHandlerSetters {
 
 type BroadcastFn = (extra?: Record<string, unknown>) => void;
 
-function getTokenPos(R: DMRefs, id: number | string): { x: number; y: number } | null {
+export function getTokenPos(R: DMRefs, id: number | string): { x: number; y: number } | null {
   const p = R.rPos.current[id];
   if (p) return p;
   if (typeof id === 'string' && id.startsWith('pl_')) {
