@@ -139,22 +139,42 @@ for (x, y) in floor:
 bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
 obj_from_bm('Terra', bm, M_FLOOR)
 
-# Parets (una caixa per casella; les cares de dins entre caixes es treuen en soldar)
+# Parets: una tapa per casella i només les cares laterals que donen fora de la paret (sense cares
+# interiors entre caselles: amb el sostre tallat es veuria l'interior). Les llindes de les portes i
+# de l'arc són caselles de paret de 2,4 a 3 m.
 bm = bmesh.new()
-for (x, y) in walls:
-    x0, y0, x1, y1 = cell_box(x, y)
-    add_box(bm, x0, y0, 0, x1, y1, H)
-# Llindes sobre les portes i l'arc
-for (cx, cy) in [d for d, _ in DOORS] + [ARCH]:
-    x0, y0, x1, y1 = cell_box(cx, cy)
-    add_box(bm, x0, y0, 2.4, x1, y1, H)
+LINTEL = {d for d, _ in DOORS} | {ARCH}
+
+
+def quad(pts):
+    bm.faces.new([bm.verts.new(p) for p in pts])
+
+
+def span(c):
+    """Alçades (de, a) del bloc d'una casella, o None si no n'hi ha."""
+    if c in walls:
+        return (0.0, H)
+    if c in LINTEL:
+        return (2.4, H)
+    return None
+
+
+for c in walls | LINTEL:
+    z0, z1 = span(c)
+    x0, y0, x1, y1 = cell_box(*c)
+    quad([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)])
+    if z0 > 0:
+        quad([(x0, y0, z0), (x0, y1, z0), (x1, y1, z0), (x1, y0, z0)])
+    # Costats: (veí, vèrtexs a, b del costat en sentit antihorari vist de fora)
+    for (dx, dy), (a2, b2) in (((1, 0), ((x1, y1), (x1, y0))), ((-1, 0), ((x0, y0), (x0, y1))),
+                                ((0, -1), ((x0, y1), (x1, y1))), ((0, 1), ((x1, y0), (x0, y0)))):
+        nb = span((c[0] + dx, c[1] + dy))
+        # La part del costat que el veí no tapa.
+        parts = [(z0, z1)] if nb is None else [(lo, hi) for lo, hi in ((z0, min(z1, nb[0])), (max(z0, nb[1]), z1)) if hi - lo > 1e-6]
+        for lo, hi in parts:
+            quad([(a2[0], a2[1], lo), (b2[0], b2[1], lo), (b2[0], b2[1], hi), (a2[0], a2[1], hi)])
 bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
-# Cares interiors: una cara compartida per dues caixes queda duplicada → fora les dues.
-seen = {}
-for f in bm.faces:
-    k = tuple(sorted((round(v.co.x, 3), round(v.co.y, 3), round(v.co.z, 3)) for v in f.verts))
-    seen.setdefault(k, []).append(f)
-bmesh.ops.delete(bm, geom=[f for fs in seen.values() if len(fs) > 1 for f in fs], context='FACES_ONLY')
+bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 obj_from_bm('Parets', bm, M_WALL)
 
 # Portes (tancades: un tauló de fusta al mig de la casella)

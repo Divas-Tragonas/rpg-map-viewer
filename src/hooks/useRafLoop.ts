@@ -4,7 +4,7 @@ import { renderPaintedZones, renderShapePreview } from '@/lib/render/zones';
 import { advanceStrokeAnim } from '@/lib/render/drawing';
 import { renderSpells, spellShake } from '@/lib/render/spells';
 import { renderTokenScene, renderTokens, renderNameTags } from '@/lib/render/tokens';
-import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, view3d, effectiveCam } from '@/lib/three/bridge';
+import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, view3d, effectiveCam, cutOf } from '@/lib/three/bridge';
 import { advanceTokenSpread } from '@/lib/render/token-geom';
 import { renderGrid, renderDifficult, renderGridCalib, renderMeasureRuler } from '@/lib/render/grid';
 import { renderRooms, renderWalls, renderWallDraft, renderDoorDraft, renderLightSources } from '@/lib/render/darkrooms';
@@ -487,7 +487,7 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
       }
 
       // Mode 3D: escena i noms (a la pantalla, damunt dels models).
-      if (s3) finish3D(s3, screenCtx, fc, { W, H, mw, mh, gridSize: R.rGridSize.current, media: media as HTMLImageElement | HTMLVideoElement | null, renderNames: renderNameTags, map3d: R.rScene3d.current?.mapId ?? null });
+      if (s3) finish3D(s3, screenCtx, fc, { W, H, mw, mh, gridSize: R.rGridSize.current, media: media as HTMLImageElement | HTMLVideoElement | null, renderNames: renderNameTags, map3d: R.rScene3d.current?.mapId ?? null, cut: cutOf(R.rScene3d.current) });
 
       // Cinematic tick
       R.cinematicRef.current?.tick(performance.now());

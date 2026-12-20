@@ -45,6 +45,8 @@ interface KBOpts {
   onQuickNote?: () => void;
   /** Tecla R amb l'eina Caselles: gira el pinzell (decorat, objecte) o l'objecte triat amb «Moure». */
   onTileRotate?: () => void;
+  /** L'escenari 3D ha canviat (tall de sostre): cal enviar-lo als jugadors. */
+  onScene3dChange?: () => void;
   /** Tecla B: treu de les pantalles de jugador el que s'hi mostri (Escena, Diàleg, Fitxa) i tornen al mapa. */
   onBackToMap?: () => void;
 }
@@ -53,7 +55,7 @@ interface KBOpts {
 const TAP_MS = 450;
 
 export function useKeyboardHandlers(R: DMRefs, opts: KBOpts) {
-  const { setDrawTool, undo, redo, skipBossIntro, toggleCtrlPan, toggleShiftPan, toggleAreaSelect, onDeleteSelection, onDeleteToken, removeLastWall, finishWallChain, advanceTurn, toggleShortcuts, setSpaceHeld, onQuickNote, onTileRotate, onBackToMap } = opts;
+  const { setDrawTool, undo, redo, skipBossIntro, toggleCtrlPan, toggleShiftPan, toggleAreaSelect, onDeleteSelection, onDeleteToken, removeLastWall, finishWallChain, advanceTurn, toggleShortcuts, setSpaceHeld, onQuickNote, onTileRotate, onBackToMap, onScene3dChange } = opts;
 
   // CTRL i MAJ commuten els modes de vista (CTRL: vista compartida; MAJ: vista privada del DM)
   // només amb un TOC NET: prémer i deixar anar la tecla sola, sense cap altra tecla ni clic
@@ -216,6 +218,15 @@ export function useKeyboardHandlers(R: DMRefs, opts: KBOpts) {
         const k = e.key.toLowerCase();
         if (k === 'q' || k === 'e') { e.preventDefault(); setCam3D({ yaw: view3d.cam.yaw + (k === 'q' ? -1 : 1) * Math.PI / 12 }); return; }
         if (k === 't') { e.preventDefault(); view3d.topDown = !view3d.topDown; wake(); return; }
+        // H: tall de sostre de l'escenari (viatja als jugadors dins de `scene3d`).
+        if (k === 'h' && R.rScene3d.current) {
+          e.preventDefault();
+          const sc = R.rScene3d.current;
+          R.rScene3d.current = { ...sc, sostre: sc.sostre === false };
+          onScene3dChange?.();
+          wake();
+          return;
+        }
       }
       if (e.key === '1') setDrawTool(t => t === 'pen' ? 'none' : 'pen');
       else if (e.key === '2') setDrawTool(t => t === 'eraser' ? 'none' : 'eraser');

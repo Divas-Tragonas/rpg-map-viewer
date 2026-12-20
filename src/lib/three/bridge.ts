@@ -116,6 +116,8 @@ export function hide3D(stage: HTMLElement | null): void {
 /** Escena que ha pintat l'últim fotograma (per a l'entrada); null si la pantalla és en 2D. */
 export function drawing3D(): Scene3D | null { return drawing; }
 
+export { cutOf } from './scene3dState';
+
 /** Hi ha alguna cosa animant-se en 3D (per a `wake.ts`: ritme ple). */
 export function busy3D(): boolean { return !!drawing && drawing.busy(); }
 
@@ -226,12 +228,15 @@ export function finish3D(s: Scene3D, screen: CanvasRenderingContext2D, fc: Frame
   renderNames: (ctx: CanvasRenderingContext2D, fc: FrameContext) => void;
   /** Escenari 3D obert (id del catàleg; `scene3d` del STATE). */
   map3d?: string | null;
+  /** Tall de sostre (m) de l'escenari; null = sense tall. */
+  cut?: number | null;
 }): void {
   const tokens = tokensFrom(fc);
   s.render({
     W: o.W, H: o.H, rect: { cx: 0, cy: 0, w: 1, h: 1 }, cam: view3d.cam, mw: o.mw, mh: o.mh,
     gridSize: o.gridSize, media: o.media, tokens,
     combat: !!fc.rTurn?.current?.active, activeKey: activeKeyOf(fc), isDM: fc.isDM, map3d: o.map3d ?? null,
+    cut: o.cut ?? null, lights: fc.rLights?.current ?? [],
   });
   const tags = fc.nameTags;
   if (!tags?.length) return;

@@ -1344,7 +1344,7 @@ export function DMView() {
     onDeleteSelection, onDeleteToken,
     removeLastWall,
     finishWallChain,
-    advanceTurn: advanceTurnIfPlaying, toggleShortcuts, setSpaceHeld, onTileRotate: rotateTile,
+    advanceTurn: advanceTurnIfPlaying, toggleShortcuts, setSpaceHeld, onTileRotate: rotateTile, onScene3dChange: () => _broadcastState({}),
     onBackToMap: () => backToMapRef.current(),
   });
 

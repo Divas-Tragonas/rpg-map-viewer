@@ -12,6 +12,12 @@
  * del pla del fons (la imatge cenital és el mateix escenari vist des de dalt, i el 2D la fa servir
  * de fons), les torxes de l'escenari són llums, i els tokens s'alcen a l'alçada del terra segons el
  * mapa d'alçades (`heightmap.ts`).
+ *
+ * Amb escenari, la capa 2D no va en un pla: s'injecta als materials de l'escenari (`mapShader`).
+ * Les cares que miren amunt (terres, la tarima) la reben sencera, projectada des de dalt; la resta
+ * (parets, columnes) només en prenen la **foscor**, mirant la capa un pam davant de la cara: així la
+ * paret d'una sala no revelada és tan negra com el seu terra (la mateixa lògica de visibilitat que el
+ * 2D, sense cap màscara nova). El tall de sostre és un pla de retall a `alçada + tallSostre`.
  */
 import * as THREE from 'three';
 import { wake } from '@/lib/render/wake';
@@ -58,6 +64,10 @@ export interface FrameInput {
   isDM: boolean;
   /** Escenari 3D del catàleg (null = el pla amb la imatge del mapa). */
   map3d?: string | null;
+  /** Tall de sostre (m sobre el terra); null/undefined = sense tall. */
+  cut?: number | null;
+  /** Fonts de llum de l'app (Preparar): centre en px de mapa i radi en peus. */
+  lights?: readonly { x: number; y: number; radiusFt: number }[];
 }
 
 /** Com a màxim tantes llums de l'escenari a la vegada (les més properes al centre de la vista). */
@@ -113,6 +123,12 @@ export class Scene3D {
   private mapFailed: string | null = null;
   private hm: HeightMap | null = null;
   private mapLights: { light: THREE.PointLight; x: number; z: number }[] = [];
+  private lightSig = '';
+  /** Uniforms compartits pels materials de l'escenari (capa 2D i mida del mapa en metres). */
+  private mapU = { uOv: { value: null as THREE.Texture | null }, uOvSize: { value: new THREE.Vector2(1, 1) } };
+  /** Tall de sostre: es retalla el que queda per sobre (constant enorme = sense tall). */
+  private cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
+  private mapLlums: NonNullable<CatalogMap['llums']> = [];
   private target = new THREE.Vector3();
   quality: Quality = 'hi';
   k = 1;
@@ -131,6 +147,7 @@ export class Scene3D {
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = knobs.shadow;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.localClippingEnabled = true;
     this.scene.background = new THREE.Color(0x05070a);
 
     this.scene.add(new THREE.HemisphereLight(0xe8eeff, 0x40382c, 1.25));
@@ -369,23 +386,28 @@ export class Scene3D {
     const glb = (this.quality === 'lo' ? m.lo ?? m.hi : m.hi ?? m.lo)!;
     Promise.all([loadGLB(glb), m.alcades ? loadHeightmap(m) : Promise.resolve(null)]).then(([g, hm]) => {
       if (this.mapLoading !== want) return;
-      const root = g.scene;
+      // Una còpia per escena (el GLB és a la memòria cau de `loadGLB`; els materials es modifiquen).
+      const root = g.scene.clone(true);
+      const done = new Map<THREE.Material, THREE.Material>();
       root.traverse(o => {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh) return;
         mesh.castShadow = this.quality === 'hi';
         mesh.receiveShadow = true;
+        const patch = (mat: THREE.Material) => {
+          let c = done.get(mat);
+          if (!c) { c = mapMaterial(mat, this.mapU, this.cutPlane); done.set(mat, c); }
+          return c;
+        };
+        mesh.material = Array.isArray(mesh.material) ? mesh.material.map(patch) : patch(mesh.material);
       });
       this.scene.add(root);
       this.mapRoot = root; this.mapId = want; this.mapLoading = null; this.hm = hm;
-      for (const l of (m.llums ?? []).slice(0, 32)) {
-        const light = new THREE.PointLight(new THREE.Color(l.color), 0, l.abast, 1.6);
-        light.position.set(l.x, l.y, l.z);
-        this.scene.add(light);
-        this.mapLights.push({ light, x: l.x, z: l.z });
-      }
-      // El GLB fa de terra: fora el pla amb la imatge i el de les ombres (rep ombres ell mateix).
-      this.bgMesh.visible = false; this.shadowMesh.visible = false;
+      this.mapLlums = m.llums ?? [];
+      this.lightSig = '';
+      // El GLB fa de terra: fora el pla amb la imatge, el de les ombres (rep ombres ell mateix) i el
+      // de la capa 2D (va dins dels materials).
+      this.bgMesh.visible = false; this.shadowMesh.visible = false; this.ovMesh.visible = false;
       wake();
     }).catch(err => {
       console.error('[3D] escenari', want, err);
@@ -398,10 +420,34 @@ export class Scene3D {
     for (const l of this.mapLights) { l.light.removeFromParent(); l.light.dispose(); }
     this.mapLights = [];
     this.mapRoot = null; this.mapId = null; this.mapLoading = null; this.hm = null;
-    this.bgMesh.visible = true; this.shadowMesh.visible = true;
+    this.mapLlums = []; this.lightSig = '';
+    this.bgMesh.visible = true; this.shadowMesh.visible = true; this.ovMesh.visible = true;
   }
 
-  /** Les llums de l'escenari més properes al centre de la vista s'encenen; la resta, apagades. */
+  /**
+   * Fonts de llum de l'app (les de Preparar; les torxes d'un escenari hi entren en importar-lo) →
+   * `PointLight`. Si n'hi ha una de l'escenari a menys d'1 m, se'n pren el color i l'alçada.
+   */
+  private syncAppLights(list: FrameInput['lights']): void {
+    const ls = this.mapRoot ? list ?? [] : [];
+    const ppm = this.frame.pxPerMetre;
+    const sig = ls.map(l => `${Math.round(l.x)},${Math.round(l.y)},${l.radiusFt}`).join(';') + '@' + ppm;
+    if (sig === this.lightSig) return;
+    this.lightSig = sig;
+    for (const l of this.mapLights) { l.light.removeFromParent(); l.light.dispose(); }
+    this.mapLights = [];
+    for (const l of ls.slice(0, 48)) {
+      const w = mapToWorld(this.frame, l);
+      const near = this.mapLlums.find(m => Math.hypot(m.x - w.x, m.z - w.z) < 1);
+      const abast = Math.max(2, (l.radiusFt / 5) * 1.5);
+      const light = new THREE.PointLight(new THREE.Color(near?.color ?? '#ff9e4d'), 0, abast * 1.15, 1.6);
+      light.position.set(w.x, near?.y ?? this.groundY(w.x, w.z) + 1.9, w.z);
+      this.scene.add(light);
+      this.mapLights.push({ light, x: w.x, z: w.z });
+    }
+  }
+
+  /** Les llums més properes al centre de la vista s'encenen; la resta, apagades. */
   private syncMapLights(): void {
     if (!this.mapLights.length) return;
     const max = this.quality === 'hi' ? MAX_MAP_LIGHTS : 2;
@@ -495,7 +541,12 @@ export class Scene3D {
     this.syncGround(f.mw, f.mh, f.media);
     const cat0 = catalogNow();
     this.syncMap(f.map3d, cat0);
+    this.syncAppLights(f.lights);
     this.syncMapLights();
+    // Capa 2D dins dels materials de l'escenari, i tall de sostre.
+    this.mapU.uOv.value = this.ovTex;
+    this.mapU.uOvSize.value.set(Math.max(1, f.mw) / ppm0(this.frame), Math.max(1, f.mh) / ppm0(this.frame));
+    this.cutPlane.constant = f.cut != null && f.cut > 0 ? f.cut : 1e6;
     if (knobs.overlay || !this.ovTex.image || !this.ovTex.version) this.ovTex.needsUpdate = true;
     const cat = catalogNow();
     const ppm = this.frame.pxPerMetre;
@@ -595,6 +646,60 @@ export class Scene3D {
     this.renderer.dispose();
     this.canvas.remove();
   }
+}
+
+const ppm0 = (f: MapFrame) => f.pxPerMetre > 0 ? f.pxPerMetre : 1;
+
+/**
+ * Material de l'escenari amb la capa 2D. Terres (normal amunt): la capa es barreja amb el color,
+ * projectada des de dalt (uv = x, z del món / mida del mapa). Parets i objectes: només la foscor
+ * (capa gairebé opaca i fosca) mirada 35 cm davant de la cara, que apaga el color i l'emissió.
+ */
+function mapMaterial(src: THREE.Material, u: Record<string, THREE.IUniform>, cut: THREE.Plane): THREE.Material {
+  const m = src.clone();
+  m.clippingPlanes = [cut];
+  // Amb el sostre tallat es veu l'interior de les parets: les cares del darrere es pinten com una
+  // tapa negra (vegeu `gl_FrontFacing` més avall), com el tall de BG3.
+  m.side = THREE.DoubleSide;
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos3;\nvarying vec3 vWNrm3;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWPos3 = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNrm3 = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vWPos3;
+varying vec3 vWNrm3;
+uniform sampler2D uOv;
+uniform vec2 uOvSize;
+float ovDark3 = 0.0;
+vec4 ovAt3(vec2 xz) {
+  vec2 uv = xz / uOvSize;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec4(0.0);
+  vec4 c = texture2D(uOv, vec2(uv.x, 1.0 - uv.y));
+  return vec4(pow(c.rgb, vec3(2.2)), c.a);
+}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+{
+  vec3 n3 = normalize(vWNrm3);
+  if (n3.y > 0.5) {
+    vec4 ov = ovAt3(vWPos3.xz);
+    diffuseColor.rgb = mix(diffuseColor.rgb, ov.rgb, ov.a);
+    float lum = dot(ov.rgb, vec3(0.2126, 0.7152, 0.0722));
+    ovDark3 = smoothstep(0.6, 0.95, ov.a) * (1.0 - smoothstep(0.03, 0.2, lum));
+  } else {
+    vec2 h = length(n3.xz) > 0.01 ? normalize(n3.xz) : vec2(0.0);
+    vec4 ov = ovAt3(vWPos3.xz + h * 0.35);
+    float lum = dot(ov.rgb, vec3(0.2126, 0.7152, 0.0722));
+    ovDark3 = smoothstep(0.6, 0.95, ov.a) * (1.0 - smoothstep(0.03, 0.2, lum));
+    diffuseColor.rgb *= 1.0 - ovDark3;
+  }
+}`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1.0 - ovDark3;')
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n// La foscor apaga també els reflexos (un terra negre amb rugositat encara brillava).\ngl_FragColor.rgb *= 1.0 - ovDark3;\nif (!gl_FrontFacing) gl_FragColor = vec4(vec3(0.035, 0.032, 0.03) * (1.0 - ovDark3), 1.0);');
+  };
+  m.customProgramCacheKey = () => 'divas-map3d';
+  return m;
 }
 
 /** Mapa d'alçades d'un escenari: el PNG (RGBA, 16 bits en R i G) llegit per un canvas. */

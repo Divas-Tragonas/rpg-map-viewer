@@ -74,7 +74,13 @@ export interface SheetShow {
 /** Estil de l'app: el clàssic de sempre o el Píxel (sprites, mapes de caselles). */
 export type AppStyle = 'classic' | 'pixel' | '3d';
 /** Escenari 3D obert (un mapa del catàleg: «Obrir escenari 3D»). null = el pla amb la imatge del mapa. */
-export interface Scene3DState { mapId: string; tallSostre?: number }
+export interface Scene3DState {
+  mapId: string;
+  /** Alçada del tall de sostre (m sobre el terra); per defecte, la de l'escenari o 2,6 m. */
+  tallSostre?: number;
+  /** false = el DM ha tret el tall (tecla H). Absent = tallat. */
+  sostre?: boolean;
+}
 
 
 export interface Point {

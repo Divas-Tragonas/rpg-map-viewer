@@ -47,6 +47,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ['Q · E', 'Girar la càmera 15° (els jugadors la segueixen)'],
       ['Botó central + arrossegar', 'Girar i inclinar la càmera (35°–70°)'],
       ['T', 'Vista cenital (i tornar a la inclinada)'],
+      ['H', 'Escenari 3D: tallar el sostre (i tornar-lo a posar)'],
       ['Espai + arrossegar', 'Moure el mapa (segons cap on mira la càmera)'],
     ],
   },

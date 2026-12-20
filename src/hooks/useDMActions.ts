@@ -299,6 +299,8 @@ export function useDMActions(R: DMRefs, S: Setters) {
       rooms: rRooms.current, walls: rWalls.current, doors: rDoors.current, lights: rLights.current, difficult: R.rDifficult.current,
       activeSpells: rActiveSpells.current, tileLive: R.rTileLive.current,
       sheet: R.rSheetShow.current,
+      // Escenari 3D (id i tall de sostre): pesant, només quan canvia l'objecte.
+      scene3d: R.rScene3d.current,
     };
     for (const k of Object.keys(heavy)) {
       if (lastSentHeavyRef.current[k] !== heavy[k]) { msg[k] = heavy[k]; lastSentHeavyRef.current[k] = heavy[k]; }
@@ -1203,7 +1205,7 @@ export function useDMActions(R: DMRefs, S: Setters) {
       R.rTileRestore.current({ rebake: false });
       // Escenari 3D (partides antigues: no en porten → cap).
       R.rScene3d.current = state.scene3d && typeof state.scene3d.mapId === 'string'
-        ? { mapId: state.scene3d.mapId, ...(typeof state.scene3d.tallSostre === 'number' ? { tallSostre: state.scene3d.tallSostre } : {}) }
+        ? { mapId: state.scene3d.mapId, ...(typeof state.scene3d.tallSostre === 'number' ? { tallSostre: state.scene3d.tallSostre } : {}), ...(state.scene3d.sostre === false ? { sostre: false } : {}) }
         : null;
       if ((state.strokeHistory && state.strokeHistory.length > 0) || strokeBaseRef.current) {
         const oc = drawCanvasRef.current;

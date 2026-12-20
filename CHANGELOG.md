@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.36 — App 3D: capes, boira i tall de sostre als escenaris
+- Les zones, traços, regla, màgies i la foscor es pinten damunt del terra de l'escenari 3D (també sobre la tarima i els graons)
+- Boira correcta per als jugadors: les parets, columnes i torxes d'una sala fosca queden negres, igual que el seu terra
+- Tall de sostre a 2,6 m (o el de l'escenari); tecla H per treure'l i tornar-lo a posar, també a les pantalles de jugador
+- Les llums de Preparar il·luminen l'escenari en 3D (les 8 més properes)
+
 ### v6.35 — App 3D: escenaris 3D
 - Nou: menú Partida → «Obrir escenari 3D». La imatge cenital de l'escenari entra com a mapa 2D amb la graella calibrada i les parets, portes, llums i sales ja preparades; a Jugar es veu l'escenari 3D (parets, columnes, torxes enceses)
 - Els tokens s'alcen a l'alçada del terra (una tarima, un graó) i el clic troba el terra de l'escenari
