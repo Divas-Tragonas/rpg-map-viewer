@@ -39,7 +39,8 @@ FILE_COLS = [
     ('models', 'glb_hi', 'assets'), ('models', 'glb_lo', 'assets'), ('models', 'miniatura', 'assets'),
     ('models', 'verificat_visual', 'work'), ('materials', 'verificat_visual', 'work'),
     ('rigs', 'llibreria_anims_hi', 'assets'), ('rigs', 'llibreria_anims_lo', 'assets'),
-    ('maps', 'hi', 'assets'), ('maps', 'lo', 'assets'), ('maps', 'cenital', 'assets'), ('maps', 'alcades', 'assets'),
+    ('maps', 'glb_hi', 'assets'), ('maps', 'glb_lo', 'assets'), ('maps', 'imatge_cenital', 'assets'),
+    ('maps', 'mapa_alcades', 'assets'), ('maps', 'uvtt', 'assets'), ('maps', 'verificat_visual', 'work'),
     ('features', 'test_visual', 'work'),
 ]
 KEY = {'animations': lambda r: f"{r.get('rig')}/{r.get('slot')}", 'bestiary-map': lambda r: r.get('clau_app'),

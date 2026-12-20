@@ -224,12 +224,14 @@ export function finish3D(s: Scene3D, screen: CanvasRenderingContext2D, fc: Frame
   W: number; H: number; mw: number; mh: number; gridSize: number;
   media: HTMLImageElement | HTMLVideoElement | null;
   renderNames: (ctx: CanvasRenderingContext2D, fc: FrameContext) => void;
+  /** Escenari 3D obert (id del catàleg; `scene3d` del STATE). */
+  map3d?: string | null;
 }): void {
   const tokens = tokensFrom(fc);
   s.render({
     W: o.W, H: o.H, rect: { cx: 0, cy: 0, w: 1, h: 1 }, cam: view3d.cam, mw: o.mw, mh: o.mh,
     gridSize: o.gridSize, media: o.media, tokens,
-    combat: !!fc.rTurn?.current?.active, activeKey: activeKeyOf(fc), isDM: fc.isDM,
+    combat: !!fc.rTurn?.current?.active, activeKey: activeKeyOf(fc), isDM: fc.isDM, map3d: o.map3d ?? null,
   });
   const tags = fc.nameTags;
   if (!tags?.length) return;

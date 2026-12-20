@@ -4,7 +4,7 @@ import type {
   PosMap, Player, Spell, PaintedZone,
   ConditionsMap, DefeatedMap, TokenSizeMap, StrokeAnimState, StrokeData,
   Point, DrawTool, MapSize, BBox, LibEnemy, SpellPreview, AreaSpellPending,
-  Wall, Room, Door, TurnState, CamRect, AppStyle, DialogSync, SavedDialog, BoardView,
+  Wall, Room, Door, TurnState, CamRect, AppStyle, Scene3DState, DialogSync, SavedDialog, BoardView,
 } from '@/types';
 import type { PhysPending } from '@/lib/board';
 import type { TileMap } from '@/lib/tilemap/model';
@@ -211,6 +211,8 @@ export function useDMRefs() {
 
   // Estil Píxel i mapa de caselles (veure `lib/sprites` i `lib/tilemap`).
   const rAppStyle      = useRef<AppStyle>('pixel');
+  // Escenari 3D obert (catàleg): viatja al STATE com a camp pesat `scene3d`.
+  const rScene3d       = useRef<Scene3DState | null>(null);
   // Mode Fòsfor de les pantalles de jugador (TV de tub antiga): viatja dins de cada STATE.
   const rPhosphor      = useRef(false);
   const rTileMap       = useRef<TileMap | null>(null);
@@ -279,7 +281,7 @@ export function useDMRefs() {
     isSpellLineDrawingRef, spellLineStartRef, rSpellPreview, rAreaPlacementPending,
     cinematicActiveRef, cinematicRef, cinematicCamRef,
     rCtrlPanToggle, rCtrlPanSnapshot, rShiftPanToggle, rSpaceHeld,
-    rAppStyle, rPhosphor, rTileMap, rTileCanvas, rTileLive, rTileBrush, rTileDrag, rTileHover, rTileHoverPx, rTileSel, rTileFocus, rTileRestore, rTileRegen,
+    rAppStyle, rScene3d, rPhosphor, rTileMap, rTileCanvas, rTileLive, rTileBrush, rTileDrag, rTileHover, rTileHoverPx, rTileSel, rTileFocus, rTileRestore, rTileRegen,
     rDialog, rDialogT0, rDialogs, dialogHostRef,
     rSheetShow, rBoard, rPhysPending,
   };

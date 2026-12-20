@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.35 — App 3D: escenaris 3D
+- Nou: menú Partida → «Obrir escenari 3D». La imatge cenital de l'escenari entra com a mapa 2D amb la graella calibrada i les parets, portes, llums i sales ja preparades; a Jugar es veu l'escenari 3D (parets, columnes, torxes enceses)
+- Els tokens s'alcen a l'alçada del terra (una tarima, un graó) i el clic troba el terra de l'escenari
+- L'escenari viatja a les pantalles de jugador i es desa amb la partida
+- Eines (`tools/divas3d/maps`): importador d'escenaris (GLB, glTF, FBX, OBJ, DAE, BLEND) i masmorra de prova amb textures CC0 de Poly Haven
+
 ### v6.34 — App 3D: goblin (humanoide de peces amb tints)
 - Els goblins del bestiari (Goblin, Goblin Bocapeñasco, Yegg, Gota i el goblin d'Oryx) surten com a model 3D: cos, cap i armadura de BG3 amb la pell verda oliva i l'armadura tenyida amb els colors del joc
 - Arreglat: un drap blanc que no hi havia de ser (malla interna de la simulació de roba)

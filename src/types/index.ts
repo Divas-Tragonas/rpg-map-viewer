@@ -73,6 +73,8 @@ export interface SheetShow {
 
 /** Estil de l'app: el clàssic de sempre o el Píxel (sprites, mapes de caselles). */
 export type AppStyle = 'classic' | 'pixel' | '3d';
+/** Escenari 3D obert (un mapa del catàleg: «Obrir escenari 3D»). null = el pla amb la imatge del mapa. */
+export interface Scene3DState { mapId: string; tallSostre?: number }
 
 
 export interface Point {
@@ -526,6 +528,8 @@ export interface BCStateMessage {
   appStyle?: AppStyle;
   // Mode 3D: gir i inclinació de la càmera del DM (lleuger, ~20 Hz). Absent → per defecte.
   cam3d?: { yaw: number; pitch: number };
+  // Mode 3D: escenari obert (pesat, només quan canvia; `null` = cap). Absent → no tocar res.
+  scene3d?: Scene3DState | null;
   // Mode Fòsfor (lleuger, sempre): les pantalles de jugador es veuen com una TV de tub antiga.
   phosphor?: boolean;
   // Mode tauler de les figuretes físiques (lleuger, sempre; `null` = apagat). Veure `BoardView`.
@@ -583,6 +587,7 @@ export interface BCStructMessage {
   spellPreview?: SpellPreview | null;
   appStyle?: AppStyle;
   cam3d?: { yaw: number; pitch: number };
+  scene3d?: Scene3DState | null;
   phosphor?: boolean;
   // Mode tauler de les figuretes físiques (lleuger, sempre; `null` = apagat). Veure `BoardView`.
   board?: BoardView | null;

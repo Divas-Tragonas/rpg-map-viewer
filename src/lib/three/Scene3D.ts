@@ -7,12 +7,18 @@
  * Terra: el fons del mapa (imatge o vídeo) com a pla texturat, i a sobre la capa 2D (zones,
  * màgies, graella, dibuix, foscor de les sales…) pintada en un canvas fora de pantalla en
  * coordenades de mapa i projectada des de dalt.
+ *
+ * Escenari 3D (`map3d`, un mapa del catàleg obert amb «Obrir escenari 3D»): el GLB ocupa el lloc
+ * del pla del fons (la imatge cenital és el mateix escenari vist des de dalt, i el 2D la fa servir
+ * de fons), les torxes de l'escenari són llums, i els tokens s'alcen a l'alçada del terra segons el
+ * mapa d'alçades (`heightmap.ts`).
  */
 import * as THREE from 'three';
 import { wake } from '@/lib/render/wake';
 import { cameraFromRect, frameForGrid, mapToWorld, worldToMap, modelScaleFor, screenScaleAt, type Cam3D, type MapFrame } from './coords';
-import { catalogNow, modelById, type Catalog } from './catalog';
-import { instantiateModel, type Quality } from './loader';
+import { assetUrl, catalogNow, mapById, modelById, type Catalog, type CatalogMap } from './catalog';
+import { instantiateModel, loadGLB, type Quality } from './loader';
+import { decodeHeightmap, heightAt, type HeightMap } from './heightmap';
 import { Token3D } from './Token3D';
 import { attackerFor, locoStep, newLoco, type Loco, type TokenSnap } from './events';
 import { perf3d, perfOverlayDone, knobs } from './perf';
@@ -50,7 +56,12 @@ export interface FrameInput {
   combat: boolean;
   activeKey: string | null;
   isDM: boolean;
+  /** Escenari 3D del catàleg (null = el pla amb la imatge del mapa). */
+  map3d?: string | null;
 }
+
+/** Com a màxim tantes llums de l'escenari a la vegada (les més properes al centre de la vista). */
+const MAX_MAP_LIGHTS = 8;
 
 interface Entry {
   tok: Token3D;
@@ -95,6 +106,14 @@ export class Scene3D {
   private camDist = 10;
   private viewH = 1;
   private prevSnaps = new Map<string, TokenSnap>();
+  /** Escenari 3D carregat (o carregant-se) i el seu mapa d'alçades. */
+  private mapRoot: THREE.Object3D | null = null;
+  private mapId: string | null = null;
+  private mapLoading: string | null = null;
+  private mapFailed: string | null = null;
+  private hm: HeightMap | null = null;
+  private mapLights: { light: THREE.PointLight; x: number; z: number }[] = [];
+  private target = new THREE.Vector3();
   quality: Quality = 'hi';
   k = 1;
 
@@ -189,6 +208,7 @@ export class Scene3D {
     this.camera.far = c.distance * 20 + 100;
     this.camera.position.set(...c.position);
     this.camera.lookAt(...c.target);
+    this.target.set(...c.target);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
     this.camDist = c.distance;
@@ -210,7 +230,7 @@ export class Scene3D {
   /** Punt de mapa (px) → pantalla (px CSS dins del canvas). */
   project(p: { x: number; y: number }, yM = 0): { x: number; y: number } {
     const w = mapToWorld(this.frame, p);
-    const v = new THREE.Vector3(w.x, yM, w.z).project(this.camera);
+    const v = new THREE.Vector3(w.x, this.groundY(w.x, w.z) + yM, w.z).project(this.camera);
     const W = this.canvas.clientWidth || 1, H = this.canvas.clientHeight || 1;
     return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H };
   }
@@ -218,7 +238,7 @@ export class Scene3D {
   /** Escala px de pantalla per px de mapa al voltant d'un punt de mapa (marges de clic, noms). */
   scaleAt(p: { x: number; y: number }): number {
     const w = mapToWorld(this.frame, p);
-    const d = this.camera.position.distanceTo(new THREE.Vector3(w.x, 0, w.z));
+    const d = this.camera.position.distanceTo(new THREE.Vector3(w.x, this.groundY(w.x, w.z), w.z));
     return screenScaleAt(this.frame, d, this.viewH, VFOV);
   }
 
@@ -236,7 +256,7 @@ export class Scene3D {
       if (!e.input || e.input.alpha < 0.05 || !e.tok.root.visible) continue;
       const rM = e.input.R / this.frame.pxPerMetre;
       const h = Math.max(rM * 1.2, e.heightM * e.scale);
-      const s = new THREE.Sphere(new THREE.Vector3(e.tok.root.position.x, h * 0.45, e.tok.root.position.z), Math.max(rM, h * 0.5));
+      const s = new THREE.Sphere(new THREE.Vector3(e.tok.root.position.x, e.tok.root.position.y + h * 0.45, e.tok.root.position.z), Math.max(rM, h * 0.5));
       if (ray.ray.intersectSphere(s, hit)) {
         const d = hit.distanceTo(ray.ray.origin);
         if (!best || d < best.d) best = { d, e };
@@ -245,6 +265,18 @@ export class Scene3D {
     if (best?.e.input) {
       const p = { x: best.e.input.x, y: best.e.input.y };
       return { mx: p.x, my: p.y, sc: this.scaleAt(p), key: best.e.input.key };
+    }
+    // Escenari 3D: el primer terra que toca el raig (una cara que mira amunt: ni parets ni sostres).
+    if (this.mapRoot) {
+      for (const it of ray.intersectObject(this.mapRoot, true)) {
+        const n = it.face?.normal;
+        if (!n) continue;
+        const ny = n.clone().transformDirection(it.object.matrixWorld).y;
+        if (ny > 0.5) {
+          const m = worldToMap(this.frame, { x: it.point.x, z: it.point.z });
+          return { mx: m.x, my: m.y, sc: this.scaleAt(m), key: null };
+        }
+      }
     }
     const g = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     if (!ray.ray.intersectPlane(g, hit)) return null;
@@ -319,6 +351,64 @@ export class Scene3D {
       }
       mat.needsUpdate = true;
     }
+  }
+
+  /** Alçada del terra (m) en un punt del món: el mapa d'alçades de l'escenari, o 0. */
+  groundY(x: number, z: number): number {
+    return this.hm ? heightAt(this.hm, x, z, 0) : 0;
+  }
+
+  /** Escenari que hi ha d'haver: el carrega (un cop), o torna al pla amb la imatge. */
+  private syncMap(id: string | null | undefined, cat: Catalog | null): void {
+    const m = id ? mapById(cat, id) : null;
+    const want = m && (m.hi || m.lo) ? m.id : null;
+    if (want === this.mapId || (want && (want === this.mapLoading || want === this.mapFailed))) return;
+    this.clearMap();
+    if (!want || !m) return;
+    this.mapLoading = want;
+    const glb = (this.quality === 'lo' ? m.lo ?? m.hi : m.hi ?? m.lo)!;
+    Promise.all([loadGLB(glb), m.alcades ? loadHeightmap(m) : Promise.resolve(null)]).then(([g, hm]) => {
+      if (this.mapLoading !== want) return;
+      const root = g.scene;
+      root.traverse(o => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.castShadow = this.quality === 'hi';
+        mesh.receiveShadow = true;
+      });
+      this.scene.add(root);
+      this.mapRoot = root; this.mapId = want; this.mapLoading = null; this.hm = hm;
+      for (const l of (m.llums ?? []).slice(0, 32)) {
+        const light = new THREE.PointLight(new THREE.Color(l.color), 0, l.abast, 1.6);
+        light.position.set(l.x, l.y, l.z);
+        this.scene.add(light);
+        this.mapLights.push({ light, x: l.x, z: l.z });
+      }
+      // El GLB fa de terra: fora el pla amb la imatge i el de les ombres (rep ombres ell mateix).
+      this.bgMesh.visible = false; this.shadowMesh.visible = false;
+      wake();
+    }).catch(err => {
+      console.error('[3D] escenari', want, err);
+      if (this.mapLoading === want) { this.mapLoading = null; this.mapFailed = want; }
+    });
+  }
+
+  private clearMap(): void {
+    if (this.mapRoot) this.mapRoot.removeFromParent();
+    for (const l of this.mapLights) { l.light.removeFromParent(); l.light.dispose(); }
+    this.mapLights = [];
+    this.mapRoot = null; this.mapId = null; this.mapLoading = null; this.hm = null;
+    this.bgMesh.visible = true; this.shadowMesh.visible = true;
+  }
+
+  /** Les llums de l'escenari més properes al centre de la vista s'encenen; la resta, apagades. */
+  private syncMapLights(): void {
+    if (!this.mapLights.length) return;
+    const max = this.quality === 'hi' ? MAX_MAP_LIGHTS : 2;
+    const t = this.target;
+    const order = this.mapLights.map((l, i) => ({ i, d: (l.x - t.x) ** 2 + (l.z - t.z) ** 2 })).sort((a, b) => a.d - b.d);
+    const on = new Set(order.slice(0, max).map(o => o.i));
+    this.mapLights.forEach((l, i) => { l.light.intensity = on.has(i) ? 14 : 0; });
   }
 
   private entry(t: TokenInput): Entry {
@@ -403,6 +493,9 @@ export class Scene3D {
     const dt = Math.abs(raw - this.dtAvg) < this.dtAvg * 0.2 ? this.dtAvg : raw;
     this.lastT = now;
     this.syncGround(f.mw, f.mh, f.media);
+    const cat0 = catalogNow();
+    this.syncMap(f.map3d, cat0);
+    this.syncMapLights();
     if (knobs.overlay || !this.ovTex.image || !this.ovTex.version) this.ovTex.needsUpdate = true;
     const cat = catalogNow();
     const ppm = this.frame.pxPerMetre;
@@ -440,7 +533,7 @@ export class Scene3D {
       if (e.loco.v > 0.02) e.tok.faceTowards(e.loco.dx, e.loco.dz);
       e.tok.speed = e.loco.v;
       e.tok.intent = e.loco.intent;
-      e.tok.root.position.set(e.loco.x, 0, e.loco.z);
+      e.tok.root.position.set(e.loco.x, this.groundY(e.loco.x, e.loco.z), e.loco.z);
       if (e.tok.inst) e.tok.inst.root.scale.setScalar(e.scale);
       if (e.tok.billboard) {
         const d = rM * 2;
@@ -494,6 +587,7 @@ export class Scene3D {
   }
 
   dispose(): void {
+    this.clearMap();
     for (const e of this.entries.values()) e.tok.dispose();
     this.entries.clear();
     this.bgTex?.dispose();
@@ -501,6 +595,28 @@ export class Scene3D {
     this.renderer.dispose();
     this.canvas.remove();
   }
+}
+
+/** Mapa d'alçades d'un escenari: el PNG (RGBA, 16 bits en R i G) llegit per un canvas. */
+function loadHeightmap(m: CatalogMap): Promise<HeightMap | null> {
+  const lim = m.limits;
+  if (!m.alcades || !lim) return Promise.resolve(null);
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+        // Sense premultiplicar ni gestió de color: els bytes han de sortir tal qual.
+        const ctx = c.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' });
+        if (!ctx) { resolve(null); return; }
+        ctx.drawImage(img, 0, 0);
+        const d = ctx.getImageData(0, 0, c.width, c.height).data;
+        resolve(decodeHeightmap(d, c.width, c.height, m.alcadaMax || 1, lim));
+      } catch { resolve(null); }
+    };
+    img.onerror = () => resolve(null);
+    img.src = assetUrl(m.alcades!);
+  });
 }
 
 const _bbCache = new Map<string, THREE.Texture>();

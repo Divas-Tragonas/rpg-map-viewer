@@ -218,6 +218,8 @@ export function useDMActions(R: DMRefs, S: Setters) {
       rooms: rRooms.current, walls: rWalls.current, doors: rDoors.current, lights: rLights.current, difficult: R.rDifficult.current,
       activeSpells: rActiveSpells.current, tileLive: R.rTileLive.current,
       sheet: R.rSheetShow.current,
+      // Mode 3D: escenari obert (pesat: només quan canvia, sempre un objecte nou).
+      scene3d: R.rScene3d.current,
     };
   }, []);
 
@@ -334,6 +336,7 @@ export function useDMActions(R: DMRefs, S: Setters) {
       spellPreview: previewForPlayers(rSpellPreview.current),
       appStyle: R.rAppStyle.current,
       cam3d: effectiveCam(),
+      scene3d: R.rScene3d.current,
       phosphor: R.rPhosphor.current,
       board: R.rBoard.current,
       figBack: Object.keys(R.rPhysPending.current),
@@ -600,6 +603,8 @@ export function useDMActions(R: DMRefs, S: Setters) {
       S.notify(`«${file.name}» fa ${mb(file.size)} i el màxim són ${mb(MAX_BG_BYTES)}. Redueix-ne la mida o la durada.`);
       return;
     }
+    // Un fons nou deixa enrere l'escenari 3D (`openScene3D` el torna a posar després de carregar la cenital).
+    R.rScene3d.current = null;
     if (file.size > WARN_BG_BYTES) {
       S.notify(`El fons fa ${mb(file.size)}: les altres pantalles poden trigar a rebre'l.`, 'warn');
     }
@@ -1081,6 +1086,8 @@ export function useDMActions(R: DMRefs, S: Setters) {
       // Estil Píxel: l'estil amb què es jugava i el mapa de caselles (per poder-lo seguir editant).
       appStyle: R.rAppStyle.current,
       tileMap: R.rTileMap.current,
+      // Mode 3D: l'escenari del catàleg obert sobre aquest mapa (la cenital és el fons).
+      scene3d: R.rScene3d.current,
     };
     state.mapSize = rMapSize.current;
     return state;
@@ -1194,6 +1201,10 @@ export function useDMActions(R: DMRefs, S: Setters) {
       // tenir per editar-lo i per a les parts vives (aigua, torxes, portes).
       R.rTileMap.current = state.tileMap ? reviveTileMap(state.tileMap) : null;
       R.rTileRestore.current({ rebake: false });
+      // Escenari 3D (partides antigues: no en porten → cap).
+      R.rScene3d.current = state.scene3d && typeof state.scene3d.mapId === 'string'
+        ? { mapId: state.scene3d.mapId, ...(typeof state.scene3d.tallSostre === 'number' ? { tallSostre: state.scene3d.tallSostre } : {}) }
+        : null;
       if ((state.strokeHistory && state.strokeHistory.length > 0) || strokeBaseRef.current) {
         const oc = drawCanvasRef.current;
         if (oc) {

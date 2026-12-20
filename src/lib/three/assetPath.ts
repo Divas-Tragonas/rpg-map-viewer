@@ -18,6 +18,8 @@ export function safeAssetPath(parts: string[]): string | null {
 const TYPES: Record<string, string> = {
   glb: 'model/gltf-binary', gltf: 'model/gltf+json', webp: 'image/webp', png: 'image/png',
   jpg: 'image/jpeg', jpeg: 'image/jpeg', json: 'application/json', bin: 'application/octet-stream',
+  // Universal VTT dels escenaris 3D (cenital + graella + parets + portes + llums).
+  dd2vtt: 'application/json',
 };
 
 export function assetContentType(rel: string): string | null {
@@ -27,5 +29,5 @@ export function assetContentType(rel: string): string | null {
 
 /** Els fitxers amb hash al nom (`wolf.3f9c1a.hi.glb`) no canvien mai: memòria cau immutable. */
 export function assetIsHashed(rel: string): boolean {
-  return /\.[0-9a-f]{6,}\.(?:(?:hi|lo|top|h)\.)?[a-z0-9]+$/i.test(rel.split('/').pop() ?? '');
+  return /\.[0-9a-f]{6,}\.(?:(?:hi|lo|top|h|cenital|alcades)\.)?[a-z0-9]+$/i.test(rel.split('/').pop() ?? '');
 }

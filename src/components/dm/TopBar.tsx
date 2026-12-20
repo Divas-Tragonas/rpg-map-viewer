@@ -4,7 +4,7 @@ import Link from 'next/link';
 import {
   Monitor, Maximize2, Copy, SaveIcon, ChevronDown, MenuIcon, Keyboard, SearchIcon,
   ExternalLink, AlertTriangle, Download, Upload, Cloud, CheckIcon, TargetIcon, LockIcon, UnlockIcon, DieIcon,
-  HammerIcon, SwordsIcon, GridIcon, RotateCcw, RedoIcon, PanelLeftIcon, MapIcon, DashboardIcon,
+  HammerIcon, SwordsIcon, GridIcon, RotateCcw, RedoIcon, PanelLeftIcon, MapIcon, DashboardIcon, Box,
 } from '@/components/icons';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Switch } from '@/components/ui/Switch';
@@ -69,6 +69,9 @@ interface Props {
   onImport: () => void;
   /** Partides al servidor (només si hi ha API configurada). */
   onOpenServer?: () => void;
+  /** Escenaris 3D del catàleg (buit sense assets 3D: llavors l'apartat no surt). */
+  scenes3d?: { id: string; nom: string }[];
+  onOpenScene3D?: (id: string) => void;
   bgOpacity: number; onBgOpacityChange: (v: number) => void;
   /** Ensenyar o amagar la graella (també als jugadors). La configuració és a Preparar. */
   gridVisible: boolean; onToggleGrid: () => void;
@@ -273,9 +276,9 @@ function ScreensMenu({ open, onToggle, onClose, playerScreens, camAr, onOpenPlay
  * L'etiqueta del botó és l'estat del desat, que es refresca sola perquè «fa 2 min» no es
  * quedi congelat entre desats.
  */
-function GameMenu({ open, onToggle, onClose, hasMap, autosaveEnabled, autosaveAt, autosaveFailing, onToggleAutosave, onSaveNow, onExport, onImport, onOpenServer }: {
+function GameMenu({ open, onToggle, onClose, hasMap, autosaveEnabled, autosaveAt, autosaveFailing, onToggleAutosave, onSaveNow, onExport, onImport, onOpenServer, scenes3d, onOpenScene3D }: {
   open: boolean; onToggle: () => void; onClose: () => void; hasMap: boolean;
-} & Pick<Props, 'autosaveEnabled' | 'autosaveAt' | 'autosaveFailing' | 'onToggleAutosave' | 'onSaveNow' | 'onExport' | 'onImport' | 'onOpenServer'>) {
+} & Pick<Props, 'autosaveEnabled' | 'autosaveAt' | 'autosaveFailing' | 'onToggleAutosave' | 'onSaveNow' | 'onExport' | 'onImport' | 'onOpenServer' | 'scenes3d' | 'onOpenScene3D'>) {
   const compact = useCompact();
   const [, tick] = useState(0);
   useEffect(() => {
@@ -339,6 +342,18 @@ function GameMenu({ open, onToggle, onClose, hasMap, autosaveEnabled, autosaveAt
             <>
               <MenuDivider />
               <MenuItem icon={<Cloud size={14} />} label="Partides al servidor…" onClick={() => { onOpenServer(); onClose(); }} />
+            </>
+          )}
+          {/* Escenaris 3D (catàleg del PC del DM): la cenital fa de mapa 2D i el GLB, de vista 3D. */}
+          {onOpenScene3D && !!scenes3d?.length && (
+            <>
+              <MenuDivider />
+              <div style={{ padding: '6px 10px 2px', fontSize: FS.xs, color: C.dim, fontWeight: 700 }}>Obrir escenari 3D</div>
+              {scenes3d.map(sc => (
+                <MenuItem key={sc.id} icon={<Box size={14} />} label={sc.nom}
+                  title="Carrega la imatge cenital (amb graella, parets, portes i llums) i l'escenari 3D"
+                  onClick={() => { onOpenScene3D(sc.id); onClose(); }} />
+              ))}
             </>
           )}
         </Popover>
@@ -648,7 +663,8 @@ export function TopBar(p: Props) {
         <GameMenu open={menu === 'game'} onToggle={toggle('game')} onClose={close} hasMap={hasMap}
           autosaveEnabled={p.autosaveEnabled} autosaveAt={p.autosaveAt} autosaveFailing={p.autosaveFailing}
           onToggleAutosave={p.onToggleAutosave} onSaveNow={p.onSaveNow}
-          onExport={p.onExport} onImport={p.onImport} onOpenServer={p.onOpenServer} />
+          onExport={p.onExport} onImport={p.onImport} onOpenServer={p.onOpenServer}
+          scenes3d={p.scenes3d} onOpenScene3D={p.onOpenScene3D} />
         <MainMenu open={menu === 'more'} onToggle={toggle('more')} onClose={close} hasMap={hasMap}
           onShowShortcuts={p.onShowShortcuts} onShowPalette={p.onShowPalette} onHideBar={hideBar} appStyle={p.appStyle} onSetAppStyle={p.onSetAppStyle}
           view={{ bgOpacity: p.bgOpacity, onBgOpacityChange: p.onBgOpacityChange, gridVisible: p.gridVisible, onToggleGrid: p.onToggleGrid,

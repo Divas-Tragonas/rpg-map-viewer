@@ -16,6 +16,7 @@
   - **Portes**: al format un portal és un **forat** entre parets; aquí una porta és un tram **sobre** una paret. Per això cada portal afegeix la paret (`bounds[0]`–`bounds[1]`) i la porta a sobre (`open = closed === false`).
   - **Llums**: `range` és en caselles → `radiusFt = range × 5`. El color i la intensitat no s'usen.
   - **Sales**: `detectRooms` + `reconcileRooms([])`, com si el DM hagués dibuixat les parets (amb els forats que tanquen sala i sense les escletxes de menys de mitja casella): neixen fosques.
+  - **Escenaris 3D** (v6.35): «Obrir escenari 3D» fa servir aquest mateix camí amb el `.dd2vtt` que genera l'importador d'escenaris (cenital + graella + parets + portes + llums). Veure `3d.md`.
   - La imatge pot ser PNG, WebP o JPEG: `sniffImageMime` en mira els primers bytes. Sense imatge (Dungeondraft la pot exportar a part) avisa i no carrega res.
 
 ## Forats que tanquen sala (v5.71, `src/lib/rooms/gaps.ts`)

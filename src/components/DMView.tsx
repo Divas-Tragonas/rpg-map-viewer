@@ -67,6 +67,7 @@ import { useStoredFlag, useStoredString } from '@/hooks/useStoredFlag';
 import { useBoardFollow } from '@/hooks/useBoardFollow';
 import type { BoardView, AppStyle } from '@/types';
 import { check3D, view3d } from '@/lib/three/bridge';
+import { assetUrl, loadCatalog, mapById } from '@/lib/three/catalog';
 import { wake } from '@/lib/render/wake';
 import type { PhysPending } from '@/lib/board';
 import { PhysPendingPanel } from '@/components/dm/PhysPendingPanel';
@@ -1391,6 +1392,29 @@ export function DMView() {
     notify(`Mapa importat: ${state.walls.length} parets, ${state.doors.length} portes, ${state.lights.length} llums i ${state.rooms.length} sales.`, 'info');
   }, [switchMode, dropTileMap, applySessionState, notify]);
 
+  // Escenaris 3D del catàleg (només al PC del DM: sense assets, la llista és buida i el menú no surt).
+  const [scenes3d, setScenes3d] = useState<{ id: string; nom: string }[]>([]);
+  useEffect(() => {
+    void loadCatalog().then(c => setScenes3d((c?.maps ?? []).filter(m => m.uvtt && (m.hi || m.lo)).map(m => ({ id: m.id, nom: m.nom }))));
+  }, []);
+  // «Obrir escenari 3D»: la imatge cenital (amb la graella calibrada, les parets, les portes i les
+  // llums) entra pel mateix camí que un Universal VTT; després es marca l'escenari, que el 3D pinta.
+  const openScene3D = useCallback(async (id: string) => {
+    const m = mapById(await loadCatalog(), id);
+    if (!m?.uvtt) { notify('Aquest escenari no és al catàleg d\'aquest PC.'); return; }
+    let raw: unknown;
+    try {
+      const r = await fetch(assetUrl(m.uvtt));
+      if (!r.ok) throw new Error(String(r.status));
+      raw = await r.json();
+    } catch { notify(`No s'ha pogut llegir l'escenari «${m.nom}».`); return; }
+    await openUvtt(raw, `${m.nom}.dd2vtt`);
+    R.rScene3d.current = { mapId: m.id, ...(m.tallSostre ? { tallSostre: m.tallSostre } : {}) };
+    _broadcastState({});
+    if (!three) setAppStyle('3d');
+    wake();
+  }, [openUvtt, notify, _broadcastState, three, setAppStyle]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const importFile = useCallback(async (f: File) => {
     const byName = kindByName(f.name, f.type);
     if (!byName) { notify(`«${f.name}» no és un fitxer que es pugui importar. S'accepta: ${IMPORT_FORMATS}.`); return; }
@@ -1881,6 +1905,7 @@ export function DMView() {
         onToggleAutosave={toggleAutosave} onSaveNow={() => void autosaveNow()}
         onExport={saveSession} onImport={openImportPicker}
         onOpenServer={serverSessionsEnabled ? () => setShowServerSessions(true) : undefined}
+        scenes3d={scenes3d} onOpenScene3D={openScene3D}
         bgOpacity={bgOpacity} onBgOpacityChange={onBgOpacityChange}
         gridVisible={gridVisible} onToggleGrid={toggleGridVisible}
         enemyHighlight={enemyHighlight} highlightLocked={highlightLocked}

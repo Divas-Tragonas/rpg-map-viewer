@@ -42,6 +42,8 @@ export interface CatalogMap {
   hi?: string | null; lo?: string | null;
   /** Imatge cenital (fons 2D de Preparar) i mapa d'alçades (escala de grisos, 0..alcadaMax m). */
   cenital?: string | null; alcades?: string | null;
+  /** Universal VTT amb la imatge cenital, la graella, les parets, les portes i les llums. */
+  uvtt?: string | null;
   /** px de la imatge cenital per metre, i mida de casella en px d'aquesta imatge. */
   pxPerMetre?: number | null; casellaPx?: number | null;
   /** [xmin, zmin, xmax, zmax] del món, en metres (l'origen de la imatge cenital és xmin,zmin). */
@@ -87,6 +89,10 @@ export function catalogNow(): Catalog | null { return current; }
 export function modelById(c: Catalog | null, id: string | undefined | null): CatalogModel | null {
   if (!c || !id) return null;
   return c.models.find(m => m.id === id) ?? null;
+}
+export function mapById(c: Catalog | null, id: string | undefined | null): CatalogMap | null {
+  if (!c || !id) return null;
+  return c.maps?.find(m => m.id === id) ?? null;
 }
 export function rigById(c: Catalog | null, id: string | undefined | null): CatalogRig | null {
   if (!c || !id) return null;

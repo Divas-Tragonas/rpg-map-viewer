@@ -133,10 +133,12 @@ def cmd_catalog(a):
             cat['rigs'][-1]['slots']['sprint'] = 'extra_sprint'
             cat['rigs'][-1]['velocitats']['sprint'] = sp['speed']
             cat['rigs'][-1]['durades']['sprint'] = sp['dur']
+    # --maps: també els escenaris «fet» (per verificar-los a l'app abans de marcar-los).
+    ok_map = lambda r: ok(r) or ('--maps' in a and r.get('estat') == 'fet')
     for m in sheets.load('maps'):
-        if ok(m):
+        if ok_map(m):
             cat['maps'].append({k: m.get(v) for k, v in (('id', 'id'), ('nom', 'nom_ca'), ('hi', 'glb_hi'), ('lo', 'glb_lo'),
-                                                       ('cenital', 'imatge_cenital'), ('alcades', 'mapa_alcades'),
+                                                       ('cenital', 'imatge_cenital'), ('alcades', 'mapa_alcades'), ('uvtt', 'uvtt'),
                                                        ('pxPerMetre', 'px_per_metre'), ('casellaPx', 'mida_casella_px'),
                                                        ('limits', 'limits_xz'), ('tallSostre', 'tall_sostre_m'),
                                                        ('alcadaMax', 'alcada_max_m'), ('llums', 'llums'))})

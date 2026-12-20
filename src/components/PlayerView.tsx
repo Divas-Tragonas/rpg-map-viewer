@@ -31,7 +31,7 @@ import { boardCam, isTableScreenUrl } from '@/lib/board';
 import { renderFigOverlay, figOverlayAnimating } from '@/lib/render/figures';
 import type { MapSize, PosMap, Player, PaintedZone, Spell, ConditionsMap, DefeatedMap, TokenSizeMap, LibEnemy, Room, Wall, Door, TurnState, CamRect, Point, SpellPreview, BoardView } from '@/types';
 import type { SyncSocket, SyncState } from '@/lib/ws';
-import type { AppStyle, SheetShow } from '@/types';
+import type { AppStyle, Scene3DState, SheetShow } from '@/types';
 import { ensurePack, packReady, subscribePack } from '@/lib/sprites/pack';
 import { FramePacer, wake, installWakeListeners, anyKey } from '@/lib/render/wake';
 import { DialogHost } from '@/lib/dialog/host';
@@ -213,6 +213,8 @@ export function PlayerView() {
   const classicStyleRef = useRef<AppStyle>('classic');
   // Mode 3D: gir i inclinació de la càmera del DM (`cam3d` del STATE).
   const rCam3d = useRef<Cam3D | null>(null);
+  // Mode 3D: escenari del catàleg obert pel DM (`scene3d` del STATE, pesat).
+  const rScene3d = useRef<Scene3DState | null>(null);
   const rHiddenTokens   = useRef<Set<string>>(new Set());
   // I en gris, no del color del jugador: la càmera classifica les bases per color (saturació
   // mínima), i una rodona grisa no pot passar mai per una base (la càmera veu la pantalla sencera:
@@ -632,6 +634,7 @@ export function PlayerView() {
         if (msg.libEnemies) rLibEnemies.current = msg.libEnemies;
         if (msg.appStyle) { rAppStyle.current = msg.appStyle; setPixel(msg.appStyle === 'pixel'); if (msg.appStyle === '3d') loadCatalog3D(); }
         if (msg.cam3d) rCam3d.current = msg.cam3d;
+        if (msg.scene3d !== undefined) rScene3d.current = msg.scene3d;
         // Mode Fòsfor (lleuger, sempre). Absent → DM antic: no tocar res.
         if (msg.phosphor !== undefined) _setPhosphor(!!msg.phosphor);
         if (msg.tileLive !== undefined) rTileLive.current = msg.tileLive;
@@ -742,6 +745,7 @@ export function PlayerView() {
         if (msg.libEnemies) rLibEnemies.current = _keepEnemyImages(msg.libEnemies, rLibEnemies.current);
         if (msg.appStyle) { rAppStyle.current = msg.appStyle; setPixel(msg.appStyle === 'pixel'); if (msg.appStyle === '3d') loadCatalog3D(); }
         if (msg.cam3d) rCam3d.current = msg.cam3d;
+        if (msg.scene3d !== undefined) rScene3d.current = msg.scene3d;
         // Mode Fòsfor (lleuger, sempre). Absent → DM antic: no tocar res.
         if (msg.phosphor !== undefined) _setPhosphor(!!msg.phosphor);
         if (msg.tileLive !== undefined) rTileLive.current = msg.tileLive;
@@ -1270,7 +1274,7 @@ export function PlayerView() {
       renderDMPointer(ctx, fc);
       renderMeasureRuler(ctx, fc);
 
-      if (s3) finish3D(s3, screenCtx, fc, { W, H, mw, mh, gridSize: rGridSize.current, media, renderNames: renderNameTags });
+      if (s3) finish3D(s3, screenCtx, fc, { W, H, mw, mh, gridSize: rGridSize.current, media, renderNames: renderNameTags, map3d: rScene3d.current?.mapId ?? null });
 
       cinematicRef.current?.tick(performance.now());
 
