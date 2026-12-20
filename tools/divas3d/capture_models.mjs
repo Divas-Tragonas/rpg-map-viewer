@@ -1,6 +1,7 @@
-﻿// Captures de verificació de /dev/models3d (Fase 3): vista frontal, 3/4 i un full de contactes
+// Captures de verificació de /dev/models3d (Fase 3): vista frontal, 3/4 i un full de contactes
 // per slot (t = 0, .25, .5, .75). Fa servir el Chromium de Playwright.
 //   node capture_models.mjs <modelId> [--base http://localhost:3001] [--out <dir>] [--headless]
+//   node capture_models.mjs <modelId> --shot '<query>' <fitxer.png>   (una sola captura, per revisar detalls)
 // Escriu <out>/<model>/front.png, 34.png, slots/<slot>_<t>.png, contact.png (via sharp) i log.txt.
 import { chromium } from 'playwright';
 import sharp from 'sharp';
@@ -37,14 +38,22 @@ async function shot(query, file) {
   await page.screenshot({ path: file });
 }
 
-await shot('slot=idle&t=0&view=front', path.join(out, 'front.png'));
-await shot('slot=idle&t=0&view=34', path.join(out, '34.png'));
+if (args.includes('--shot')) {
+  const i = args.indexOf('--shot');
+  await shot(args[i + 1], args[i + 2]);
+  await browser.close();
+  process.exit(0);
+}
+
+await shot('slot=idle&t=0&view=front&ui=0', path.join(out, 'front.png'));
+await shot('slot=idle&t=0&view=34&ui=0', path.join(out, '34.png'));
+await shot('slot=idle&t=0&view=face&ui=0', path.join(out, 'face.png'));
 await shot('slot=idle&t=0&view=34&ui=0', path.join(out, 'thumb_src.png'));
 const assetsDir = process.env.DIVAS_ASSETS_DIR ?? path.join(process.env.DIVAS_WORK ?? 'D:/GAMES/DIVASRPG3D', 'assets3d');
 fs.mkdirSync(path.join(assetsDir, 'thumbs'), { recursive: true });
 await sharp(path.join(out, 'thumb_src.png')).resize(256, 256).webp({ quality: 82 }).toFile(path.join(assetsDir, 'thumbs', model + '.webp'));
 say('thumb: thumbs/' + model + '.webp');
-await shot('slot=idle&t=0&view=34', path.join(out, '34.png'));
+await shot('slot=idle&t=0&view=34', path.join(out, 'info.png'));
 const info = await page.textContent('[data-testid="m3d-info"]');
 say(`info: ${info}`);
 
@@ -57,7 +66,7 @@ const tiles = [];
 for (const s of slots) {
   for (const t of ts) {
     const f = path.join(out, 'slots', `${s}_${t}.png`);
-    await shot(`slot=${s}&t=${t}&view=34`, f);
+    await shot(`slot=${s}&t=${t}&view=34&ui=0`, f);
     tiles.push({ s, t, f });
   }
   say(`slot ${s}: ok`);

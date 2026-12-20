@@ -38,6 +38,9 @@ export function applyModelEnv(root: THREE.Object3D, env: THREE.Texture | null, i
       if (!s.isMeshStandardMaterial) continue;
       s.envMap = env;
       s.envMapIntensity = intensity;
+      // cabells, barbes i pelatge (tall d'alfa): amb MSAA, l'alfa es fa servir com a cobertura i les vores dels
+      // fils queden suaus en lloc de dentades (fase 9)
+      if (s.alphaTest > 0) s.alphaToCoverage = true;
       s.needsUpdate = true;
     }
   });

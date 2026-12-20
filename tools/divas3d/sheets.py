@@ -1,6 +1,7 @@
 """Lectura i escriptura dels fulls JSON (font de veritat). Cada full és una llista de files (dict).
 Fulls d'assets: WORK/sheets (contenen rutes i noms del joc). Fulls de l'app: <repo>/docs/3d/sheets."""
-import json, os
+import json, os, time
+from contextlib import contextmanager
 from divas3d_config import SHEETS
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -22,7 +23,9 @@ def load(name):
 
 def save(name, rows):
     os.makedirs(os.path.dirname(path(name)), exist_ok=True)
-    json.dump(rows, open(path(name), 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
+    tmp = f'{path(name)}.{os.getpid()}.tmp'   # escriptura atòmica: qui llegeix mai veu un full a mitges
+    json.dump(rows, open(tmp, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
+    os.replace(tmp, path(name))
 
 
 def key_of(name, row):
@@ -30,7 +33,32 @@ def key_of(name, row):
     return tuple(row.get(x) for x in k) if isinstance(k, tuple) else row.get(k)
 
 
+@contextmanager
+def locked(name):
+    """Bloqueig entre processos (directori atòmic): diversos `pipeline.py model` en paral·lel (fase 9)
+    perdien files en llegir i reescriure el mateix full alhora."""
+    lk = path(name) + '.lock'
+    t0 = time.time()
+    while True:
+        try:
+            os.makedirs(lk)
+            break
+        except FileExistsError:
+            if time.time() - t0 > 120:   # bloqueig orfe d'un procés mort
+                os.rmdir(lk)
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        os.rmdir(lk)
+
+
 def upsert(name, row):
+    with locked(name):
+        return _upsert(name, row)
+
+
+def _upsert(name, row):
     rows = load(name)
     k = key_of(name, row)
     for i, r in enumerate(rows):

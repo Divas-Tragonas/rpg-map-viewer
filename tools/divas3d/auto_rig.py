@@ -1,0 +1,138 @@
+"""Proposta automàtica de slots per a un esquelet (fase 9): python auto_rig.py <RIG> [--force]
+
+Llegeix els noms dels GR2 d'animació de l'esquelet (<RIG>_Rig_*) i tria per a cada slot el clip que
+millor encaixa amb una llista de patrons per ordre de preferència (els noms de BG3 són iguals per a
+tots els humanoides: postura 1HS/DFLT/BOW + categoria IDLE/LOCO/CMBT/REAC/DIE/STAT + acció). Els
+atacs dels humanoides s'encadenen Antic+Attack+Recover quan hi són. Escriu WORK/sheets/rig_<RIG>_slots.json
+(no el sobreescriu si ja existeix, llevat de --force). La proposta s'ha de mirar al full de contactes
+(capture_models.mjs) abans de marcar res com a verificat."""
+import json, os, re, sys
+import bg3x
+from divas3d_config import SHEETS
+
+SKIP = ('_Additive', 'EMOT_', '_Head_', 'PM_', 'CC_', 'TPose', '_Face', 'Portrait', 'Dialog', '_ADD_', 'Lipsync')
+
+# slot → patrons (regex sobre el nom curt sense prefix), de més a menys preferit
+P = {
+    'idle': [r'^(1HS_|DFLT_)?IDLE_Still_Peace_01$', r'^(1HS_|DFLT_)?IDLE_Still_Peace', r'IDLE_Still_Peace', r'IDLE_.*Peace.*(?<!Start)(?<!End)$', r'IDLE_Still', r'IDLE_'],
+    'idle_combat': [r'^(1HS_|DFLT_)?IDLE_Still_Combat_01$', r'IDLE_Still_Combat', r'IDLE_.*Combat'],
+    'walk': [r'^(1HS_|DFLT_)?LOCO_Walk_F_Peace_01$', r'LOCO_Walk_F_Peace', r'LOCO_Walk_F_Combat', r'LOCO_Walk_F', r'LOCO_Walk'],
+    'run': [r'^(1HS_|DFLT_)?LOCO_Run_F_Peace_01$', r'LOCO_Run_F_Peace', r'LOCO_Run_F_Combat', r'LOCO_Run_F', r'LOCO_Run'],
+    'extra_sprint': [r'^(1HS_|DFLT_)?LOCO_Sprint_F', r'LOCO_Sprint'],
+    'attack_melee_1': [r'^1HS_CMBT_Melee_RHand_01_Attack$', r'^(DFLT_)?CMBT_Melee_RHand_01_Attack$', r'CMBT_Melee_RHand_01_Attack$', r'CMBT_Melee_.*_01_Attack$', r'CMBT_Melee_.*Attack$', r'CMBT_?Melee_RHand_01_Attack$', r'CMBT_Melee'],
+    'attack_melee_2': [r'^1HS_CMBT_Melee_RHand_01_Attack_HIGH$', r'CMBT_Melee_RHand_02_Attack$', r'CMBT_Melee_LHand_01_Attack$', r'CMBT_Melee_.*_02_Attack$', r'CMBT_Melee_.*Attack_HIGH$', r'CMBT_Skill_.*Slash.*Attack$', r'CMBT_Melee_.*Attack$'],
+    'attack_melee_3': [r'^DFLT_CMBT_Skill_Shove_01_Attack$', r'CMBT_Skill_Shove_01_Attack$', r'CMBT_Melee_.*_03_Attack$', r'CMBT_Skill_.*_Attack$'],
+    'attack_ranged': [r'^BOW_CMBT_Ranged_RHand_01_Attack$', r'^BOW_CMBT_Range_RHand_01_Attack$', r'^BOW_CMBT_Range_.*RHand_01_Attack$', r'CMBT_Ranged_RHand_01_Attack$', r'CMBT_Ranged_.*Attack$', r'CMBT_Ranged'],
+    'cast_short': [r'^DFLT_SPL_Somatic_ThrowHorizontal_01$', r'^DFLT_SPL_Somatic_Projectile_01_Cast$', r'SPL_Somatic_Projectile.*_Cast$', r'SPL_.*_Damage_01_Cast$', r'SPL_Somatic_Throw', r'SPL_Somatic_.*_01$', r'SPL_.*_01$', r'CMBT_Skill_.*Attack$', r'REAC_Magic_NonDamage'],
+    'cast_long': [r'^DFLT_CMBT_Skill_Throw_01_Attack$', r'^DFLT_SPL_Somatic_Aoe_Rise_01_Cast$', r'SPL_Somatic_Aoe.*_Cast$', r'SPL_.*_Summon_01_Cast$', r'SPL_.*_01_Cast$', r'SPL_.*(Cast|Channel).*Loop', r'SPL_Verbal_.*_01$', r'SPL_.*_02$', r'CMBT_Skill_.*(Howl|Roar).*Attack$'],
+    'hit': [r'^(1HS_|DFLT_)?REAC_Hit_F_Combat_01$', r'REAC_Hit_F_Combat', r'REAC_Hit_F', r'REAC_Hit_'],
+    'hit_heavy': [r'^(1HS_|DFLT_)?REAC_Hit_B_Combat_01$', r'REAC_Hit_B', r'REAC_Hit_(L|R)', r'REAC_Hit_F_.*_02'],
+    'dodge': [r'^(1HS_|DFLT_)?REAC_Dodge_F', r'REAC_Dodge'],
+    'death': [r'^DFLT_DIE_Physical_Stationary_Front_01$', r'DIE_Physical_Stationary_Front', r'DIE_Physical_.*Front', r'DIE_Physical', r'DIE_(?!Generic_Deathpose)'],
+    'knockdown': [r'^DFLT_STAT_Fallen_01_Peace_Start$', r'STAT_Fallen_.*Start', r'STAT_Fallen'],
+    'prone_loop': [r'^DFLT_STAT_Fallen_01_Peace_Loop$', r'STAT_Fallen_.*Loop'],
+    'get_up': [r'^DFLT_STAT_Fallen_01_Peace_End$', r'STAT_Fallen_.*End'],
+    'stunned_loop': [r'STAT_Dazed_.*Loop', r'STAT_Stunned.*Loop', r'STAT_Paralyzed.*Loop'],
+    'heal_receive': [r'REAC_Magic_NonDamage_Combat_01$', r'REAC_Magic_NonDamage', r'REAC_Magic'],
+    'emote_ready': [r'^1HS_CMBT_Initiative_01$', r'CMBT_Initiative_01(_End)?$', r'CMBT_Initiative'],
+    'emote_taunt': [r'DFLT_CUST_Cheering_02$', r'CUST_Cheering', r'CINE_React_(Barking|Roar|Howl)', r'CMBT_Skill_.*(Roar|Howl|Taunt).*Attack$', r'CUST_'],
+    'emote_victory': [r'^1HS_CMBT_Victory_01$', r'CMBT_Victory_01(_End)?$', r'CMBT_Victory'],
+    'extra_ko': [r'STAT_KO_.*Loop'],
+    'extra_deathpose': [r'DIE_Generic_Deathpose'],
+}
+STANCE = ('1HS_', 'DFLT_', '')
+
+
+MAIN = set()   # clips de la carpeta principal de l'esquelet (els d'altres carpetes sovint no conformen)
+
+
+def rank(short):
+    st = next((i for i, s in enumerate(STANCE) if short.startswith(s)), len(STANCE))
+    return (0 if short in MAIN else 1, st, 0 if '_01' in short else 1, len(short), short)
+
+
+def pick(shorts, pats, avoid=()):
+    for pat in pats:
+        c = sorted((s for s in shorts if re.search(pat, s) and s not in avoid), key=rank)
+        if c:
+            return c[0]
+    return None
+
+
+def chain(short, shorts):
+    """Antic + Attack + Recover si les tres peces hi són (els humanoides les tenen per separat)."""
+    m = re.match(r'(.*)_Attack(_HIGH)?$', short)
+    if not m:
+        return short
+    hi = m.group(2) or ''
+    antic, rec = m.group(1) + '_Antic', m.group(1) + '_Recover' + hi
+    if rec not in shorts and hi:
+        rec = m.group(1) + '_Recover'
+    if antic in shorts and rec in shorts:
+        return f'{antic}+{short}+{rec}'
+    return short
+
+
+def locate(rig):
+    pre = (rig + '_Rig_').lower()
+    rows = bg3x.find('name LIKE ? AND path LIKE ?', (pre + '%', '%/_Anims/%'))
+    if not rows:
+        raise SystemExit(f'cap animació {rig}_Rig_*')
+    dirs = {}
+    for r in rows:
+        d = r[1].rsplit('/', 1)[0]
+        dirs[d] = dirs.get(d, 0) + 1
+    adir = max(dirs, key=dirs.get)
+    sk = bg3x.find('name=?', ((rig + '_Base.GR2').lower(),))
+    if not sk:
+        # p. ex. HOB_M: l'esquelet és HUM_MS_Base.GR2 a la carpeta de la criatura (…/Hobgoblins/_Male/)
+        par = adir.rsplit('/', 1)[0]
+        sk = [r for r in bg3x.find('name LIKE ? AND path LIKE ?', ('%_base.gr2', par + '/%'))
+              if r[1].rsplit('/', 1)[0] == par and '_NKD_' not in r[1]]
+    sk.sort(key=lambda r: ('Dev' in r[1], r[1].count('/')))
+    shorts = sorted({os.path.basename(r[1])[len(pre):-4] for r in rows})
+    MAIN.clear()
+    MAIN.update(os.path.basename(r[1])[len(pre):-4] for r in rows if r[1].rsplit('/', 1)[0] == adir)
+    return adir, sk[0][1] if sk else None, shorts
+
+
+def propose(rig):
+    adir, skel, shorts = locate(rig)
+    shorts = [s for s in shorts if not any(w in s for w in SKIP)]
+    slots, used = {}, set()
+    for slot in ['idle', 'idle_combat', 'walk', 'run', 'attack_melee_1', 'attack_melee_2', 'attack_melee_3',
+                 'attack_ranged', 'cast_short', 'cast_long', 'hit', 'hit_heavy', 'dodge', 'death', 'knockdown',
+                 'prone_loop', 'get_up', 'stunned_loop', 'heal_receive', 'emote_ready', 'emote_taunt',
+                 'emote_victory', 'extra_sprint', 'extra_ko', 'extra_deathpose']:
+        avoid = used if slot.startswith('attack_melee') or slot in ('hit_heavy', 'cast_long') else ()
+        s = pick(shorts, P[slot], avoid)
+        if s and slot.startswith(('attack_', 'cast_long')):
+            used.add(s)
+            s = chain(s, shorts)
+        elif s and slot == 'hit':
+            used.add(s)
+        slots[slot] = s or 'cap'
+    slots['talk'] = 'cap'
+    anim_dir = adir.split('Characters/', 1)[-1]
+    return {'rig': rig, 'anim_dir': anim_dir, 'prefix': rig + '_Rig_', 'skeleton_gr2': skel,
+            'notes': 'proposta automàtica (auto_rig.py); mirada al full de contactes abans de verificar',
+            'n_clips': len(shorts), 'slots': slots}
+
+
+if __name__ == '__main__':
+    rig = sys.argv[1]
+    dst = os.path.join(SHEETS, f'rig_{rig}_slots.json')
+    spec = propose(rig)
+    if '--fallback' in sys.argv:
+        # slots buits → clips d'un altre esquelet compatible (p. ex. ELF_M agafa les reaccions de HUM_M)
+        other = sys.argv[sys.argv.index('--fallback') + 1]
+        fb = propose(other)
+        for k, v in spec['slots'].items():
+            if v == 'cap' and fb['slots'].get(k, 'cap') != 'cap':
+                spec['slots'][k] = '+'.join('@' + fb['prefix'] + x for x in fb['slots'][k].split('+'))
+        spec['notes'] += f'; slots buits omplerts amb {other} (@)'
+    if os.path.exists(dst) and '--force' not in sys.argv:
+        print('ja existeix (no el toco):', dst)
+    else:
+        json.dump(spec, open(dst, 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
+    print(json.dumps(spec, ensure_ascii=False, indent=1))

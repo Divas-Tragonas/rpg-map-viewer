@@ -146,7 +146,10 @@ def cmd_catalog(a):
     for b in sheets.load('bestiary-map'):
         if b.get('model') in have:
             cat['bestiari'][b['clau_app']] = b['model']
+    # personatges dels jugadors (fase 9, §10.1): primer nom normalitzat (sense accents, minúscules) → model
+    cat['personatges'] = {b['clau']: b['model'] for b in sheets.load('personatges-map') if b.get('model') in have}
     json.dump(cat, open(os.path.join(ASSETS, 'catalog.json'), 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
+    print('personatges', len(cat['personatges']))
     print('catalog', len(cat['models']), 'models', len(cat['rigs']), 'rigs', len(cat['maps']), 'maps', len(cat['bestiari']), 'bestiari')
 
 

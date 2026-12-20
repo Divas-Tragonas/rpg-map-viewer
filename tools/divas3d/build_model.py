@@ -60,7 +60,8 @@ def build(mid, q=None):
         parts.append({'glb': glb, 'objects': objs})
     out = {}
     for q_, dec in (('hi', 1.0), ('lo', 0.5)):
-        cfg = {'skeleton': skel, 'parts': parts, 'materials': plan['materials'], 'decimate': dec,
+        cfg = {'skeleton': skel, 'skeleton_name': plan['skeleton'].get('name') or '',
+               'parts': parts, 'materials': plan['materials'], 'decimate': dec,
                'out': os.path.join(work, f'{mid}.{q_}.raw.glb'),
                'blend': os.path.join(work, f'{mid}.{q_}.blend') if q_ == 'hi' else None}
         cp = os.path.join(work, f'assemble_{q_}.json')

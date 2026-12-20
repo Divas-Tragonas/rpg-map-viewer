@@ -60,7 +60,7 @@ export interface Catalog {
   maps?: CatalogMap[];
   /** id de plantilla del bestiari de l'app → id de model. */
   bestiari?: Record<string, string>;
-  /** id de personatge (pl_*) → id de model. */
+  /** Primer nom del personatge (normalitzat amb `personatgeKey`, p. ex. "jaume") o clau de token (pl_*) → id de model. */
   personatges?: Record<string, string>;
 }
 
@@ -107,17 +107,23 @@ export function slotsOf(c: Catalog | null, modelId: string): Slot[] {
   return ALL_SLOTS.filter(s => !!r.slots[s]);
 }
 
+/** Clau d'un personatge al catàleg: el primer nom, en minúscules i sense accents ("Liriandor Líadon" → "liriandor"). */
+export function personatgeKey(name: string | null | undefined): string {
+  const first = (name ?? '').trim().split(/\s+/)[0] ?? '';
+  return first.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
 /**
  * Tria el model d'un token: camp `model3d` explícit → personatge → plantilla del bestiari → cap.
  * Sense model, el renderer dibuixa un disc-billboard amb la imatge del token (mai res invisible).
  */
 export function resolveModelId(
   c: Catalog | null,
-  opts: { model3d?: string | null; key: string; templateId?: string | null },
+  opts: { model3d?: string | null; key: string; templateId?: string | null; name?: string | null },
 ): string | null {
   if (!c) return null;
   if (opts.model3d && modelById(c, opts.model3d)) return opts.model3d;
-  const p = c.personatges?.[opts.key];
+  const p = c.personatges?.[opts.key] ?? (opts.name ? c.personatges?.[personatgeKey(opts.name)] : undefined);
   if (p && modelById(c, p)) return p;
   const t = opts.templateId ? c.bestiari?.[opts.templateId] : undefined;
   if (t && modelById(c, t)) return t;

@@ -159,10 +159,13 @@ def cv_vectors(cv_name):
     return vecs
 
 
-def skin_albedo(hmvy, vectors, scalars):
-    """Pell de BG3 (CHAR_Skin_*): el color surt de la textura HMVY (R hemoglobina, G melanina, B venes,
-    A groguesa) barrejada amb els colors del material. Aproximació: es parteix d'un to clar i cada pigment
-    hi tira amb la seva quantitat; resultat en sRGB."""
+def skin_albedo(hmvy, vectors, scalars, clea=None, brow=None):
+    """Pell de BG3 (CHAR_Skin_*): no porta textura de color. HMVY = màscares on es concentra cada pigment
+    (R hemoglobina: llavis, orelles, nas; G melanina; B venes; A groguesa/pigues) i CLEA = detall (R cavitats
+    i porus, G celles, B llavis, A oclusió). Aproximació: to de pell clar → melanina (enfosqueix) → toc
+    vermell, blavós i groguenc per les màscares → celles amb el color del cabell, llavis, cavitats i
+    oclusió. Resultat en sRGB. (Fase 9: abans només es barrejava la HMVY amb colors purs i la cara sortia
+    tacada de vermell, sense celles ni detall.)"""
     def col(n, d):
         v = vec3(vectors.get(n))
         return v if v is not None else np.array(d, np.float32)
@@ -171,15 +174,63 @@ def skin_albedo(hmvy, vectors, scalars):
             return float(scalars.get(n, d))
         except (TypeError, ValueError):
             return d
-    base = np.ones(hmvy.shape[:2] + (3,), np.float32) * 0.8
-    layers = [('YellowingColor', (1, .62, 0), 'YellowingAmount', 3),
-              ('VeinColor', (0, .27, .59), 'VeinAmount', 2),
-              ('HemoglobinColor', (.59, .01, .01), 'HemoglobinAmount', 0),
-              ('MelaninColor', (.019, .008, .001), 'MelaninAmount', 1)]
-    for cname, cd, aname, ch in layers:
-        w = np.clip(hmvy[..., ch:ch + 1] * amt(aname, 0.5), 0, 1)
-        base = base * (1 - w) + col(cname, cd) * w
-    return lin_to_srgb(base)
+    sh = hmvy.shape[:2] + (1,)
+    H, M, V, Y = (hmvy[..., i:i + 1] for i in range(4))
+    base = np.ones(sh, np.float32) * np.array([0.70, 0.46, 0.34], np.float32)      # lineal, pell clara
+    mel = np.clip(M * amt('MelaninAmount', 0.3) * 0.75, 0, 0.92)
+    base = base * (1 - mel) + col('MelaninColor', (.019, .008, .001)) * 4 * mel
+    base = base * (1 - np.clip(H * amt('HemoglobinAmount', 0.5) * 0.7, 0, 1) * np.array([0, .45, .5], np.float32))
+    base = base * (1 - np.clip(V * amt('VeinAmount', 0.5) * 0.12, 0, 1) * np.array([.4, .2, 0], np.float32))
+    base = base * (1 - np.clip(Y * amt('YellowingAmount', 0.3) * 0.5, 0, 1) * np.array([.1, .3, .6], np.float32))
+    if clea is not None:
+        if clea.shape[:2] != sh[:2]:
+            from PIL import Image
+            clea = np.stack([np.asarray(Image.fromarray((clea[..., c] * 255).astype('uint8')).resize(sh[1::-1]),
+                                        np.float32) / 255 for c in range(4)], -1)
+        cav, brows, lips, ao = (clea[..., i:i + 1] for i in range(4))
+        base = base * (1 - lips * 0.35 * np.array([0.1, .5, .45], np.float32))
+        b = srgb_to_lin(np.array(brow if brow is not None else HAIR_DEFAULT, np.float32)) * 0.7
+        brows = np.clip(brows * 1.6, 0, 0.9)
+        base = base * (1 - brows) + b * brows
+        base = base * (0.55 + 0.45 * cav) * (0.45 + 0.55 * ao)
+    return lin_to_srgb(np.clip(base, 0, 1))
+
+
+def eye_albedo(region, colors, vectors, scalars):
+    """Ull de BG3 (CHAR_Eye_Parallax): sense textura de color. ColorsMask: R escleròtica (amb venetes), G dibuix
+    de l'iris, B anell del límbus, A segon color de l'iris (vora de la pupil·la). RegionMask: R ombra de la
+    parpella, B pupil·la (negre), A disc de la còrnia/iris. Aproximació, en sRGB."""
+    def col(n, d):
+        v = vec3(vectors.get(n))
+        return v if v is not None else np.array(d, np.float32)
+    sec = float(scalars.get('SecondaryColourIntensity', 1.0) or 0)
+    sclera = np.clip(col('Eyes_ScleraColour', (.4, .32, .29)) * 1.7, 0, 0.8) * (0.7 + 0.3 * colors[..., 0:1])
+    iris = col('Eyes_IrisColour', (.3, .15, .06)) * (1 - colors[..., 3:4] * sec * 0.6) + \
+        col('Eyes_IrisSecondaryColour', (.6, .4, .2)) * colors[..., 3:4] * sec * 0.6
+    iris = iris * (0.35 + 0.9 * colors[..., 1:2]) * (1 - 0.7 * colors[..., 2:3])
+    w = np.clip(region[..., 3:4] + colors[..., 1:2] * 3 + colors[..., 2:3] * 2, 0, 1)   # disc sencer de l'iris
+    out = sclera * (1 - w) + iris * w
+    pupil = 1 - region[..., 2:3]
+    out = out * (1 - pupil) + 0.005 * pupil
+    out = out * (0.45 + 0.55 * region[..., 0:1])
+    return lin_to_srgb(np.clip(out, 0, 1))
+
+
+HAIR_DEFAULT = (0.23, 0.15, 0.09)   # castany fosc (sRGB) quan el personatge no en diu cap
+
+
+def hair_albedo(mska, rgb):
+    """Cabell de BG3 (CHAR_Hair): no porta textura de color; el motor el pinta amb el color triat al
+    creador de personatges. La MSKA dona R = id de cada fil (variació), B = arrel (més fosc) i A = alfa.
+    Aproximació: color × (variació per fil) × (enfosquiment a l'arrel); l'alfa de la MSKA."""
+    col = np.array(rgb, np.float32)
+    var = 0.8 + 0.4 * mska[..., 0:1]
+    root = 1 - 0.45 * mska[..., 2:3]
+    out = np.clip(col * var * root, 0, 1)
+    # alfa reforçada: amb el tall a 0.5, als mipmaps petits (vista de token) els fils desapareixien i
+    # el personatge semblava calb
+    alpha = np.clip(mska[..., 3:4] * 1.6, 0, 1)
+    return np.concatenate([out, alpha], -1)
 
 
 def creature_skin(hmvy):
@@ -252,12 +303,14 @@ def prepare(plan_path):
     cv_name = (plan.get('character_visual') or {}).get('name') or ''
     outfit, outfit_name = outfit_colors(cv_name)
     cv_vecs = cv_vectors(cv_name)
+    hair_rgb = tuple((plan.get('compose') or {}).get('hair_color') or HAIR_DEFAULT)
     # el pelatge agafa el color del cos (Body_color_texture) ja tenyit amb els colors del material del cos
     body_vecs = {}
     for m in plan['materials'].values():
         if 'fur' not in (m.get('shader') or '').lower() and any(k in (m.get('vectors') or {}) for k in WEIGHT_TINTS):
             body_vecs = dict(m.get('vectors') or {})
             break
+    skin_bodies = []
     for mid, m in plan['materials'].items():
         name = (m.get('name') or mid).replace(' ', '_')
         out = {}
@@ -265,7 +318,11 @@ def prepare(plan_path):
         try:
             if m.get('vt'):
                 l0, l1, l2 = vt_layers(m['vt']['gtex'], work)
-                if l0:
+                if l0 and 'char_skin' in shader and 'creature' not in shader:
+                    # pell del cos (CHAR_Skin_Body): la capa 0 de la textura virtual és gairebé plana (no és el
+                    # color); es pinta amb el to mitjà de la cara quan s'acaben els materials (fase 9: sortia vermella)
+                    skin_bodies.append((m, name))
+                elif l0:
                     out['bm'] = save(load(l0), os.path.join(work, f'{name}_bm.png'))
                 if l1:
                     a = load(l1)
@@ -289,24 +346,48 @@ def prepare(plan_path):
                     out['bm'] = save(load(png), os.path.join(work, f'{name}_bm.png'))
                 elif is_nm:
                     a = load(png)
-                    out['nm'] = save(normal_from(a[..., 0], a[..., 1]), os.path.join(work, f'{name}_nm.png'), 'RGB')
+                    # format DXT5nm (X a l'alfa, R buit): els caps i les pells ho fan servir. Llegir X de la R
+                    # inclinava totes les normals i la cara sortia a facetes (fase 9)
+                    xc = 3 if a.shape[-1] == 4 and a[..., 0].std() < 0.02 and a[..., 3].std() > 0.02 else 0
+                    out['nm'] = save(normal_from(a[..., xc], a[..., 1]), os.path.join(work, f'{name}_nm.png'), 'RGB')
                 elif is_fur_mask:
                     a = load(png)
                     out['mask'] = save(a[..., 0], os.path.join(work, f'{name}_mask.png'), 'L')
             # Tints (prompt §6.6.4): pell sense textura de color → de la HMVY; roba/armadura → màscara MSKColor.
             tex = m.get('textures', {})
+            if 'char_eye' in shader and tex.get('RegionMask', {}).get('dds') and tex.get('ColorsMask', {}).get('dds'):
+                rgb = eye_albedo(tex_png(tex['RegionMask'], work), tex_png(tex['ColorsMask'], work),
+                                 m.get('vectors', {}), m.get('scalars', {}))
+                out['bm'] = save(np.concatenate([rgb, np.ones(rgb.shape[:2] + (1,), np.float32)], -1),
+                                 os.path.join(work, f'{name}_bm.png'))
+                out['tint'] = 'aprox (ull de les màscares)'
             hm = tex.get('HMVY')
             if 'bm' not in out and hm and hm.get('dds'):
                 a = tex_png(hm, work)
-                rgb = creature_skin(a) if 'creature' in shader else skin_albedo(a, m.get('vectors', {}), m.get('scalars', {}))
+                sc = dict(m.get('scalars', {}), **((plan.get('compose') or {}).get('skin') or {}))
+                cl = tex.get('CLEA')
+                clea = tex_png(cl, work) if cl and cl.get('dds') and 'creature' not in shader else None
+                brow = (plan.get('compose') or {}).get('hair_color')
+                rgb = creature_skin(a) if 'creature' in shader else skin_albedo(a, m.get('vectors', {}), sc, clea, brow)
+                st = (plan.get('compose') or {}).get('skin_tint')
+                if st and 'creature' not in shader:   # p. ex. drows: pell gris fosca (multiplica l'sRGB)
+                    rgb = np.clip(rgb * np.array(st, np.float32), 0, 1)
                 out['bm'] = save(np.concatenate([rgb, np.ones(rgb.shape[:2] + (1,), np.float32)], -1), os.path.join(work, f'{name}_bm.png'))
                 out['tint'] = 'aprox (pell de la HMVY)'
+            ms = tex.get('ID_Depth_Root_Alpha_MSKA')
+            if 'bm' not in out and shader.endswith('char_hair.lsf') and ms and ms.get('dds'):
+                a = tex_png(ms, work)
+                out['bm'] = save(hair_albedo(a, hair_rgb), os.path.join(work, f'{name}_bm.png'))
+                out['tint'] = f'aprox (cabell {hair_rgb})'
             mk = tex.get('MSKColor')
             if out.get('bm') and mk and mk.get('dds'):
                 used, src = [], 'material'
                 vecs = m.get('vectors', {})
                 if not any(k in MSK_TONES for k in vecs) and outfit:
                     vecs, src = outfit, f'preset {outfit_name}'
+                tints = (plan.get('compose') or {}).get('tints')
+                if tints:   # colors triats per al personatge (fase 9): manen sobre els del material
+                    vecs, src = dict(vecs, **tints), 'personatge'
                 if any(k in MSK_TONES for k in vecs):
                     bm, used = apply_tints(load(out['bm']), tex_png(mk, work), vecs)
                     if used:
@@ -321,20 +402,55 @@ def prepare(plan_path):
                     save(bm, out['bm'])
                     src = 'cos' if 'fur' in shader else 'material'
                     out['tint'] = f'pesos ({src}' + (f' + {cv_name}' if any(k in cv_vecs for k in WEIGHT_TINTS) else '') + '): ' + ', '.join(used)
+            elif out.get('bm') and 'feather' in shader and tex.get('Body_color_texture', {}).get('dds'):
+                # plomes: la textura és grisa (forma i alfa); el color surt del cos (to mitjà de la seva textura)
+                body = tex_png(tex['Body_color_texture'], work)
+                c = srgb_to_lin(body[..., :3]).reshape(-1, 3).mean(0)
+                bm = load(out['bm'])
+                lin = srgb_to_lin(bm[..., :3])
+                bm[..., :3] = lin_to_srgb(np.clip(lin / max(float(lin.mean()), 1e-3) * c * 1.3, 0, 1))
+                save(bm, out['bm'])
+                out['tint'] = 'to mitjà del cos sobre les plomes'
+            elif out.get('bm') and 'fur' in shader and not out.get('tint'):
+                # pelatge sense màscara de pesos (p. ex. l'ós-goblin, textura FUR_B genèrica, gairebé blanca): es
+                # tenyeix amb el primer color del material, conservant el detall de la textura (fase 9)
+                fv = {**(m.get('vectors') or {}), **{k: v for k, v in cv_vecs.items() if k in WEIGHT_TINTS}}
+                c = next((vec3(fv.get(k)) for k in ('Color_01', 'Color_02', 'Color_03') if vec3(fv.get(k)) is not None), None)
+                if c is not None:
+                    bm = load(out['bm'])
+                    lin = srgb_to_lin(bm[..., :3])
+                    bm[..., :3] = lin_to_srgb(np.clip(lin / max(float(lin.mean()), 1e-3) * c * 0.5, 0, 1))   # el color del material és per a pell clara
+                    save(bm, out['bm'])
+                    out['tint'] = 'color del material sobre el pelatge genèric'
         except Exception as e:
             out['error'] = str(e)[:300]
             print('ERR', name, e)
-        alpha = 'cut' if ('alphatested' in shader or 'fur' in shader or 'hair' in shader) else 'opaque'
+        # «AlphaTest_2S» també és tall d'alfa (abans només es reconeixia «AlphaTested»); les plomes (CHAR_Feathers)
+        # són targetes amb alfa i sortien com a plaques blanques opaques (ós-mussol, fase 9)
+        alpha = 'cut' if ('alphatest' in shader or 'fur' in shader or 'hair' in shader or 'feather' in shader) else 'opaque'
         # Materials que el motor no pinta: Helper_Invisible, i els que no són al MaterialBank (malles intermèdies
         # de la simulació de roba, que surten com un tros de roba blanca).
         if 'helper_invisible' in shader or m.get('estat') == 'no_resol':
             alpha = 'hide'
-        elif 'lashesshadow' in shader or 'eyeshadow' in name.lower():
+        elif 'lashesshadow' in shader or 'eyeshadow' in name.lower() or 'tearline' in shader:
+            # la «tearline» és una pel·lícula humida transparent damunt l'ull: opaca, tapava l'iris
             alpha = 'hide'
         m['out'] = out
         m['alpha'] = m.get('alpha') or alpha
         m['double_sided'] = alpha == 'cut'
         print(name, alpha, {k: os.path.basename(x) if isinstance(x, str) and k != 'error' else x for k, x in out.items()})
+    if skin_bodies:
+        heads = [x['out']['bm'] for x in plan['materials'].values()
+                 if 'char_skin_head' in (x.get('shader') or '').lower() and x.get('out', {}).get('bm')]
+        if heads:
+            col = load(heads[0])[..., :3].reshape(-1, 3).mean(0)
+        else:
+            col = lin_to_srgb(np.array([0.60, 0.40, 0.29], np.float32))
+        for m, name in skin_bodies:
+            flat = np.ones((64, 64, 4), np.float32)
+            flat[..., :3] = col
+            m['out']['bm'] = save(flat, os.path.join(work, f'{name}_bm.png'))
+            m['out']['tint'] = 'to mitjà de la pell de la cara'
     dst = plan_path.replace('.json', '.tex.json')
     json.dump(plan, open(dst, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
     return dst

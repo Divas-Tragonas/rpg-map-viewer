@@ -2,7 +2,7 @@
 /**
  * /dev/models3d — banc de proves: carrega un model del catàleg amb el seu rig, reixeta d'1 m,
  * cilindre de referència d'1,8 m i llums. Paràmetres d'URL:
- *   ?model=<id>&slot=<slot>&t=<0..1>&view=front|34|side&q=hi|lo
+ *   ?model=<id>&slot=<slot>&t=<0..1>&view=front|34|side|face&q=hi|lo
  * Amb `t`, la posa queda congelada en aquell moment del clip (per a captures). Sense, en bucle.
  * Errors (textures, ossos, clips) a la consola amb el prefix [3D].
  */
@@ -64,14 +64,22 @@ export function Models3DDev() {
     ref.position.set(-1.5, 0.9, 0);
     scene.add(ref);
     if (!showUi) { grid.visible = false; ref.visible = false; scene.background = null; }
+    const bg = params.get('bg');   // p. ex. bg=8a8f99: fons clar per veure cabells foscos
+    if (bg && /^[0-9a-f]{6}$/i.test(bg)) scene.background = new THREE.Color('#' + bg);
 
     const camera = new THREE.PerspectiveCamera(35, host.clientWidth / host.clientHeight, 0.05, 100);
     const m = modelById(cat, modelId);
     const h = m?.alcada ?? 1.8;
     const dist = Math.max(3.5, h * 2.6);
     const ang = view === 'front' ? 0 : view === 'side' ? Math.PI / 2 : Math.PI / 4;
-    camera.position.set(Math.sin(ang) * dist, h * 0.9, Math.cos(ang) * dist);
-    camera.lookAt(0, h * 0.45, 0);
+    if (view === 'face') {
+      // primer pla del cap (fase 9: revisar cara, cabells i barba)
+      camera.position.set(h * 0.15, h * 0.95, h * 0.5);
+      camera.lookAt(0, h * 0.92, 0);
+    } else {
+      camera.position.set(Math.sin(ang) * dist, h * 0.9, Math.cos(ang) * dist);
+      camera.lookAt(0, h * 0.45, 0);
+    }
 
     const tok = new Token3D(modelId);
     tokRef.current = tok;
@@ -80,6 +88,17 @@ export function Models3DDev() {
       if (disposed) return;
       applyModelEnv(inst.inner, envI > 0 ? modelEnvMap(renderer) : null, envI);
       tok.attach(inst);
+      if (view === 'face') {
+        // enquadra el cap amb la mida real del model a l'escena (l'alçada del catàleg no inclou l'escala del token)
+        const box = new THREE.Box3().setFromObject(tok.root);
+        const H = box.max.y - box.min.y;
+        // centre al cap: l'os Head_M si el model en té (nans i mitjans tenen el cap més gran que la proporció humana)
+        tok.root.updateMatrixWorld(true);
+        const head = tok.root.getObjectByName('Head_M');
+        const y = head ? head.getWorldPosition(new THREE.Vector3()).y + 0.035 : box.max.y - H * 0.075;
+        camera.position.set(0.18, y + 0.02, 0.55);   // els caps fan gairebé la mateixa mida a totes les races
+        camera.lookAt(0, y, 0);
+      }
       const problems = auditModel(modelId, inst.inner);
       const have = slotsOf(cat, modelId);
       const missing = MANDATORY_SLOTS.filter(s => !have.includes(s));

@@ -225,7 +225,7 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
     }
     out.push({
       key, x: c.x, y: c.y, R,
-      modelId: resolveModelId(cat, { model3d: pl.model3d, key }),
+      modelId: resolveModelId(cat, { model3d: pl.model3d, key, name: pl.name }),
       scale: pl.model3dScale ?? 1,
       color: pl.color, image: pl.portrait ?? null, side: 'pl',
       hp: pl.hpMax > 0 ? pl.hp : null, hpMax: pl.hpMax > 0 ? pl.hpMax : null,

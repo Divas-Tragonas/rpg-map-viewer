@@ -5,7 +5,7 @@
 Cadena: plantilla → CharacterVisual (BaseVisual, BodySetVisual, Slots) → VisualBank (GR2, objectes LOD,
 material de cada objecte, esquelet) → MaterialBank (Texture2D i VirtualTexture) → TextureBank (.dds) o
 VirtualTextureBank (GTex). Si un enllaç no resol, el camp queda buit i el preflight ho detecta."""
-import json, os, sqlite3, sys
+import json, os, re, sqlite3, sys
 import bg3x
 from divas3d_config import INDEX, BUILD
 
@@ -85,7 +85,72 @@ def find_template(q):
     return rows[0] if rows else None
 
 
+def visual_by_name(name):
+    r = banks.execute("SELECT id FROM res WHERE bank='VisualBank' AND name=?", (name,)).fetchone()
+    return r and r[0]
+
+
+def race_variants(p):
+    """Cabells i barbes: els presets del joc diuen la versió humana (HAIR_HUM_M_…) i el motor la canvia per la
+    de la raça del cap (HAIR_DWR_M_…) en temps real. Aquí es fa el mateix si la variant existeix (fase 9: el
+    nan sortia calb, amb la barba humana amagada dins la cara)."""
+    head = next((x for x in p['parts'] if x['slot'] == 'Head'), None)
+    m = head and re.match(r'([A-Z]{3}_[MF])_', head.get('name') or '')
+    race = m and m.group(1)
+    if not race or race.startswith('HUM_'):
+        return p
+    for i, x in enumerate(p['parts']):
+        nm = x.get('name') or ''
+        if x['slot'] in ('Hair', 'Beard') and '_HUM_' in nm:
+            alt = re.sub(r'_HUM_[MF]_', f'_{race}_', nm, count=1)
+            vid = visual_by_name(alt)
+            part = vid and visual(vid, x['slot'])
+            if part:
+                part['bone'] = x.get('bone', '')
+                p['parts'][i] = part
+                for o in part['objects']:
+                    if o['material'] and o['material'] not in p['materials']:
+                        p['materials'][o['material']] = material(o['material'])
+    return p
+
+
+def compose(spec, model_id=None):
+    """Personatge muntat per peces (fase 9, §10.1): {"base": preset del creador de personatges (cap,
+    cabells, barba, cos nu), "drop": [slots que es treuen], "nude_body": false per treure el cos nu,
+    "add": [[slot, nom de VisualBank], ...]}. Totes les peces han de ser del mateix tipus de cos."""
+    p = plan(spec['base'], model_id)
+    drop = set(spec.get('drop', []))
+    if spec.get('nude_body') is False:
+        drop.add('Body')
+    p['parts'] = [x for x in p['parts'] if x['slot'] not in drop]
+    if spec.get('outfit'):
+        # tota la roba d'un altre preset (p. ex. HUM_M_ARM_Bandit_C): s'hi afegeixen les seves peces que no
+        # són de cap ni cos nu, i els seus colors (MaterialOverrides) passen a ser els del personatge
+        o = plan(spec['outfit'], model_id)
+        keep = {'Head', 'Hair', 'Beard', 'Underwear', 'Body_Naked', 'NakedBody'}
+        have = {x['gr2'] for x in p['parts']}
+        for x in o['parts']:
+            if x['slot'] not in keep and x['gr2'] not in have:
+                p['parts'].append(x)
+        for k, m in o['materials'].items():
+            p['materials'].setdefault(k, m)
+        p['character_visual'] = o.get('character_visual') or p.get('character_visual')
+    for slot, name in spec.get('add', []):
+        vid = visual_by_name(name)
+        part = vid and visual(vid, slot)
+        if not part:
+            raise SystemExit(f'No trobo la peça {name}')
+        p['parts'].append(part)
+        for o in part['objects']:
+            if o['material'] and o['material'] not in p['materials']:
+                p['materials'][o['material']] = material(o['material'])
+    p['compose'] = spec
+    return race_variants(p)
+
+
 def plan(q, model_id=None):
+    if isinstance(q, str) and q.endswith('.json') and os.path.exists(q):
+        return compose(json.load(open(q, encoding='utf-8')), model_id)
     t = find_template(q)
     cv_id = t[3] if t else q
     cv = res(cv_id, 'CharacterVisualBank')
@@ -117,13 +182,13 @@ def plan(q, model_id=None):
         for o in p['objects']:
             if o['material'] and o['material'] not in mats:
                 mats[o['material']] = material(o['material'])
-    return {
+    return race_variants({
         'id': model_id or (t[1] if t else cv['_name']).lower(),
         'template': t and {'uuid': t[0], 'name': t[1], 'display': t[2]},
         'character_visual': {'id': cv_id, 'name': cv['_name']},
         'skeleton': {'id': skel, 'gr2': sk and v(sk.get('SourceFile')), 'name': sk and sk['_name']},
         'parts': parts, 'materials': mats,
-    }
+    })
 
 
 if __name__ == '__main__':

@@ -13,12 +13,31 @@ SKIP_WORDS = ('_Additive', 'EMOT_', '_Head_', 'PM_', 'CC_Portrait', 'TPose')
 
 
 def find_clip(spec, short):
-    name = (spec['prefix'] + short + '.gr2').lower()
+    # «@HUM_M_Rig_…»: clip d'un altre esquelet amb els mateixos noms d'ossos (els elfs mascles no tenen
+    # reaccions pròpies i fan servir les humanes); el conform l'adapta a les proporcions d'aquest esquelet
+    name = (short[1:] if short.startswith('@') else spec['prefix'] + short).lower() + '.gr2'
     r = bg3x.find('name=? AND path LIKE ?', (name, f"%{spec['anim_dir']}%"))
     if not r:
         r = bg3x.find('name=?', (name,))
     r.sort(key=lambda x: ('Dev' in x[1], 'GustavX' in x[1]))
     return r[0][1] if r else None
+
+
+def conform_alts(spec):
+    """Malles (GR2) dels models que fan servir l'esquelet d'aquest rig (plans de build/plans) + spec['conform_alt']."""
+    if '_alts' not in spec:
+        alts = list(spec.get('conform_alt', []))
+        for f in sorted(os.listdir(os.path.join(BUILD, 'plans'))):
+            if f.endswith('.json') and not f.endswith('.tex.json'):
+                try:
+                    pl = json.load(open(os.path.join(BUILD, 'plans', f), encoding='utf-8'))
+                except ValueError:
+                    continue
+                if (pl.get('skeleton') or {}).get('gr2', '').lower() == spec['skeleton_gr2'].lower():
+                    alts += [x['gr2'] for x in pl.get('parts', []) if x.get('gr2')]
+        spec['_alts'] = list(dict.fromkeys(alts))
+        bg3x.extract(spec['_alts'])
+    return spec['_alts']
 
 
 def build(rig, all_clips=False):
@@ -55,9 +74,25 @@ def build(rig, all_clips=False):
                     bg3x.run(['-a', 'convert-model', '-s', bg3x.local(p), '-d', out, '-e', 'conform',
                               '--conform-path', bg3x.local(spec['skeleton_gr2'])])
                 except RuntimeError as e:
-                    errors.append((slot, str(e).splitlines()[0][:200]))
-                    outs = None
-                    break
+                    # Els conjurs dels humanoides porten pistes d'ossos d'efectes (Dummy_HornFX…) que
+                    # l'esquelet base no té i el conform falla: sense conform, build_anims.mjs les
+                    # lliga pel nom de l'os i descarta les que no hi són.
+                    # Segon intent: conform contra les malles dels models d'aquest esquelet, que porten els
+                    # ossos extra (orelles de la rata, Dummy_EyeFX de l'ós…) que l'esquelet base no té.
+                    ok = False
+                    for alt in conform_alts(spec):
+                        try:
+                            bg3x.run(['-a', 'convert-model', '-s', bg3x.local(p), '-d', out, '-e', 'conform',
+                                      '--conform-path', bg3x.local(alt)])
+                            errors.append((slot, 'conform amb ' + os.path.basename(alt)))
+                            ok = True
+                            break
+                        except RuntimeError:
+                            continue
+                    if not ok:
+                        errors.append((slot, str(e).splitlines()[1][:160] if len(str(e).splitlines()) > 1 else str(e)[:160]))
+                        outs = None
+                        break
             outs.append(out)
         if not outs:
             continue

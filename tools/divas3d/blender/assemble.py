@@ -54,12 +54,100 @@ def copy_missing_bones(src, dst):
     return [d[0] for d in data]
 
 
+def retarget(a, meshes):
+    """Peça feta per a un altre esquelet (cabells i barbes humans en un nan, un mitjà o un elf): la malla
+    és a la posició de repòs d'aquell esquelet. Es posa l'esquelet de la peça en la postura de repòs del
+    personatge (ossos comuns; els propis de la peça els segueixen pel pare), s'aplica a la malla i
+    aquella postura passa a ser el repòs de la peça. Retorna la distància màxima entre ossos (m)."""
+    # només els ossos que mouen vèrtexs (o els seus pares, si són propis de la peça): diferències en ossos que
+    # la malla no fa servir (columna, arrel) no la desplacen. Mesurant tots els ossos, els cabells de dona
+    # (ben col·locats) es reajustaven igualment i quedaven enfonsats fins a les orelles (fase 9).
+    used = set()
+    for o in meshes:
+        idx = {g.index: g.name for g in o.vertex_groups}
+        for v in o.data.vertices:
+            for g in v.groups:
+                if g.weight > 0.01 and g.group in idx:
+                    used.add(idx[g.group])
+    anchors = set()
+    for n in used:
+        b = a.data.bones.get(n)
+        while b is not None and b.name not in arm.data.bones:
+            b = b.parent
+        if b is not None:
+            anchors.add(b.name)
+    common = [b for b in a.data.bones if b.name in anchors]
+    if not common:
+        return 0.0
+    diff = max(((a.matrix_world @ b.head_local) - (arm.matrix_world @ arm.data.bones[b.name].head_local)).length
+               for b in common)
+    if diff < 0.005:
+        return 0.0
+    bpy.ops.object.select_all(action='DESELECT')
+    bpy.context.view_layer.objects.active = a
+    bpy.ops.object.mode_set(mode='POSE')
+    depth = lambda b: len(b.parent_recursive)
+    for b in sorted(a.data.bones, key=depth):
+        if b.name in arm.data.bones:
+            a.pose.bones[b.name].matrix = a.matrix_world.inverted() @ arm.matrix_world @ arm.data.bones[b.name].matrix_local
+            bpy.context.view_layer.update()
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for o in meshes:
+        mods = [m for m in o.modifiers if m.type == 'ARMATURE' and m.object == a]
+        if not mods:
+            continue
+        if o.data.shape_keys:
+            continue   # no es pot aplicar amb shape keys; queda com estava
+        bpy.ops.object.select_all(action='DESELECT')
+        o.select_set(True)
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.modifier_apply(modifier=mods[0].name)
+        m = o.modifiers.new('Armature', 'ARMATURE'); m.object = a
+    bpy.ops.object.select_all(action='DESELECT')
+    bpy.context.view_layer.objects.active = a
+    bpy.ops.object.mode_set(mode='POSE')
+    bpy.ops.pose.armature_apply(selected=False)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    return diff
+
+
 kept = []
 missing_bones = set()
 added_bones = []
+retargeted = []
+
+
+def top_z(meshes):
+    """Alçada màxima (món) de les malles tal com es veuen (amb l'esquelet aplicat)."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    z = None
+    for o in meshes:
+        e = o.evaluated_get(dg)
+        me = e.to_mesh()
+        for v in me.vertices:
+            w = (e.matrix_world @ v.co).z
+            z = w if z is None else max(z, w)
+        e.to_mesh_clear()
+    return z
+
+
+head_top = None
 for part in cfg['parts']:
     objs = imp(part['glb'])
+    pname = os.path.basename(part['glb'])
+    meshes = [o for o in objs if o.type == 'MESH' and re.sub(r'\.\d{3}$', '', o.name) in part['objects']]
+    if re.search(r'_NKD_Head_', pname) and meshes:
+        head_top = top_z(meshes)
     for a in [o for o in objs if o.type == 'ARMATURE']:
+        skip = bool(os.environ.get('DIVAS_NO_RETARGET'))
+        if not skip and pname.upper().startswith('HAIR_') and head_top is not None and meshes:
+            # cabells que ja coronen el cap (dalt de tot entre 1 cm per sota i 10 cm per sobre): ja són al
+            # seu lloc i no es reajusten (alguns cabells de dona tenen l'esquelet desplaçat però la malla bé)
+            t = top_z(meshes)
+            skip = t is not None and head_top - 0.01 <= t <= head_top + 0.10
+        d = 0 if skip else retarget(a, [o for o in objs if o.type == 'MESH'])
+        if d:
+            retargeted.append([os.path.basename(part['glb']), round(d, 3)])
         added_bones += copy_missing_bones(a, arm)
     bone_names = {b.name for b in arm.data.bones}
     want = part['objects']
@@ -197,9 +285,11 @@ for o in kept:
                 nt.links.new(t.outputs['Alpha'], bsdf.inputs['Alpha'])
         else:
             low = name.lower()
-            col = (0.30, 0.18, 0.05, 1) if 'eye' in low else (0.55, 0.5, 0.45, 1)
+            # ulls sense textura de color: marró fosc i poc brillants (amb 0.30/0.18 i rugositat 0.2
+            # sortien daurats amb el mapa d'entorn)
+            col = (0.12, 0.08, 0.05, 1) if 'eye' in low else (0.55, 0.5, 0.45, 1)
             bsdf.inputs['Base Color'].default_value = col
-            bsdf.inputs['Roughness'].default_value = 0.2 if 'eye' in low else 0.7
+            bsdf.inputs['Roughness'].default_value = 0.35 if 'eye' in low else 0.7
         if out.get('nm') and not is_fur:
             t = tex(nt, out['nm'], True)
             nm = nt.nodes.new('ShaderNodeNormalMap')
@@ -243,4 +333,5 @@ bpy.ops.export_scene.gltf(filepath=cfg['out'], export_format='GLB', export_anima
                           export_skins=True, export_yup=True, export_apply=False,
                           export_image_format='AUTO')
 print('ASSEMBLE_JSON ' + json.dumps({'meshes': report, 'bones': len(bone_names),
-                                     'missing_bones': sorted(missing_bones), 'added_bones': len(added_bones)}))
+                                     'missing_bones': sorted(missing_bones), 'added_bones': len(added_bones),
+                                     'retargeted': retargeted}))

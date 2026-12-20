@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.41 — App 3D: personatges i bestiari amb models
+- Els 5 personatges dels jugadors tenen model 3D propi (raça, cabells, barba i l'armadura de la seva fitxa); es troben pel primer nom
+- La majoria de criatures del bestiari tenen model; les que el joc no té fan servir la més semblant o es queden amb el token 2D
+- Cares refetes: pell amb porus, celles i llavis, ulls amb iris i pupil·la, i normals correctes (abans sortien tacades i a facetes)
+- Cabells i barbes: color propi, de la raça del personatge i ben col·locats; vores suaus
+
 ### v6.40 — App 3D: controls de càmera com Autodesk Maya
 - Alt + botó esquerre orbita, Alt + botó del mig desplaça, Alt + botó dret fa dolly
 - F enquadra la selecció (sense selecció, tots els tokens), amb una transició curta
