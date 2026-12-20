@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.39 — App 3D: arrossegar i cops seguits sense salts
+- Arrossegar un token en 3D segueix el terra sota el cursor: el model ja no va a salts (esprint i parada a cada salt) ni salta en començar
+- Treure vida clic a clic ja no encadena un atac i un cop per clic: els cops seguits es fusionen en un, i la mort arriba al primer impacte
+- Curacions seguides: un sol gest
+
 ### v6.38 — App 3D: textures dels models corregides
 - El llop és el gris genèric del joc (abans el blanc de Shar) i el pelatge pren el color del cos (abans sortia molt més clar)
 - Colors de pelatge i pell per màscara de pesos, amb els colors del visual del joc

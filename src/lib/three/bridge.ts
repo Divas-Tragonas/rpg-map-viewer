@@ -289,9 +289,9 @@ export function finish3D(s: Scene3D, screen: CanvasRenderingContext2D, fc: Frame
  * Entrada en 3D: clic de pantalla → mapa amb raycast. Null si la pantalla no és en 3D (el codi
  * de sempre fa la conversió 2D).
  */
-export function pick3D(clientX: number, clientY: number, r: DOMRect): { mx: number; my: number; sc: number } | null {
+export function pick3D(clientX: number, clientY: number, r: DOMRect, groundOnly = false): { mx: number; my: number; sc: number } | null {
   if (!drawing) return null;
-  const p = drawing.pick(clientX - r.left, clientY - r.top);
+  const p = drawing.pick(clientX - r.left, clientY - r.top, groundOnly);
   return p ? { mx: p.mx, my: p.my, sc: p.sc } : null;
 }
 

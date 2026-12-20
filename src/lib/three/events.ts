@@ -315,3 +315,49 @@ export function frameCues(prev: CueFrame | null, cur: CueFrame): { attacks: CueA
   }
   return { attacks, ones };
 }
+
+/**
+ * Cops seguits (v6.38): el DM sovint treu el dany clic a clic al «−», i cada clic és un canvi de vida.
+ * Sense fusionar, 7 clics feien 7 atacs i 7 cops en fila, i la mort arribava segons tard.
+ */
+export const ATTACK_MERGE_S = 1.2;   // un atac de fa menys d'això no es torna a començar
+export const HIT_MERGE_S = 0.45;     // un cop (o curació) de fa menys d'això absorbeix el nou
+
+export interface Queued { slot: Slot; t: number; hold?: boolean }
+
+const isHit = (s: Slot): boolean => s === 'hit' || s === 'hit_heavy';
+
+/**
+ * Afegeix `ev` a la cua d'un token fusionant cops i curacions seguits. `recent`: el que fa ara i des
+ * de quan (s). Retorna la cua nova (no toca l'original).
+ *   · cop amb un altre cop a la cua → un de sol (el dur guanya, i el moment més aviat);
+ *   · cop just després d'un altre que ja ha començat → res;
+ *   · curació amb una altra a la cua o just començada → res;
+ *   · mort → fora els cops pendents (arriba al primer impacte, no després de tots).
+ */
+export function mergeQueued(queue: Queued[], ev: Queued, recent: { slot: Slot; age: number } | null): Queued[] {
+  const q = queue.slice();
+  if (isHit(ev.slot)) {
+    const i = q.findIndex(p => isHit(p.slot));
+    if (i >= 0) {
+      q[i] = { ...q[i], slot: q[i].slot === 'hit_heavy' || ev.slot === 'hit_heavy' ? 'hit_heavy' : 'hit', t: Math.min(q[i].t, ev.t) };
+      return q;
+    }
+    if (q.some(p => p.slot === 'death')) return q;
+    if (recent && isHit(recent.slot) && recent.age < HIT_MERGE_S) return q;
+    q.push(ev);
+    return q;
+  }
+  if (ev.slot === 'heal_receive') {
+    if (q.some(p => p.slot === 'heal_receive') || (recent?.slot === 'heal_receive' && recent.age < HIT_MERGE_S)) return q;
+    q.push(ev);
+    return q;
+  }
+  if (ev.slot === 'death') {
+    const hits = q.filter(p => isHit(p.slot));
+    const t = hits.length ? Math.min(ev.t, ...hits.map(p => p.t)) : ev.t;
+    return [...q.filter(p => !isHit(p.slot)), { ...ev, t }];
+  }
+  q.push(ev);
+  return q;
+}

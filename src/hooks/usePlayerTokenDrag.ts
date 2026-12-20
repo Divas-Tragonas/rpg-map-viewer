@@ -67,10 +67,11 @@ function toMapCoords(
   zoom: number,
   pan: { x: number; y: number },
   bgSize?: BgSize,
+  groundOnly = false,
 ): { mx: number; my: number } {
   const r = canvas.getBoundingClientRect();
-  // Mode 3D: raycast contra els models i el terra (`lib/three/bridge.ts`).
-  const p3 = pick3D(clientX, clientY, r);
+  // Mode 3D: raycast contra els models i el terra (`lib/three/bridge.ts`); arrossegant, només el terra.
+  const p3 = pick3D(clientX, clientY, r, groundOnly);
   if (p3) return { mx: p3.mx, my: p3.my };
   const { mw, mh } = getMediaDimensions(media, bgSize);
   const sc = Math.min(r.width / mw, r.height / mh) * zoom;
@@ -207,7 +208,8 @@ export function usePlayerTokenDrag(
       const sc = scaleOf(canvas);
       if (stackAt(spreadRefs(), mx, my, sc, rGridSize.current, slop)) {
         const pid = e.pointerId;
-        const start = () => beginDrag(hit, pid, canvas);
+        const cx = e.clientX, cy = e.clientY;
+        const start = () => beginDrag(hit, pid, canvas, cx, cy);
         const timer = window.setTimeout(() => {
           if (pressRef.current?.id !== pid) return;
           pressRef.current = null;
@@ -218,11 +220,11 @@ export function usePlayerTokenDrag(
         return;
       }
     }
-    beginDrag(hit, e.pointerId, canvas);
+    beginDrag(hit, e.pointerId, canvas, e.clientX, e.clientY);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Comença el drag del token tocat (si n'hi ha i el pot moure). */
-  function beginDrag(hit: ReturnType<typeof hitTest>, pointerId: number, canvas: HTMLCanvasElement) {
+  function beginDrag(hit: ReturnType<typeof hitTest>, pointerId: number, canvas: HTMLCanvasElement, clientX: number, clientY: number) {
     if (!hit) return;
     // Durant un combat per torns, des de /player només es pot moure el token que té el
     // torn actiu, i el seu abast és el saldo de moviment restant (no la velocitat sencera).
@@ -260,8 +262,11 @@ export function usePlayerTokenDrag(
       range.reach = computeReachableCells(walls, range.startCol, range.startRow, range.maxCells, { gs, gox, goy }, blocked,
         terrainCost(rDifficult?.current, gs, gox, goy));
     }
+    // En 3D, l'offset es pren del terra sota el cursor (el drag el segueix), no del model tocat.
+    const g = toMapCoords(clientX, clientY, canvas, mediaRef.current, rZoom.current, rPanOffset.current, rBgSize?.current, true);
+    const { mx: mx0, my: my0 } = toMapCoords(clientX, clientY, canvas, mediaRef.current, rZoom.current, rPanOffset.current, rBgSize?.current);
     dragRef.current = {
-      id: hit.id, ox: hit.ox, oy: hit.oy, R: hit.R, range,
+      id: hit.id, ox: hit.ox + g.mx - mx0, oy: hit.oy + g.my - my0, R: hit.R, range,
       last: { x: hit.startX + hit.R, y: hit.startY + hit.R },
       walls, blocked,
     };
@@ -280,7 +285,7 @@ export function usePlayerTokenDrag(
     if (!dragRef.current || e.pointerId !== pointerIdRef.current) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const { mx, my } = toMapCoords(e.clientX, e.clientY, canvas, mediaRef.current, rZoom.current, rPanOffset.current, rBgSize?.current);
+    const { mx, my } = toMapCoords(e.clientX, e.clientY, canvas, mediaRef.current, rZoom.current, rPanOffset.current, rBgSize?.current, true);
     const { id, ox, oy, R, range } = dragRef.current;
     let cx = mx - ox + R, cy = my - oy + R;
     if (range) {

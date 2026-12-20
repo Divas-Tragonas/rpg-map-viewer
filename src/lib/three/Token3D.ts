@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import type { Slot } from './catalog';
 import type { ModelInstance } from './loader';
-import { baseSlot, diffEvents, locomotionTimeScale, pickGait, resolveSlot, type Gait, type GaitSpeeds, type OneShot, type TokenSnap } from './events';
+import { ATTACK_MERGE_S, baseSlot, diffEvents, locomotionTimeScale, mergeQueued, pickGait, resolveSlot, type Gait, type GaitSpeeds, type OneShot, type TokenSnap } from './events';
 
 /** Marges del timeScale de walk/run (fora d'aquí els peus rellisquen massa a la vista). */
 export const TS_MIN = 0.3;
@@ -35,6 +35,11 @@ export class Token3D {
   private attackN = 0;
   /** Quan ha començat l'últim conjur (s, rellotge del token): el dany que arriba després no el repeteix. */
   private castAt = -1e9;
+  /** Últim atac (cos a cos o a distància): quan va començar i quan impacta (rellotge propi). */
+  private attackAt = -1e9;
+  private attackHitAt = 0;
+  /** Quan ha començat l'animació actual (per fusionar cops seguits). */
+  private curAt = 0;
   private clock = 0;
   /** Parla (diàleg): de fons fa `talk` si el té; si no, el de sempre. */
   talking = false;
@@ -137,6 +142,7 @@ export class Token3D {
     if (this.current) a.crossFadeFrom(this.current.action, fade, false);
     a.play();
     this.current = { slot: real, action: a, oneShot: opts.oneShot, hold: !!opts.hold };
+    this.curAt = this.clock;
     return true;
   }
 
@@ -157,7 +163,10 @@ export class Token3D {
     const prev = this.snap;
     this.snap = next;
     if (!prev) { this.playBase(true); return; }
-    for (const ev of diffEvents(prev, next, hitDelay)) this.queue.push({ ...ev, t: ev.delay ?? 0 });
+    for (const ev of diffEvents(prev, next, hitDelay)) {
+      const recent = this.current ? { slot: this.current.slot, age: this.clock - this.curAt } : null;
+      this.queue = mergeQueued(this.queue, { slot: ev.slot, hold: ev.hold, t: ev.delay ?? 0 }, recent);
+    }
   }
 
   /** L'atacant: tria attack_melee_1..3 per torns. Torna el retard d'impacte. */
@@ -170,16 +179,21 @@ export class Token3D {
       this.castAt = this.clock;
       slot = kind === 'cast_long' ? 'cast_long' : 'cast_short';
     } else if (kind === 'ranged') slot = 'attack_ranged';
-    else { slot = (['attack_melee_1', 'attack_melee_2', 'attack_melee_3'] as Slot[])[this.attackN % 3]; this.attackN++; }
+    else slot = (['attack_melee_1', 'attack_melee_2', 'attack_melee_3'] as Slot[])[this.attackN % 3];
     const real = resolveSlot(slot, this.has);
     if (!real) return 0;
+    // Dany clic a clic: l'atac que ja fa (fa menys d'ATTACK_MERGE_S) serveix; el cop nou arriba al seu impacte.
+    if ((kind === 'melee' || kind === 'ranged') && this.clock - this.attackAt < ATTACK_MERGE_S) return Math.max(0, this.attackHitAt - this.clock);
+    if (kind === 'melee') this.attackN++;
     // Arrenca ara: un gest en curs (torn, victòria) s'interromp, perquè el cop de la víctima
     // arriba a l'impacte comptat des d'ara. Caigut o mort (posa fixa), a la cua.
     if (this.mixer && !this.current?.hold) {
       this.queue = this.queue.filter(q => !q.slot.startsWith('emote_'));
       this.crossTo(real, { oneShot: true });
     } else this.queue.push({ slot: real, t: 0 });
-    return this.impact(real);
+    const imp = this.impact(real);
+    if (kind === 'melee' || kind === 'ranged') { this.attackAt = this.clock; this.attackHitAt = this.clock + imp; }
+    return imp;
   }
 
   /** Gest puntual (torn, victòria, provocació, empenta) si el rig el té; si no, res. */

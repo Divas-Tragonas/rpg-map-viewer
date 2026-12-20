@@ -111,9 +111,11 @@ function getTokenPos(R: DMRefs, id: number | string): { x: number; y: number } |
   return null;
 }
 
-function mapCoords(e: React.MouseEvent | MouseEvent, r: DOMRect, media: HTMLImageElement | HTMLVideoElement | null, rZoom: { current: number }, rPanOffset: { current: { x: number; y: number } }, dmLocalPan: { current: { x: number; y: number } }, dmLocalZoom: { current: number }) {
+function mapCoords(e: React.MouseEvent | MouseEvent, r: DOMRect, media: HTMLImageElement | HTMLVideoElement | null, rZoom: { current: number }, rPanOffset: { current: { x: number; y: number } }, dmLocalPan: { current: { x: number; y: number } }, dmLocalZoom: { current: number }, groundOnly = false) {
   // Mode 3D: el clic es converteix en coordenades de mapa amb un raycast (tokens i terra).
-  const p3 = pick3D(e.clientX, e.clientY, r);
+  // Arrossegant un token, només el terra (v6.38: el raig tocava el model arrossegat i el token
+  // anava a salts quan el cursor en sortia, i el model esprintava i s'aturava a cada salt).
+  const p3 = pick3D(e.clientX, e.clientY, r, groundOnly);
   if (p3) return p3;
   const W = r.width, H = r.height;
   let mw = 1920, mh = 1080;
@@ -142,8 +144,18 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
     return rectCacheRef.current.rect;
   }, []);
 
+  /**
+   * Desplaçament cursor → token en començar a arrossegar. En 3D el clic toca el model (dona el
+   * centre del token) però el drag segueix el terra sota el cursor: l'offset es pren del terra,
+   * o el token saltava ~0,6 m al primer moviment.
+   */
+  const dragOffset = useCallback((e: React.MouseEvent | MouseEvent, mx: number, my: number, p: { x: number; y: number }) => {
+    const g = pick3D(e.clientX, e.clientY, getCanvasRect(), true);
+    return { ox: (g?.mx ?? mx) - p.x, oy: (g?.my ?? my) - p.y };
+  }, [getCanvasRect]);
+
   const mc = useCallback((e: React.MouseEvent | MouseEvent) => {
-    return mapCoords(e, getCanvasRect(), R.mediaRef.current, R.rZoom, R.rPanOffset, R.dmLocalPan, R.dmLocalZoom);
+    return mapCoords(e, getCanvasRect(), R.mediaRef.current, R.rZoom, R.rPanOffset, R.dmLocalPan, R.dmLocalZoom, !!R.dragRef.current);
   }, [getCanvasRect]);
 
   // Punt de paret amb imant: 1) s'enganxa a un vèrtex de paret existent (tancament),
@@ -426,7 +438,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
         const hp = hitTok && getTokenPos(R, hitTok.key);
         if (hitTok && hp) {
           clearTokenSpread();
-          R.dragRef.current = { id: hitTok.key, ox: mx - hp.x, oy: my - hp.y };
+          R.dragRef.current = { id: hitTok.key, ...dragOffset(e, mx, my, hp) };
           S.beginTokenDrag([String(hitTok.key)]);
           S.setActiveDrag(hitTok.key); S.setSelectedToken(hitTok.key); R.rSelectedToken.current = hitTok.key; S.setCanvasCursor('grabbing');
           e.preventDefault(); return;
@@ -489,7 +501,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
       R.rMultiSelected.current = new Set(sel);
       sel = R.rMultiSelected.current;
       S.setSelectedToken(id); R.rSelectedToken.current = id;
-      R.dragRef.current = { id, ox: mx - ep.x, oy: my - ep.y };
+      R.dragRef.current = { id, ...dragOffset(e, mx, my, ep) };
       // Tornar a clicar un membre de la selecció: si es deixa anar sense arrossegar, Ctrl el treu i
       // un clic normal es queda només amb ell.
       R.pendingDeselectRef.current = reclickingGroupMember ? { id, mx, my, only: !additive } : null;
@@ -498,7 +510,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
         for (const sid of sel) {
           if (sid === id) continue;
           const p = getTokenPos(R, sid);
-          if (p) offsets.set(sid, { ox: mx - p.x, oy: my - p.y });
+          if (p) offsets.set(sid, dragOffset(e, mx, my, p));
         }
         R.groupDragRef.current = offsets;
       } else {

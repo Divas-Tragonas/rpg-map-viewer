@@ -274,14 +274,15 @@ export class Scene3D {
   /**
    * Clic de pantalla → mapa: primer els tokens (esfera simple al voltant del model), després el terra.
    * `cx, cy`: px dins del canvas. Torna també l'escala equivalent per als marges de clic.
+   * `groundOnly`: només el terra (arrossegant un token: si no, el raig toca el mateix model i no avança).
    */
-  pick(cx: number, cy: number): { mx: number; my: number; sc: number; key: string | null } | null {
+  pick(cx: number, cy: number, groundOnly = false): { mx: number; my: number; sc: number; key: string | null } | null {
     const W = this.canvas.clientWidth || 1, H = this.canvas.clientHeight || 1;
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(cx / W * 2 - 1, -(cy / H) * 2 + 1), this.camera);
     let best: { d: number; e: Entry } | null = null;
     const hit = new THREE.Vector3();
-    for (const e of this.entries.values()) {
+    for (const e of groundOnly ? [] : this.entries.values()) {
       if (!e.input || e.input.alpha < 0.05 || !e.tok.root.visible) continue;
       const rM = e.input.R / this.frame.pxPerMetre;
       const h = Math.max(rM * 1.2, e.heightM * e.scale);
