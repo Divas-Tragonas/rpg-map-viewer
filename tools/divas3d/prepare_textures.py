@@ -124,6 +124,50 @@ def skin_albedo(hmvy, vectors, scalars):
     return lin_to_srgb(base)
 
 
+def creature_skin(hmvy):
+    """Pell de criatura (CHAR_Skin_Head_Creature, p. ex. goblins): la HMVY ja porta el color de l'espècie
+    (verd, llavis, orelles). Es fa servir com a albedo, una mica dessaturat i enfosquit perquè el verd
+    pur de la textura no surti fluorescent. Aproximació: colors_tint = aprox."""
+    rgb = hmvy[..., :3]
+    lum = (rgb * np.array([0.2126, 0.7152, 0.0722], np.float32)).sum(-1, keepdims=True)
+    # cap a un verd oliva (més groc, menys saturat) i més fosc
+    return np.clip((rgb * 0.45 + lum * 0.55) * np.array([0.78, 0.66, 0.42], np.float32), 0, 1)
+
+
+def outfit_colors(cv_name):
+    """Colors de l'equip quan el material no en porta: el preset de color («02 Colour») que fa servir el
+    CharacterVisual o una variant seva (mateix nom + sufix). Retorna (vectors, nom)."""
+    import sqlite3
+    from divas3d_config import INDEX
+    db = sqlite3.connect(os.path.join(INDEX, 'banks.sqlite'))
+    val = lambda x: x.get('value') if isinstance(x, dict) else x
+    rows = db.execute("SELECT name, json FROM res WHERE bank='CharacterVisualBank' AND (name=? OR name LIKE ?) ORDER BY name<>?, name",
+                      (cv_name, cv_name + '%', cv_name)).fetchall()
+    for _, j in rows:
+        for mo in json.loads(j).get('MaterialOverrides', []):
+            for mp in mo.get('MaterialPresets', []) or []:
+                for o in (mp.get('Object') or []):
+                    pid = val(o.get('MaterialPresetResource'))
+                    if not pid:
+                        continue
+                    r = db.execute("SELECT name, json FROM res WHERE id=? AND bank='MaterialPresetBank'", (pid,)).fetchone()
+                    if not r:
+                        continue
+                    vecs = {}
+                    for pr in json.loads(r[1]).get('Presets', []):
+                        for p in (pr.get('Vector3Parameters') or []) + (pr.get('VectorParameters') or []):
+                            if val(p.get('Enabled')) is not False and val(p.get('Parameter')) in MSK_TONES:
+                                vecs[val(p.get('Parameter'))] = val(p.get('Value'))
+                    if vecs:
+                        return vecs, r[0]
+    return {}, None
+
+
+def tex_png(t, work):
+    bg3x.extract([t['dds']])
+    return load(dds_png(bg3x.local(t['dds']), os.path.join(work, 'dds')))
+
+
 def vt_layers(gtex, workdir):
     gtp = bg3x.find('name LIKE ?', (f'%\\_{gtex}.gtp',))
     gtp = [r for r in gtp if r[1].lower().endswith(f'_{gtex}.gtp')] or bg3x.find('name LIKE ?', (f'%{gtex}.gtp',))
@@ -145,6 +189,7 @@ def prepare(plan_path):
     plan = json.load(open(plan_path, encoding='utf-8'))
     work = os.path.join(BUILD, 'tex', plan['id'])
     os.makedirs(work, exist_ok=True)
+    outfit, outfit_name = outfit_colors((plan.get('character_visual') or {}).get('name') or '')
     for mid, m in plan['materials'].items():
         name = (m.get('name') or mid).replace(' ', '_')
         out = {}
@@ -180,11 +225,34 @@ def prepare(plan_path):
                 elif is_fur_mask:
                     a = load(png)
                     out['mask'] = save(a[..., 0], os.path.join(work, f'{name}_mask.png'), 'L')
+            # Tints (prompt §6.6.4): pell sense textura de color → de la HMVY; roba/armadura → màscara MSKColor.
+            tex = m.get('textures', {})
+            hm = tex.get('HMVY')
+            if 'bm' not in out and hm and hm.get('dds'):
+                a = tex_png(hm, work)
+                rgb = creature_skin(a) if 'creature' in shader else skin_albedo(a, m.get('vectors', {}), m.get('scalars', {}))
+                out['bm'] = save(np.concatenate([rgb, np.ones(rgb.shape[:2] + (1,), np.float32)], -1), os.path.join(work, f'{name}_bm.png'))
+                out['tint'] = 'aprox (pell de la HMVY)'
+            mk = tex.get('MSKColor')
+            if out.get('bm') and mk and mk.get('dds'):
+                used, src = [], 'material'
+                vecs = m.get('vectors', {})
+                if not any(k in MSK_TONES for k in vecs) and outfit:
+                    vecs, src = outfit, f'preset {outfit_name}'
+                if any(k in MSK_TONES for k in vecs):
+                    bm, used = apply_tints(load(out['bm']), tex_png(mk, work), vecs)
+                    if used:
+                        save(bm, out['bm'])
+                out['tint'] = (f'màscara ({src}): ' + ', '.join(used)) if used else 'textura (sense colors)'
         except Exception as e:
             out['error'] = str(e)[:300]
             print('ERR', name, e)
         alpha = 'cut' if ('alphatested' in shader or 'fur' in shader or 'hair' in shader) else 'opaque'
-        if 'lashesshadow' in shader or 'eyeshadow' in name.lower():
+        # Materials que el motor no pinta: Helper_Invisible, i els que no són al MaterialBank (malles intermèdies
+        # de la simulació de roba, que surten com un tros de roba blanca).
+        if 'helper_invisible' in shader or m.get('estat') == 'no_resol':
+            alpha = 'hide'
+        elif 'lashesshadow' in shader or 'eyeshadow' in name.lower():
             alpha = 'hide'
         m['out'] = out
         m['alpha'] = m.get('alpha') or alpha

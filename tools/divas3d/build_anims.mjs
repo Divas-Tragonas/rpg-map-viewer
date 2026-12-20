@@ -55,7 +55,7 @@ for (const c of spec.clips) {
   const got = await channelsOf(c);
   if (!got) { summary.push({ clip: c.clip, error: 'sense animació' }); continue; }
   const out = base.createAnimation(c.clip);
-  let tMax = 0, best = null, foot = 0;
+  let tMax = 0, best = null, foot = 0, footIK = 0, cycles = 1;
   const missing = got.missing;
   for (const e of got.chans) {
     const target = e.target; const path = e.path;
@@ -74,7 +74,20 @@ for (const c of spec.clips) {
           mn = [Math.min(mn[0], outArr[i]), Math.min(mn[1], outArr[i + 2])];
           mx = [Math.max(mx[0], outArr[i]), Math.max(mx[1], outArr[i + 2])];
         }
-        foot = Math.max(foot, Math.hypot(mx[0] - mn[0], mx[1] - mn[1]));
+        const amp = Math.hypot(mx[0] - mn[0], mx[1] - mn[1]);
+        foot = Math.max(foot, amp);
+        // Els Dummy_*_Foot_IK pengen de l'arrel: el seu moviment és el del peu respecte al cos. Un clip pot
+        // portar més d'un cicle (els del goblin en porten dos): es compten els pas endavant del peu
+        // (creuaments ascendents de la mitjana a l'eix de més recorregut).
+        if (/Foot_IK/i.test(target.getName()) && amp > footIK) {
+          footIK = amp;
+          const ax = (mx[0] - mn[0]) >= (mx[1] - mn[1]) ? 0 : 2;
+          const v = []; for (let i = ax; i < outArr.length; i += 3) v.push(outArr[i]);
+          const mean = v.reduce((a, b) => a + b, 0) / v.length, hys = amp * 0.15;
+          let n = 0, below = v[0] < mean - hys;
+          for (const x of v) { if (below && x > mean + hys) { n++; below = false; } else if (!below && x < mean - hys) below = true; }
+          cycles = Math.max(1, n);
+        }
       }
     }
     const ia = base.createAccessor().setType('SCALAR').setArray(inp).setBuffer(buf);
@@ -85,14 +98,15 @@ for (const c of spec.clips) {
   }
   let speed = best && best.dur > 0 ? best.d / best.dur : 0;
   // cicle en lloc: cada peu fa una gambada (recorregut) mentre toca a terra (~mig cicle)
-  const strideSpeed = tMax > 0 ? foot / (tMax * 0.5) : 0;
+  const stride = footIK > 0 ? footIK : foot;
+  const strideSpeed = tMax > 0 ? stride * 2 * cycles / tMax : 0;
   if (speed < 0.1 && strideSpeed > 0) speed = strideSpeed;
   if (c.inPlace && best && best.d > 0.05) {
     const arr = best.arr; const x0 = arr[0], z0 = arr[2];
     for (let i = 0; i < arr.length; i += 3) { arr[i] = x0; arr[i + 2] = z0; }
   }
   summary.push({ clip: c.clip, dur: +tMax.toFixed(3), rootBone: best?.node ?? null,
-    disp: best ? +best.d.toFixed(3) : 0, foot: +foot.toFixed(3), speed: +speed.toFixed(3), inPlace: !!c.inPlace, missing });
+    disp: best ? +best.d.toFixed(3) : 0, foot: +stride.toFixed(3), cycles, speed: +speed.toFixed(3), inPlace: !!c.inPlace, missing });
 }
 await io.write(spec.out, base);
 console.log(JSON.stringify(summary));

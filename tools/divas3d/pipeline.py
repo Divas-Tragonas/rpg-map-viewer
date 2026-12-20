@@ -42,7 +42,7 @@ def cmd_model(a):
             'bm': o.get('bm', 'cap'), 'nm': o.get('nm', 'cap'), 'pm': o.get('pm', 'cap'), 'msk': o.get('mask', 'cap'),
             'vt_gtex': (m.get('vt') or {}).get('gtex', 'cap'),
             'mapatge_canals': 'VT: c0=color, c1 normal X=A Y=G, c2 R=metall G=rugositat B=oclusió' if m.get('vt') else 'DDS directe',
-            'colors_tint': 'cap' if not o.get('bm') else 'textura', 'alpha': {'cut': 'tall', 'hide': 'amagat'}.get(m.get('alpha'), 'opac'),
+            'colors_tint': o.get('tint') or ('cap' if not o.get('bm') else 'textura'), 'alpha': {'cut': 'tall', 'hide': 'amagat'}.get(m.get('alpha'), 'opac'),
             'doble_cara': bool(m.get('double_sided')), 'estat': 'fet' if (o.get('bm') or m.get('alpha') == 'hide' or 'eye' in (m.get('name') or '').lower()) else 'pendent',
             'verificat_visual': '', 'notes': o.get('error', '') or ('color pla (ulls)' if not o.get('bm') and m.get('alpha') != 'hide' else '')})
     t = plan.get('template') or {}

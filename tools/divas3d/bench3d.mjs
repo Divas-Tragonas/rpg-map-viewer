@@ -48,15 +48,15 @@ await dm.goto(`${base}/?bench=1${qs}`, { waitUntil: 'load' });
 await dm.waitForFunction(() => !!window.__bench3d, null, { timeout: 60000 });
 await dm.waitForTimeout(1500);
 // Demo + N llops (amb pausa: dos clics al mateix mil·lisegon donarien el mateix id).
-await dm.evaluate(async (n) => {
+await dm.evaluate(async ([n, cre]) => {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const btn = re => [...document.querySelectorAll('button')].find(x => re.test(x.textContent.trim()));
   btn(/Provar la demo/)?.click(); await sleep(3000);
   btn(/^Biblioteca$/)?.click(); await sleep(800);
-  const b = btn(/^Llop/);
+  const b = btn(new RegExp(cre));
   for (let i = 0; i < n; i++) { b.click(); await sleep(60); }
   btn(/^En joc$/)?.click();
-}, n);
+}, [n, opt('--creature', '^Llop')]);
 
 let player = null;
 if (has('--player')) {

@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.34 — App 3D: goblin (humanoide de peces amb tints)
+- Els goblins del bestiari (Goblin, Goblin Bocapeñasco, Yegg, Gota i el goblin d'Oryx) surten com a model 3D: cos, cap i armadura de BG3 amb la pell verda oliva i l'armadura tenyida amb els colors del joc
+- Arreglat: un drap blanc que no hi havia de ser (malla interna de la simulació de roba)
+- Les velocitats de caminar i córrer del goblin eren massa baixes (els seus clips porten més d'un pas): ara no rellisca ni es queda enrere
+- Eines (`tools/divas3d`): tints de pell i de màscara de roba, `--creature` al banc de proves
+
 ### v6.33 — App 3D: animacions fluides
 - Les animacions ja no van a salts: els clips es reprodueixen interpolats (abans saltaven de clau en clau; l'idle del llop canviava 7,5 cops per segon)
 - DM + pantalla de la TV alhora a 60 fps (abans 47): la capa 2D del 3D es pujava a la GPU pel camí lent; amb mapes grans, de 8 a 60 fps
