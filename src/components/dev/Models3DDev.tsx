@@ -75,7 +75,8 @@ export function Models3DDev() {
     const m = modelById(cat, modelId);
     const h = m?.alcada ?? 1.8;
     const dist = Math.max(3.5, h * 2.6);
-    const ang = view === 'front' ? 0 : view === 'side' ? Math.PI / 2 : Math.PI / 4;
+    // back / back34: esquena (revisar capes, pelatge i roba del darrere)
+    const ang = ({ front: 0, side: Math.PI / 2, back: Math.PI, back34: Math.PI * 0.75 } as Record<string, number>)[view] ?? Math.PI / 4;
     if (view === 'face') {
       // primer pla del cap (fase 9: revisar cara, cabells i barba)
       camera.position.set(h * 0.15, h * 0.95, h * 0.5);

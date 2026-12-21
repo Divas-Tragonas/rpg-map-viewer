@@ -296,6 +296,31 @@ def vt_layers(gtex, workdir):
     return [dds_png(h, outdir) if os.path.exists(h) else None for h in have]
 
 
+def fur_plain(m, tex_all, cv_vecs, work, name, out):
+    """Pelatge CHAR_Fur (sense IDmsk; p. ex. la pell de l'espatlla de l'ogre = trol). Llegit del shader compilat
+    del joc (CHAR_Fur_ST_DEP/DEF_DX11.bshd, desassemblat amb D3DDisassemble):
+      · passada de profunditat: descarta amb tramat segons basecolor.A (UV 0)  → alfa = basecolor.A
+      · G-buffer: albedo = Body_color_texture.rgb mostrejat a l'UV 1 × paràmetre «Color» (+ brutícia i sang, 0
+        per defecte); normal = Fur_normalmap (UV 0); físic = Fur_physicalmap (UV 0). El RGB del basecolor
+        NO es fa servir.
+    Els paràmetres poden venir amb Enabled = false (valor del .lsf); el «Color» el pot imposar el CharacterVisual
+    (MaterialOverrides sense MaterialResource = tots els materials; l'ogre el posa a 1 0.21 0.17).
+    Sortida com el pelatge IDmsk: bm = color del cos (assemble.py el cou a l'UV 1 als colors de vèrtex) i
+    mask = cobertura dels fils (UV 0)."""
+    bc, body = tex_all.get('basecolor') or {}, tex_all.get('Body_color_texture') or {}
+    if not (bc.get('dds') and body.get('dds')):
+        return
+    a = tex_png(bc, work)
+    out['mask'] = save(a[..., 3], os.path.join(work, f'{name}_mask.png'), 'L')
+    col = next((c for c in (vec3(cv_vecs.get('Color')), vec3((m.get('vectors') or {}).get('Color'))) if c is not None),
+               np.ones(3, np.float32))
+    b = tex_png(body, work)
+    b[..., :3] = lin_to_srgb(srgb_to_lin(b[..., :3]) * col)
+    b[..., 3] = 1
+    out['bm'] = save(b, os.path.join(work, f'{name}_bm.png'))
+    out['tint'] = f"Body_color_texture ({body.get('name')}, UV 1) × Color {tuple(round(float(x), 3) for x in col)}"
+
+
 def prepare(plan_path):
     plan = json.load(open(plan_path, encoding='utf-8'))
     work = os.path.join(BUILD, 'tex', plan['id'])
@@ -315,7 +340,14 @@ def prepare(plan_path):
         name = (m.get('name') or mid).replace(' ', '_')
         out = {}
         shader = (m.get('shader') or '').lower()
+        # resolve.py també porta els paràmetres amb Enabled = false (valor per defecte del shader, que el joc
+        # mostreja igual). De moment només els fa servir el pelatge CHAR_Fur (vegeu fur_plain); la resta de
+        # camins continua amb els activats, com abans (canviar-ho tocaria tints de molts models)
+        tex_all = m.get('textures', {})
+        tex = {k: t for k, t in tex_all.items() if t.get('enabled', True)}
         try:
+            if shader.endswith('/char_fur.lsf'):
+                fur_plain(m, tex_all, cv_vecs, work, name, out)
             if m.get('vt'):
                 l0, l1, l2 = vt_layers(m['vt']['gtex'], work)
                 if l0 and 'char_skin' in shader and 'creature' not in shader:
@@ -331,7 +363,7 @@ def prepare(plan_path):
                     a = load(l2)
                     pm = np.stack([a[..., 2], a[..., 1], a[..., 0]], -1)
                     out['pm'] = save(pm, os.path.join(work, f'{name}_pm.png'), 'RGB')
-            for pname, t in m.get('textures', {}).items():
+            for pname, t in tex.items():
                 if not t.get('dds'):
                     continue
                 low = pname.lower()
@@ -354,7 +386,6 @@ def prepare(plan_path):
                     a = load(png)
                     out['mask'] = save(a[..., 0], os.path.join(work, f'{name}_mask.png'), 'L')
             # Tints (prompt §6.6.4): pell sense textura de color → de la HMVY; roba/armadura → màscara MSKColor.
-            tex = m.get('textures', {})
             if 'char_eye' in shader and tex.get('RegionMask', {}).get('dds') and tex.get('ColorsMask', {}).get('dds'):
                 rgb = eye_albedo(tex_png(tex['RegionMask'], work), tex_png(tex['ColorsMask'], work),
                                  m.get('vectors', {}), m.get('scalars', {}))

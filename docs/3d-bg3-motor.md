@@ -4,7 +4,7 @@ Guia de referència per a `tools/divas3d`. Tot el que hi ha aquí surt d'una fon
 (Norbyte/lslib: `GLTFExporter.cs`, `GLTFExtensions.cs`, `DivinityMesh.cs`, `AnimationCurveData.cs`),
 les estructures del motor que publica el Script Extender (Norbyte/bg3se: `Resources.h`,
 `RootTemplates.h`) i les pàgines de modding de bg3.wiki. **[C]** = confirmat a la font; **[I]** =
-deduït. Una regla del pipeline que contradigui aquesta guia és un error del pipeline, no del joc.
+deduït; **[V]** = llegit del shader compilat del joc (DXBC desassemblat, vegeu §5). Una regla del pipeline que contradigui aquesta guia és un error del pipeline, no del joc.
 
 La idea de base: **el pipeline no ha de decidir res a ull**. Cada pas copia el que fa el motor, i el
 resultat el comprova `verify/verify_model.mjs` amb números (vegeu el final).
@@ -79,6 +79,27 @@ l'armadura no en porta; deixar-lo sencer fa sortir peus i genolls a través de l
   paràmetres del material (`Texture2DParameters`, `Vector3Parameters`) i mapar-los pel `ParameterName`, mai pel
   nom del fitxer. La comprovació «parametres» llista les textures del material que el pipeline no fa servir:
   si hi surt una màscara, segurament hi falta un color (os mussol).
+- **`Enabled = false` no vol dir «sense textura»** (v6.46, trol). El shader mostreja igual tots els seus
+  paràmetres; amb `Enabled = false` el valor és el per defecte del material font (el `.lsf` de `SourceFile`,
+  que `resolve.py` llegeix amb `shader_textures`). El 58 % dels paràmetres de textura del MaterialBank són així.
+  `resolve.py` els desa tots amb `enabled`; `prepare_textures.py` de moment només fa servir els desactivats al
+  pelatge `CHAR_Fur` (la resta de camins continuen amb els activats, per no canviar tints de molts models
+  alhora). Pendent de revisar amb el pipeline: `IDMsk` desactivat a l'ós-goblin, `MSKcloth` al ratpenat i al
+  minotaure, màscares dels ulls dels goblins. **[V]**
+- **Llegir el shader compilat** quan no hi ha documentació: els `*_DX11.bshd` porten blocs DXBC (sense noms de
+  recursos) que `D3DDisassemble` (`d3dcompiler_47.dll`, amb ctypes) desassembla. `_DEP_` = passada de
+  profunditat (on hi ha el tall d'alfa), `_DEF_` = G-buffer (o1 = albedo), `_FOR_` = endavant. El que es mostreja
+  a `v1.zw` és l'UV 1. **[V]**
+- **Pelatge `CHAR_Fur`** (sense IDmsk; la pell de l'espatlla de l'ogre/trol), llegit de `CHAR_Fur_ST_DEP/DEF`:
+  cobertura = `basecolor.A` a l'UV 0 (tramat; la mitjana de l'alfa, 0,14, és la fracció > 0,5, o sigui que el
+  tall a 0,5 dona la mateixa densitat); albedo = `Body_color_texture.rgb` a l'**UV 1** × paràmetre `Color`
+  (+ brutícia i sang, 0 per defecte); `Fur_normalmap` i `Fur_physicalmap` a l'UV 0. El RGB del `basecolor`
+  **no** es fa servir. El `Color` el posa el CharacterVisual (`MaterialOverrides` sense `MaterialResource` =
+  a tots els materials que tenen el paràmetre; a l'ogre només el pelatge, `1 0.21 0.17`). Surt pel mateix
+  camí que el pelatge IDmsk (color de l'UV 1 cuit als vèrtexs, fils a l'alfa). **[V]**
+- **Pelatge `CHAR_Fur_IDmsk`** (llop, ós…), pendent: la passada de profunditat cobreix amb
+  `smoothstep(DitherSoftenMinimum..Maximum, IDMsk.B) × IDMsk.A` (i un terme de Fresnel), no amb `IDMsk.R`
+  com fa ara el pipeline; el ratpenat (FUR_CAT, R mitjana 0,44) en surt massa dens. **[V]**
 - **Textures virtuals**: capes 0/1/2 = BM/NM/PM segons l'ordre de LSLib (**[I]**, comprovat amb el llop).
 - **Sobreescriptures**: valors del material → preset (`MaterialPresetBank`) → `MaterialOverrides` del
   CharacterVisual. **[I]**

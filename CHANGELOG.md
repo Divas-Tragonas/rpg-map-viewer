@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.46 — App 3D: el pelatge del trol, com el pinta el joc
+- El trol (model d'ogre) duia a l'espatlla una cinta grisa opaca: el pelatge (shader CHAR_Fur) sortia sense cap textura perquè el pipeline se saltava els paràmetres de textura amb `Enabled = false`, i el joc els mostreja igual (valor per defecte del shader)
+- Pelatge CHAR_Fur llegit del shader compilat del joc (DXBC desassemblat): fils = alfa del `basecolor` (UV 0), color = `Body_color_texture` a l'UV 1 × el `Color` que imposa el CharacterVisual
+- La resta de models no canvien (mateixes textures activades al llop, ós, ós-goblin, ós mussol, minotaure i ratpenat)
+- Pàgina de proves: `view=back|back34` (l'esquena del model)
+- Docs: `docs/3d-bg3-motor.md` §5 (paràmetres desactivats, com desassemblar un shader de BG3, pelatge CHAR_Fur i pendents del pelatge IDmsk)
+
 ### v6.45 — App 3D: arma a la mà i màgia visible als atacs
 - Els models ataquen amb l'arma de l'atac triat al menú (espasa, cimitarra, daga, destral, maça, martell, llança, alabarda, bastó, garrot, arc, ballesta, fona…): surt a la mà i segueix l'animació; es queda desenfundada mentre dura el combat. Mossegades, urpes i cops de puny no porten res
 - El puny es troba per l'esquelet (base de l'índex i del dit petit), sense dependre dels noms dels ossos

@@ -36,19 +36,44 @@ ROLE = {
 }
 
 
+_shader_defaults = {}
+
+
+def shader_textures(shader):
+    """Textures per defecte del material font (.lsf del shader): {paràmetre: id de TextureBank}."""
+    if shader not in _shader_defaults:
+        d = {}
+        try:
+            bg3x.extract([shader])
+            reg = json.load(open(bg3x.to_lsj(shader), encoding='utf-8'))['save']['regions']['Material']
+            for p in reg.get('Texture2DParameters', []):
+                n = (v(p.get('ParameterName')) or '').strip()
+                if n:
+                    d[n] = v(p.get('ID'))
+        except Exception as e:   # sense el .lsf es fa servir l'ID que porta la instància
+            print('shader', shader, e)
+        _shader_defaults[shader] = d
+    return _shader_defaults[shader]
+
+
 def material(mid):
     m = res(mid, 'MaterialBank')
     if not m:
         return {'id': mid, 'estat': 'no_resol'}
     out = {'id': mid, 'name': m['_name'], 'shader': v(m.get('SourceFile')), 'textures': {}, 'vt': None,
            'vectors': {}, 'scalars': {}}
+    # Un paràmetre amb Enabled = false NO vol dir «sense textura»: el shader la mostreja igual, amb el valor per
+    # defecte del material font (.lsf). Es desa amb enabled=False perquè prepare_textures decideixi per shader
+    # quan cal (el pelatge CHAR_Fur de l'ogre els té tots així i sortia com una cinta grisa, v6.46).
     for p in m.get('Texture2DParameters', []):
         name = (v(p.get('ParameterName')) or '').strip()
-        if not v(p.get('Enabled')) or not name:
+        if not name:
             continue
-        t = res(v(p.get('ID')), 'TextureBank')
+        en = bool(v(p.get('Enabled')))
+        tid = v(p.get('ID')) if en else (shader_textures(out['shader']).get(name) or v(p.get('ID')))
+        t = res(tid, 'TextureBank')
         out['textures'][name] = {'dds': v(t.get('SourceFile')) if t else None, 'name': t and t['_name'],
-                                 'srgb': t and v(t.get('SRGB')), 'role': ROLE.get(name.lower())}
+                                 'srgb': t and v(t.get('SRGB')), 'role': ROLE.get(name.lower()), 'enabled': en}
     for p in m.get('VirtualTextureParameters', []):
         if not v(p.get('Enabled')):
             continue
