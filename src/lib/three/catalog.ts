@@ -37,6 +37,9 @@ export interface CatalogRig {
   durades: Partial<Record<Slot, number>>;
   /** Durada de BG3 dels bucles (`Animation.Duration` del GR2): el període del bucle (`loopSeam.mjs`). */
   periodes?: Partial<Record<Slot, number>>;
+  /** 'mostres': les claus són la corba de Granny mostrejada a 60 Hz (pipeline: grannyCurve.mjs). Sense:
+   *  llibreria d'abans, amb els punts de control de LSLib com a claus (moviment poligonal; cal refer-la). */
+  corbes?: 'mostres';
   extres: string[];
 }
 export interface CatalogMap {

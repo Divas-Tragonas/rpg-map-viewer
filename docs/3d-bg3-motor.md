@@ -131,6 +131,8 @@ proper abans de comparar.
   La durada del clip és `Duration`, no l'última clau: si les claus acaben un pas abans, el bucle salta.
   Resolt a la v6.43 (`loopSeam.mjs`, `check_loops.mjs`).
 - LSLib exporta els punts de control de les corbes de Granny com a claus (STEP si el grau és 0). **[C]**
+  Són B-splines de grau 2 amb un control cada ~0,33 s: el pipeline les refà i les mostreja a 60 Hz des de la
+  v6.58 (`gr2info` + `grannyCurve.mjs`; vegeu «Corbes de Granny» a `3d.md`).
 - `_Start` / `_Loop` / `_End` són recursos separats; només els `_Loop` tenen `Looping`. **[I]**
 - **Quin clip fa cada criatura** (comprovat al PC, des. 2026): `CharacterVisual.BaseVisual` → VisualBank →
   `AnimationWaterfall` (llista ordenada d'AnimationSets; el primer que té el tipus guanya) + `AnimationSetOverrides`.

@@ -1,11 +1,12 @@
 """Llibreria d'animacions d'un esquelet: python build_rig.py <RIG>
 Llegeix WORK/sheets/rig_<RIG>_slots.json (slot → nom curt del GR2, o «cap»), extreu i converteix cada
-clip amb Divine (conform a l'esquelet base), en fa la llibreria amb build_anims.mjs i escriu el resum
+clip amb Divine (conform a l'esquelet base), en llegeix les corbes de Granny amb gr2info (C#, LSLib), en fa
+la llibreria amb build_anims.mjs (claus = la corba mostrejada a 60 Hz, vegeu grannyCurve.mjs) i escriu el resum
 a WORK/sheets/anims_<RIG>.json (durada, velocitat nativa, os d'arrel). Afegeix també a la llibreria
 tots els altres clips de cos sencer de l'esquelet («Més animacions») si es passa --all."""
-import hashlib, json, os, re, shutil, subprocess, sys
+import hashlib, json, os, shutil, subprocess, sys
 import bg3x
-from divas3d_config import BUILD, ASSETS, SHEETS
+from divas3d_config import BUILD, ASSETS, SHEETS, TOOLS
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 IN_PLACE = {'walk', 'run', 'extra_sprint'}
@@ -25,29 +26,31 @@ def find_clip(spec, short):
     return r[0][1] if r else None
 
 
-def bg3_duration(gr2, work):
-    """Durada del clip al joc (`Animation.Duration` del GR2). L'export a glTF de LSLib no la porta (només
-    les claus: un bucle hi perd el tram de l'última clau a la primera); la de Collada sí
-    (`<animation_clip end>`). Es desa a durades.json de la carpeta del rig. None si no es pot llegir."""
-    cache_f = os.path.join(work, 'durades.json')
-    cache = json.load(open(cache_f, encoding='utf-8')) if os.path.exists(cache_f) else {}
-    key = os.path.basename(gr2).lower()
-    if key in cache:
-        return cache[key]
-    dae = os.path.join(work, os.path.basename(gr2)[:-4] + '.dae')
-    dur = None
-    try:
-        bg3x.run(['-a', 'convert-model', '-s', bg3x.local(gr2), '-d', dae])
-        m = re.search(r'<animation_clip\b[^>]*\bend="([-+0-9.eE]+)"', open(dae, encoding='utf-8', errors='replace').read())
-        dur = float(m.group(1)) if m else None
-    except (RuntimeError, OSError) as e:
-        print('  durada de BG3 no disponible per a', key, str(e)[:120])
-    finally:
-        if os.path.exists(dae):
-            os.remove(dae)
-    cache[key] = dur
-    json.dump(cache, open(cache_f, 'w', encoding='utf-8'), indent=1)
-    return dur
+GR2INFO = os.path.join(os.path.dirname(bg3x.DIVINE), 'gr2info.exe')
+
+
+def gr2info(gr2s, work):
+    """Corbes de cada GR2 llegides amb LSLib (gr2info/, C#): `Animation.Duration` i, per os, grau, knots i
+    controls. L'export a glTF de LSLib escriu els punts de control de la B-spline com si fossin claus i no
+    porta la durada; build_anims.mjs en refà la corba (grannyCurve.mjs). Retorna {gr2: json}. Es desa a
+    <nom>.gr2info.json de la carpeta del rig."""
+    if not os.path.exists(GR2INFO):
+        dotnet = os.path.join(TOOLS, 'dotnet', 'dotnet.exe')
+        r = subprocess.run([dotnet if os.path.exists(dotnet) else 'dotnet', 'build', os.path.join(HERE, 'gr2info'), '-c', 'Release',
+                            f'-p:LSLIB_DIR={os.path.dirname(bg3x.DIVINE)}'], capture_output=True, text=True)
+        if r.returncode or not os.path.exists(GR2INFO):
+            raise RuntimeError('no s\'ha pogut compilar gr2info: ' + r.stdout[-800:])
+    out = {g: os.path.join(work, os.path.basename(g)[:-4] + '.gr2info.json') for g in gr2s}
+    todo = [g for g in gr2s if not os.path.exists(out[g])]
+    if todo:
+        lst = os.path.join(work, 'gr2info.txt')
+        with open(lst, 'w', encoding='utf-8') as f:
+            for g in todo:
+                f.write(bg3x.local(g) + '\t' + out[g] + '\n')
+        r = subprocess.run([GR2INFO, '--batch', lst], capture_output=True, text=True, encoding='utf-8', errors='replace')
+        if r.returncode:
+            print('  gr2info:', (r.stderr or r.stdout)[-600:])
+    return {g: out[g] for g in gr2s if os.path.exists(out[g])}
 
 
 def conform_alts(spec):
@@ -124,8 +127,14 @@ def build(rig, all_clips=False):
         if not outs:
             continue
         c = {'clip': slot, 'glb': outs if len(outs) > 1 else outs[0], 'inPlace': slot in IN_PLACE, 'src': '+'.join(ps)}
-        if slot in LOOP and len(ps) == 1:
-            c['period'] = bg3_duration(ps[0], work)
+        # Corbes de Granny de cada tros (mateix ordre que glb) i, per als bucles, la durada de BG3
+        info = gr2info(ps, work)
+        if len(info) == len(ps):
+            c['gr2info'] = [info[p] for p in ps] if len(ps) > 1 else info[ps[0]]
+            if slot in LOOP and len(ps) == 1:
+                c['period'] = json.load(open(info[ps[0]], encoding='utf-8')).get('duration')
+        else:
+            errors.append((slot, 'sense gr2info: claus de LSLib tal qual (polígon de control)'))
         clips.append(c)
     sp = os.path.join(work, 'spec.json')
     raw = os.path.join(work, f'{rig}.raw.glb')
@@ -153,7 +162,9 @@ def build(rig, all_clips=False):
     src_of = {c['clip']: c['src'] for c in clips}
     for s in summary:
         s['src'] = src_of.get(s['clip'])
-    res = {'rig': rig, 'hi': dst, 'lo': dst, 'clips': summary, 'errors': errors,
+    # corbes: 'mostres' = les claus són la corba de Granny mostrejada (build_anims.mjs + grannyCurve.mjs), no
+    # els punts de control de LSLib. El catàleg el passa a l'app (loader.ts avisa si una llibreria no el porta).
+    res = {'rig': rig, 'hi': dst, 'lo': dst, 'corbes': 'mostres', 'clips': summary, 'errors': errors,
            'slots': {k: (k if v != 'cap' and k in paths else 'cap') for k, v in spec['slots'].items()}}
     json.dump(res, open(os.path.join(SHEETS, f'anims_{rig}.json'), 'w', encoding='utf-8'), indent=1)
     print(json.dumps({k: res[k] for k in ('rig', 'hi', 'errors')}), len(summary), 'clips')

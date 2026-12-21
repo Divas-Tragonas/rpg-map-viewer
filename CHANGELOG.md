@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.58 — App 3D: animacions amb la corba de BG3 (adéu al moviment a cops)
+- Els idles (el del llop sobretot) i totes les animacions es movien a cops: LSLib exporta els punts de control de les B-splines de Granny (grau 2, un cada ~0,33 s) com si fossin claus, i l'app els unia amb rectes. La velocitat saltava a cada clau (canell del llop: 140 °/s de salt entre fotogrames; ara 4, com la corba real), l'amplitud era un 20–30 % més gran i hi havia un cop a cada inici de cicle
+- Pipeline: eina `gr2info` (C#, LSLib) que llegeix de cada GR2 la durada i les corbes; `build_anims.mjs` refà la corba de cada canal amb `grannyCurve.mjs` i la mostreja a 60 Hz (tots els clips, no només els bucles)
+- Els bucles duren el que diu BG3 a tots els rigs (abans, sense `periodes`, el llop feia 2,84 s en lloc de 2,67 i es quedava quiet els darrers 0,17 s; l'ós i l'ós-mussol, +12 %)
+- Refetes les llibreries dels 29 rigs; el catàleg porta `corbes: 'mostres'` i `periodes` a tots. L'app avisa a la consola si una llibreria és d'abans
+
 ### v6.57 — App 3D: tria de clips i catàleg més segurs
 - `auto_rig.py`: primer els clips propis de la criatura i només després els d'altres esquelets de la cascada del joc. Abans l'elf moria amb el clip del zombi. Els prefixos ja no distingeixen majúscules (os mussol, llim), els atacs fets amb habilitats compten (drac), els gestos personalitzats no entren al combat, i un slot que la proposta deixa buit conserva el que ja tenia
 - `pipeline.py catalog` posa per defecte tots els models construïts i avisa dels que tenen errors. Abans en treia 41 de 59 perquè estaven a «fet»

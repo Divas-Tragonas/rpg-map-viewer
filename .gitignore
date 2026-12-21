@@ -65,3 +65,5 @@ assets3d/
 tools/divas3d/node_modules/
 tools/divas3d/vtextract/bin/
 tools/divas3d/vtextract/obj/
+tools/divas3d/gr2info/bin/
+tools/divas3d/gr2info/obj/

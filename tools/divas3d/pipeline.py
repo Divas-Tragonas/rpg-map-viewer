@@ -156,7 +156,10 @@ def cmd_catalog(a):
             'durades': {x['slot']: x['durada_s'] for x in rows if x['clip_glb'] != 'cap'},
             'periodes': {x['slot']: x['bucle_periode_s'] for x in rows
                          if x.get('bucle_periode_font') == 'bg3' and isinstance(x.get('bucle_periode_s'), (int, float))},
-            'extres': sorted(c['clip'] for c in summ['clips'] if c['clip'].startswith('x:'))})
+            'extres': sorted(c['clip'] for c in summ['clips'] if c['clip'].startswith('x:')),
+            # 'mostres': claus = corba de Granny mostrejada (build_anims.mjs + grannyCurve.mjs). Sense, llibreria
+            # d'abans (punts de control de LSLib): loader.ts avisa que cal refer-la.
+            **({'corbes': summ['corbes']} if summ.get('corbes') else {})})
         # Esprint (opcional): el clip extra_sprint, si el rig en té, com a tercera marxa.
         sp = next((c for c in summ['clips'] if c['clip'] == 'extra_sprint' and not c.get('missing')), None)
         if sp and isinstance(sp.get('speed'), (int, float)) and sp['speed'] > 0:

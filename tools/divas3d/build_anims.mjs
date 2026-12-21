@@ -1,13 +1,17 @@
 // node build_anims.mjs spec.json
-// spec: { rig, skeleton: "skeleton.glb", out: "RIG.glb", clips: [{ clip, glb, inPlace, period? }] }
+// spec: { rig, skeleton: "skeleton.glb", out: "RIG.glb", clips: [{ clip, glb, gr2info?, inPlace, period? }] }
 // Ajunta en una sola llibreria (un GLB amb l'esquelet base i cap malla) els clips convertits per Divine,
-// reanomenats com el seu slot. Per a cada clip: durada, os que porta el moviment d'arrel, velocitat nativa
+// reanomenats com el seu slot. Primer refà les corbes: LSLib escriu els punts de control de la B-spline de
+// Granny com si fossin claus; amb `gr2info` (el JSON de tools/divas3d/gr2info d'aquell GR2: durada i, per
+// os, grau, knots i controls) cada canal de grau ≥ 1 passa a la corba mostrejada a 60 Hz de 0 a
+// `Animation.Duration` (src/lib/three/grannyCurve.mjs). Després, per a cada clip: durada, os que porta el moviment d'arrel, velocitat nativa
 // (desplaçament horitzontal ÷ durada) i, si inPlace, la translació horitzontal d'aquell os fixada a la
 // del primer fotograma (la vertical es conserva). Els bucles (idle, walk…) es tanquen amb la durada de BG3
 // (`period` de l'spec, de build_rig.py) o la que se'n dedueix: vegeu src/lib/three/loopSeam.mjs.
 // Escriu el resum en JSON per stdout.
 import { NodeIO } from '@gltf-transform/core';
 import { closeLoop, isLoopClip, seamReport } from '../../src/lib/three/loopSeam.mjs';
+import { controlsFromKeys, sampleCurve } from '../../src/lib/three/grannyCurve.mjs';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import fs from 'node:fs';
 
@@ -23,11 +27,18 @@ const summary = [];
 // Un clip pot ser una seqüència de trossos (c.glb és una llista: BG3 parteix els atacs dels humanoides en
 // Antic → Attack → Recover). S'encadenen canal a canal, cada tros desplaçat per la durada dels anteriors,
 // amb 1/30 s d'enllaç entre trossos perquè no hi hagi dos fotogrames al mateix instant.
+// Corbes per tros: c.gr2info és un JSON (o una llista, un per tros, en el mateix ordre que c.glb).
+const HZ = 60;
 async function channelsOf(c) {
   const parts = Array.isArray(c.glb) ? c.glb : [c.glb];
+  const infos = c.gr2info ? (Array.isArray(c.gr2info) ? c.gr2info : [c.gr2info]) : [];
   const chans = new Map();
+  const curves = { dense: 0, restored: 0, kept: 0, noMatch: 0 };
   let offset = 0, missing = 0, any = false;
-  for (const g of parts) {
+  for (let pi = 0; pi < parts.length; pi++) {
+    const g = parts[pi];
+    const info = infos[pi] ? JSON.parse(fs.readFileSync(infos[pi], 'utf8')) : null;
+    const dur = info && info.duration > 0 ? info.duration : null;
     const anims = (await io.read(g)).getRoot().listAnimations();
     if (!anims.length) continue;
     any = true;
@@ -37,21 +48,32 @@ async function channelsOf(c) {
       const target = node && byName.get(node.getName());
       if (!target) { missing++; continue; }
       const s = ch.getSampler();
-      const inp = s.getInput().getArray(); const outArr = s.getOutput().getArray();
+      let inp = s.getInput().getArray(); let outArr = s.getOutput().getArray();
       const key = target.getName() + '|' + path;
-      let e = chans.get(key);
-      // LSLib exporta les corbes de Granny mostrejades (~30 claus/s) però marcades STEP: la posa
-      // saltaria de clau en clau (l'idle del llop, 7,5 canvis per segon). Són mostres d'una corba
-      // contínua → LINEAR (three.js fa slerp als quaternions). Mesura: tools/divas3d/anim_stats.mjs.
-      const interp = s.getInterpolation() === 'STEP' ? 'LINEAR' : s.getInterpolation();
-      if (!e) chans.set(key, e = { target, path, type: s.getOutput().getType(), interp, inp: [], out: [] });
+      // LSLib exporta les corbes de Granny com a punts de control (marcats STEP). Amb el GR2 (gr2info) es
+      // refà la B-spline i es mostreja a 60 Hz; sense, els punts de control en LINEAR (com abans).
+      let interp = s.getInterpolation() === 'STEP' ? 'LINEAR' : s.getInterpolation();
+      const tr = info && (path === 'rotation' || path === 'translation') ? info.tracks?.[node.getName()]?.[path] : null;
+      if (tr && tr.degree >= 1 && tr.knots?.length > 1 && tr.controls && dur) {
+        const kind = path === 'rotation' ? 'quat' : 'vec';
+        const cf = controlsFromKeys(inp, outArr, kind, tr);
+        if (!cf.matched && cf.knots.length !== tr.knots.length) curves.noMatch++;
+        curves.restored += cf.restored;
+        const d = sampleCurve({ knots: cf.knots, controls: cf.controls, kind, degree: tr.degree }, dur, HZ);
+        inp = d.times; outArr = d.values; interp = 'LINEAR';
+        curves.dense++;
+      } else if (inp.length > 1) curves.kept++;
+      if (!chans.has(key)) chans.set(key, { target, path, type: s.getOutput().getType(), interp, inp: [], out: [] });
+      const e = chans.get(key);
       for (let i = 0; i < inp.length; i++) e.inp.push(inp[i] - inp[0] + offset);
       for (let i = 0; i < outArr.length; i++) e.out.push(outArr[i]);
       partMax = Math.max(partMax, inp[inp.length - 1] - inp[0]);
     }
+    // cada tros dura el que diu BG3 (Animation.Duration), encara que algun canal acabi abans
+    if (dur) partMax = Math.max(partMax, dur);
     offset += partMax + 1 / 30;
   }
-  return any ? { chans: [...chans.values()], missing } : null;
+  return any ? { chans: [...chans.values()], missing, curves } : null;
 }
 
 for (const c of spec.clips) {
@@ -127,7 +149,8 @@ for (const c of spec.clips) {
     out.addChannel(base.createAnimationChannel().setTargetNode(e.target).setTargetPath(e.path).setSampler(ns));
   }
   summary.push({ clip: c.clip, dur: +tMax.toFixed(3), rootBone: best?.node ?? null,
-    disp: best ? +best.d.toFixed(3) : 0, foot: +stride.toFixed(3), cycles, speed: +speed.toFixed(3), inPlace: !!c.inPlace, missing, ...(loop ? { loop } : {}) });
+    disp: best ? +best.d.toFixed(3) : 0, foot: +stride.toFixed(3), cycles, speed: +speed.toFixed(3), inPlace: !!c.inPlace, missing,
+    curves: got.curves, ...(loop ? { loop } : {}) });
 }
 await io.write(spec.out, base);
 console.log(JSON.stringify(summary));

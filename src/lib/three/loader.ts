@@ -88,6 +88,9 @@ export function loadRigClips(rig: CatalogRig, q: Quality): Promise<Map<string, T
 async function buildRigClips(rig: CatalogRig, q: Quality): Promise<Map<string, THREE.AnimationClip>> {
   const g = await loadGLB(q === 'hi' ? rig.hi : rig.lo);
   const m = new Map<string, THREE.AnimationClip>();
+  // Llibreria d'abans de la v6.58: claus = punts de control de LSLib (moviment poligonal). No s'avalua res
+  // aquí: es refà al pipeline (`python tools/divas3d/pipeline.py rig <RIG>`), vegeu docs/3d.md «Corbes de Granny».
+  if (rig.corbes !== 'mostres') console.warn(`[3D] ${rig.id}: llibreria d'animacions antiga (punts de control, no la corba de BG3): cal refer-la amb pipeline.py rig ${rig.id}`);
   // Banc de proves: `?interp=step` torna a la interpolació STEP d'abans (comparar).
   if (knobs.stepInterp) for (const c of g.animations) for (const t of c.tracks) t.setInterpolation(THREE.InterpolateDiscrete);
   for (const c of g.animations) m.set(c.name, isLoopClip(c.name) ? closedLoopClip(c, rig) : c);

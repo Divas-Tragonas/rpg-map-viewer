@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Llegeix les corbes d'animació d'un GR2 amb LSLib (durada, grau, knots i controls per os). LSLIB_DIR = carpeta de LSLib.dll. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <PlatformTarget>x64</PlatformTarget>
+    <LSLIB_DIR Condition="'$(LSLIB_DIR)'==''">D:\GAMES\DIVASRPG3D\tools\lslib\Packed\Tools</LSLIB_DIR>
+    <OutputPath>$(LSLIB_DIR)\</OutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="LSLib"><HintPath>$(LSLIB_DIR)\LSLib.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="OpenTK.Mathematics"><HintPath>$(LSLIB_DIR)\OpenTK.Mathematics.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>
