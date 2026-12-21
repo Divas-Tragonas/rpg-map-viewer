@@ -36,6 +36,9 @@ def main():
         con.commit()
         print('loca', len(rows))
     like = ' OR '.join(f"path LIKE '%/Content/Assets/{f}/%'" for f in FOLDERS)
+    # Els CharacterVisual de la majoria de criatures (zombis, etc.) són fora d'Assets:
+    # Public/<mòdul>/Content/[PAK]_CharacterVisuals/_merged.lsf
+    like += " OR path LIKE '%/Content/[PAK]_CharacterVisuals/%'"
     files = [r[1] for r in bg3x.find(f"name='_merged.lsf' AND ({like})")]
     done = {r[0] for r in con.execute('SELECT DISTINCT src FROM res')}
     files = [f for f in files if f not in done]

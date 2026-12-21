@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.49 — App 3D: el zombi és un zombi
+- El zombi (i el zombi de cendra i els zombis d'Oryx) ja no és el gul: fa servir el zombi humà de BG3, amb les seves animacions (caminar arrossegat, cop, embestida, crit, vòmit…)
+- Causa: el banc de recursos del pipeline no llegia els CharacterVisual de `Content/[PAK]_CharacterVisuals` (fora d'`Assets`), on hi ha la majoria de criatures; ara sí (de 2.209 a 6.477)
+
 ### v6.48 — App 3D: la verificació llegeix els models optimitzats
 - `verify_model.mjs` desfà la quantització dels GLB d'`assets3d` (posicions, pesos, colors i claus d'animació): abans el drac sortia de 47 milions de metres i amb tots els pesos malament
 
