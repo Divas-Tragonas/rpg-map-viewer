@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.53 — App 3D: verificació dels models afinada amb les dades reals
+- Primera passada al PC del DM (58 models): s'han corregit les falses alarmes. L'alçada es compara amb la de tot el personatge, les mans es busquen pels dits (els punys d'una túnica no compten) i l'estirament només és error quan una peça s'esquinça
+- Un pla que treu el cos nu (la causa de les mans i els braços que falten als personatges) i una llibreria d'animacions que no existeix ara són errors
+- La guia del motor afegeix com tria el joc els clips de cada criatura (AnimationWaterfall) i d'on surten les armes de l'equip
+
 ### v6.52 — App 3D: Sildar nou, sense peus que travessen ni falda estranya
 - Sildar Flocdeneu té model propi (`npc_sildar`): home gran amb cabells grisos pentinats enrere i lligats i barba curta, gambesó acolxat de color cru i tabard partit en vermell i groc (abans era el cavaller de plaques genèric)
 - Els peus i el cos ja no travessen l'armadura: com fa BG3, cada peça d'equip amaga les zones del cos nu que tapa (`VertexColorMaskSlots`, pel color de vèrtex del cos). Serveix per a tots els humanoides

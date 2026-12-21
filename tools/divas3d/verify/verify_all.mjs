@@ -42,10 +42,13 @@ for (const m of models) {
   const planFile = path.join(WORK, 'build', 'plans', `${m.id}.tex.json`);
   const rig = rigs.get(m.rig);
   const anims = !args.includes('--no-anims') && rig?.hi && fs.existsSync(path.join(ASSETS, rig.hi)) ? path.join(ASSETS, rig.hi) : undefined;
+  // una llibreria d'animacions que el catàleg diu i no existeix és un error (l'app no animaria el model), no un salt
+  const animMissing = !args.includes('--no-anims') && (!rig?.hi || !anims) ? `el rig ${m.rig} no té llibreria d'animacions (${rig?.hi ?? 'cap'})` : null;
   process.stderr.write(`${m.id}… `);
   try {
     const r = await verifyModel(file, { plan: fs.existsSync(planFile) ? read(planFile) : null, anims });
     r.id = m.id; r.rig = m.rig;
+    if (animMissing) { r.checks.push({ check: 'animacions', level: 'ERROR', msg: animMissing }); r.result = 'ERROR'; }
     results.push(r);
     process.stderr.write(`${r.result}\n`);
   } catch (e) {

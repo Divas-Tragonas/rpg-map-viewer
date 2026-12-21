@@ -51,7 +51,7 @@ async function build({ skirtAnimated = true, deathDrop = 0, weightSum = 1, color
       .setOutput(adoc.createAccessor().setType(path_ === 'rotation' ? 'VEC4' : 'VEC3').setArray(new Float32Array(vals)).setBuffer(abuf));
     return adoc.createAnimation(name).addSampler(s).addChannel(adoc.createAnimationChannel().setTargetNode(node).setTargetPath(path_).setSampler(s));
   };
-  clip('idle', ap, 'translation', [0, 0, 0, 0.3, 0, 0]);
+  clip('idle', ap, 'translation', [0, 0, 0, 1.2, 0, 0]);
   if (skirtAnimated) clip('walk', as, 'translation', [0, 0.9, 0, 0, 0.9, 0.01]);
   clip('death', ap, 'translation', [0, 0, 0, 0, -deathDrop, 0]);
   const afile = file.replace('.glb', '.anims.glb');
@@ -81,7 +81,7 @@ test('una malla del joc que falta al GLB és un error', async () => {
 test('la roba que es queda enrere (estirada) i la mort que travessa el terra es detecten', async () => {
   const { file, afile } = await build({ deathDrop: 0.5, clothRoot: true, skirtAnimated: false });
   const r = await verifyModel(file, { anims: afile });
-  assert.equal(r.checks.find(c => c.check === 'estirament').level, 'ERROR');   // idle mou la pelvis 0,3 m; la faldilla no
+  assert.equal(r.checks.find(c => c.check === 'estirament').level, 'ERROR');   // idle mou la pelvis 1,2 m; la faldilla no
   assert.ok(r.checks.some(c => c.check === 'pesos' && c.level === 'AVÍS'));   // ossos que cap clip mou
   assert.ok(r.checks.some(c => c.check === 'terra' && c.level === 'ERROR' && /death/.test(c.msg)));
 });

@@ -52,8 +52,10 @@ proper abans de comparar.
 
 - `Object { ObjectID, MaterialID, LOD }`; `ObjectID = <gr2>.<malla>.<índex>` **[C]**. LSLib reanomena les
   malles repetides `nom_1`, `nom_2` **[C]**: el pipeline ha de casar per nom **sense** aquest sufix.
-- LSLib escriu a les `extras` de cada malla del glTF: `LOD`, `MeshProxy`, `Cloth`, `ClothPhysics`, `Rigid`,
-  `ParentBone`, `Occluder`, `Impostor`, `ExportOrder` **[C]**. Es pinta només el que té `LOD == 0` i no és
+- LSLib escriu a cada malla del glTF `LOD`, `MeshProxy`, `Cloth`, `ClothPhysics`, `Rigid`, `ParentBone`,
+  `Occluder`, `Impostor`, `ExportOrder` **[C]**. **Al PC del DM no són a les `extras`** (buides) sinó a l'extensió
+  `EXT_lslib_profile`, que gltf-transform no llegeix («Missing optional extension»): s'ha de llegir del JSON del
+  GLB. Els LOD1-4 porten el sufix `_LODn`; les malles de simulació (`…_Cloth_Mesh`) porten Cloth+ClothPhysics. Es pinta només el que té `LOD == 0` i no és
   proxy, oclusor ni impostor. Les malles `Rigid` van enganxades al seu `ParentBone`.
 - **Cap malla es pot descartar en silenci**: si una malla LOD0 del banc no arriba al GLB, és un error
   (`verify_model.mjs`, comprovació «peces»).
@@ -116,8 +118,23 @@ proper abans de comparar.
   Resolt a la v6.43 (`loopSeam.mjs`, `check_loops.mjs`).
 - LSLib exporta els punts de control de les corbes de Granny com a claus (STEP si el grau és 0). **[C]**
 - `_Start` / `_Loop` / `_End` són recursos separats; només els `_Loop` tenen `Looping`. **[I]**
+- **Quin clip fa cada criatura** (comprovat al PC, des. 2026): `CharacterVisual.BaseVisual` → VisualBank →
+  `AnimationWaterfall` (llista ordenada d'AnimationSets; el primer que té el tipus guanya) + `AnimationSetOverrides`.
+  Cada AnimationSet: `AnimationSubSets[] = {MapKey: subconjunt, FallBackSubSet, Animation[] = {MapKey: GUID del
+  tipus, ID: recurs d'AnimationBank}}`. Els subconjunts depenen de l'arma (1HS, 1HSSH, 2H, BOW, ST…): l'atac
+  canvia segons l'arma. Els GUID de tipus no tenen nom a les dades: s'identifiquen pel clip a què apunten
+  (llop: `ab6fb758` idle de combat, `5cff24c4` idle, `eecf9fb5` deathpose, `722df2d7` atac). El goblin cau a
+  `HUM_M_Base` per als tipus que no té. **No triar pel nom**: el drac va acabar amb una «mort» de cinemàtica
+  (`SCENE_TUT_DragonFall`, 6,35 m enlaire).
 - **Armes**: `EquipmentTypes` diu els ossos (`BoneMainUnsheathed`, `BoneOffHandUnsheathed`, `…Sheathed`) i
-  l'esquelet té `Sockets`. L'arma es posa amb el seu `SourceBone` sobre l'os de destí. **[C]**
+  l'esquelet té `Sockets`. L'arma es posa amb el seu `SourceBone` sobre l'os de destí. **[C]** Cadena comprovada
+  (goblin): plantilla `Equipment` = `EQP_Goblin_Scimitar` → `Stats/Generated/Equipment.txt` (`add equipment entry
+  "WPN_Goblin_Scimitar"`) → `Data/Weapon.txt` (`RootTemplate`) → plantilla d'objecte (`EquipmentTypeID`,
+  `VisualTemplate`) → VisualBank `WPN_GOB_Scimitar_A` (GR2 a `Assets/Weapons/Resources/`). Espases, cimitarres i
+  espases curtes: `Dummy_R_Hand` (desenfundada), `Dummy_Sheath_Upper_R` (enfundada), `SourceBoneSheathed`
+  `Dummy_Sheath`; `Public/Shared/EquipmentTypes/EquipmentTypes.lsx`, 40 tipus. Els hobgoblins no tenen `Equipment`
+  a la plantilla (les armes són dels personatges col·locats als nivells): cal triar-ne una de la seva llista
+  `EquipmentTypes`.
 - **Mort de criatures grans**: el joc acaba amb ragdoll (`RagdollResourceID`). Un desplaçament d'arrel al final
   no s'arregla amb una constant: es mesura (comprovació «terra»).
 
@@ -136,16 +153,20 @@ node --test verify/verify_model.test.mjs    # proves amb models sintètics (no c
 
 | Comprovació | Error quan… |
 |---|---|
-| peces | una malla LOD0 del banc de visuals no és al GLB |
-| cobertura | un humanoide no té vèrtexs a mans, avantbraços, braços o peus |
-| caixa | l'alçada en repòs s'allunya més d'un 10 % dels `Bounds` del joc, o els peus no són a 0 (avís) |
+| peces | una malla LOD0 del banc de visuals no és al GLB, o el pla treu el cos nu (`nude_body: false`) |
+| cobertura | un humanoide no té vèrtexs als dits, avantbraços, braços o peus |
+| caixa | l'alçada en repòs s'allunya més d'un 10 % de la unió dels `Bounds` de les peces, o els peus no són a 0 (avís) |
 | textures | normals amb mitjanes impossibles, talls d'alfa buits, color pla (avís) |
 | parametres | textures del material del joc que no fa servir cap pas (avís) |
 | mascara | el cos conserva vèrtexs d'una zona que l'equip declara tapada |
 | pesos | pesos que no sumen 1; vèrtexs lligats a ossos que cap clip mou (avís) |
-| estirament | l'1 % de les arestes d'una malla s'allarga més de ×1,5 en algun clip |
+| estirament | l'1 % de les arestes d'una malla s'allarga més de ×3, o alguna ×20 (avís a partir de ×2: obrir la boca ja dona ×1,5–2) |
 | terra | un clip travessa el terra, o un clip d'estirar-se acaba flotant |
+| animacions | el catàleg diu una llibreria d'animacions que no existeix |
 | bucles | `check_loops.mjs` (salt de la volta per os) |
+
+Els GLB d'`assets3d` estan quantitzats (meshopt): el verificador desfà la quantització abans de mesurar
+(v6.48; abans sortien alçades de milions de metres).
 
 `pipeline.py verify <id> ok` no deixa marcar un model com a verificat si l'última verificació automàtica
 té errors (`--force` per saltar-ho, deixant-ne el motiu a la nota).

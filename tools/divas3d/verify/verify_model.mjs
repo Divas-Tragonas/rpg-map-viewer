@@ -29,7 +29,8 @@ export const MASK_CODES = {
 };
 // Regions del cos per nom d'os (BG3 fa servir noms en anglès: Hand, Finger, Elbow/Forearm, UpperArm, Foot, Toe).
 const REGIONS = {
-  mans: /(hand|finger|thumb|index|pinky|ring_|middle_|wrist)(?!.*(dummy|ik|fx|weapon))/i,
+  // només dits: els punys de les mànigues van lligats al canell i a la mà, i una túnica sense mans hi sortia com si en tingués
+  mans: /^(?!.*(dummy|_ik|fx|weapon))(?=.*(finger|thumb|index|pinky|ring|middle)).*/i,
   avantbracos: /(forearm|elbow|lowerarm)(?!.*(dummy|fx))/i,
   bracos: /(upperarm|upper_arm|shoulder)(?!.*(dummy|fx))/i,
   peus: /(foot|toe|ankle)(?!.*(dummy|ik|fx))/i,
@@ -94,6 +95,7 @@ export async function verifyModel(file, { plan, anims } = {}) {
     }
   }
   const humanoid = regionBones.mans.length > 4 && regionBones.peus.length > 0;
+  if (humanoid && plan?.compose?.nude_body === false) add('peces', 'ERROR', 'el pla treu el cos nu (nude_body: false): BG3 no el treu mai, n\'amaga les zones tapades; sense ell falten mans i braços');
   if (humanoid) {
     const empty = Object.keys(REGIONS).filter(r => regionBones[r].length && regionCount[r] < 30);
     if (empty.length) add('cobertura', 'ERROR', `regions sense malla: ${empty.join(', ')} (l'esquelet en té ossos)`, regionCount);
@@ -107,13 +109,15 @@ export async function verifyModel(file, { plan, anims } = {}) {
   }
   const H = mx[1] - mn[1];
   if (plan) {
-    let bh = 0;
+    // la unió de les caixes de totes les peces (abans la de la peça més alta: la cuirassa sola feia 1,15 m)
+    let lo1 = 1e9, hi1 = -1e9;
     for (const part of plan.parts ?? []) {
       const b = part.bounds;
       if (!b || !b[0] || !b[1]) continue;
       const lo = String(b[0]).split(/\s+/).map(Number), hi = String(b[1]).split(/\s+/).map(Number);
-      if (lo.length === 3 && hi.length === 3) bh = Math.max(bh, hi[1] - lo[1]);
+      if (lo.length === 3 && hi.length === 3 && hi[1] > lo[1]) { lo1 = Math.min(lo1, lo[1]); hi1 = Math.max(hi1, hi[1]); }
     }
+    const bh = hi1 > lo1 ? hi1 - lo1 : 0;
     if (bh > 0) {
       const r = H / bh;
       add('caixa', Math.abs(r - 1) > 0.1 ? 'AVÍS' : 'OK', `alçada en repòs ${H.toFixed(2)} m; el joc diu ${bh.toFixed(2)} m (×${r.toFixed(2)})`);
@@ -256,11 +260,14 @@ export async function verifyModel(file, { plan, anims } = {}) {
         minY = Math.min(minY, frameMin);
         if (s === 10) endMinY = frameMin;
       }
-      for (const [mesh, v] of worst) if (v.p99 > 1.5 || v.max > 3) stretch.push({ clip: name, mesh, ...v, p99: +v.p99.toFixed(2), max: +v.max.toFixed(2) });
+      // obrir la boca o doblegar un colze allarga arestes de debò (×1,5–2): només és error quan una peça s'esquinça
+      for (const [mesh, v] of worst) if (v.p99 > 2 || v.max > 8) stretch.push({ clip: name, mesh, ...v, p99: +v.p99.toFixed(2), max: +v.max.toFixed(2), greu: v.p99 > 3 || v.max > 20 });
       ground.push({ clip: name, minY: +minY.toFixed(3), endMinY: +endMinY.toFixed(3) });
     }
-    if (stretch.length) add('estirament', 'ERROR', `${stretch.length} malles s'estiren en animar (1 % de les arestes més de ×1,5)`, stretch);
-    else add('estirament', 'OK', `${clips.length} clips sense malles estirades`);
+    const greus = stretch.filter(x => x.greu);
+    if (greus.length) add('estirament', 'ERROR', `${new Set(greus.map(x => x.mesh)).size} malles s'esquincen en animar (1 % de les arestes més de ×3 o alguna de ×20): ${[...new Set(greus.map(x => x.mesh))].join(', ')}`, greus);
+    if (stretch.length > greus.length) add('estirament', 'AVÍS', `malles que s'estiren força (1 % de les arestes més de ×2)`, stretch.filter(x => !x.greu));
+    if (!stretch.length) add('estirament', 'OK', `${clips.length} clips sense malles estirades`);
     for (const g of ground) {
       const lying = LYING.test(g.clip);
       if (g.minY < -0.06 * H) add('terra', 'ERROR', `${g.clip}: travessa el terra (punt més baix ${g.minY} m)`, g);
