@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.54 — App 3D: clips triats com el joc i armes de l'equip
+- `auto_rig.py` tria cada animació entre les que el joc assigna a la criatura (la cascada d'AnimationSets del seu visual), sense plans de cinemàtica ni d'escenes. Així no torna a passar la «mort» del drac que era una escena del tutorial
+- Nou `build_weapons.py`: exporta l'arma de l'equip de cada criatura (p. ex. la cimitarra del goblin) i una arma del joc per a cada tipus de l'app, amb l'os de la mà que diu el joc. El catàleg les dona com a `armes` i `armesModel`
+
 ### v6.53 — App 3D: verificació dels models afinada amb les dades reals
 - Primera passada al PC del DM (58 models): s'han corregit les falses alarmes. L'alçada es compara amb la de tot el personatge, les mans es busquen pels dits (els punys d'una túnica no compten) i l'estirament només és error quan una peça s'esquinça
 - Un pla que treu el cos nu (la causa de les mans i els braços que falten als personatges) i una llibreria d'animacions que no existeix ara són errors

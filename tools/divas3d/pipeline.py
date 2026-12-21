@@ -170,6 +170,19 @@ def cmd_catalog(a):
             cat['bestiari'][b['clau_app']] = b['model']
     # personatges dels jugadors (fase 9, §10.1): primer nom normalitzat (sense accents, minúscules) → model
     cat['personatges'] = {b['clau']: b['model'] for b in sheets.load('personatges-map') if b.get('model') in have}
+    # armes del joc (build_weapons.py): tipus de l'app → GLB i ossos d'EquipmentTypes; model → la seva arma
+    wp = os.path.join(sheets.SHEETS, 'weapons-map.json')
+    if os.path.exists(wp):
+        w = json.load(open(wp, encoding='utf-8'))
+        ok_w = {k: r for k, r in w.get('armes', {}).items() if r.get('glb_hi') and not r.get('error')
+                and os.path.exists(os.path.join(ASSETS, r['glb_hi']))}
+        entry = lambda r: {'id': r['id'], 'hi': r['glb_hi'], 'lo': r.get('glb_lo') or r['glb_hi'], 'tipus': r.get('kind'),
+                           'os': r.get('os'), 'osEsquerra': r.get('os_ma_esquerra'), 'osEnfundada': r.get('os_enfundada'),
+                           'duesMans': bool(r.get('dues_mans'))}
+        cat['armes'] = {kind: entry(ok_w[wid]) for kind, wid in w.get('tipus', {}).items() if wid in ok_w}
+        cat['armesModel'] = {mid: entry(ok_w[x['armes'][0]]) for mid, x in w.get('models', {}).items()
+                             if mid in have and x.get('armes') and x['armes'][0] in ok_w}
+        print('armes', len(cat['armes']), 'tipus,', len(cat['armesModel']), 'models amb arma pròpia')
     json.dump(cat, open(os.path.join(ASSETS, 'catalog.json'), 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
     print('personatges', len(cat['personatges']))
     print('catalog', len(cat['models']), 'models', len(cat['rigs']), 'rigs', len(cat['maps']), 'maps', len(cat['bestiari']), 'bestiari')

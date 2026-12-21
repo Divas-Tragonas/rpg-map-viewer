@@ -1,4 +1,7 @@
-"""Proposta automàtica de slots per a un esquelet (fase 9): python auto_rig.py <RIG> [--force]
+"""Proposta automàtica de slots per a un esquelet (fase 9): python auto_rig.py <RIG> [--force] [--per-nom]
+
+Des de la v6.54 els candidats són els clips que el joc assigna a la criatura (game_clips: AnimationWaterfall del
+visual <RIG>_Base), no tots els fitxers que comencen pel prefix; --per-nom torna al comportament d'abans.
 
 Llegeix els noms dels GR2 d'animació de l'esquelet (<RIG>_Rig_*) i tria per a cada slot el clip que
 millor encaixa amb una llista de patrons per ordre de preferència (els noms de BG3 són iguals per a
@@ -10,7 +13,9 @@ import json, os, re, sys
 import bg3x
 from divas3d_config import SHEETS
 
-SKIP = ('_Additive', 'EMOT_', '_Head_', 'PM_', 'CC_', 'TPose', '_Face', 'Portrait', 'Dialog', '_ADD_', 'Lipsync')
+SKIP = ('_Additive', 'EMOT_', '_Head_', 'PM_', 'CC_', 'TPose', '_Face', 'Portrait', 'Dialog', '_ADD_', 'Lipsync',
+        # plans de cinemàtica i d'escenes: el drac va acabar amb una «mort» que era SCENE_TUT_DragonFall (6,35 m enlaire)
+        'SCENE_', 'CINE_', '_TUT_', 'KeyArt', '_END_')
 
 # slot → patrons (regex sobre el nom curt sense prefix), de més a menys preferit
 P = {
@@ -73,6 +78,55 @@ def chain(short, shorts):
     return short
 
 
+UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+
+
+def _vals(node, key=None, inside=False):
+    """Tots els valors (string) d'un node LSJ; amb key, només els que pengen d'una clau que la conté."""
+    if isinstance(node, dict):
+        if 'type' in node and ('value' in node or 'handle' in node):
+            if inside or key is None:
+                yield node.get('value', node.get('handle'))
+            return
+        for k, v in node.items():
+            yield from _vals(v, key, inside or (key is not None and key.lower() in k.lower()))
+    elif isinstance(node, list):
+        for x in node:
+            yield from _vals(x, key, inside)
+
+
+def game_clips(rig):
+    """Clips que el joc fa servir de debò per a aquest esquelet (des. 2026, dades comprovades al PC):
+    VisualBank <RIG>_Base → AnimationWaterfall (AnimationSets per ordre; el primer que té un tipus guanya) +
+    AnimationSetOverrides → AnimationSetBank (subconjunts per arma, Animation[].Object = {MapKey: tipus, ID: recurs})
+    → AnimationBank (SourceFile = GR2). Es descarten els conjunts de cinemàtica (CINE). Retorna
+    {nom curt GR2 sense .gr2 → (ordre del conjunt, nom del conjunt)} o {} si no es troba la cadena."""
+    import sqlite3
+    from divas3d_config import INDEX
+    db = sqlite3.connect(os.path.join(INDEX, 'banks.sqlite'))
+    r = db.execute("SELECT json FROM res WHERE bank='VisualBank' AND name=?", (rig + '_Base',)).fetchone()
+    if not r:
+        return {}
+    vis = json.loads(r[0])
+    sets = [x for x in _vals(vis, 'AnimationWaterfall') if isinstance(x, str) and UUID.match(x)]
+    sets += [x for x in _vals(vis, 'AnimationSetOverrides') if isinstance(x, str) and UUID.match(x) and x not in sets]
+    out = {}
+    for order, sid in enumerate(dict.fromkeys(sets)):
+        row = db.execute("SELECT name, json FROM res WHERE bank='AnimationSetBank' AND id=?", (sid,)).fetchone()
+        if not row or 'CINE' in (row[0] or '').upper():
+            continue
+        ids = {x for x in _vals(json.loads(row[1]), 'ID') if isinstance(x, str) and UUID.match(x)}
+        for aid in ids:
+            a = db.execute("SELECT name, json FROM res WHERE bank='AnimationBank' AND id=?", (aid,)).fetchone()
+            if not a:
+                continue
+            src = next((x for x in _vals(json.loads(a[1]), 'SourceFile') if isinstance(x, str)), '') or ''
+            name = os.path.basename(src)[:-4] if src.lower().endswith('.gr2') else a[0]
+            if name and name not in out:
+                out[name] = (order, row[0])
+    return out
+
+
 def locate(rig):
     pre = (rig + '_Rig_').lower()
     rows = bg3x.find('name LIKE ? AND path LIKE ?', (pre + '%', '%/_Anims/%'))
@@ -96,9 +150,24 @@ def locate(rig):
     return adir, sk[0][1] if sk else None, shorts
 
 
-def propose(rig):
+def propose(rig, by_name=False):
     adir, skel, shorts = locate(rig)
     shorts = [s for s in shorts if not any(w in s for w in SKIP)]
+    pre = rig + '_Rig_'
+    game = {} if by_name else game_clips(rig)
+    font = 'noms dels fitxers'
+    if game:
+        # només els clips que el joc assigna a la criatura; els d'un altre esquelet de la cascada (p. ex. el goblin
+        # cau a HUM_M_Base) entren com a «@<nom sencer>», que build_rig.py ja sap buscar i conformar
+        own = {n[len(pre):] for n in game if n.startswith(pre)}
+        others = {n.split('_Rig_', 1)[1]: '@' + n for n in sorted(game, key=lambda n: game[n][0])
+                  if not n.startswith(pre) and '_Rig_' in n}
+        kept = [s for s in shorts if s in own]
+        alias = {k: v for k, v in others.items() if k not in own and not any(w in k for w in SKIP)}
+        shorts = kept + sorted(alias)
+        font = f'AnimationWaterfall de {rig}_Base ({len(kept)} clips propis, {len(alias)} d\'altres esquelets)'
+    else:
+        alias = {}
     slots, used = {}, set()
     for slot in ['idle', 'idle_combat', 'walk', 'run', 'attack_melee_1', 'attack_melee_2', 'attack_melee_3',
                  'attack_ranged', 'cast_short', 'cast_long', 'hit', 'hit_heavy', 'dodge', 'death', 'knockdown',
@@ -111,18 +180,18 @@ def propose(rig):
             s = chain(s, shorts)
         elif s and slot == 'hit':
             used.add(s)
-        slots[slot] = s or 'cap'
+        slots[slot] = '+'.join(alias.get(x, x) for x in s.split('+')) if s else 'cap'
     slots['talk'] = 'cap'
     anim_dir = adir.split('Characters/', 1)[-1]
     return {'rig': rig, 'anim_dir': anim_dir, 'prefix': rig + '_Rig_', 'skeleton_gr2': skel,
-            'notes': 'proposta automàtica (auto_rig.py); mirada al full de contactes abans de verificar',
-            'n_clips': len(shorts), 'slots': slots}
+            'notes': f'proposta automàtica (auto_rig.py, font: {font}); cal passar verify/verify_all.mjs',
+            'font_clips': font, 'n_clips': len(shorts), 'slots': slots}
 
 
 if __name__ == '__main__':
     rig = sys.argv[1]
     dst = os.path.join(SHEETS, f'rig_{rig}_slots.json')
-    spec = propose(rig)
+    spec = propose(rig, by_name='--per-nom' in sys.argv)
     if '--fallback' in sys.argv:
         # slots buits → clips d'un altre esquelet compatible (p. ex. ELF_M agafa les reaccions de HUM_M)
         other = sys.argv[sys.argv.index('--fallback') + 1]

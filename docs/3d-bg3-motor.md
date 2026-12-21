@@ -125,7 +125,7 @@ proper abans de comparar.
   canvia segons l'arma. Els GUID de tipus no tenen nom a les dades: s'identifiquen pel clip a què apunten
   (llop: `ab6fb758` idle de combat, `5cff24c4` idle, `eecf9fb5` deathpose, `722df2d7` atac). El goblin cau a
   `HUM_M_Base` per als tipus que no té. **No triar pel nom**: el drac va acabar amb una «mort» de cinemàtica
-  (`SCENE_TUT_DragonFall`, 6,35 m enlaire).
+  (`SCENE_TUT_DragonFall`, 6,35 m enlaire). `auto_rig.py` (v6.54) ja tria entre els clips de la cascada (`game_clips`).
 - **Armes**: `EquipmentTypes` diu els ossos (`BoneMainUnsheathed`, `BoneOffHandUnsheathed`, `…Sheathed`) i
   l'esquelet té `Sockets`. L'arma es posa amb el seu `SourceBone` sobre l'os de destí. **[C]** Cadena comprovada
   (goblin): plantilla `Equipment` = `EQP_Goblin_Scimitar` → `Stats/Generated/Equipment.txt` (`add equipment entry
@@ -134,7 +134,7 @@ proper abans de comparar.
   espases curtes: `Dummy_R_Hand` (desenfundada), `Dummy_Sheath_Upper_R` (enfundada), `SourceBoneSheathed`
   `Dummy_Sheath`; `Public/Shared/EquipmentTypes/EquipmentTypes.lsx`, 40 tipus. Els hobgoblins no tenen `Equipment`
   a la plantilla (les armes són dels personatges col·locats als nivells): cal triar-ne una de la seva llista
-  `EquipmentTypes`.
+  `EquipmentTypes`. Ho fa `build_weapons.py`.
 - **Mort de criatures grans**: el joc acaba amb ragdoll (`RagdollResourceID`). Un desplaçament d'arrel al final
   no s'arregla amb una constant: es mesura (comprovació «terra»).
 
