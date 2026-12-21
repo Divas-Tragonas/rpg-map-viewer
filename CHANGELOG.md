@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.47 — App 3D: el drac mor a terra
+- El drac ja no queda flotant ni travessa el mapa quan mor: la seva «mort» era un pla de la cinemàtica del tutorial de BG3 (acabava 6,35 m a l'aire i 10 m endavant). Ara fa la mort de terra que el joc fa servir per a aquest esquelet (del drac esquelet) i es queda estirat damunt del seu token
+- Cop, esquiva, derribat, aixecar-se, victòria i el rugit (abans era l'enlairament, que acabava a 45 m) també surten del conjunt d'animacions del joc
+- Quan es desplaça, vola baix (el joc no té caminar per al drac)
+- Els assets es reconstrueixen al PC del DM (fora del repo); docs/3d.md «Drac» amb les mesures
+
 ### v6.46 — App 3D: el pelatge del trol, com el pinta el joc
 - El trol (model d'ogre) duia a l'espatlla una cinta grisa opaca: el pelatge (shader CHAR_Fur) sortia sense cap textura perquè el pipeline se saltava els paràmetres de textura amb `Enabled = false`, i el joc els mostreja igual (valor per defecte del shader)
 - Pelatge CHAR_Fur llegit del shader compilat del joc (DXBC desassemblat): fils = alfa del `basecolor` (UV 0), color = `Body_color_texture` a l'UV 1 × el `Color` que imposa el CharacterVisual
