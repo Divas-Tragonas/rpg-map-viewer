@@ -148,6 +148,7 @@ Una taula més detallada és a [`docs/README.md`](docs/README.md). Resum:
 | Mapa, parets, sales, portes, llums, desat | [`docs/mapa-sales-llum.md`](docs/mapa-sales-llum.md) |
 | App Píxel, missions, llocs | [`docs/pixel-i-missions.md`](docs/pixel-i-missions.md) |
 | App 3D: models animats, càmera, assets i pipeline (`tools/divas3d/`) | [`docs/3d.md`](docs/3d.md) |
+| Com munta BG3 els models i verificació automàtica dels models importats | [`docs/3d-bg3-motor.md`](docs/3d-bg3-motor.md) |
 | Màgies, zones màgiques, cinemàtiques de boss | [`docs/efectes-i-cinematiques.md`](docs/efectes-i-cinematiques.md) |
 | Diàlegs, fitxes, Escena (imatges + subtítols) | [`docs/dialegs-i-fitxes.md`](docs/dialegs-i-fitxes.md) |
 | Mòduls de la història, diari de la sessió, panell Història | [`docs/historia-i-moduls.md`](docs/historia-i-moduls.md) |

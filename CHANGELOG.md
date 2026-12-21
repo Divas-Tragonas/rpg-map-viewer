@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.44 — App 3D: verificació automàtica dels models
+- Nova eina `tools/divas3d/verify/`: comprova cada model amb números en lloc de mirar captures (malles del joc que s'han perdut, mans/braços/peus sense malla, alçada contra la del joc, textures, cos visible sota l'armadura, pesos, roba que s'estira en animar, models que travessen el terra o acaben flotant en morir, bucles)
+- Un model ja no es pot marcar com a verificat si la verificació automàtica hi troba errors
+- Nova guia `docs/3d-bg3-motor.md`: com munta BG3 els personatges (màscares del cos, malles, roba amb simulació, materials, animacions, mida), amb les fonts
+
 ### v6.43 — App 3D: bucles d'animació nets
 - Els idles (i tots els bucles: caminar, córrer, esprint, estirat, atordit) ja no fan un petit cop a cada volta: es fa servir la durada del clip del joc i el tram de l'última posa a la primera que l'exportació perdia
 - Els clips que no tanquen del tot (el caminar del llop, 15°) es corregeixen repartint la diferència al llarg del cicle

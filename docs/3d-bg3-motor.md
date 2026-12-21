@@ -1,0 +1,125 @@
+# Com munta BG3 els models (i què n'ha de copiar el pipeline)
+
+Guia de referència per a `tools/divas3d`. Tot el que hi ha aquí surt d'una font: el codi de LSLib
+(Norbyte/lslib: `GLTFExporter.cs`, `GLTFExtensions.cs`, `DivinityMesh.cs`, `AnimationCurveData.cs`),
+les estructures del motor que publica el Script Extender (Norbyte/bg3se: `Resources.h`,
+`RootTemplates.h`) i les pàgines de modding de bg3.wiki. **[C]** = confirmat a la font; **[I]** =
+deduït. Una regla del pipeline que contradigui aquesta guia és un error del pipeline, no del joc.
+
+La idea de base: **el pipeline no ha de decidir res a ull**. Cada pas copia el que fa el motor, i el
+resultat el comprova `verify/verify_model.mjs` amb números (vegeu el final).
+
+## 1. Com es compon un personatge
+
+`CharacterVisualResource { BaseVisual, VisualSet { BodySetVisual, Slots[{Slot, VisualResource, Bone}],
+LocatorAttachments, MaterialOverrides, Materials, MaterialRemaps, ShowEquipmentVisuals } }` **[C]**
+
+- `BaseVisual`: l'esquelet. `BodySetVisual`: el cos nu. `Slots`: cap, cabells, barba, banyes, cua…
+- L'**equip** de la plantilla (`Equipment`, `EquipmentRace`) s'hi afegeix si `ShowEquipmentVisuals`. **[I]**
+- Cada `VisualResource` porta `Slot`, `AttachBone`, `NeedsSkeletonRemap`, `RemapperSlotId` **[C]**. Amb
+  `NeedsSkeletonRemap` la peça (feta per a un altre cos) es mou **pel nom dels ossos** de l'esquelet del
+  personatge, que és el que fa el `conform` de LSLib.
+- Codis de cos: HUM (humans, elfs, drows, mig elfs), TIF, GTY, DWR, HFL, GNO, HRC (mig orc), DGB; `_M`/`_F` i
+  `_MS`/`_FS` (cos fort). Els elfs fan servir les malles HUM amb materials propis. **[C]**
+
+## 2. El cos sota l'armadura: màscares de color de vèrtex
+
+**No es treu mai el cos nu.** **[C]** Cada visual d'equip declara a `VertexColorMaskSlots` quines zones tapa,
+i el cos (`SupportsVertexColorMask`) amaga els triangles d'aquelles zones. La zona de cada vèrtex del cos és
+el **canal G de `COLOR_0`** (R i B del mateix color són de la simulació de roba):
+
+| Zona | G | Zona | G |
+|---|---|---|---|
+| Torso | 0x32 | Thighs | 0xB9 |
+| Shoulders | 0x1E | knees | 0x0F |
+| upperarm | 0x41 | shins | 0x24 |
+| lowerarm | 0x50 | feet | 0x96 |
+| wrists | 0x3A | decolletage_01 / _02 | 0x6E / 0x82 |
+| hands | 0x5F | Sleeves · Pants | 0x38 · 0x14 |
+
+Es compara el byte exacte (0x36, 0x38 i 0x3A són a prop). Cap, orelles i barba s'amaguen per `Tags` de la
+peça («Hide Head/Beard/Ears»; «Never Hide Hair» als cascos). **[C]**
+
+Conseqüències: treure el cos (`nude_body: false`) deixa el personatge sense mans o sense braços allà on
+l'armadura no en porta; deixar-lo sencer fa sortir peus i genolls a través de l'armadura (Sildar).
+
+## 3. Malles d'una peça
+
+- `Object { ObjectID, MaterialID, LOD }`; `ObjectID = <gr2>.<malla>.<índex>` **[C]**. LSLib reanomena les
+  malles repetides `nom_1`, `nom_2` **[C]**: el pipeline ha de casar per nom **sense** aquest sufix.
+- LSLib escriu a les `extras` de cada malla del glTF: `LOD`, `MeshProxy`, `Cloth`, `ClothPhysics`, `Rigid`,
+  `ParentBone`, `Occluder`, `Impostor`, `ExportOrder` **[C]**. Es pinta només el que té `LOD == 0` i no és
+  proxy, oclusor ni impostor. Les malles `Rigid` van enganxades al seu `ParentBone`.
+- **Cap malla es pot descartar en silenci**: si una malla LOD0 del banc no arriba al GLB, és un error
+  (`verify_model.mjs`, comprovació «peces»).
+- Opcions de LSLib que importen: `FlipMesh` i `MirrorSkeleton` apagats; les animacions sempre amb
+  `--conform-path` a l'esquelet de la criatura.
+
+## 4. Roba amb simulació (faldilles, capes, túniques)
+
+- El canal **R** del color de vèrtex és quant simula cada vèrtex (negre = enganxat a l'os; B alenteix). **[C]**
+- Una malla de simulació de baixa resolució mou les malles visibles per proximitat (`ClothProxyMapping`). Les
+  malles de simulació no es pinten (són claus del mapatge, no objectes amb material). **[I]**
+- El motor té un mode «roba sense simular» (`UnsimulatedCloth`) que fa servir només els pesos **[C la marca;
+  I l'ús]**: és el que fem nosaltres. Si una faldilla s'estira, els seus vèrtexs vermells van a ossos que el
+  joc mou amb física i les nostres animacions no: cal tornar a repartir-ne els pesos cap als vèrtexs ancorats
+  (comprovacions «pesos» i «estirament»).
+
+## 5. Materials i textures
+
+- **CHAR_BASE**: BM (color; alfa als `AlphaTest`), PM (**R metall, G rugositat, B oclusió**), NM (**X a
+  l'alfa**, Y al G en convenció DirectX, R buit). MSKColor: regions de tint (taula a `prepare_textures.py`,
+  de bg3.wiki «Clothing_Texture_Maps»). **[C]**
+- **Pell** (`CHAR_Skin_*`): HMVY (R hemoglobina, G melanina, B venes, A groguesa), CLEA (R cavitats, G celles,
+  B llavis, A oclusió), MSK (R no-pell: ungles, banyes; G pigmentació). Paràmetres `MelaninAmount`,
+  `HemoglobinAmount`… La fórmula exacta del shader no és pública: la nostra és una aproximació. **[C/I]**
+- **Cabell**: `ID_Depth_Root_Alpha_MSKA` i els colors `Hair_Color`, `Highlight_Color`, `Hair_Graying_Color`…
+  dels presets. **[C]**
+- **Pelatge, plomes, ulls, pell de criatura**: no hi ha documentació pública. Regla: llegir **tots** els
+  paràmetres del material (`Texture2DParameters`, `Vector3Parameters`) i mapar-los pel `ParameterName`, mai pel
+  nom del fitxer. La comprovació «parametres» llista les textures del material que el pipeline no fa servir:
+  si hi surt una màscara, segurament hi falta un color (os mussol).
+- **Textures virtuals**: capes 0/1/2 = BM/NM/PM segons l'ordre de LSLib (**[I]**, comprovat amb el llop).
+- **Sobreescriptures**: valors del material → preset (`MaterialPresetBank`) → `MaterialOverrides` del
+  CharacterVisual. **[I]**
+
+## 6. Animacions
+
+- Els GR2 de BG3 van a **60 fps** (`TimeStep` 1/60). El recurs d'animació té `Duration` i `Looping`. **[C]**
+  La durada del clip és `Duration`, no l'última clau: si les claus acaben un pas abans, el bucle salta.
+  Resolt a la v6.43 (`loopSeam.mjs`, `check_loops.mjs`).
+- LSLib exporta els punts de control de les corbes de Granny com a claus (STEP si el grau és 0). **[C]**
+- `_Start` / `_Loop` / `_End` són recursos separats; només els `_Loop` tenen `Looping`. **[I]**
+- **Armes**: `EquipmentTypes` diu els ossos (`BoneMainUnsheathed`, `BoneOffHandUnsheathed`, `…Sheathed`) i
+  l'esquelet té `Sockets`. L'arma es posa amb el seu `SourceBone` sobre l'os de destí. **[C]**
+- **Mort de criatures grans**: el joc acaba amb ragdoll (`RagdollResourceID`). Un desplaçament d'arrel al final
+  no s'arregla amb una constant: es mesura (comprovació «terra»).
+
+## 7. Mida
+
+Escala del model = unitats del GR2 (metres) × `Transform.Scale` de la plantilla (heretada per
+`ParentTemplateId`). La mida 5e (Medium, Large…) **no** és una escala de render. **[C/I]**
+
+## 8. Verificació automàtica
+
+```
+node verify/verify_model.mjs <model.glb> --plan WORK/build/plans/<id>.tex.json --anims <rig.glb>
+node verify/verify_all.mjs [ids…]          # tots els del catàleg; informe a WORK/evidence/verify/
+node --test verify/verify_model.test.mjs    # proves amb models sintètics (no cal el joc)
+```
+
+| Comprovació | Error quan… |
+|---|---|
+| peces | una malla LOD0 del banc de visuals no és al GLB |
+| cobertura | un humanoide no té vèrtexs a mans, avantbraços, braços o peus |
+| caixa | l'alçada en repòs s'allunya més d'un 10 % dels `Bounds` del joc, o els peus no són a 0 (avís) |
+| textures | normals amb mitjanes impossibles, talls d'alfa buits, color pla (avís) |
+| parametres | textures del material del joc que no fa servir cap pas (avís) |
+| mascara | el cos conserva vèrtexs d'una zona que l'equip declara tapada |
+| pesos | pesos que no sumen 1; vèrtexs lligats a ossos que cap clip mou (avís) |
+| estirament | l'1 % de les arestes d'una malla s'allarga més de ×1,5 en algun clip |
+| terra | un clip travessa el terra, o un clip d'estirar-se acaba flotant |
+| bucles | `check_loops.mjs` (salt de la volta per os) |
+
+`pipeline.py verify <id> ok` no deixa marcar un model com a verificat si l'última verificació automàtica
+té errors (`--force` per saltar-ho, deixant-ne el motiu a la nota).

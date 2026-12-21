@@ -3,7 +3,7 @@
   python pipeline.py model <id> --q <uuid|nom> --rig <RIG> --nom "<nom en català>" --mida Medium [--yaw 180]
   python pipeline.py rig <RIG> [--all]
   python pipeline.py catalog [--all]      (sense --all: només files 'verificat')
-  python pipeline.py verify <id> <ok|ko> "<nota>" [captura]   (marca el model, els seus materials i el rig)
+  python pipeline.py verify <id> <ok|ko> "<nota>" [captura] [--force]   (marca el model; «ok» exigeix verify_all.mjs sense errors)
 """
 import json, os, sys, time
 import sheets
@@ -88,7 +88,16 @@ def cmd_rig(a):
 
 def cmd_verify(a):
     mid, ok, note = a[0], a[1] == 'ok', a[2]
-    shot = a[3] if len(a) > 3 else ''
+    shot = a[3] if len(a) > 3 and not a[3].startswith('--') else ''
+    if ok and '--force' not in a:
+        # un model només es pot donar per bo si la verificació automàtica (verify/verify_all.mjs) no hi troba errors
+        from divas3d_config import EVIDENCE
+        lp = os.path.join(EVIDENCE, 'verify', 'last.json')
+        last = json.load(open(lp, encoding='utf-8')).get(mid) if os.path.exists(lp) else None
+        if not last:
+            raise SystemExit(f'{mid}: abans cal `node verify/verify_all.mjs {mid}` (o --force)')
+        if last['result'] == 'ERROR':
+            raise SystemExit(f'{mid}: la verificació automàtica té errors ({last["when"]}):\n  ' + '\n  '.join(last['errors']))
     rows = sheets.load('models')
     for r in rows:
         if r['id'] == mid:

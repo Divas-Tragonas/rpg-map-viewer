@@ -1,0 +1,288 @@
+// Verificació objectiva d'un model 3D (substitueix el «m'ho miro i em sembla bé»).
+//
+//   node verify/verify_model.mjs <model.glb> [--plan <pla.tex.json>] [--anims <rig.glb>] [--json] [--out <fitxer>]
+//
+// Comprovacions (cada una dona OK, AVÍS o ERROR amb el número que la justifica):
+//   peces       totes les malles LOD0 que diu el banc de visuals (pla) són al GLB; cap s'ha perdut pel camí
+//   cobertura   un humanoide té vèrtexs lligats a mans, avantbraços, braços i peus (si l'esquelet en té els ossos)
+//   caixa       l'alçada en repòs coincideix amb BoundsMin/BoundsMax del banc de visuals (±10 %)
+//   textures    cada material té color; normals vàlides (blau alt, R/G centrats); color no pla; alfa dels talls
+//   parametres  textures del material del joc que el pipeline no ha fet servir (pistes de colors que falten)
+//   mascara     el cos nu no conserva vèrtexs de zones que tapa l'equip (VertexColorMaskSlots, canal G)
+//   pesos       pesos que sumen 1 i vèrtexs lligats a ossos que cap clip mou (la roba es queda enrere)
+//   estirament  amb --anims: arestes que s'allarguen en animar (faldilles estirades, peces arrencades)
+//   terra       amb --anims: punt més baix del model al llarg de cada clip; mort/estirat: ni enfonsat ni flotant
+// Surt amb codi 1 si hi ha cap ERROR.
+import fs from 'node:fs';
+import path from 'node:path';
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { MeshoptDecoder } from 'meshoptimizer';
+import sharp from 'sharp';
+import { poseAt, worldMatrices, skinnedPrims, skinPositions, edges, clipDuration } from './skin.mjs';
+
+// Codis del canal G del color de vèrtex del cos nu (bg3.wiki, Modding:VertexColorMaskSlots).
+export const MASK_CODES = {
+  Torso: 0x32, Shoulders: 0x1E, upperarm: 0x41, lowerarm: 0x50, wrists: 0x3A, hands: 0x5F, Thighs: 0xB9,
+  knees: 0x0F, shins: 0x24, feet: 0x96, decolletage_01: 0x6E, decolletage_02: 0x82, Underwear_Bra: 0xD0,
+  Underwear_Panties: 0xD5, Private_Parts: 0x28, ModestyLeaf: 0x05, 'Nipple Covers': 0x2D, Sleeves: 0x38, Pants: 0x14,
+};
+// Regions del cos per nom d'os (BG3 fa servir noms en anglès: Hand, Finger, Elbow/Forearm, UpperArm, Foot, Toe).
+const REGIONS = {
+  mans: /(hand|finger|thumb|index|pinky|ring_|middle_|wrist)(?!.*(dummy|ik|fx|weapon))/i,
+  avantbracos: /(forearm|elbow|lowerarm)(?!.*(dummy|fx))/i,
+  bracos: /(upperarm|upper_arm|shoulder)(?!.*(dummy|fx))/i,
+  peus: /(foot|toe|ankle)(?!.*(dummy|ik|fx))/i,
+};
+const LYING = /death|knockdown|prone|deathpose|ko/i;
+// Paràmetres de textura que prepare_textures.py sap fer servir (la resta es llisten com a «no usats»).
+const KNOWN_PARAMS = /^(basecolor|body_color_texture|albedo|diffuse|normalmap|normal|fur_normalmap|physicalmap|physical|msk|mskcloth|mskskin|idmsk|hmvy|clea|mskcolor|regionmask|colorsmask|id_depth_root_alpha_mska)$/i;
+
+const lvl = { OK: 0, 'AVÍS': 1, ERROR: 2 };
+
+export async function verifyModel(file, { plan, anims } = {}) {
+  await MeshoptDecoder.ready;
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+  const doc = await io.read(file);
+  const res = [];
+  const add = (check, level, msg, data) => res.push({ check, level, msg, ...(data ? { data } : {}) });
+  const prims = skinnedPrims(doc);
+  const rest = worldMatrices(doc, poseAt(doc, null, 0));
+  const restPos = prims.map(p => skinPositions(p, rest));
+  const meshNames = new Set(prims.map(p => p.node.getName().replace(/\.\d{3}$/, '')));
+  for (const p of prims) meshNames.add(p.mesh.getName().replace(/\.\d{3}$/, ''));
+
+  // ── peces
+  if (plan) {
+    const hidden = new Set(Object.entries(plan.materials ?? {}).filter(([, m]) => m.alpha === 'hide').map(([k]) => k));
+    const lost = [];
+    let want = 0;
+    for (const part of plan.parts ?? []) {
+      for (const o of part.objects ?? []) {
+        if (o.lod !== 0 || hidden.has(o.material)) continue;
+        want++;
+        const mesh = String(o.object).split('.')[1];
+        if (!meshNames.has(mesh) && ![...meshNames].some(n => n.replace(/_\d+$/, '') === mesh)) lost.push(`${part.slot}: ${mesh}`);
+      }
+    }
+    if (lost.length) add('peces', 'ERROR', `${lost.length} de ${want} malles del joc no són al GLB`, lost);
+    else add('peces', 'OK', `${want} malles LOD0 del joc, totes presents`);
+  }
+
+  // ── cobertura (pesos per regió del cos)
+  const nodesByName = new Map(doc.getRoot().listNodes().map(n => [n.getName(), n]));
+  const regionCount = {}, regionBones = {};
+  for (const [reg, rx] of Object.entries(REGIONS)) {
+    regionBones[reg] = [...nodesByName.keys()].filter(n => rx.test(n));
+    regionCount[reg] = 0;
+  }
+  for (const p of prims) {
+    if (!p.skin) continue;
+    const joints = p.skin.listJoints().map(j => j.getName());
+    const J = p.prim.getAttribute('JOINTS_0')?.getArray(), W = p.prim.getAttribute('WEIGHTS_0')?.getArray();
+    if (!J) continue;
+    for (let i = 0; i < W.length; i++) {
+      if (W[i] < 0.25) continue;
+      const name = joints[J[i]];
+      for (const [reg, rx] of Object.entries(REGIONS)) if (rx.test(name)) regionCount[reg]++;
+    }
+  }
+  const humanoid = regionBones.mans.length > 4 && regionBones.peus.length > 0;
+  if (humanoid) {
+    const empty = Object.keys(REGIONS).filter(r => regionBones[r].length && regionCount[r] < 30);
+    if (empty.length) add('cobertura', 'ERROR', `regions sense malla: ${empty.join(', ')} (l'esquelet en té ossos)`, regionCount);
+    else add('cobertura', 'OK', 'mans, avantbraços, braços i peus amb malla', regionCount);
+  } else add('cobertura', 'OK', 'no és humanoide (sense ossos de mans): no s\'aplica', regionCount);
+
+  // ── caixa
+  let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+  for (const P of restPos) for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) {
+    mn[k] = Math.min(mn[k], P[i + k]); mx[k] = Math.max(mx[k], P[i + k]);
+  }
+  const H = mx[1] - mn[1];
+  if (plan) {
+    let bh = 0;
+    for (const part of plan.parts ?? []) {
+      const b = part.bounds;
+      if (!b || !b[0] || !b[1]) continue;
+      const lo = String(b[0]).split(/\s+/).map(Number), hi = String(b[1]).split(/\s+/).map(Number);
+      if (lo.length === 3 && hi.length === 3) bh = Math.max(bh, hi[1] - lo[1]);
+    }
+    if (bh > 0) {
+      const r = H / bh;
+      add('caixa', Math.abs(r - 1) > 0.1 ? 'AVÍS' : 'OK', `alçada en repòs ${H.toFixed(2)} m; el joc diu ${bh.toFixed(2)} m (×${r.toFixed(2)})`);
+    }
+  }
+  add('caixa', mn[1] < -0.05 || mn[1] > 0.1 ? 'AVÍS' : 'OK', `punt més baix en repòs y = ${mn[1].toFixed(3)} m (els peus han de ser a 0)`);
+
+  // ── textures
+  const texStats = new Map();
+  async function stats(tex) {
+    if (!tex) return null;
+    if (texStats.has(tex)) return texStats.get(tex);
+    try {
+      const { data, info } = await sharp(Buffer.from(tex.getImage())).resize(128, 128, { fit: 'fill' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      const n = info.width * info.height, m = [0, 0, 0, 0], s = [0, 0, 0, 0];
+      let lum = 0, lum2 = 0, cover = 0;
+      for (let i = 0; i < n; i++) {
+        for (let c = 0; c < 4; c++) { const v = data[i * 4 + c] / 255; m[c] += v; s[c] += v * v; }
+        const l = (0.2126 * data[i * 4] + 0.7152 * data[i * 4 + 1] + 0.0722 * data[i * 4 + 2]) / 255;
+        lum += l; lum2 += l * l;
+        if (data[i * 4 + 3] > 127) cover++;
+      }
+      const mean = m.map(v => v / n), sd = s.map((v, c) => Math.sqrt(Math.max(0, v / n - mean[c] ** 2)));
+      const r = { mean, sd, lumSd: Math.sqrt(Math.max(0, lum2 / n - (lum / n) ** 2)), cover: cover / n };
+      texStats.set(tex, r);
+      return r;
+    } catch (e) { return { error: e.message }; }
+  }
+  for (const mat of doc.getRoot().listMaterials()) {
+    const name = mat.getName();
+    const bc = await stats(mat.getBaseColorTexture());
+    const nm = await stats(mat.getNormalTexture());
+    if (!bc) add('textures', /eye|tear|lash/i.test(name) ? 'OK' : 'AVÍS', `${name}: sense textura de color (color pla)`);
+    else if (bc.error) add('textures', 'ERROR', `${name}: la textura de color no es pot llegir (${bc.error})`);
+    else {
+      if (bc.lumSd < 0.01 && !/skin|body/i.test(name)) add('textures', 'AVÍS', `${name}: textura de color plana (desv. ${bc.lumSd.toFixed(3)})`);
+      if (mat.getAlphaMode() === 'MASK' && bc.cover < 0.02) add('textures', 'ERROR', `${name}: tall d'alfa amb només ${(bc.cover * 100).toFixed(1)} % de píxels visibles`);
+    }
+    if (nm && !nm.error) {
+      const [r, g, b] = nm.mean;
+      const bad = b < 0.7 || Math.abs(r - 0.5) > 0.12 || Math.abs(g - 0.5) > 0.12;
+      if (bad) add('textures', 'ERROR', `${name}: mapa de normals estrany (mitjana R ${r.toFixed(2)} G ${g.toFixed(2)} B ${b.toFixed(2)}; s'espera ≈0,5 0,5 >0,7)`);
+    }
+  }
+  if (!res.some(r => r.check === 'textures' && r.level !== 'OK')) add('textures', 'OK', `${doc.getRoot().listMaterials().length} materials amb textures coherents`);
+
+  // ── parametres (textures del joc que no s'han fet servir)
+  if (plan) {
+    const unused = [];
+    for (const m of Object.values(plan.materials ?? {})) {
+      if (m.alpha === 'hide') continue;
+      for (const [pn, t] of Object.entries(m.textures ?? {})) if (t?.dds && !KNOWN_PARAMS.test(pn)) unused.push(`${m.name}: ${pn}`);
+    }
+    add('parametres', unused.length ? 'AVÍS' : 'OK', unused.length ? `${unused.length} textures del material del joc no fetes servir` : 'totes les textures del joc tenen un ús', unused);
+  }
+
+  // ── mascara del cos nu
+  const covered = new Set();
+  for (const part of plan?.parts ?? []) {
+    for (const s of part.vertex_color_mask_slots ?? part.VertexColorMaskSlots ?? part.mask_slots ?? []) covered.add(s);
+  }
+  for (const p of prims) {
+    const col = p.prim.getAttribute('COLOR_0');
+    const mname = p.prim.getMaterial()?.getName() ?? '';
+    if (!col || !/skin_body|nkd_body|body/i.test(mname + p.node.getName())) continue;
+    const arr = col.getArray(), size = col.getElementSize(), norm = col.getNormalized() || arr instanceof Uint8Array;
+    const scale = arr instanceof Uint8Array ? 1 : arr instanceof Uint16Array ? 255 / 65535 : 255;
+    const left = {};
+    for (let i = 0; i < arr.length; i += size) {
+      const g = Math.round(arr[i + 1] * (norm && !(arr instanceof Float32Array) ? scale : 255));
+      for (const s of covered) if (MASK_CODES[s] === g) left[s] = (left[s] ?? 0) + 1;
+    }
+    const k = Object.keys(left);
+    add('mascara', k.length ? 'ERROR' : 'OK', k.length ? `${p.node.getName()}: vèrtexs del cos visibles sota l'equip (${k.join(', ')})` : `${p.node.getName()}: zones tapades per l'equip amagades`, left);
+  }
+  if (!res.some(r => r.check === 'mascara')) add('mascara', 'OK', covered.size ? 'cap cos nu amb color de vèrtex al GLB (zones ja tretes)' : 'el pla no declara zones tapades: no s\'aplica');
+
+  // ── pesos
+  let badSum = 0, total = 0;
+  for (const p of prims) {
+    const W = p.prim.getAttribute('WEIGHTS_0')?.getArray();
+    if (!W) continue;
+    for (let i = 0; i < W.length; i += 4) { total++; if (Math.abs(W[i] + W[i + 1] + W[i + 2] + W[i + 3] - 1) > 0.02) badSum++; }
+  }
+  add('pesos', badSum / Math.max(1, total) > 0.001 ? 'ERROR' : 'OK', `${badSum} de ${total} vèrtexs amb pesos que no sumen 1`);
+
+  // ── amb animacions
+  if (anims) {
+    const adoc = await io.read(anims);
+    const clips = adoc.getRoot().listAnimations();
+    const animated = new Set();
+    for (const a of clips) for (const ch of a.listChannels()) if (ch.getTargetPath() === 'rotation' || ch.getTargetPath() === 'translation') {
+      const out = ch.getSampler().getOutput().getArray(), s = ch.getSampler().getOutput().getElementSize();
+      for (let i = s; i < out.length; i++) if (Math.abs(out[i] - out[i % s]) > 1e-4) { animated.add(ch.getTargetNode()?.getName()); break; }
+    }
+    // vèrtexs el pes principal dels quals va a un os que cap clip mou i que no penja de cap os animat (es queden quiets)
+    const animatedOrChild = (node) => { for (let n = node; n; n = n.getParentNode()) if (animated.has(n.getName())) return true; return false; };
+    for (const p of prims) {
+      if (!p.skin) continue;
+      const joints = p.skin.listJoints();
+      const still = joints.map(j => !animatedOrChild(j));
+      const J = p.prim.getAttribute('JOINTS_0').getArray(), W = p.prim.getAttribute('WEIGHTS_0').getArray();
+      let n = 0;
+      for (let i = 0; i < W.length; i += 4) {
+        let best = 0; for (let k = 1; k < 4; k++) if (W[i + k] > W[i + best]) best = k;
+        if (still[J[i + best]] && W[i + best] > 0.5) n++;
+      }
+      const frac = n / (W.length / 4);
+      if (frac > 0.02) add('pesos', 'AVÍS', `${p.node.getName()}: ${(frac * 100).toFixed(1)} % dels vèrtexs van a ossos que cap clip mou (es quedaran enrere)`);
+    }
+
+    // estirament i terra: 10 mostres per clip
+    const edgeSets = prims.map(p => edges(p.prim));
+    const restLen = prims.map((p, k) => edgeSets[k].map(([a, b]) => Math.hypot(restPos[k][a * 3] - restPos[k][b * 3], restPos[k][a * 3 + 1] - restPos[k][b * 3 + 1], restPos[k][a * 3 + 2] - restPos[k][b * 3 + 2])));
+    const stretch = [], ground = [];
+    for (const a of clips) {
+      const name = a.getName();
+      if (name.startsWith('x:')) continue;
+      const D = clipDuration(a);
+      const worst = new Map();
+      let minY = 1e9, endMinY = 0;
+      for (let s = 0; s <= 10; s++) {
+        const t = D * s / 10;
+        const w = worldMatrices(doc, poseAt(doc, a, t));
+        let frameMin = 1e9;
+        prims.forEach((p, k) => {
+          const P = skinPositions(p, w);
+          for (let i = 1; i < P.length; i += 3) frameMin = Math.min(frameMin, P[i]);
+          const E = edgeSets[k], L = restLen[k];
+          const ratios = [];
+          for (let e = 0; e < E.length; e++) {
+            if (L[e] < 1e-4) continue;
+            const [u, v] = E[e];
+            ratios.push(Math.hypot(P[u * 3] - P[v * 3], P[u * 3 + 1] - P[v * 3 + 1], P[u * 3 + 2] - P[v * 3 + 2]) / L[e]);
+          }
+          ratios.sort((x, y) => x - y);
+          const p99 = ratios[Math.floor(ratios.length * 0.99)] ?? 1, max = ratios[ratios.length - 1] ?? 1;
+          const prev = worst.get(p.node.getName());
+          if (!prev || p99 > prev.p99) worst.set(p.node.getName(), { p99, max, t: +t.toFixed(2) });
+        });
+        minY = Math.min(minY, frameMin);
+        if (s === 10) endMinY = frameMin;
+      }
+      for (const [mesh, v] of worst) if (v.p99 > 1.5 || v.max > 3) stretch.push({ clip: name, mesh, ...v, p99: +v.p99.toFixed(2), max: +v.max.toFixed(2) });
+      ground.push({ clip: name, minY: +minY.toFixed(3), endMinY: +endMinY.toFixed(3) });
+    }
+    if (stretch.length) add('estirament', 'ERROR', `${stretch.length} malles s'estiren en animar (1 % de les arestes més de ×1,5)`, stretch);
+    else add('estirament', 'OK', `${clips.length} clips sense malles estirades`);
+    for (const g of ground) {
+      const lying = LYING.test(g.clip);
+      if (g.minY < -0.06 * H) add('terra', 'ERROR', `${g.clip}: travessa el terra (punt més baix ${g.minY} m)`, g);
+      else if (lying && g.endMinY > 0.08 * H) add('terra', 'ERROR', `${g.clip}: acaba flotant (punt més baix al final ${g.endMinY} m)`, g);
+    }
+    if (!res.some(r => r.check === 'terra')) add('terra', 'OK', 'cap clip travessa el terra ni acaba flotant', ground);
+  }
+
+  const worst = res.reduce((w, r) => Math.max(w, lvl[r.level]), 0);
+  return { file: path.basename(file), height: +H.toFixed(3), result: Object.keys(lvl)[worst], checks: res };
+}
+
+export function toMarkdown(r) {
+  const icon = { OK: '✅', 'AVÍS': '⚠️', ERROR: '❌' };
+  const lines = [`### ${r.file} — ${icon[r.result]} ${r.result}`, '', '| Comprovació | Resultat | Detall |', '|---|---|---|'];
+  for (const c of r.checks) lines.push(`| ${c.check} | ${icon[c.level]} | ${c.msg.replace(/\|/g, '/')} |`);
+  return lines.join('\n');
+}
+
+if (import.meta.url === `file://${process.argv[1].replace(/\\/g, '/')}` || process.argv[1]?.endsWith('verify_model.mjs')) {
+  const a = process.argv.slice(2);
+  const opt = (k) => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : undefined; };
+  if (!a[0] || a[0].startsWith('--')) { console.error('ús: node verify/verify_model.mjs <model.glb> [--plan pla.tex.json] [--anims rig.glb] [--json]'); process.exit(2); }
+  const planFile = opt('--plan');
+  const r = await verifyModel(a[0], { plan: planFile ? JSON.parse(fs.readFileSync(planFile, 'utf8').replace(/^\uFEFF/, '')) : null, anims: opt('--anims') });
+  const text = a.includes('--json') ? JSON.stringify(r, null, 1) : toMarkdown(r);
+  if (opt('--out')) fs.writeFileSync(opt('--out'), text);
+  console.log(text);
+  process.exit(r.result === 'ERROR' ? 1 : 0);
+}

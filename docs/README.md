@@ -20,6 +20,7 @@ les regles de treball (git, versions, API) són a [CLAUDE.md](../CLAUDE.md).
 | Mapa, parets, sales, portes, llums, desat | [mapa-sales-llum.md](mapa-sales-llum.md) | Sales fosques, il·luminació, col·lisions, desat automàtic |
 | App Píxel | [pixel-i-missions.md](pixel-i-missions.md) | Sprites, mapes de caselles, Forja de figuretes, animacions d'efectes (conjurs, cops, estats), icones de la interfície i els paquets d'`assets/fx-packs/`, `assets/icon-packs/` i `assets/decor-packs/` |
 | App 3D (models animats, càmera inclinada, assets fora del repo) | [3d.md](3d.md) | `lib/three/`, servidor d'assets, càmera, esdeveniments → animacions, pipeline i preflight |
+| Com munta BG3 els models (màscares del cos, malles, roba, textures, animacions) i verificació automàtica | [3d-bg3-motor.md](3d-bg3-motor.md) | `tools/divas3d/` i `tools/divas3d/verify/` |
 | Màgies, zones màgiques, cinemàtiques de boss | [efectes-i-cinematiques.md](efectes-i-cinematiques.md) | Bola de foc, raigs, grimoris, zones, cinemàtiques |
 | Diàlegs, fitxes, Escena (imatges + subtítols) | [dialegs-i-fitxes.md](dialegs-i-fitxes.md) | Guió, XP, panell «Mostrar als jugadors» |
 | Mòduls de la història, diari de la sessió, panell Història | [historia-i-moduls.md](historia-i-moduls.md) | Format del paquet, de Notion a l'app i del diari a Notion |
