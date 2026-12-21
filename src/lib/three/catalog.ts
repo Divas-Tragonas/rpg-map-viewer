@@ -55,6 +55,17 @@ export interface CatalogMap {
   alcadaMax?: number | null;
   llums?: { x: number; y: number; z: number; color: string; intensitat: number; abast: number }[] | null;
 }
+/**
+ * Arma del joc (v6.54, `build_weapons.py`): GLB amb l'origen al puny, que es penja tal qual de l'os
+ * d'`EquipmentTypes` (`os`: desenfundada a la mà bona, p. ex. `Dummy_R_Hand`).
+ */
+export interface CatalogWeapon {
+  id: string; hi: string; lo: string;
+  /** Tipus de l'app (`WeaponKind`: espasa, cimitarra, arc…). */
+  tipus?: string | null;
+  os?: string | null; osEsquerra?: string | null; osEnfundada?: string | null;
+  duesMans?: boolean;
+}
 export interface Catalog {
   version: string;
   models: CatalogModel[];
@@ -64,6 +75,10 @@ export interface Catalog {
   bestiari?: Record<string, string>;
   /** Primer nom del personatge (normalitzat amb `personatgeKey`, p. ex. "jaume") o clau de token (pl_*) → id de model. */
   personatges?: Record<string, string>;
+  /** Armes del joc per tipus de l'app (v6.54). */
+  armes?: Record<string, CatalogWeapon>;
+  /** Arma de l'equip de cada criatura al joc (id de model → arma). */
+  armesModel?: Record<string, CatalogWeapon>;
 }
 
 export function assetUrl(rel: string): string {

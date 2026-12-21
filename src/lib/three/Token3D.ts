@@ -9,7 +9,8 @@ import * as THREE from 'three';
 import type { Slot } from './catalog';
 import type { ModelInstance } from './loader';
 import { findGrip, handFor, makeWeapon, type Grip, type Hand } from './weapons';
-import type { WeaponKind } from './attackFx';
+import { isWeaponKind, type WeaponKind } from './attackFx';
+import type { CatalogWeapon } from './catalog';
 import { ATTACK_MERGE_S, baseSlot, diffEvents, locomotionTimeScale, mergeQueued, pickGait, resolveSlot, type Gait, type GaitSpeeds, type OneShot, type TokenSnap } from './events';
 
 /** Marges del timeScale de walk/run (fora d'aquí els peus rellisquen massa a la vista). */
@@ -211,6 +212,7 @@ export class Token3D {
     // L'arma del cop (si el DM l'ha dit; si no, la que ja portava). Els conjurs, amb les mans buides
     // si l'arma és de dues mans o a distància.
     if (weapon) this.setWeapon(weapon);
+    else if (!this.weapon && kind !== 'cast' && kind !== 'cast_long') this.setWeapon(this.ownWeaponKind());
     if (this.weapon) this.weaponUntil = this.clock + this.duration(real) + 1.5;
     // Arrenca ara: un gest en curs (torn, victòria) s'interromp, perquè el cop de la víctima
     // arriba a l'impacte comptat des d'ara. Caigut o mort (posa fixa), a la cua.
@@ -257,20 +259,81 @@ export class Token3D {
     return true;
   }
 
-  /** Posa l'arma a la mà (la treu amb null). Sense puny trobat (criatures), no fa res. */
+  /**
+   * Posa l'arma a la mà (la treu amb null). Amb armes del joc al catàleg (v6.55) es fa servir la del joc:
+   * la pròpia de la criatura si és del mateix tipus (o si el DM no n'ha dit cap), si no la del tipus. El
+   * GLB del joc ja té l'origen al puny i es penja tal qual de l'os d'`EquipmentTypes` (`Dummy_R_Hand`…).
+   * Sense arma del joc, o si l'esquelet no té aquell os, la de geometria al puny trobat pels dits.
+   * Sense puny (criatures), res.
+   */
   setWeapon(kind: WeaponKind | null): void {
-    if (this.weapon?.kind === kind) return;
+    if (this.weapon?.kind === kind && kind) return;
     if (this.weapon) { this.weapon.obj.removeFromParent(); this.weapon = null; }
+    const req = ++this.weaponReq;
     if (!kind || !this.inst) return;
-    const hand = handFor(kind);
-    const g = this.grips[hand];
-    if (!g) return;
-    const obj = this.weaponFactory(kind);
-    // Materials propis (l'opacitat d'invisible no ha de tocar les armes dels altres) amb l'entorn del model.
+    const gw = this.gameWeapons;
+    const own = gw?.own && (gw.own.tipus === kind || !gw.own.tipus) ? gw.own : null;
+    const entry = own ?? gw?.byKind(kind) ?? null;
+    const bone = entry ? this.boneNamed(entry.os) : null;
+    if (entry && bone && gw) {
+      // Lloc reservat mentre carrega (l'atac en curs no torna a demanar-la).
+      const holder = new THREE.Group();
+      holder.name = `arma:${entry.id}`;
+      holder.visible = false;
+      this.weapon = { kind, obj: holder, hand: /_L_|Left|_L$/i.test(bone.name) ? 'esquerra' : 'dreta' };
+      gw.load(entry).then(obj => {
+        if (req !== this.weaponReq || !this.weapon || this.weapon.obj !== holder) return;
+        this.prepWeapon(obj);
+        holder.add(obj);
+        // Les unitats de l'arma són les del model (m): si l'os porta escala pròpia (esquelets exportats en cm), es compensa.
+        if (this.inst) {
+          this.inst.root.updateMatrixWorld(true);
+          const rel = this.inst.root.matrixWorld.clone().invert().multiply(bone.matrixWorld);
+          const sc = new THREE.Vector3().setFromMatrixScale(rel);
+          if (sc.x > 1e-6 && Math.abs(sc.x - 1) > 0.02) holder.scale.set(1 / sc.x, 1 / sc.y, 1 / sc.z);
+        }
+        bone.add(holder);
+      }).catch(() => {
+        if (req !== this.weaponReq) return;
+        console.warn(`[3D] ${this.key}: no s'ha pogut carregar l'arma ${entry.id}; la de geometria`);
+        this.weapon = null;
+        this.placeMadeWeapon(kind, req);
+      });
+      return;
+    }
+    if (entry && !bone) console.warn(`[3D] ${this.key}: l'esquelet no té l'os ${entry.os} (arma ${entry.id}); la de geometria`);
+    this.placeMadeWeapon(kind, req);
+  }
+
+  /** Armes del joc del catàleg (v6.55): les posa l'escena en carregar el model. */
+  gameWeapons: {
+    byKind: (k: WeaponKind) => CatalogWeapon | undefined;
+    own: CatalogWeapon | null;
+    load: (w: CatalogWeapon) => Promise<THREE.Object3D>;
+  } | null = null;
+  private weaponReq = 0;
+
+  /** L'arma pròpia de la criatura al joc (si en té): la fa servir quan el DM no en diu cap. */
+  ownWeaponKind(): WeaponKind | null {
+    const t = this.gameWeapons?.own?.tipus;
+    return t && isWeaponKind(t) ? t : null;
+  }
+
+  private boneNamed(name: string | null | undefined): THREE.Object3D | null {
+    if (!name || !this.inst) return null;
+    const clean = THREE.PropertyBinding.sanitizeNodeName(name);   // com fa el GLTFLoader amb els noms
+    let found: THREE.Object3D | null = null;
+    this.inst.inner.traverse(o => { if (!found && (o.name === name || o.name === clean)) found = o; });
+    return found;
+  }
+
+  /** Materials propis (l'opacitat d'invisible no ha de tocar les armes dels altres) amb l'entorn del model. */
+  private prepWeapon(obj: THREE.Object3D): void {
     obj.traverse(o => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       m.castShadow = true;
+      m.frustumCulled = false;
       m.material = Array.isArray(m.material) ? m.material.map(x => x.clone()) : m.material.clone();
       for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
         const sm = mat as THREE.MeshStandardMaterial;
@@ -278,6 +341,16 @@ export class Token3D {
         if (this.opacity < 1) { mat.transparent = true; mat.depthWrite = false; mat.opacity = this.opacity; }
       }
     });
+  }
+
+  /** Arma de geometria al puny trobat pels dits. */
+  private placeMadeWeapon(kind: WeaponKind, req: number): void {
+    if (req !== this.weaponReq) return;
+    const hand = handFor(kind);
+    const g = this.grips[hand];
+    if (!g) return;
+    const obj = this.weaponFactory(kind);
+    this.prepWeapon(obj);
     const holder = new THREE.Group();
     holder.name = `puny:${hand}`;
     g.local.decompose(holder.position, holder.quaternion, holder.scale);

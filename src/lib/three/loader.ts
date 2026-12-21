@@ -9,7 +9,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { knobs } from './perf';
 import { closeLoop, isLoopClip, seamReport } from './loopSeam.mjs';
-import { assetUrl, type Catalog, type CatalogModel, type CatalogRig, modelById, rigById } from './catalog';
+import { assetUrl, type Catalog, type CatalogModel, type CatalogRig, type CatalogWeapon, modelById, rigById } from './catalog';
 
 let loader: GLTFLoader | null = null;
 function getLoader(): GLTFLoader {
@@ -151,4 +151,22 @@ export async function instantiateModel(cat: Catalog, modelId: string, q: Quality
 /** Allibera geometries/materials propis d'un clon (les textures es comparteixen: no es toquen). */
 export function disposeInstance(inst: ModelInstance): void {
   inst.root.removeFromParent();
+}
+
+/** Arma del joc (v6.55): una còpia pròpia del GLB (amb el seu esquelet, si en té: Dummy_Root, la corda de l'arc). */
+export async function loadWeapon(w: CatalogWeapon, q: Quality): Promise<THREE.Object3D> {
+  const g = await loadGLB(q === 'hi' ? w.hi : w.lo);
+  const obj = skeletonClone(g.scene);
+  obj.name = `arma-joc:${w.id}`;
+  return obj;
+}
+
+/** Armes del joc d'un model per al `Token3D` (null si el catàleg no en porta). */
+export function gameWeaponsFor(cat: Catalog | null, modelId: string, q: Quality) {
+  if (!cat?.armes && !cat?.armesModel) return null;
+  return {
+    byKind: (k: string) => cat.armes?.[k],
+    own: cat.armesModel?.[modelId] ?? null,
+    load: (w: CatalogWeapon) => loadWeapon(w, q),
+  };
 }

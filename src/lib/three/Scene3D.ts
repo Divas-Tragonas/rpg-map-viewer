@@ -23,7 +23,7 @@ import * as THREE from 'three';
 import { wake } from '@/lib/render/wake';
 import { cameraFromRect, frameForGrid, mapToWorld, worldToMap, modelScaleFor, screenScaleAt, type Cam3D, type MapFrame } from './coords';
 import { assetUrl, catalogNow, mapById, modelById, type Catalog, type CatalogMap, type Slot } from './catalog';
-import { instantiateModel, loadGLB, type Quality } from './loader';
+import { gameWeaponsFor, instantiateModel, loadGLB, type Quality } from './loader';
 import { applyModelEnv, modelEnvMap } from './env';
 import { decodeHeightmap, heightAt, type HeightMap } from './heightmap';
 import { Token3D } from './Token3D';
@@ -505,6 +505,7 @@ export class Scene3D {
         if (e.tok.inst) e.tok.inst.root.removeFromParent();
         applyModelEnv(inst.inner, modelEnvMap(this.renderer));
         e.tok.weaponEnv = modelEnvMap(this.renderer);
+        e.tok.gameWeapons = gameWeaponsFor(cat, want, this.quality);
         e.tok.attach(inst);
         e.modelId = want; e.loadingId = null;
         e.heightM = inst.model.alcada || 1.8;

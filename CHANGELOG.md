@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.55 — App 3D: les armes del joc a la mà
+- Si el catàleg porta armes del joc (`armes`, `armesModel`, de `build_weapons.py`), l'app les fa servir en lloc de les de geometria: el GLB es penja tal qual de l'os d'`EquipmentTypes` (`Dummy_R_Hand`…), perquè ja té l'origen al puny
+- Cada criatura ataca amb la seva arma del joc (p. ex. la cimitarra del goblin) quan el DM no en diu cap, o quan en diu una del mateix tipus
+- Si l'esquelet no té aquell os o l'arma no carrega, es torna a l'arma de geometria (i la consola ho diu)
+- Pàgina de proves: `&arma=propia` ensenya l'arma de l'equip de la criatura
+
 ### v6.54 — App 3D: clips triats com el joc i armes de l'equip
 - `auto_rig.py` tria cada animació entre les que el joc assigna a la criatura (la cascada d'AnimationSets del seu visual), sense plans de cinemàtica ni d'escenes. Així no torna a passar la «mort» del drac que era una escena del tutorial
 - Nou `build_weapons.py`: exporta l'arma de l'equip de cada criatura (p. ex. la cimitarra del goblin) i una arma del joc per a cada tipus de l'app, amb l'os de la mà que diu el joc. El catàleg les dona com a `armes` i `armesModel`

@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { loadCatalog, modelById, slotsOf, ALL_SLOTS, MANDATORY_SLOTS, type Catalog, type Slot } from '@/lib/three/catalog';
-import { instantiateModel, auditModel, type Quality } from '@/lib/three/loader';
+import { instantiateModel, auditModel, gameWeaponsFor, type Quality } from '@/lib/three/loader';
 import { applyModelEnv, modelEnvMap, MODEL_ENV_INTENSITY } from '@/lib/three/env';
 import { Token3D } from '@/lib/three/Token3D';
 import { Vfx } from '@/lib/three/vfx';
@@ -88,15 +88,19 @@ export function Models3DDev() {
 
     const tok = new Token3D(modelId);
     tokRef.current = tok;
+    (window as unknown as { __tok?: Token3D }).__tok = tok;   // consola: __tok.weaponKind(), __tok.gripInfo()
     scene.add(tok.root);
     instantiateModel(cat, modelId, q).then(inst => {
       if (disposed) return;
       applyModelEnv(inst.inner, envI > 0 ? modelEnvMap(renderer) : null, envI);
       tok.weaponEnv = envI > 0 ? modelEnvMap(renderer) : null;
+      tok.gameWeapons = gameWeaponsFor(cat, modelId, q);
       tok.attach(inst);
       { const bb = new THREE.Box3().setFromObject(inst.root); console.info(`[3D] ${modelId}: alçada real ${(bb.max.y - bb.min.y).toFixed(2)} m (catàleg ${inst.model.alcada})`); }
+      // &arma=<tipus>, o &arma=propia: la de l'equip de la criatura al joc (armesModel).
       const arma = params.get('arma');
       if (isWeaponKind(arma)) tok.holdWeapon(arma);
+      else if (arma === 'propia') tok.holdWeapon(tok.ownWeaponKind());
       console.info(`[3D] ${modelId}: punys → ${tok.gripInfo()}`);
       if (view === 'face') {
         // enquadra el cap amb la mida real del model a l'escena (l'alçada del catàleg no inclou l'escala del token)
