@@ -16,7 +16,7 @@ import { tokenJumpPhase, type NameTag } from '@/lib/render/tokens';
 import { DEFAULT_CAM3D, clampPitch, type Cam3D } from './coords';
 import { catalogNow, loadCatalog, resolveModelId, type Slot } from './catalog';
 import { isLongSpell } from './events';
-import { FORCED_PATH_SPEED } from '@/constants';
+import { FORCED_PATH_SPEED, SPELL_BY_TYPE } from '@/constants';
 import type { HpHit } from '@/types';
 import { inDarkness } from '@/lib/render/darkrooms';
 import { isTurnToken } from '@/lib/turn';
@@ -162,9 +162,9 @@ function target3D(fc: FrameContext, key: string): { x: number; y: number } | und
 }
 
 /** Camps del cop del DM i de l'empenta que l'escena 3D fa servir per als esdeveniments. */
-function hitOf(fc: FrameContext, key: string, h: HpHit | undefined): Pick<TokenInput, 'hitN' | 'hitK' | 'hitA' | 'forced'> {
+function hitOf(fc: FrameContext, key: string, h: HpHit | undefined): Pick<TokenInput, 'hitN' | 'hitK' | 'hitA' | 'hitW' | 'forced'> {
   return {
-    hitN: h?.n, hitK: h?.k, hitA: h?.a,
+    hitN: h?.n, hitK: h?.k, hitA: h?.a, hitW: h?.w,
     forced: fc.rMovePath?.current[key]?.speed === FORCED_PATH_SPEED,
   };
 }
@@ -261,7 +261,10 @@ export function finish3D(s: Scene3D, screen: CanvasRenderingContext2D, fc: Frame
 }): void {
   const tokens = tokensFrom(fc);
   const spells = fc.rActiveSpells.current.filter(sp => sp.points.length > 0)
-    .map(sp => ({ id: sp.id, x: sp.points[0].x, y: sp.points[0].y, long: isLongSpell(sp.type, sp.aoeFt) }));
+    .map(sp => ({
+      id: sp.id, x: sp.points[0].x, y: sp.points[0].y, long: isLongSpell(sp.type, sp.aoeFt),
+      type: sp.type, to: sp.points[sp.points.length - 1], color: SPELL_BY_TYPE.get(sp.type)?.color,
+    }));
   const cues = pendingCues; pendingCues = [];
   s.render({
     W: o.W, H: o.H, rect: { cx: 0, cy: 0, w: 1, h: 1 }, cam: view3d.cam, mw: o.mw, mh: o.mh,

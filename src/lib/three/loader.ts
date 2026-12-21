@@ -61,7 +61,7 @@ export function auditModel(id: string, obj: THREE.Object3D): string[] {
       const sm = mat as THREE.MeshStandardMaterial;
       if (sm.isMeshStandardMaterial && !sm.map && !sm.vertexColors && sm.transparent !== true) {
         // Materials sense textura poden ser intencionats (ulls de color pla): només informatiu.
-        if (!/eye/i.test(sm.name)) problems.push(`${m.name}/${sm.name}: sense textura de color`);
+        if (!/eye|^arma:/i.test(sm.name)) problems.push(`${m.name}/${sm.name}: sense textura de color`);
       }
     }
   });

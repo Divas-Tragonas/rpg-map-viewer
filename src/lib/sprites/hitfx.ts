@@ -30,9 +30,9 @@ import type { HpHit, HitKind } from '@/types';
 import { FX_SLOW } from '@/constants';
 
 /** El `HpHit` que toca després de canviar la vida en `delta` (un canvi de 0 no és un cop). */
-export function nextHpHit(prev: HpHit | undefined, delta: number, kind?: HitKind, by?: string): HpHit | undefined {
+export function nextHpHit(prev: HpHit | undefined, delta: number, kind?: HitKind, by?: string, w?: string | null): HpHit | undefined {
   if (!delta) return prev;
-  return { d: delta, n: (prev?.n ?? 0) + 1, ...(kind ? { k: kind } : {}), ...(by ? { a: by } : {}) };
+  return { d: delta, n: (prev?.n ?? 0) + 1, ...(kind ? { k: kind } : {}), ...(by ? { a: by } : {}), ...(w ? { w } : {}) };
 }
 
 const LUNGE_MS = 300;

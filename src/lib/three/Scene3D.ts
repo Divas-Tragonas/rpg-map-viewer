@@ -27,6 +27,9 @@ import { instantiateModel, loadGLB, type Quality } from './loader';
 import { applyModelEnv, modelEnvMap } from './env';
 import { decodeHeightmap, heightAt, type HeightMap } from './heightmap';
 import { Token3D } from './Token3D';
+import { Vfx, type Anchor } from './vfx';
+import { isWeaponKind, spellLook, RANGED_WEAPONS, THROWN_WEAPONS, type WeaponKind } from './attackFx';
+import { makeProjectile } from './weapons';
 import { frameCues, locoStep, newLoco, type CueFrame, type Loco, type TokenSnap } from './events';
 import { perf3d, perfOverlayDone, knobs } from './perf';
 
@@ -52,6 +55,8 @@ export interface TokenInput {
   snap?: boolean;
   /** Últim cop del DM (`HpHit`): comptador, tipus i qui l'ha fet. */
   hitN?: number; hitK?: 'melee' | 'ranged' | 'spell'; hitA?: string;
+  /** Amb què (v6.45): arma o tipus de màgia (`HpHit.w`). */
+  hitW?: string;
   /** Empès o estirat: llisca seguint el 2D, sense caminar. */
   forced?: boolean;
 }
@@ -74,7 +79,7 @@ export interface FrameInput {
   /** Fonts de llum de l'app (Preparar): centre en px de mapa i radi en peus. */
   lights?: readonly { x: number; y: number; radiusFt: number }[];
   /** Efectes de màgia actius: origen en px de mapa i si són llargs (`cast_long`). */
-  spells?: readonly { id: string; x: number; y: number; long: boolean }[];
+  spells?: readonly { id: string; x: number; y: number; long: boolean; type?: string; to?: { x: number; y: number }; color?: string }[];
   /** Token que parla ara mateix (diàleg). */
   talkKey?: string | null;
   /** Gestos demanats des de fora (cinemàtica de boss: `emote_taunt`). */
@@ -142,6 +147,8 @@ export class Scene3D {
   private cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
   private mapLlums: NonNullable<CatalogMap['llums']> = [];
   private target = new THREE.Vector3();
+  /** Efectes dels atacs i de les màgies (v6.45). */
+  private vfx = new Vfx(this.scene);
   quality: Quality = 'hi';
   k = 1;
 
@@ -317,6 +324,7 @@ export class Scene3D {
   /** Algun token fent una cosa que cal veure a ritme ple (caminar, atacar, caure…). */
   busy(): boolean {
     for (const e of this.entries.values()) {
+      if (this.vfx.busy) return true;
       if (e.tok.isBusy() || (e.loco && (e.loco.v > 0 || e.loco.x !== e.loco.tx || e.loco.z !== e.loco.tz))) return true;
       // Qualitat alta: un model animat visible demana el ritme del monitor (a ~30 fps «ambient»
       // la respiració i la cua es veuen a salts). En baixa (tauletes), n'hi ha prou amb l'ambient.
@@ -494,6 +502,7 @@ export class Scene3D {
         if (e.loadingId !== want) return;
         if (e.tok.inst) e.tok.inst.root.removeFromParent();
         applyModelEnv(inst.inner, modelEnvMap(this.renderer));
+        e.tok.weaponEnv = modelEnvMap(this.renderer);
         e.tok.attach(inst);
         e.modelId = want; e.loadingId = null;
         e.heightM = inst.model.alcada || 1.8;
@@ -577,7 +586,7 @@ export class Scene3D {
       tokens: f.tokens.map(t => ({
         key: t.key, x: t.x / ppm, z: t.y / ppm, r: t.R / ppm, side: t.side, hp: t.hp,
         down: t.defeated || (t.hp !== null && t.hp <= 0) || t.conditions.includes('unconscious') || t.conditions.includes('dying'),
-        hitN: t.hitN, hitK: t.hitK, hitA: t.hitA, forced: t.forced,
+        hitN: t.hitN, hitK: t.hitK, hitA: t.hitA, hitW: t.hitW, forced: t.forced,
       })),
       spells: (f.spells ?? []).map(s => ({ id: s.id, x: s.x / ppm, z: s.y / ppm, long: s.long })),
     };
@@ -588,7 +597,9 @@ export class Scene3D {
       const ae = this.entries.get(a.attacker), at = pos.get(a.attacker), vt = a.victim ? pos.get(a.victim) : undefined;
       if (!ae || !at) continue;
       if (vt) ae.tok.faceTowards((vt.x - at.x) / ppm, (vt.y - at.y) / ppm);
-      const d = ae.tok.attack(a.kind);
+      const weapon = isWeaponKind(a.weapon) ? a.weapon : null;
+      let d = ae.tok.attack(a.kind, weapon);
+      if (ae.tok.lastAttackNew) d = this.attackFx(ae, a, d, f, weapon);
       if (a.victim) delays.set(a.victim, d);
     }
     for (const c of [...cues.ones, ...(f.cues ?? [])]) this.entries.get(c.key)?.tok.cue(c.slot);
@@ -639,6 +650,7 @@ export class Scene3D {
         }
       } else e.tok.update(dt);
     }
+    this.vfx.update(dt);
     this.prevSnaps = snaps;
     for (const [k, e] of this.entries) {
       if (!seen.has(k)) { e.tok.dispose(); this.entries.delete(k); }
@@ -663,7 +675,69 @@ export class Scene3D {
     perf3d.info.overlayPx = `${this.overlay.width}x${this.overlay.height}`;
   }
 
+  /**
+   * Efectes d'un atac que acaba de començar (v6.45): la fletxa o l'arma llançada, i de les màgies la
+   * llum a la mà i el projectil, el raig, l'alè o l'aura. Torna el retard del cop de la víctima, que
+   * espera que el projectil arribi.
+   */
+  private attackFx(ae: Entry, a: { victim: string | null; kind: string; weapon?: string; spell?: string }, d: number, f: FrameInput, weapon: WeaponKind | null): number {
+    const tok = ae.tok;
+    const k = Math.min(2.5, Math.max(0.5, ((tok.inst?.model.alcada || 1.6) * ae.scale) / 1.8));
+    const victim = a.victim ? this.entries.get(a.victim) : undefined;
+    const vChest: Anchor | null = victim ? () => victim.tok.chestWorld(new THREE.Vector3(), 0, 0.55) : null;
+    if (a.kind === 'ranged') {
+      const w = weapon ?? tok.weaponKind();
+      if (!w || !vChest || !(RANGED_WEAPONS.has(w) || THROWN_WEAPONS.has(w))) return d;
+      const from: Anchor = () => tok.handWorld(w === 'arc' ? 'esquerra' : 'dreta');
+      const obj = makeProjectile(w);
+      obj.scale.setScalar(k);
+      const flight = this.vfx.missile(obj, from, vChest, Math.max(0, d - 0.1), THROWN_WEAPONS.has(w) && w !== 'llança' && w !== 'javelina');
+      return Math.max(d, d - 0.1 + flight);
+    }
+    if (a.kind !== 'cast' && a.kind !== 'cast_long') return d;
+    const sp = a.spell ? f.spells?.find(s => s.id === a.spell) : undefined;
+    const type = sp?.type ?? (a.weapon && !isWeaponKind(a.weapon) ? a.weapon : undefined);
+    const look = spellLook(type, sp?.color);
+    const hand: Anchor = () => tok.handWorld('dreta');
+    const lead = Math.max(0.25, d);
+    tok.root.updateMatrixWorld(true);
+    // Destí: la víctima, o el punt on s'ha llançat l'efecte (a l'alçada del pit).
+    let to: Anchor | null = vChest;
+    const pt = sp?.to;
+    if (!to && pt) {
+      const w = mapToWorld(this.frame, pt);
+      const y = this.groundY(w.x, w.z) + 0.9 * k;
+      const v = new THREE.Vector3(w.x, y, w.z);
+      // Un efecte que acaba on comença (sobre el mateix que el llança) no viatja.
+      const me = tok.root.getWorldPosition(new THREE.Vector3());
+      if (Math.hypot(v.x - me.x, v.z - me.z) > 1.2 * k) to = () => v;
+    }
+    if (look.shape === 'aura') {
+      this.vfx.handGlow(hand, look, lead, k);
+      const feet: Anchor = () => tok.root.getWorldPosition(new THREE.Vector3());
+      this.vfx.aura(feet, look, Math.max(0.6, (ae.input?.R ?? 30) / this.frame.pxPerMetre) * 1.2, k);
+      return d;
+    }
+    if (look.shape === 'breath') {
+      const mouth: Anchor = type === 'burning_hands' ? hand : () => tok.mouthWorld();
+      if (type === 'burning_hands') this.vfx.handGlow(hand, look, lead, k);
+      if (to) this.vfx.breath(mouth, to, look, lead * 0.85, k);
+      return to ? Math.max(d, lead * 0.85 + 0.3) : d;
+    }
+    this.vfx.handGlow(hand, look, lead + 0.1, k);
+    if (!to || look.shape === 'hands') return d;
+    if (look.shape === 'touch') {
+      const tt = to;
+      window.setTimeout(() => { const p = tt(); if (p) this.vfx.burst(p, look, k); }, lead * 1000);
+      return d;
+    }
+    if (look.shape === 'ray') { this.vfx.ray(hand, to, look, lead, k); return Math.max(d, lead + 0.12); }
+    const arrive = this.vfx.bolt(hand, to, look, lead, k);
+    return Math.max(d, arrive);
+  }
+
   dispose(): void {
+    this.vfx.dispose();
     this.clearMap();
     for (const e of this.entries.values()) e.tok.dispose();
     this.entries.clear();

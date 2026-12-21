@@ -237,6 +237,8 @@ export interface CueToken {
   down: boolean;
   /** Últim cop del DM (`HpHit`): comptador, tipus i qui l'ha fet. */
   hitN?: number; hitK?: 'melee' | 'ranged' | 'spell'; hitA?: string;
+  /** Amb què (v6.45): arma (`WeaponKind`) o tipus de màgia (`HpHit.w`). */
+  hitW?: string;
   /** Empès o estirat ara mateix (camí a `FORCED_PATH_SPEED`). */
   forced?: boolean;
 }
@@ -254,7 +256,13 @@ export interface CueFrame {
 export type AttackKind = 'melee' | 'ranged' | 'cast' | 'cast_long';
 
 /** Un token ataca (o llança): `victim` null = conjur sense víctima (l'efecte sol). */
-export interface CueAttack { attacker: string; victim: string | null; kind: AttackKind }
+export interface CueAttack {
+  attacker: string; victim: string | null; kind: AttackKind;
+  /** Amb què (v6.45): l'arma o el tipus de màgia del cop del DM. */
+  weapon?: string;
+  /** Efecte de màgia que ha fet llançar (id de `CueSpell`). */
+  spell?: string;
+}
 /** Una animació puntual sense víctima (gest de torn, victòria, empenta). */
 export interface CueOne { key: string; slot: Slot }
 
@@ -291,7 +299,7 @@ export function frameCues(prev: CueFrame | null, cur: CueFrame): { attacks: CueA
     if (!a || a.down) continue;
     let kind: AttackKind = fresh && t.hitK === 'spell' ? 'cast' : fresh && t.hitK === 'ranged' ? 'ranged' : 'melee';
     if (kind === 'melee' && Math.hypot(t.x - a.x, t.z - a.z) - t.r - a.r > MELEE_REACH_M) kind = 'ranged';
-    attacks.push({ attacker: a.key, victim: t.key, kind });
+    attacks.push({ attacker: a.key, victim: t.key, kind, ...(fresh && t.hitW ? { weapon: t.hitW } : {}) });
   }
   // Conjurs: un efecte nou que neix damunt d'un token → aquest el llança.
   const seen = new Set(prev.spells.map(s => s.id));
@@ -303,7 +311,7 @@ export function frameCues(prev: CueFrame | null, cur: CueFrame): { attacks: CueA
       const d = Math.hypot(t.x - s.x, t.z - s.z);
       if (d <= Math.max(t.r * 1.3, 0.8) && d < bd) { best = t; bd = d; }
     }
-    if (best) attacks.push({ attacker: best.key, victim: null, kind: s.long ? 'cast_long' : 'cast' });
+    if (best) attacks.push({ attacker: best.key, victim: null, kind: s.long ? 'cast_long' : 'cast', spell: s.id });
   }
   // Empentes: en començar el moviment forçat, el cop.
   for (const t of cur.tokens) if (t.forced && !before.get(t.key)?.forced && !t.down) ones.push({ key: t.key, slot: 'hit' });

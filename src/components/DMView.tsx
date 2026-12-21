@@ -11,6 +11,7 @@ import { spellTargets, SPELL_EFFECTS } from '@/lib/rules/spell-effects';
 import { powerDef, powerName, REST_SPENT, spentKey, type MonsterPower } from '@/lib/monster-powers';
 import { spellImpactS } from '@/lib/render/spells';
 import { tickTurnStart, onDamaged, type TimedEffect } from '@/lib/rules/timed-effects';
+import { weaponOf } from '@/lib/three/attackFx';
 import { gridOf } from '@/lib/rules/cells';
 import { mapToClient } from '@/lib/screen';
 import { tokenSlots } from '@/lib/render/token-geom';
@@ -2332,8 +2333,8 @@ export function DMView() {
               window.setTimeout(() => {
                 for (const o of outs) {
                   if (o.delta !== 0) {
-                    if (o.key.startsWith('pl_')) adjustPlayerHp(parseInt(o.key.slice(3)), -o.delta, 'spell', caster);
-                    else adjustLibEnemyHp(parseInt(o.key.slice(4)), -o.delta, 'spell', caster);
+                    if (o.key.startsWith('pl_')) adjustPlayerHp(parseInt(o.key.slice(3)), -o.delta, 'spell', caster, st);
+                    else adjustLibEnemyHp(parseInt(o.key.slice(4)), -o.delta, 'spell', caster, st);
                     if (o.delta > 0) {
                       effectsOnDamage(o.key);
                       if ((R.rConditions.current[o.key] ?? []).includes('invisible')) invisRipple(o.key);
@@ -2382,8 +2383,10 @@ export function DMView() {
               if (atkInvis && atkKey) { invisRipple(atkKey); if (info.endInvis) endInvisibility(atkKey); }
               if (amount > 0 && (conditions[k] ?? []).includes('invisible') && !info.endInvis) invisRipple(k);
               if (amount > 0) {
-                if (pl) adjustPlayerHp(pl.id, -amount, damagePrompt.hitKind, damagePrompt.attackerKey);
-                else if (en) adjustLibEnemyHp(en.id, -amount, damagePrompt.hitKind, damagePrompt.attackerKey);
+                // Amb quina arma (l'app 3D la posa a la mà): pel nom de l'atac.
+                const wpn = weaponOf(damagePrompt.label, damagePrompt.hitKind === 'spell' ? null : damagePrompt.hitKind);
+                if (pl) adjustPlayerHp(pl.id, -amount, damagePrompt.hitKind, damagePrompt.attackerKey, wpn);
+                else if (en) adjustLibEnemyHp(en.id, -amount, damagePrompt.hitKind, damagePrompt.attackerKey, wpn);
                 effectsOnDamage(k);
               }
               const who = damagePrompt.attackerKey ? tokNameOf(damagePrompt.attackerKey) : 'Algú';

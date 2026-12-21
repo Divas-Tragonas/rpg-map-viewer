@@ -18,7 +18,8 @@ export interface MapSize {
  */
 export type HitKind = 'melee' | 'ranged' | 'spell';
 /** `a`: qui ha fet el cop (clau del token). Mana sobre el token del torn per a l'animació (v5 snapshot 10). */
-export interface HpHit { d: number; n: number; k?: HitKind; a?: string }
+/** `w` (v6.45): amb què (arma de `lib/three/attackFx`, com «espasa» o «arc», o el tipus de la màgia): l'app 3D la posa a la mà. */
+export interface HpHit { d: number; n: number; k?: HitKind; a?: string; w?: string }
 
 export interface Player {
   id: number;

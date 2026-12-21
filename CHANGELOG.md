@@ -3,6 +3,14 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.45 — App 3D: arma a la mà i màgia visible als atacs
+- Els models ataquen amb l'arma de l'atac triat al menú (espasa, cimitarra, daga, destral, maça, martell, llança, alabarda, bastó, garrot, arc, ballesta, fona…): surt a la mà i segueix l'animació; es queda desenfundada mentre dura el combat. Mossegades, urpes i cops de puny no porten res
+- El puny es troba per l'esquelet (base de l'índex i del dit petit), sense dependre dels noms dels ossos
+- Fletxes, virots, pedres i armes llançades volen fins a la víctima, i el cop arriba quan hi toquen
+- Màgies en 3D: llum a la mà mentre es llança i, segons la màgia, projectil (bola de foc, projectil màgic ×3), raig (gebre, llamp, necròtic), toc (curar, electritzant), alè (foc, gel, verí, àcid; mans ardents) o aura (escut, armadura de mag, beneir)
+- Les armes encara són fetes amb geometria, no les del joc (vegeu docs/3d.md)
+- Pàgina de proves: `&arma=<tipus>` i `&magia=<tipus>` a /dev/models3d
+
 ### v6.44 — App 3D: verificació automàtica dels models
 - Nova eina `tools/divas3d/verify/`: comprova cada model amb números en lloc de mirar captures (malles del joc que s'han perdut, mans/braços/peus sense malla, alçada contra la del joc, textures, cos visible sota l'armadura, pesos, roba que s'estira en animar, models que travessen el terra o acaben flotant en morir, bucles)
 - Un model ja no es pot marcar com a verificat si la verificació automàtica hi troba errors

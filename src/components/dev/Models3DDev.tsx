@@ -3,6 +3,8 @@
  * /dev/models3d — banc de proves: carrega un model del catàleg amb el seu rig, reixeta d'1 m,
  * cilindre de referència d'1,8 m i llums. Paràmetres d'URL:
  *   ?model=<id>&slot=<slot>&t=<0..1>&view=front|34|side|face&q=hi|lo
+ *   &arma=<espasa|arc|…> (v6.45: l'arma a la mà, `attackFx.WEAPON_KINDS`)
+ *   &magia=<fireball|ray_of_frost|…> (v6.45: llança la màgia cap a un punt 3 m davant, cada 2,5 s)
  * Amb `t`, la posa queda congelada en aquell moment del clip (per a captures). Sense, en bucle.
  * Errors (textures, ossos, clips) a la consola amb el prefix [3D].
  */
@@ -12,6 +14,8 @@ import { loadCatalog, modelById, slotsOf, ALL_SLOTS, MANDATORY_SLOTS, type Catal
 import { instantiateModel, auditModel, type Quality } from '@/lib/three/loader';
 import { applyModelEnv, modelEnvMap, MODEL_ENV_INTENSITY } from '@/lib/three/env';
 import { Token3D } from '@/lib/three/Token3D';
+import { Vfx } from '@/lib/three/vfx';
+import { isWeaponKind, spellLook } from '@/lib/three/attackFx';
 
 export function Models3DDev() {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -87,7 +91,12 @@ export function Models3DDev() {
     instantiateModel(cat, modelId, q).then(inst => {
       if (disposed) return;
       applyModelEnv(inst.inner, envI > 0 ? modelEnvMap(renderer) : null, envI);
+      tok.weaponEnv = envI > 0 ? modelEnvMap(renderer) : null;
       tok.attach(inst);
+      { const bb = new THREE.Box3().setFromObject(inst.root); console.info(`[3D] ${modelId}: alçada real ${(bb.max.y - bb.min.y).toFixed(2)} m (catàleg ${inst.model.alcada})`); }
+      const arma = params.get('arma');
+      if (isWeaponKind(arma)) tok.holdWeapon(arma);
+      console.info(`[3D] ${modelId}: punys → ${tok.gripInfo()}`);
       if (view === 'face') {
         // enquadra el cap amb la mida real del model a l'escena (l'alçada del catàleg no inclou l'escala del token)
         const box = new THREE.Box3().setFromObject(tok.root);
@@ -122,11 +131,50 @@ export function Models3DDev() {
       (window as unknown as { __m3dReady?: boolean }).__m3dReady = true;
     }).catch(err => { console.error('[3D] error carregant', modelId, err); setInfo('ERROR: ' + String(err)); });
 
+    const vfx = new Vfx(scene);
+    const magia = params.get('magia');
+    let nextCast = 0.6, tt = 0;
+    const castOnce = () => {
+      if (!magia || !tok.inst) return;
+      const look = spellLook(magia);
+      const d = Math.max(0.3, tok.attack(magia.startsWith('breath') ? 'cast_long' : 'cast'));
+      const k = (tok.inst.model.alcada || 1.8) / 1.8;
+      const hand = () => tok.handWorld('dreta');
+      const target = new THREE.Vector3(0, 1 * k, 3.2 * k).applyAxisAngle(new THREE.Vector3(0, 1, 0), tok.heading);
+      const to = () => target;
+      if (look.shape === 'aura') { vfx.handGlow(hand, look, d, k); vfx.aura(() => tok.root.getWorldPosition(new THREE.Vector3()), look, 0.8, k); }
+      else if (look.shape === 'breath') vfx.breath(() => tok.mouthWorld(), to, look, d * 0.85, k);
+      else {
+        vfx.handGlow(hand, look, d + 0.1, k);
+        if (look.shape === 'ray') vfx.ray(hand, to, look, d, k);
+        else if (look.shape === 'bolt') vfx.bolt(hand, to, look, d, k);
+        else if (look.shape === 'touch') vfx.burst(hand() ?? target, look, k);
+      }
+    };
+    // ?fx=<s>: congela l'efecte en aquell instant (captures): s'hi arriba a passos de 1/60 s.
+    const fxAt = params.get('fx');
     const clock = new THREE.Clock();
     let raf = 0;
+    let frozenFx = false;
     const loop = () => {
       raf = requestAnimationFrame(loop);
-      tok.update(clock.getDelta());
+      let dt = clock.getDelta();
+      if (magia && tok.inst && tParam === null) {
+        if (fxAt !== null) {
+          if (!frozenFx) {
+            castOnce();
+            for (let t = 0; t < Number(fxAt); t += 1 / 60) { tok.update(1 / 60); vfx.update(1 / 60); }
+            frozenFx = true;
+            (window as unknown as { __m3dFx?: boolean }).__m3dFx = true;
+          }
+          dt = 0;
+        } else {
+          tt += dt;
+          if (tt > nextCast) { nextCast = tt + 2.5; castOnce(); }
+        }
+      }
+      tok.update(dt);
+      vfx.update(dt);
       renderer.render(scene, camera);
     };
     loop();
@@ -141,6 +189,7 @@ export function Models3DDev() {
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
       tok.dispose();
+      vfx.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     };

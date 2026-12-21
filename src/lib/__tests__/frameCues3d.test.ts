@@ -23,6 +23,12 @@ describe('frameCues (esdeveniments d\'escena 3D)', () => {
     expect(frameCues(a, b).attacks).toEqual([{ attacker: 'pl_1', victim: 'lib_1', kind: 'melee' }]);
   });
 
+  it('el cop del DM diu l\'arma (v6.45): passa a l\'atac', () => {
+    const a = frame([tok('pl_1', 0), tok('lib_1', 1.5, { hitN: 1 })]);
+    const b = frame([tok('pl_1', 0), tok('lib_1', 1.5, { hp: 6, hitN: 2, hitK: 'melee', hitA: 'pl_1', hitW: 'espasa' })]);
+    expect(frameCues(a, b).attacks).toEqual([{ attacker: 'pl_1', victim: 'lib_1', kind: 'melee', weapon: 'espasa' }]);
+  });
+
   it('lluny de l\'abast → attack_ranged', () => {
     const a = frame([tok('pl_1', 0), tok('lib_1', 9)], { activeKey: 'pl_1' });
     const b = frame([tok('pl_1', 0), tok('lib_1', 9, { hp: 6 })], { activeKey: 'pl_1' });
@@ -45,7 +51,7 @@ describe('frameCues (esdeveniments d\'escena 3D)', () => {
     const t = [tok('pl_1', 0), tok('lib_1', 4)];
     const a = frame(t);
     const b = frame(t, { spells: [{ id: 's1', x: 0.2, z: 0, long: true }, { id: 's2', x: 20, z: 0, long: false }] });
-    expect(frameCues(a, b).attacks).toEqual([{ attacker: 'pl_1', victim: null, kind: 'cast_long' }]);
+    expect(frameCues(a, b).attacks).toEqual([{ attacker: 'pl_1', victim: null, kind: 'cast_long', spell: 's1' }]);
     expect(frameCues(b, b).attacks).toEqual([]);
   });
 

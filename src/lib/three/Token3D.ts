@@ -8,6 +8,8 @@
 import * as THREE from 'three';
 import type { Slot } from './catalog';
 import type { ModelInstance } from './loader';
+import { findGrip, handFor, makeWeapon, type Grip, type Hand } from './weapons';
+import type { WeaponKind } from './attackFx';
 import { ATTACK_MERGE_S, baseSlot, diffEvents, locomotionTimeScale, mergeQueued, pickGait, resolveSlot, type Gait, type GaitSpeeds, type OneShot, type TokenSnap } from './events';
 
 /** Marges del timeScale de walk/run (fora d'aquí els peus rellisquen massa a la vista). */
@@ -17,6 +19,8 @@ export const TS_MAX = 1.7;
 export const TS_CRUISE = 1.5;
 
 const FADE = 0.2;
+/** L'acer necessita més entorn que la pell o la roba per no quedar negre (els models en fan servir 0,15). */
+const WEAPON_ENV_INTENSITY = 0.6;
 const FADE_FAST = 0.1;
 
 interface Pending extends OneShot { t: number }
@@ -53,6 +57,17 @@ export class Token3D {
   billboard: THREE.Sprite | null = null;
   opacity = 1;
   frozen = false;
+  /** Puny de cada mà (v6.45), calculat a la posa de repòs en carregar el model; null = no en té. */
+  private grips: Partial<Record<Hand, Grip | null>> = {};
+  /** Arma que porta (la de l'últim atac) i fins quan es veu fora de combat (rellotge propi). */
+  private weapon: { kind: WeaponKind; obj: THREE.Object3D; hand: Hand } | null = null;
+  private weaponUntil = 0;
+  /** L'últim `attack()` ha començat una animació nova (i no ha aprofitat la d'abans). */
+  lastAttackNew = false;
+  /** Fàbrica d'armes (el catàleg pot donar un GLB del joc; si no, la geometria de `weapons.ts`). */
+  weaponFactory: (kind: WeaponKind) => THREE.Object3D = makeWeapon;
+  /** Entorn per als reflexos del metall de l'arma (el posa l'escena). */
+  weaponEnv: THREE.Texture | null = null;
 
   constructor(key: string) {
     this.key = key;
@@ -63,6 +78,12 @@ export class Token3D {
     if (this.billboard) { this.billboard.removeFromParent(); this.billboard = null; }
     this.inst = inst;
     this.root.add(inst.root);
+    // Punys a la posa de repòs (abans que el mixer mogui res): després l'arma segueix l'os sola.
+    this.grips = {};
+    for (const h of ['dreta', 'esquerra'] as Hand[]) {
+      try { this.grips[h] = findGrip(inst.root, h, inst.model.alcada || 1.8); } catch { this.grips[h] = null; }
+    }
+    if (this.weapon) { const w = this.weapon; this.weapon = null; this.setWeapon(w.kind); }
     this.mixer = new THREE.AnimationMixer(inst.inner);
     this.actions.clear();
     this.current = null;
@@ -170,7 +191,8 @@ export class Token3D {
   }
 
   /** L'atacant: tria attack_melee_1..3 per torns. Torna el retard d'impacte. */
-  attack(kind: 'melee' | 'ranged' | 'cast' | 'cast_long' = 'melee'): number {
+  attack(kind: 'melee' | 'ranged' | 'cast' | 'cast_long' = 'melee', weapon?: WeaponKind | null): number {
+    this.lastAttackNew = false;
     let slot: Slot;
     if (kind === 'cast' || kind === 'cast_long') {
       // El dany d'un conjur arriba quan l'efecte ja ha fet el viatge: si acaba de llançar, no el
@@ -185,6 +207,11 @@ export class Token3D {
     // Dany clic a clic: l'atac que ja fa (fa menys d'ATTACK_MERGE_S) serveix; el cop nou arriba al seu impacte.
     if ((kind === 'melee' || kind === 'ranged') && this.clock - this.attackAt < ATTACK_MERGE_S) return Math.max(0, this.attackHitAt - this.clock);
     if (kind === 'melee') this.attackN++;
+    this.lastAttackNew = true;
+    // L'arma del cop (si el DM l'ha dit; si no, la que ja portava). Els conjurs, amb les mans buides
+    // si l'arma és de dues mans o a distància.
+    if (weapon) this.setWeapon(weapon);
+    if (this.weapon) this.weaponUntil = this.clock + this.duration(real) + 1.5;
     // Arrenca ara: un gest en curs (torn, victòria) s'interromp, perquè el cop de la víctima
     // arriba a l'impacte comptat des d'ara. Caigut o mort (posa fixa), a la cua.
     if (this.mixer && !this.current?.hold) {
@@ -230,6 +257,86 @@ export class Token3D {
     return true;
   }
 
+  /** Posa l'arma a la mà (la treu amb null). Sense puny trobat (criatures), no fa res. */
+  setWeapon(kind: WeaponKind | null): void {
+    if (this.weapon?.kind === kind) return;
+    if (this.weapon) { this.weapon.obj.removeFromParent(); this.weapon = null; }
+    if (!kind || !this.inst) return;
+    const hand = handFor(kind);
+    const g = this.grips[hand];
+    if (!g) return;
+    const obj = this.weaponFactory(kind);
+    // Materials propis (l'opacitat d'invisible no ha de tocar les armes dels altres) amb l'entorn del model.
+    obj.traverse(o => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.castShadow = true;
+      m.material = Array.isArray(m.material) ? m.material.map(x => x.clone()) : m.material.clone();
+      for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+        const sm = mat as THREE.MeshStandardMaterial;
+        if (sm.isMeshStandardMaterial && this.weaponEnv) { sm.envMap = this.weaponEnv; sm.envMapIntensity = WEAPON_ENV_INTENSITY; }
+        if (this.opacity < 1) { mat.transparent = true; mat.depthWrite = false; mat.opacity = this.opacity; }
+      }
+    });
+    const holder = new THREE.Group();
+    holder.name = `puny:${hand}`;
+    g.local.decompose(holder.position, holder.quaternion, holder.scale);
+    holder.add(obj);
+    g.bone.add(holder);
+    holder.visible = false;
+    this.weapon = { kind, obj: holder, hand };
+  }
+
+  /** Arma a la mà sempre visible (pàgina de proves). */
+  holdWeapon(kind: WeaponKind | null): void {
+    this.setWeapon(kind);
+    this.weaponUntil = Infinity;
+  }
+
+  weaponKind(): WeaponKind | null { return this.weapon?.kind ?? null; }
+
+  /** Com s'han trobat els punys (diagnòstic de /dev). */
+  gripInfo(): string {
+    return (['dreta', 'esquerra'] as Hand[]).map(h => `${h}: ${this.grips[h] ? `${this.grips[h]!.bone.name} (${this.grips[h]!.how})` : 'cap'}`).join(' · ');
+  }
+
+  /** Posició de món del puny d'una mà; sense puny, davant del pit. */
+  handWorld(hand: Hand = 'dreta', out = new THREE.Vector3()): THREE.Vector3 {
+    const g = this.grips[hand];
+    if (g) {
+      g.bone.updateWorldMatrix(true, false);
+      return out.setFromMatrixPosition(new THREE.Matrix4().multiplyMatrices(g.bone.matrixWorld, g.local));
+    }
+    return this.chestWorld(out, 0.25);
+  }
+
+  /** Punt del cos a una fracció de l'alçada (0,6 = pit), una mica endavant. */
+  chestWorld(out = new THREE.Vector3(), forward = 0, frac = 0.6): THREE.Vector3 {
+    const h = (this.inst?.model.alcada || 1) * (this.inst?.root.scale.y || 1);
+    out.set(Math.sin(this.heading) * forward * h, h * frac, Math.cos(this.heading) * forward * h);
+    return out.add(this.root.getWorldPosition(new THREE.Vector3()));
+  }
+
+  /** Boca (alens): l'os del cap si en té; si no, al 85 % de l'alçada. */
+  private headBone: THREE.Object3D | null | undefined;
+  mouthWorld(out = new THREE.Vector3()): THREE.Vector3 {
+    if (this.headBone === undefined) {
+      let best: THREE.Object3D | null = null, bd = Infinity;
+      this.inst?.inner.traverse(o => {
+        if (!(o as THREE.Bone).isBone || !/head|jaw|mouth/i.test(o.name) || /fx|dummy|end|top/i.test(o.name)) return;
+        let d = 0; for (let p = o.parent; p; p = p.parent) d++;
+        if (d < bd) { best = o; bd = d; }
+      });
+      this.headBone = best;
+    }
+    if (this.headBone) {
+      this.headBone.getWorldPosition(out);
+      const h = (this.inst?.model.alcada || 1) * (this.inst?.root.scale.y || 1);
+      return out.add(new THREE.Vector3(Math.sin(this.heading) * h * 0.12, 0, Math.cos(this.heading) * h * 0.12));
+    }
+    return this.chestWorld(out, 0.15, 0.85);
+  }
+
   faceTowards(dx: number, dz: number): void {
     if (Math.abs(dx) + Math.abs(dz) < 1e-4) return;
     this.headingTarget = Math.atan2(dx, dz);
@@ -244,6 +351,11 @@ export class Token3D {
     this.root.rotation.y = this.heading;
 
     if (!this.mixer) return;
+    // L'arma es veu en combat (desenfundada, com al joc) i mentre dura un atac i una estona després.
+    if (this.weapon) {
+      const dead = !!this.snap && (this.snap.defeated || (this.snap.hp !== null && this.snap.hp <= 0));
+      this.weapon.obj.visible = !dead && (!!this.snap?.combat || this.clock < this.weaponUntil);
+    }
     // Cua d'animacions puntuals.
     for (const p of this.queue) p.t -= dt;
     const ready = this.queue.findIndex(p => p.t <= 0);
