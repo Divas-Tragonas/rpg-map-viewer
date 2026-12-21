@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.50 — App 3D: personatges i enemics a la mateixa escala
+- Els models surten a la mida real de BG3 (un humà ~1,95 m amb els cabells, un goblin ~1,5, un nan ~1,55). Abans l'escala sortia del radi del token en px: els jugadors (radi 22) quedaven a ×0,70 i els enemics de plantilla (radi 35) a ×1,11, i el grup semblava un 37 % més petit que els bandits
+- Només s'escala si la mida de 5e del token (la del bloc d'estadístiques o la que hi posa el DM) és d'una altra categoria que la del model (un drac Huge com a drac jove Large: ×2/3)
+- Comprovació automàtica `tools/divas3d/check_proportions.mjs`: mesura tots els models a three.js, avisa si un humanoide surt de la seva franja d'alçada, fa les captures abans/després i dona l'alçada real al catàleg
+- Pàgina de proves: filera de proporcions `/dev/models3d?lineup=…`
+
 ### v6.49 — App 3D: el zombi és un zombi
 - El zombi (i el zombi de cendra i els zombis d'Oryx) ja no és el gul: fa servir el zombi humà de BG3, amb les seves animacions (caminar arrossegat, cop, embestida, crit, vòmit…)
 - Causa: el banc de recursos del pipeline no llegia els CharacterVisual de `Content/[PAK]_CharacterVisuals` (fora d'`Assets`), on hi ha la majoria de criatures; ara sí (de 2.209 a 6.477)

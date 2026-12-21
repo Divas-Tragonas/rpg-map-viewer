@@ -1,8 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
   frameForGrid, mapToWorld, panDelta3D, worldToMap, modelScaleFor, cameraFromRect, clampPitch,
-  PITCH_MIN, PITCH_MAX, DEFAULT_CAM3D,
+  PITCH_MIN, PITCH_MAX, DEFAULT_CAM3D, sizeFromRadius,
 } from '../three/coords';
+import { enemySize3d, playerSize3d } from '../three/size';
+import { radiusFromFeet } from '@/constants';
+import { findTemplate } from '@/lib/bestiary';
 
 describe('coords 3D', () => {
   it('una casella fa 1,5 m', () => {
@@ -25,16 +28,44 @@ describe('coords 3D', () => {
     expect(frameForGrid(0).pxPerMetre).toBeCloseTo(70 / 1.5);
   });
 
-  it('escala del model segons el token', () => {
-    // Token normal (R 22, casella 50): ~1 casella → escala ~1 per a Medium.
-    expect(modelScaleFor(22.5, 50, 'Medium')).toBeCloseTo(1, 1);
-    // El mateix token amb un model Large: la meitat.
-    expect(modelScaleFor(22.5, 50, 'Large')).toBeCloseTo(0.5, 1);
-    // Límits.
-    expect(modelScaleFor(1, 50, 'Medium')).toBe(0.25);
-    expect(modelScaleFor(9999, 50, 'Medium')).toBe(6);
-    // escala del catàleg multiplica.
-    expect(modelScaleFor(22.5, 50, 'Medium', 2)).toBeCloseTo(2, 1);
+  it('escala del model: mida real de BG3, només la categoria de 5e la canvia (v6.50)', () => {
+    // Sense mida de token (jugador) o amb la mateixa categoria: escala 1.
+    expect(modelScaleFor('Medium')).toBe(1);
+    expect(modelScaleFor('Medium', 1, 'M')).toBe(1);
+    expect(modelScaleFor('Small', 1, 'Medium')).toBe(1);   // petita i mitjana: una casella
+    expect(modelScaleFor('Large', 1, 'L')).toBe(1);
+    // Drac Huge com a drac jove (Large): 2/3.
+    expect(modelScaleFor('Huge', 1, 'L')).toBeCloseTo(2 / 3);
+    // Engrandit pel DM (Large) un model Medium: el doble. Escala del catàleg / del token multiplica.
+    expect(modelScaleFor('Medium', 1, 'Large')).toBe(2);
+    expect(modelScaleFor('Medium', 1.1)).toBeCloseTo(1.1);
+    // Mida desconeguda: com si no n'hi hagués.
+    expect(modelScaleFor('Medium', 1, 'X')).toBe(1);
+  });
+
+  it('el radi del token en px ja no canvia l\'escala (jugador 22 vs bandit 35)', () => {
+    expect(modelScaleFor('Medium', 1, enemySize3d({ templateId: 'bandit' }))).toBe(modelScaleFor('Medium', 1, playerSize3d(undefined, 70)));
+    expect(enemySize3d({ templateId: 'goblin' })).toBe('S');
+    expect(enemySize3d({ templateId: 'troll' })).toBe('L');
+    expect(enemySize3d({ templateId: 'no_existeix' })).toBeNull();
+  });
+
+  it('la mida automàtica de la graella no canvia la mida de 5e d\'un enemic; la del DM, sí', () => {
+    // La mida automàtica posa el radi de `sm` (que no és la mida de 5e): es queda la del bloc.
+    const auto = (id: string, gs: number) => Math.round(gs * findTemplate(id)!.sm / 2);
+    for (const [id, sz] of [['bear', 'L'], ['goblin', 'S'], ['troll', 'L'], ['bandit', 'M'], ['dragon', 'L']] as const) {
+      for (const gs of [50, 70, 100]) expect(enemySize3d({ templateId: id }, auto(id, gs), gs)).toBe(sz);
+    }
+    // El DM el posa a 15 peus (Huge) al menú del token.
+    expect(enemySize3d({ templateId: 'bear' }, radiusFromFeet(15, 70), 70)).toBe('Huge');
+  });
+
+  it('mida d\'un token canviat pel DM (peus → categoria)', () => {
+    expect(sizeFromRadius(radiusFromFeet(5, 70), 70)).toBe('Medium');
+    expect(sizeFromRadius(radiusFromFeet(10, 70), 70)).toBe('Large');
+    expect(sizeFromRadius(radiusFromFeet(15, 120), 120)).toBe('Huge');
+    expect(sizeFromRadius(radiusFromFeet(2.5, 50), 50)).toBe('Tiny');
+    expect(playerSize3d(Math.round(70 * 0.45), 70)).toBe('Medium');   // mida automàtica de la graella
   });
 
   it('pitch limitat', () => {

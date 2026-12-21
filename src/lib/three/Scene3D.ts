@@ -41,6 +41,8 @@ export interface TokenInput {
   x: number; y: number; R: number;
   modelId: string | null;
   scale: number;
+  /** Mida de 5e del token (`token3dSize`): si no és la del model, l'escala (`modelScaleFor`). */
+  size?: string | null;
   color: string;
   image: string | null;
   side: 'pl' | 'enemy' | 'ally';
@@ -610,7 +612,7 @@ export class Scene3D {
       const w = mapToWorld(this.frame, { x: t.x, y: t.y });
       const model = e.modelId ? modelById(cat, e.modelId) : null;
       const rM = t.R / ppm;
-      e.scale = model ? modelScaleFor(t.R, f.gridSize, model.mida, (model.escala || 1) * (t.scale || 1)) : 1;
+      e.scale = model ? modelScaleFor(model.mida, (model.escala || 1) * (t.scale || 1), t.size) : 1;
       e.tok.scale = e.scale;
       // El model segueix el punt 2D amb el seu controlador (velocitat que l'animació pot seguir,
       // acceleració i frenada curtes); el primer cop, o després d'un salt, s'hi col·loca.

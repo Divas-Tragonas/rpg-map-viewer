@@ -28,16 +28,43 @@ export function worldToMap(f: MapFrame, w: { x: number; z: number }): Pt {
 /** Mides de criatura de 5e → caselles que ocupa. */
 export const SIZE_CELLS: Record<string, number> = { Tiny: 0.5, Small: 1, Medium: 1, Large: 2, Huge: 3, Gargantuan: 4 };
 
+export type Size5e = 'Tiny' | 'Small' | 'Medium' | 'Large' | 'Huge' | 'Gargantuan';
+const SIZE_LETTER: Record<string, Size5e> = { T: 'Tiny', S: 'Small', M: 'Medium', L: 'Large', H: 'Huge', G: 'Gargantuan' };
+
+/** Mida de 5e a partir del nom (`Medium`) o de la lletra dels blocs (`M`); `null` si no ho és. */
+export function size5e(s: string | null | undefined): Size5e | null {
+  if (!s) return null;
+  if (s in SIZE_CELLS) return s as Size5e;
+  return SIZE_LETTER[s] ?? null;
+}
+
 /**
- * Escala d'un model segons el token: el radi del token (px de mapa) diu quantes caselles ocupa a
- * l'app; el model, quantes n'ocupa per la seva mida de 5e. Un token de mida normal (R ≈ 0,45 casella)
- * deixa el model a la seva escala natural. Limitat a [0,25, 6].
+ * Mida de 5e d'un token que el DM ha canviat de mida (radi en px de mapa → peus → caselles), la més
+ * propera en escala logarítmica. Diminuta (½ casella) i Mitjana (1) són les úniques per sota de 2.
  */
-export function modelScaleFor(R: number, gridSize: number, mida: string | undefined, escala = 1): number {
+export function sizeFromRadius(R: number, gridSize: number): Size5e {
   const gs = gridSize > 0 ? gridSize : 70;
-  const tokenCells = (2 * R) / (gs * 0.9);
-  const modelCells = SIZE_CELLS[mida ?? 'Medium'] ?? 1;
-  const k = tokenCells / modelCells;
+  const cells = R / (gs * 0.45);   // `radiusFromFeet`: R = gs · 0,09 · peus; 5 peus = 1 casella
+  const opts: [Size5e, number][] = [['Tiny', 0.5], ['Medium', 1], ['Large', 2], ['Huge', 3], ['Gargantuan', 4]];
+  let best = opts[1];
+  for (const o of opts) if (Math.abs(Math.log(cells / o[1])) < Math.abs(Math.log(cells / best[1]))) best = o;
+  return best[0];
+}
+
+/**
+ * Escala d'un model (v6.50). Els GLB són en metres a la mida real de BG3 i el mapa també (1 casella =
+ * 1,5 m): a escala 1, un humà fa ~1,7 m i un goblin ~1,1 m, al costat l'un de l'altre com al joc.
+ * Només canvia si la mida de 5e del token (`tokenSize`: la del bloc d'estadístiques, o la que hi ha
+ * posat el DM) és d'una altra categoria que la del model (`mida`): un drac Huge com a drac jove Large
+ * fa ×2/3. Petita i Mitjana ocupen totes dues una casella: no s'escalen.
+ *
+ * Abans es feia servir el radi del token en px, que no diu la mida: els jugadors en tenen 22 i els
+ * enemics el de la plantilla (35 el bandit), i els personatges sortien al 63 % dels enemics.
+ */
+export function modelScaleFor(mida: string | undefined, escala = 1, tokenSize?: string | null): number {
+  const want = size5e(tokenSize);
+  const have = size5e(mida) ?? 'Medium';
+  const k = want ? SIZE_CELLS[want] / SIZE_CELLS[have] : 1;
   return Math.min(6, Math.max(0.25, k)) * escala;
 }
 

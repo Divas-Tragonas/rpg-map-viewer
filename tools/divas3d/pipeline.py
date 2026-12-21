@@ -119,13 +119,17 @@ def cmd_catalog(a):
     rigs = {r['id']: r for r in sheets.load('rigs')}
     anims = sheets.load('animations')
     cat = {'version': time.strftime('%Y%m%d-%H%M'), 'models': [], 'rigs': [], 'maps': [], 'bestiari': {}}
+    # Alçada real (terra → punt més alt, malla deformada) mesurada per check_proportions.mjs. La de la
+    # fila (`alcada_m`) és la de la peça Body, que acaba al coll: un humà hi fa 1,71 m i al joc ~1,93.
+    hf = os.path.join(sheets.SHEETS, 'alcades.json')
+    measured = json.load(open(hf, encoding='utf-8')) if os.path.exists(hf) else {}
     used = set()
     for m in models:
         if not os.path.exists(os.path.join(ASSETS, m['glb_hi'])):
             continue
         cat['models'].append({'id': m['id'], 'nom': m['nom_ca'], 'rig': m['rig'], 'hi': m['glb_hi'], 'lo': m['glb_lo'],
                               'thumb': m['miniatura'] if os.path.exists(os.path.join(ASSETS, m['miniatura'])) else None,
-                              'alcada': m['alcada_m'], 'mida': m['mida_5e'], 'escala': m['escala'],
+                              'alcada': measured.get(m['id']) or m['alcada_m'], 'mida': m['mida_5e'], 'escala': m['escala'],
                               'offsetPeus': m['offset_peus_m'], 'yaw': m.get('yaw_deg', 0)})
         used.add(m['rig'])
     for rid in sorted(used):

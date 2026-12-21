@@ -16,6 +16,7 @@ import { tokenJumpPhase, type NameTag } from '@/lib/render/tokens';
 import { DEFAULT_CAM3D, clampPitch, type Cam3D } from './coords';
 import { catalogNow, loadCatalog, resolveModelId, type Slot } from './catalog';
 import { isLongSpell } from './events';
+import { enemySize3d, playerSize3d } from './size';
 import { FORCED_PATH_SPEED, SPELL_BY_TYPE } from '@/constants';
 import type { HpHit } from '@/types';
 import { inDarkness } from '@/lib/render/darkrooms';
@@ -202,7 +203,7 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
     out.push({
       key, x: p.x, y: p.y, R,
       modelId: resolveModelId(cat, { model3d: en.model3d, key, templateId: en.templateId }),
-      scale: en.model3dScale ?? 1,
+      scale: en.model3dScale ?? 1, size: enemySize3d(en, ov[key], fc.rGridSize.current),
       color: en.color, image: en.imageData ?? null, side: en.ally ? 'ally' : 'enemy',
       hp: en.hpMax > 0 ? en.hp : null, hpMax: en.hpMax > 0 ? en.hpMax : null,
       defeated: !!def[key], conditions: cs, alpha: jp ? alpha * jp.alpha : alpha, snap: !!jp,
@@ -226,7 +227,7 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
     out.push({
       key, x: c.x, y: c.y, R,
       modelId: resolveModelId(cat, { model3d: pl.model3d, key, name: pl.name }),
-      scale: pl.model3dScale ?? 1,
+      scale: pl.model3dScale ?? 1, size: playerSize3d(ov[key], fc.rGridSize.current),
       color: pl.color, image: pl.portrait ?? null, side: 'pl',
       hp: pl.hpMax > 0 ? pl.hp : null, hpMax: pl.hpMax > 0 ? pl.hpMax : null,
       defeated: !!def[key], conditions: cs, alpha: jp ? alpha * jp.alpha : alpha, snap: !!jp,
