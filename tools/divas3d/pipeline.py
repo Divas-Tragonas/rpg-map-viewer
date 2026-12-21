@@ -12,7 +12,7 @@ from divas3d_config import BUILD, ASSETS
 SLOTS = ['idle', 'idle_combat', 'walk', 'run', 'attack_melee_1', 'attack_melee_2', 'attack_melee_3', 'attack_ranged',
          'cast_short', 'cast_long', 'hit', 'hit_heavy', 'dodge', 'death', 'knockdown', 'prone_loop', 'get_up',
          'stunned_loop', 'heal_receive', 'emote_ready', 'emote_taunt', 'emote_victory', 'talk']
-LOOP = {'idle', 'idle_combat', 'walk', 'run', 'prone_loop', 'stunned_loop'}
+LOOP = {'idle', 'idle_combat', 'walk', 'run', 'prone_loop', 'stunned_loop'}  # = LOOP_SLOTS de loopSeam.mjs
 IMPACT = {'attack_melee_1': 0.45, 'attack_melee_2': 0.45, 'attack_melee_3': 0.45, 'attack_ranged': 0.5,
           'cast_short': 0.5, 'cast_long': 0.6}
 MIDA_M = {'Tiny': 0.5, 'Small': 1.0, 'Medium': 1.5, 'Large': 3.0, 'Huge': 4.5, 'Gargantuan': 6.0}
@@ -71,6 +71,11 @@ def cmd_rig(a):
             'durada_s': c and c['dur'] or 0, 'bucle': slot in LOOP, 'en_lloc': bool(c and c['inPlace']),
             'velocitat_nativa_m_s': c['speed'] if c and slot in ('walk', 'run') else 'cap',
             'impacte_t': IMPACT.get(slot, 'cap'), 'clip_glb': slot if c else 'cap',
+            # Bucle net (build_anims.mjs + check_loops.mjs): com s'ha tancat i si la costura passa.
+            'bucle_periode_s': (c.get('loop') or {}).get('period', 'cap') if c and slot in LOOP else 'n/a',
+            'bucle_periode_font': (c.get('loop') or {}).get('periodSource', 'cap') if c and slot in LOOP else 'n/a',
+            'bucle_tancament': (c.get('loop') or {}).get('mode', 'cap') if c and slot in LOOP else 'n/a',
+            'bucle_net': (c.get('loop') or {}).get('ok', False) if c and slot in LOOP else 'n/a',
             'estat': 'fet' if c else ('bloquejat' if short != 'cap' else 'verificat'),
             'verificat_visual': '' if c else 'no existeix per a aquest esquelet (cap)'})
     sheets.upsert('rigs', {'id': rig, 'skeleton_gr2': spec['skeleton_gr2'], 'os_arrel': 'Root_M',
@@ -126,6 +131,8 @@ def cmd_catalog(a):
             'velocitats': {x['slot']: x['velocitat_nativa_m_s'] for x in rows if isinstance(x['velocitat_nativa_m_s'], (int, float))},
             'impacte': {x['slot']: x['impacte_t'] for x in rows if isinstance(x['impacte_t'], (int, float)) and x['clip_glb'] != 'cap'},
             'durades': {x['slot']: x['durada_s'] for x in rows if x['clip_glb'] != 'cap'},
+            'periodes': {x['slot']: x['bucle_periode_s'] for x in rows
+                         if x.get('bucle_periode_font') == 'bg3' and isinstance(x.get('bucle_periode_s'), (int, float))},
             'extres': sorted(c['clip'] for c in summ['clips'] if c['clip'].startswith('x:'))})
         # Esprint (opcional): el clip extra_sprint, si el rig en té, com a tercera marxa.
         sp = next((c for c in summ['clips'] if c['clip'] == 'extra_sprint' and not c.get('missing')), None)
@@ -133,6 +140,8 @@ def cmd_catalog(a):
             cat['rigs'][-1]['slots']['sprint'] = 'extra_sprint'
             cat['rigs'][-1]['velocitats']['sprint'] = sp['speed']
             cat['rigs'][-1]['durades']['sprint'] = sp['dur']
+            if (sp.get('loop') or {}).get('periodSource') == 'bg3':
+                cat['rigs'][-1]['periodes']['sprint'] = sp['loop']['period']
     # --maps: també els escenaris «fet» (per verificar-los a l'app abans de marcar-los).
     ok_map = lambda r: ok(r) or ('--maps' in a and r.get('estat') == 'fet')
     for m in sheets.load('maps'):

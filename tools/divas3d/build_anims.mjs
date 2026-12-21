@@ -1,10 +1,13 @@
 // node build_anims.mjs spec.json
-// spec: { rig, skeleton: "skeleton.glb", out: "RIG.glb", clips: [{ clip, glb, inPlace }] }
+// spec: { rig, skeleton: "skeleton.glb", out: "RIG.glb", clips: [{ clip, glb, inPlace, period? }] }
 // Ajunta en una sola llibreria (un GLB amb l'esquelet base i cap malla) els clips convertits per Divine,
 // reanomenats com el seu slot. Per a cada clip: durada, os que porta el moviment d'arrel, velocitat nativa
 // (desplaçament horitzontal ÷ durada) i, si inPlace, la translació horitzontal d'aquell os fixada a la
-// del primer fotograma (la vertical es conserva). Escriu el resum en JSON per stdout.
+// del primer fotograma (la vertical es conserva). Els bucles (idle, walk…) es tanquen amb la durada de BG3
+// (`period` de l'spec, de build_rig.py) o la que se'n dedueix: vegeu src/lib/three/loopSeam.mjs.
+// Escriu el resum en JSON per stdout.
 import { NodeIO } from '@gltf-transform/core';
+import { closeLoop, isLoopClip, seamReport } from '../../src/lib/three/loopSeam.mjs';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import fs from 'node:fs';
 
@@ -57,6 +60,7 @@ for (const c of spec.clips) {
   const out = base.createAnimation(c.clip);
   let tMax = 0, best = null, foot = 0, footIK = 0, cycles = 1;
   const missing = got.missing;
+  const items = [];
   for (const e of got.chans) {
     const target = e.target; const path = e.path;
     const inp = Float32Array.from(e.inp);
@@ -90,11 +94,7 @@ for (const c of spec.clips) {
         }
       }
     }
-    const ia = base.createAccessor().setType('SCALAR').setArray(inp).setBuffer(buf);
-    const oa = base.createAccessor().setType(e.type).setArray(outArr).setBuffer(buf);
-    const ns = base.createAnimationSampler().setInput(ia).setOutput(oa).setInterpolation(e.interp);
-    out.addSampler(ns);
-    out.addChannel(base.createAnimationChannel().setTargetNode(target).setTargetPath(path).setSampler(ns));
+    items.push({ e, inp, outArr });
   }
   let speed = best && best.dur > 0 ? best.d / best.dur : 0;
   // cicle en lloc: cada peu fa una gambada (recorregut) mentre toca a terra (~mig cicle)
@@ -105,8 +105,29 @@ for (const c of spec.clips) {
     const arr = best.arr; const x0 = arr[0], z0 = arr[2];
     for (let i = 0; i < arr.length; i += 3) { arr[i] = x0; arr[i + 2] = z0; }
   }
+  // Bucle net: la clau de tancament que LSLib no exporta (o la correcció si el clip no tanca).
+  let loop = null;
+  if (isLoopClip(c.clip)) {
+    const lt = items.map((it, i) => ({ name: String(i), kind: it.e.path === 'rotation' ? 'quat' : 'vec', times: it.inp, values: it.outArr }))
+      .filter(t => items[+t.name].e.path !== 'weights');
+    const before = seamReport(lt);
+    const res = closeLoop(lt, { period: c.period ?? null });
+    for (const t of res.tracks) { items[+t.name].inp = Float32Array.from(t.times); items[+t.name].outArr = Float32Array.from(t.values); }
+    const after = seamReport(res.tracks);
+    const nameOf = k => k ? { ...k, name: items[+k.name].e.target.getName() + '.' + items[+k.name].e.path } : null;
+    tMax = res.period;
+    loop = { mode: res.mode, period: +res.period.toFixed(4), periodSource: res.inferred ? 'deduit' : 'bg3', fixed: res.fixed.length,
+      ok: after.ok, before: nameOf(before.worst), after: nameOf(after.worst) };
+  }
+  for (const { e, inp, outArr } of items) {
+    const ia = base.createAccessor().setType('SCALAR').setArray(inp).setBuffer(buf);
+    const oa = base.createAccessor().setType(e.type).setArray(outArr).setBuffer(buf);
+    const ns = base.createAnimationSampler().setInput(ia).setOutput(oa).setInterpolation(e.interp);
+    out.addSampler(ns);
+    out.addChannel(base.createAnimationChannel().setTargetNode(e.target).setTargetPath(e.path).setSampler(ns));
+  }
   summary.push({ clip: c.clip, dur: +tMax.toFixed(3), rootBone: best?.node ?? null,
-    disp: best ? +best.d.toFixed(3) : 0, foot: +stride.toFixed(3), cycles, speed: +speed.toFixed(3), inPlace: !!c.inPlace, missing });
+    disp: best ? +best.d.toFixed(3) : 0, foot: +stride.toFixed(3), cycles, speed: +speed.toFixed(3), inPlace: !!c.inPlace, missing, ...(loop ? { loop } : {}) });
 }
 await io.write(spec.out, base);
 console.log(JSON.stringify(summary));

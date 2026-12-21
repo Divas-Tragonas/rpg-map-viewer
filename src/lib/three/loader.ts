@@ -8,6 +8,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { knobs } from './perf';
+import { closeLoop, isLoopClip, seamReport } from './loopSeam.mjs';
 import { assetUrl, type Catalog, type CatalogModel, type CatalogRig, modelById, rigById } from './catalog';
 
 let loader: GLTFLoader | null = null;
@@ -71,13 +72,53 @@ export function auditModel(id: string, obj: THREE.Object3D): string[] {
 }
 
 /** Clips del rig, indexats pel nom del slot (o `x:<extra>`). */
-export async function loadRigClips(rig: CatalogRig, q: Quality): Promise<Map<string, THREE.AnimationClip>> {
+const rigClipsCache = new Map<string, Promise<Map<string, THREE.AnimationClip>>>();
+
+export function loadRigClips(rig: CatalogRig, q: Quality): Promise<Map<string, THREE.AnimationClip>> {
+  const key = `${rig.id}|${q === 'hi' ? rig.hi : rig.lo}`;
+  let p = rigClipsCache.get(key);
+  if (!p) {
+    p = buildRigClips(rig, q);
+    p.catch(() => rigClipsCache.delete(key));
+    rigClipsCache.set(key, p);
+  }
+  return p;
+}
+
+async function buildRigClips(rig: CatalogRig, q: Quality): Promise<Map<string, THREE.AnimationClip>> {
   const g = await loadGLB(q === 'hi' ? rig.hi : rig.lo);
   const m = new Map<string, THREE.AnimationClip>();
   // Banc de proves: `?interp=step` torna a la interpolació STEP d'abans (comparar).
   if (knobs.stepInterp) for (const c of g.animations) for (const t of c.tracks) t.setInterpolation(THREE.InterpolateDiscrete);
-  for (const c of g.animations) m.set(c.name, c);
+  for (const c of g.animations) m.set(c.name, isLoopClip(c.name) ? closedLoopClip(c, rig) : c);
   return m;
+}
+
+/**
+ * Bucle net (`loopSeam.mjs`): l'export de LSLib no porta la durada del clip de BG3 i three.js salta
+ * de l'última clau a la primera. Les llibreries noves ja surten tancades de `build_anims.mjs` (aquí
+ * no canvia res); les d'abans es tanquen en carregar, amb la durada de BG3 si el catàleg la té.
+ */
+export function closedLoopClip(c: THREE.AnimationClip, rig: CatalogRig): THREE.AnimationClip {
+  const slot = c.name === 'extra_sprint' ? 'sprint' : (c.name as keyof NonNullable<CatalogRig['periodes']>);
+  const tracks = c.tracks.map(t => ({
+    name: t.name,
+    kind: (t instanceof THREE.QuaternionKeyframeTrack ? 'quat' : 'vec') as 'quat' | 'vec',
+    times: t.times, values: t.values,
+  }));
+  const res = closeLoop(tracks, { period: rig.periodes?.[slot] ?? null });
+  const check = seamReport(res.tracks);
+  if (!check.ok) console.warn(`[3D] ${rig.id}/${c.name}: el bucle no tanca`, check.worst);
+  if (res.mode === 'tancat') return c;
+  const out = res.tracks.map((t, i) => {
+    const src = c.tracks[i];
+    if (t.times === src.times && t.values === src.values) return src;
+    const T = src.constructor as new (n: string, t: ArrayLike<number>, v: ArrayLike<number>) => THREE.KeyframeTrack;
+    const nt = new T(t.name, t.times, t.values);
+    nt.setInterpolation(src.getInterpolation());
+    return nt;
+  });
+  return new THREE.AnimationClip(c.name, res.period, out, c.blendMode);
 }
 
 export async function instantiateModel(cat: Catalog, modelId: string, q: Quality): Promise<ModelInstance> {

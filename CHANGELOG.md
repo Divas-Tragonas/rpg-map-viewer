@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.43 — App 3D: bucles d'animació nets
+- Els idles (i tots els bucles: caminar, córrer, esprint, estirat, atordit) ja no fan un petit cop a cada volta: es fa servir la durada del clip del joc i el tram de l'última posa a la primera que l'exportació perdia
+- Els clips que no tanquen del tot (el caminar del llop, 15°) es corregeixen repartint la diferència al llarg del cicle
+- Funciona amb els models que ja hi ha (es tanquen en carregar) i les llibreries noves surten tancades del pipeline
+- Comprovació automàtica de la costura de cada bucle (`tools/divas3d/check_loops.mjs`, també dins de `build_rig.py`) i tests
+
 ### v6.42 — App 3D: cares suaus
 - Les cares i les orelles es subdivideixen en alta qualitat: el perfil (mandíbula, nas, galtes) ja no es veu poligonal
 

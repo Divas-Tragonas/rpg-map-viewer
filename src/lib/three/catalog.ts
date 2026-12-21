@@ -35,6 +35,8 @@ export interface CatalogRig {
   velocitats: Partial<Record<Slot, number>>;
   impacte: Partial<Record<Slot, number>>;
   durades: Partial<Record<Slot, number>>;
+  /** Durada de BG3 dels bucles (`Animation.Duration` del GR2): el període del bucle (`loopSeam.mjs`). */
+  periodes?: Partial<Record<Slot, number>>;
   extres: string[];
 }
 export interface CatalogMap {

@@ -3,12 +3,14 @@ Llegeix WORK/sheets/rig_<RIG>_slots.json (slot → nom curt del GR2, o «cap»),
 clip amb Divine (conform a l'esquelet base), en fa la llibreria amb build_anims.mjs i escriu el resum
 a WORK/sheets/anims_<RIG>.json (durada, velocitat nativa, os d'arrel). Afegeix també a la llibreria
 tots els altres clips de cos sencer de l'esquelet («Més animacions») si es passa --all."""
-import hashlib, json, os, shutil, subprocess, sys
+import hashlib, json, os, re, shutil, subprocess, sys
 import bg3x
 from divas3d_config import BUILD, ASSETS, SHEETS
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 IN_PLACE = {'walk', 'run', 'extra_sprint'}
+# Bucles: el mateix que LOOP_SLOTS de src/lib/three/loopSeam.mjs (+ l'esprint)
+LOOP = {'idle', 'idle_combat', 'walk', 'run', 'prone_loop', 'stunned_loop', 'extra_sprint'}
 SKIP_WORDS = ('_Additive', 'EMOT_', '_Head_', 'PM_', 'CC_Portrait', 'TPose')
 
 
@@ -21,6 +23,31 @@ def find_clip(spec, short):
         r = bg3x.find('name=?', (name,))
     r.sort(key=lambda x: ('Dev' in x[1], 'GustavX' in x[1]))
     return r[0][1] if r else None
+
+
+def bg3_duration(gr2, work):
+    """Durada del clip al joc (`Animation.Duration` del GR2). L'export a glTF de LSLib no la porta (només
+    les claus: un bucle hi perd el tram de l'última clau a la primera); la de Collada sí
+    (`<animation_clip end>`). Es desa a durades.json de la carpeta del rig. None si no es pot llegir."""
+    cache_f = os.path.join(work, 'durades.json')
+    cache = json.load(open(cache_f, encoding='utf-8')) if os.path.exists(cache_f) else {}
+    key = os.path.basename(gr2).lower()
+    if key in cache:
+        return cache[key]
+    dae = os.path.join(work, os.path.basename(gr2)[:-4] + '.dae')
+    dur = None
+    try:
+        bg3x.run(['-a', 'convert-model', '-s', bg3x.local(gr2), '-d', dae])
+        m = re.search(r'<animation_clip\b[^>]*\bend="([-+0-9.eE]+)"', open(dae, encoding='utf-8', errors='replace').read())
+        dur = float(m.group(1)) if m else None
+    except (RuntimeError, OSError) as e:
+        print('  durada de BG3 no disponible per a', key, str(e)[:120])
+    finally:
+        if os.path.exists(dae):
+            os.remove(dae)
+    cache[key] = dur
+    json.dump(cache, open(cache_f, 'w', encoding='utf-8'), indent=1)
+    return dur
 
 
 def conform_alts(spec):
@@ -96,8 +123,10 @@ def build(rig, all_clips=False):
             outs.append(out)
         if not outs:
             continue
-        clips.append({'clip': slot, 'glb': outs if len(outs) > 1 else outs[0], 'inPlace': slot in IN_PLACE,
-                      'src': '+'.join(ps)})
+        c = {'clip': slot, 'glb': outs if len(outs) > 1 else outs[0], 'inPlace': slot in IN_PLACE, 'src': '+'.join(ps)}
+        if slot in LOOP and len(ps) == 1:
+            c['period'] = bg3_duration(ps[0], work)
+        clips.append(c)
     sp = os.path.join(work, 'spec.json')
     raw = os.path.join(work, f'{rig}.raw.glb')
     json.dump({'rig': rig, 'skeleton': skel, 'out': raw, 'clips': clips}, open(sp, 'w'), indent=1)
@@ -109,6 +138,11 @@ def build(rig, all_clips=False):
     r = subprocess.run(['node', os.path.join(HERE, 'gltf_post.mjs'), raw, opt, '--anim'], capture_output=True, text=True)
     if r.returncode:
         raise RuntimeError(r.stderr[-1500:])
+    # Comprovació automàtica dels bucles: cap idle/walk… pot saltar en fer la volta (check_loops.mjs).
+    r = subprocess.run(['node', os.path.join(HERE, 'check_loops.mjs'), opt, '--strict'], capture_output=True, text=True)
+    print(r.stdout.strip())
+    if r.returncode:
+        errors.append(('bucles', 'algun bucle salta: ' + ' | '.join(l for l in r.stdout.splitlines() if 'SALTA' in l or 'salta' in l)[:300]))
     h = hashlib.sha1(open(opt, 'rb').read()).hexdigest()[:6]
     os.makedirs(os.path.join(ASSETS, 'anims'), exist_ok=True)
     for old in os.listdir(os.path.join(ASSETS, 'anims')):
