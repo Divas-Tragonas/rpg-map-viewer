@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.52 — App 3D: Sildar nou, sense peus que travessen ni falda estranya
+- Sildar Flocdeneu té model propi (`npc_sildar`): home gran amb cabells grisos pentinats enrere i lligats i barba curta, gambesó acolxat de color cru i tabard partit en vermell i groc (abans era el cavaller de plaques genèric)
+- Els peus i el cos ja no travessen l'armadura: com fa BG3, cada peça d'equip amaga les zones del cos nu que tapa (`VertexColorMaskSlots`, pel color de vèrtex del cos). Serveix per a tots els humanoides
+- Les puntes de les faldilles ja no surten amb textures estranyes: no es pinta la malla de simulació de roba, que el joc no mostra i quedava per sota de la de debò
+- Colors per peça al muntatge (`tints_peca`) i la verificació automàtica coneix les malles de simulació i el cos tapat sencer
+
 ### v6.50 — App 3D: personatges i enemics a la mateixa escala
 - Els models surten a la mida real de BG3 (un humà ~1,95 m amb els cabells, un goblin ~1,5, un nan ~1,55). Abans l'escala sortia del radi del token en px: els jugadors (radi 22) quedaven a ×0,70 i els enemics de plantilla (radi 35) a ×1,11, i el grup semblava un 37 % més petit que els bandits
 - Només s'escala si la mida de 5e del token (la del bloc d'estadístiques o la que hi posa el DM) és d'una altra categoria que la del model (un drac Huge com a drac jove Large: ×2/3)

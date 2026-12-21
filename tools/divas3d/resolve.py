@@ -96,9 +96,15 @@ def visual(vid, slot=None):
     objs = []
     for o in d.get('Objects', []):
         objs.append({'object': v(o.get('ObjectID')), 'lod': v(o.get('LOD')), 'material': v(o.get('MaterialID'))})
-    return {'visual': vid, 'name': d['_name'], 'slot': slot or v(d.get('Slot')), 'gr2': v(d.get('SourceFile')),
+    # malles de simulació de roba: el motor les simula i hi enganxa la malla visible (ClothProxyMapping,
+    # MapKey = la malla de simulació), però no les pinta. Pintades, surten per sota de la de debò a les vores
+    proxies = [v(o.get('MapKey')) for cp in d.get('ClothProxyMapping', []) for o in (cp.get('Object') or [])
+               if v(o.get('MapKey'))]
+    return {'visual': vid, 'name': d['_name'], 'cloth_proxies': proxies, 'slot': slot or v(d.get('Slot')), 'gr2': v(d.get('SourceFile')),
             'skeleton': v(d.get('SkeletonResource')), 'attach_bone': v(d.get('AttachBone')),
-            'bounds': [v(d.get('BoundsMin')), v(d.get('BoundsMax'))], 'objects': objs}
+            'bounds': [v(d.get('BoundsMin')), v(d.get('BoundsMax'))], 'objects': objs,
+            # parts del cos nu que la peça amaga (el motor les treu pel color de vèrtex del cos, vegeu assemble.py)
+            'mask_slots': [v(x.get('Object')) for x in d.get('VertexColorMaskSlots', []) if v(x.get('Object'))]}
 
 
 def find_template(q):

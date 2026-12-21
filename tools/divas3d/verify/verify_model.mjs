@@ -57,9 +57,15 @@ export async function verifyModel(file, { plan, anims } = {}) {
     const hidden = new Set(Object.entries(plan.materials ?? {}).filter(([, m]) => m.alpha === 'hide').map(([k]) => k));
     const lost = [];
     let want = 0;
+    const covers = new Set((plan.parts ?? []).flatMap(p => p.mask_slots ?? []));
     for (const part of plan.parts ?? []) {
+      const proxies = new Set(part.cloth_proxies ?? []);
       for (const o of part.objects ?? []) {
         if (o.lod !== 0 || hidden.has(o.material)) continue;
+        // malles de simulació de roba (el motor no les pinta) i cos nu tapat sencer per l'equip (el
+        // pas de màscares en treu totes les cares i la malla buida no s'exporta)
+        if (proxies.has(o.object)) continue;
+        if (/_NKD_Body/.test(part.gr2 ?? '') && covers.size && !meshNames.has(String(o.object).split('.')[1])) continue;
         want++;
         const mesh = String(o.object).split('.')[1];
         if (!meshNames.has(mesh) && ![...meshNames].some(n => n.replace(/_\d+$/, '') === mesh)) lost.push(`${part.slot}: ${mesh}`);

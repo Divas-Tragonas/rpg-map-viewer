@@ -419,6 +419,11 @@ def prepare(plan_path):
                 tints = (plan.get('compose') or {}).get('tints')
                 if tints:   # colors triats per al personatge (fase 9): manen sobre els del material
                     vecs, src = dict(vecs, **tints), 'personatge'
+                # i per peça: {"tints_peca": {"<tros del nom del material>": {...}}} (el gambesó i el tabard d'en
+                # Sildar fan servir tots dos Cloth_*, però han de ser de colors diferents)
+                for key, tv in ((plan.get('compose') or {}).get('tints_peca') or {}).items():
+                    if key.lower() in (m.get('name') or '').lower():
+                        vecs, src = dict(vecs, **tv), f'personatge ({key})'
                 if any(k in MSK_TONES for k in vecs):
                     bm, used = apply_tints(load(out['bm']), tex_png(mk, work), vecs)
                     if used:

@@ -111,6 +111,53 @@ def retarget(a, meshes):
     return diff
 
 
+# Codis del canal G (0-255) del color de vèrtex del cos nu de BG3 per a cada VertexColorMaskSlot
+# (bg3.wiki «Modding:VertexColorMaskSlots»; quadren amb els 12 valors de HUM_M_NKD_Body_A). El motor
+# no pinta els vèrtexs del cos amb el codi d'una part que alguna peça equipada declara: així les botes
+# no deixen sortir els peus ni la cuirassa el tors.
+MASK_G = {'Torso': 50, 'Shoulders': 30, 'upperarm': 65, 'lowerarm': 80, 'wrists': 58, 'hands': 95,
+          'Thighs': 185, 'knees': 15, 'shins': 36, 'feet': 150, 'decolletage_01': 110, 'decolletage_02': 130,
+          'Underwear_Bra': 208, 'Underwear_Panties': 213, 'Underwear_Panties_Tail': 213, 'Private_Parts': 40,
+          'ModestyLeaf': 5, 'Nipple Covers': 45, 'Sleeves': 56, 'Pants': 20}
+
+
+def mask_body(o, slots):
+    """Treu les cares del cos nu que toquen un vèrtex d'una part amagada (el motor el descarta; un
+    triangle amb un vèrtex descartat no es pinta). Retorna [cares abans, cares tretes, {codi: vèrtexs}]."""
+    codes = {MASK_G[s] for s in slots if s in MASK_G}
+    me = o.data
+    ca = me.color_attributes[0] if len(me.color_attributes) else None
+    if not codes or ca is None:
+        return None
+    n = len(ca.data)
+    col = np.empty(n * 4, dtype=np.float32)
+    ca.data.foreach_get('color', col)
+    g = np.rint(col.reshape(n, 4)[:, 1] * 255).astype(int)
+    if ca.domain == 'CORNER':
+        vg = np.full(len(me.vertices), -1)
+        vi = np.empty(len(me.loops), dtype=np.int64); me.loops.foreach_get('vertex_index', vi)
+        vg[vi] = g
+    else:
+        vg = g
+    # Blender desa el color importat amb una conversió de color que mou el byte ±1 (110 → 109, 150 → 151,
+    # 185 → 184: sense això els peus, les cuixes i l'escot no s'amagaven). Cada vèrtex va al codi conegut més
+    # proper si és a ±1; els codes més propers entre ells (0x38 i 0x3A) són a 2 i no es confonen.
+    known = np.array(sorted(set(MASK_G.values())))
+    near = known[np.abs(vg[:, None] - known[None, :]).argmin(1)]
+    vg = np.where(np.abs(vg - near) <= 1, near, vg)
+    hidden = np.isin(vg, list(codes))
+    import bmesh
+    bm = bmesh.new(); bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+    faces = [f for f in bm.faces if any(hidden[v.index] for v in f.verts)]
+    total = len(bm.faces)
+    bmesh.ops.delete(bm, geom=faces, context='FACES')
+    bm.to_mesh(me); bm.free()
+    u, c = np.unique(vg, return_counts=True)
+    return [total, len(faces), {int(a): int(b) for a, b in zip(u, c)}]
+
+
+masked = {}
 kept = []
 missing_bones = set()
 added_bones = []
@@ -169,6 +216,10 @@ for part in cfg['parts']:
         missing_bones |= {g.name for g in o.vertex_groups} - bone_names
         o['material_id'] = want[base]
         o.name = base
+        if part.get('naked_body') and cfg.get('hide_body_slots'):
+            r = mask_body(o, cfg['hide_body_slots'])
+            if r:
+                masked[base] = r
         kept.append(o)
     for o in list(bpy.data.objects):
         if o.type == 'ARMATURE' and o != arm:
@@ -365,4 +416,5 @@ bpy.ops.export_scene.gltf(filepath=cfg['out'], export_format='GLB', export_anima
                           export_image_format='AUTO')
 print('ASSEMBLE_JSON ' + json.dumps({'meshes': report, 'bones': len(bone_names),
                                      'missing_bones': sorted(missing_bones), 'added_bones': len(added_bones),
-                                     'retargeted': retargeted, 'subdivided': subdivided}))
+                                     'retargeted': retargeted, 'subdivided': subdivided,
+                                     'hide_body_slots': cfg.get('hide_body_slots', []), 'masked': masked}))

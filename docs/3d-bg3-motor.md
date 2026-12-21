@@ -43,6 +43,11 @@ peça («Hide Head/Beard/Ears»; «Never Hide Hair» als cascos). **[C]**
 Conseqüències: treure el cos (`nude_body: false`) deixa el personatge sense mans o sense braços allà on
 l'armadura no en porta; deixar-lo sencer fa sortir peus i genolls a través de l'armadura (Sildar).
 
+Implementat a `blender/assemble.py` (`mask_body`, v6.52): es treuen les cares del cos que toquen un vèrtex amagat
+(un triangle amb un vèrtex descartat no es pinta) **[I]**. Els 12 codis del `HUM_M_NKD_Body_A` i del
+`GOB_M_NKD_Body_A` són exactament els de la taula. Blender, en importar, mou el byte ±1: s'ajusta al codi més
+proper abans de comparar.
+
 ## 3. Malles d'una peça
 
 - `Object { ObjectID, MaterialID, LOD }`; `ObjectID = <gr2>.<malla>.<índex>` **[C]**. LSLib reanomena les

@@ -54,14 +54,18 @@ def build(mid, q=None):
     for p in plan['parts']:
         glb = gr2_glb(p['gr2'], os.path.join(work, os.path.basename(p['gr2'])[:-4] + '.glb'))
         objs = {}
+        proxies = set(p.get('cloth_proxies') or [])
         for o in p['objects']:
-            if o['lod'] == 0:
+            if o['lod'] == 0 and o['object'] not in proxies:
                 objs[o['object'].split('.')[1]] = o['material']
-        parts.append({'glb': glb, 'objects': objs})
+        naked = p.get('slot') == 'NakedBody' or '_NKD_Body' in os.path.basename(p['gr2'])
+        parts.append({'glb': glb, 'objects': objs, 'naked_body': naked})
+    # BG3 no pinta les parts del cos nu que l'equip tapa: cada peça diu quines (VertexColorMaskSlots)
+    hide = sorted({s for p in plan['parts'] for s in p.get('mask_slots') or []})
     out = {}
     for q_, dec in (('hi', 1.0), ('lo', 0.5)):
         cfg = {'skeleton': skel, 'skeleton_name': plan['skeleton'].get('name') or '',
-               'parts': parts, 'materials': plan['materials'], 'decimate': dec,
+               'parts': parts, 'materials': plan['materials'], 'decimate': dec, 'hide_body_slots': hide,
                'out': os.path.join(work, f'{mid}.{q_}.raw.glb'),
                'blend': os.path.join(work, f'{mid}.{q_}.blend') if q_ == 'hi' else None}
         cp = os.path.join(work, f'assemble_{q_}.json')
