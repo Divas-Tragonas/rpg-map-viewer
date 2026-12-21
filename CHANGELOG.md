@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.48 — App 3D: la verificació llegeix els models optimitzats
+- `verify_model.mjs` desfà la quantització dels GLB d'`assets3d` (posicions, pesos, colors i claus d'animació): abans el drac sortia de 47 milions de metres i amb tots els pesos malament
+
 ### v6.47 — App 3D: el drac mor a terra
 - El drac ja no queda flotant ni travessa el mapa quan mor: la seva «mort» era un pla de la cinemàtica del tutorial de BG3 (acabava 6,35 m a l'aire i 10 m endavant). Ara fa la mort de terra que el joc fa servir per a aquest esquelet (del drac esquelet) i es queda estirat damunt del seu token
 - Cop, esquiva, derribat, aixecar-se, victòria i el rugit (abans era l'enlairament, que acabava a 45 m) també surten del conjunt d'animacions del joc

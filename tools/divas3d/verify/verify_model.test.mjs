@@ -100,3 +100,18 @@ test('cos visible sota l\'equip (canal G de la màscara)', async () => {
   const r = await verifyModel(file, { plan: p });
   assert.deepEqual(level(r, 'mascara'), ['ERROR']);
 });
+
+test('un GLB optimitzat (meshopt + quantitzat, com els de assets3d) dona les mateixes xifres', async () => {
+  const { quantize } = await import('@gltf-transform/functions');
+  const { file, afile } = await build();
+  const io = new NodeIO();
+  const doc = await io.read(file);
+  await doc.transform(quantize({ quantizePosition: 14, quantizeWeight: 8 }));
+  const q = file.replace('.glb', '.q.glb');
+  await io.write(q, doc);
+  const acc = doc.getRoot().listMeshes()[0].listPrimitives()[0].getAttribute('WEIGHTS_0');
+  assert.ok(!(acc.getArray() instanceof Float32Array));   // de debò quantitzat
+  const r = await verifyModel(q, { anims: afile });
+  assert.ok(Math.abs(r.height - 1.8) < 0.01, `alçada ${r.height}`);
+  assert.deepEqual(level(r, 'pesos'), ['OK']);
+});

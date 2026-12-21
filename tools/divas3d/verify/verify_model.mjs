@@ -19,7 +19,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import sharp from 'sharp';
-import { poseAt, worldMatrices, skinnedPrims, skinPositions, edges, clipDuration } from './skin.mjs';
+import { poseAt, worldMatrices, skinnedPrims, skinPositions, edges, clipDuration, floats } from './skin.mjs';
 
 // Codis del canal G del color de vèrtex del cos nu (bg3.wiki, Modding:VertexColorMaskSlots).
 export const MASK_CODES = {
@@ -79,7 +79,7 @@ export async function verifyModel(file, { plan, anims } = {}) {
   for (const p of prims) {
     if (!p.skin) continue;
     const joints = p.skin.listJoints().map(j => j.getName());
-    const J = p.prim.getAttribute('JOINTS_0')?.getArray(), W = p.prim.getAttribute('WEIGHTS_0')?.getArray();
+    const J = p.prim.getAttribute('JOINTS_0')?.getArray(), W = (p.prim.getAttribute('WEIGHTS_0') && floats(p.prim.getAttribute('WEIGHTS_0')));
     if (!J) continue;
     for (let i = 0; i < W.length; i++) {
       if (W[i] < 0.25) continue;
@@ -173,11 +173,10 @@ export async function verifyModel(file, { plan, anims } = {}) {
     const col = p.prim.getAttribute('COLOR_0');
     const mname = p.prim.getMaterial()?.getName() ?? '';
     if (!col || !/skin_body|nkd_body|body/i.test(mname + p.node.getName())) continue;
-    const arr = col.getArray(), size = col.getElementSize(), norm = col.getNormalized() || arr instanceof Uint8Array;
-    const scale = arr instanceof Uint8Array ? 1 : arr instanceof Uint16Array ? 255 / 65535 : 255;
+    const arr = floats(col), size = col.getElementSize();
     const left = {};
     for (let i = 0; i < arr.length; i += size) {
-      const g = Math.round(arr[i + 1] * (norm && !(arr instanceof Float32Array) ? scale : 255));
+      const g = Math.round(arr[i + 1] * 255);
       for (const s of covered) if (MASK_CODES[s] === g) left[s] = (left[s] ?? 0) + 1;
     }
     const k = Object.keys(left);
@@ -188,7 +187,7 @@ export async function verifyModel(file, { plan, anims } = {}) {
   // ── pesos
   let badSum = 0, total = 0;
   for (const p of prims) {
-    const W = p.prim.getAttribute('WEIGHTS_0')?.getArray();
+    const W = (p.prim.getAttribute('WEIGHTS_0') && floats(p.prim.getAttribute('WEIGHTS_0')));
     if (!W) continue;
     for (let i = 0; i < W.length; i += 4) { total++; if (Math.abs(W[i] + W[i + 1] + W[i + 2] + W[i + 3] - 1) > 0.02) badSum++; }
   }
@@ -200,7 +199,7 @@ export async function verifyModel(file, { plan, anims } = {}) {
     const clips = adoc.getRoot().listAnimations();
     const animated = new Set();
     for (const a of clips) for (const ch of a.listChannels()) if (ch.getTargetPath() === 'rotation' || ch.getTargetPath() === 'translation') {
-      const out = ch.getSampler().getOutput().getArray(), s = ch.getSampler().getOutput().getElementSize();
+      const out = floats(ch.getSampler().getOutput()), s = ch.getSampler().getOutput().getElementSize();
       for (let i = s; i < out.length; i++) if (Math.abs(out[i] - out[i % s]) > 1e-4) { animated.add(ch.getTargetNode()?.getName()); break; }
     }
     // vèrtexs el pes principal dels quals va a un os que cap clip mou i que no penja de cap os animat (es queden quiets)
@@ -209,7 +208,7 @@ export async function verifyModel(file, { plan, anims } = {}) {
       if (!p.skin) continue;
       const joints = p.skin.listJoints();
       const still = joints.map(j => !animatedOrChild(j));
-      const J = p.prim.getAttribute('JOINTS_0').getArray(), W = p.prim.getAttribute('WEIGHTS_0').getArray();
+      const J = p.prim.getAttribute('JOINTS_0').getArray(), W = floats(p.prim.getAttribute('WEIGHTS_0'));
       let n = 0;
       for (let i = 0; i < W.length; i += 4) {
         let best = 0; for (let k = 1; k < 4; k++) if (W[i + k] > W[i + best]) best = k;

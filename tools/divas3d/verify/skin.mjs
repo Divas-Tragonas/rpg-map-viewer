@@ -33,7 +33,7 @@ export function apply(m, x, y, z) {
 
 /** Mostra un canal (LINEAR o STEP; CUBICSPLINE es llegeix només pels valors) al temps t. */
 export function sampleChannel(sampler, t) {
-  const inp = sampler.getInput().getArray(), out = sampler.getOutput().getArray();
+  const inp = floats(sampler.getInput()), out = floats(sampler.getOutput());
   const n = inp.length, size = out.length / n, cubic = sampler.getInterpolation() === 'CUBICSPLINE';
   const stride = cubic ? size / 3 : size, off = cubic ? stride : 0, el = cubic ? size : size;
   const at = (i) => Array.from(out.slice(i * el + off, i * el + off + stride));
@@ -95,6 +95,20 @@ export function worldMatrices(doc, pose) {
   return world;
 }
 
+/**
+ * Valors reals d'un accessor (Float32Array). Els GLB optimitzats (gltf_post.mjs: meshopt + quantització) guarden
+ * posicions, pesos i colors com a enters normalitzats: sense desfer-ho, les alçades sortien de milions de metres.
+ */
+export function floats(acc) {
+  const a = acc.getArray();
+  if (a instanceof Float32Array) return a;
+  if (!acc.getNormalized()) return Float32Array.from(a);
+  const div = a instanceof Int8Array ? 127 : a instanceof Uint8Array ? 255 : a instanceof Int16Array ? 32767 : a instanceof Uint16Array ? 65535 : 1;
+  const out = new Float32Array(a.length);
+  for (let i = 0; i < a.length; i++) out[i] = Math.max(-1, a[i] / div);
+  return out;
+}
+
 /** Primitives amb pell: [{node, mesh, prim, skin}] (una per primitiva). */
 export function skinnedPrims(doc) {
   const out = [];
@@ -108,7 +122,7 @@ export function skinnedPrims(doc) {
 
 /** Posicions deformades d'una primitiva (Float32Array xyz) amb les matrius de món donades. */
 export function skinPositions(item, world) {
-  const pos = item.prim.getAttribute('POSITION').getArray();
+  const pos = floats(item.prim.getAttribute('POSITION'));
   const n = pos.length / 3;
   const out = new Float32Array(pos.length);
   if (!item.skin) {
@@ -119,7 +133,7 @@ export function skinPositions(item, world) {
   const joints = item.skin.listJoints();
   const ibm = item.skin.getInverseBindMatrices()?.getArray();
   const jm = joints.map((j, k) => mul(world.get(j), ibm ? Float64Array.from(ibm.slice(k * 16, k * 16 + 16)) : I4()));
-  const J = item.prim.getAttribute('JOINTS_0').getArray(), W = item.prim.getAttribute('WEIGHTS_0').getArray();
+  const J = item.prim.getAttribute('JOINTS_0').getArray(), W = floats(item.prim.getAttribute('WEIGHTS_0'));
   for (let i = 0; i < n; i++) {
     let x = 0, y = 0, z = 0;
     for (let k = 0; k < 4; k++) {
