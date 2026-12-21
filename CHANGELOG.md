@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.56 — App 3D: plomes i pelatge de l'ós-mussol com al joc
+- Les plomes agafen el color del cos al punt on neixen, com fa el joc: les dels flancs de l'ós-mussol (les «ales») surten marró fosc i les del pit, clares (abans totes beix clar, el to mitjà del cos)
+- El pelatge fa servir la màscara de fils del shader encara que el material no la declari: s'acaben les targetes opaques amb taques blanquinoses als flancs de l'ós-mussol
+- La cobertura dels fils es calcula com el joc (arrel sòlida, punta esvaïda): llop, ós i minotaure surten més peluts; el ratpenat, menys dens
+- Per aplicar-ho cal tornar a construir els models amb pelatge o plomes (`pipeline.py model`)
+
 ### v6.55 — App 3D: les armes del joc a la mà
 - Si el catàleg porta armes del joc (`armes`, `armesModel`, de `build_weapons.py`), l'app les fa servir en lloc de les de geometria: el GLB es penja tal qual de l'os d'`EquipmentTypes` (`Dummy_R_Hand`…), perquè ja té l'origen al puny
 - Cada criatura ataca amb la seva arma del joc (p. ex. la cimitarra del goblin) quan el DM no en diu cap, o quan en diu una del mateix tipus

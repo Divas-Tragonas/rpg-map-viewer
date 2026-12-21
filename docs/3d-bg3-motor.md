@@ -89,10 +89,10 @@ proper abans de comparar.
 - **`Enabled = false` no vol dir «sense textura»** (v6.46, trol). El shader mostreja igual tots els seus
   paràmetres; amb `Enabled = false` el valor és el per defecte del material font (el `.lsf` de `SourceFile`,
   que `resolve.py` llegeix amb `shader_textures`). El 58 % dels paràmetres de textura del MaterialBank són així.
-  `resolve.py` els desa tots amb `enabled`; `prepare_textures.py` de moment només fa servir els desactivats al
-  pelatge `CHAR_Fur` (la resta de camins continuen amb els activats, per no canviar tints de molts models
-  alhora). Pendent de revisar amb el pipeline: `IDMsk` desactivat a l'ós-goblin, `MSKcloth` al ratpenat i al
-  minotaure, màscares dels ulls dels goblins. **[V]**
+  `resolve.py` els desa tots amb `enabled`; `prepare_textures.py` només fa servir els desactivats al
+  pelatge (`CHAR_Fur`, `IDMsk` de `CHAR_Fur_IDmsk`) i a les plomes (la resta de camins continuen amb els
+  activats, per no canviar tints de molts models alhora). Pendent: `MSKcloth` al ratpenat i al minotaure,
+  màscares dels ulls dels goblins. **[V]**
 - **Llegir el shader compilat** quan no hi ha documentació: els `*_DX11.bshd` porten blocs DXBC (sense noms de
   recursos) que `D3DDisassemble` (`d3dcompiler_47.dll`, amb ctypes) desassembla. `_DEP_` = passada de
   profunditat (on hi ha el tall d'alfa), `_DEF_` = G-buffer (o1 = albedo), `_FOR_` = endavant. El que es mostreja
@@ -104,9 +104,23 @@ proper abans de comparar.
   **no** es fa servir. El `Color` el posa el CharacterVisual (`MaterialOverrides` sense `MaterialResource` =
   a tots els materials que tenen el paràmetre; a l'ogre només el pelatge, `1 0.21 0.17`). Surt pel mateix
   camí que el pelatge IDmsk (color de l'UV 1 cuit als vèrtexs, fils a l'alfa). **[V]**
-- **Pelatge `CHAR_Fur_IDmsk`** (llop, ós…), pendent: la passada de profunditat cobreix amb
-  `smoothstep(DitherSoftenMinimum..Maximum, IDMsk.B) × IDMsk.A` (i un terme de Fresnel), no amb `IDMsk.R`
-  com fa ara el pipeline; el ratpenat (FUR_CAT, R mitjana 0,44) en surt massa dens. **[V]**
+- **Plomes `CHAR_Feathers`** (ós-mussol), llegit del SPIR-V de `CHAR_Feathers_ST_DEF/DEP` (v6.56): igual que
+  `CHAR_Fur`. Albedo = `Body_color_texture` a l'**UV 1** × `Color`; el `basecolor` (gris) només dona l'alfa a l'UV 0
+  (tall a 0,5). Es fa amb `fur_plain`. Abans: `basecolor` × to mitjà de tot el cos × 1,3, igual a totes les plomes
+  (flancs de l'ós-mussol #977e6e; al joc #7b5b4a, ara #7d5d4b). Comprovat amb la geometria: el color a l'UV 1 de
+  cada ploma correlaciona 0,81 amb el del cos de sota (a l'UV 0, −0,11). **[V]**
+- **Pelatge `CHAR_Fur_IDmsk`** (llop, ós, ós-mussol, minotaure, ratpenat…), SPIR-V de `CHAR_Fur_IDmsk_ST_DEP`
+  (v6.56, `fur_idmsk`): cobertura = `IDMsk.A × (1 − smoothstep(DitherSoftenMinimum 0,6, DitherSoftenMaximum 1,0,
+  IDMsk.B))` (i un terme de Fresnel amb tramat que no fem). Compte: el shader passa els extrems al revés del que
+  diuen els noms, de manera que l'arrel (B baix) queda sòlida i la punta s'esvaeix; al dret, el pelatge de
+  l'ós-mussol desapareixia del tot. La `IDMsk` sovint ve amb `Enabled = false` (la del shader, `FUR_Atlas_A_MSKA`)
+  i es llegeix igualment; abans es descartava i el pelatge sortia com un material opac. Abans també es feia servir
+  `IDMsk.R` (variació per fil). Cobertura per àrea, abans → després: llop 14 → 21 %, ós 16 → 22 %, minotaure
+  4 → 9 %, ratpenat 56 → 19 %, ós-mussol (pelatge) 0 → 17 %. Pendent: el factor de color per fil (`R·1,8+0,2`) i
+  l'arrel → punta (`pow(G, 2,2)·1,5+0,5`) del G-buffer no es fan; el bugbear (sense `MSKcloth` al TextureBank)
+  queda gairebé sense pelatge. **[V]**
+- `assemble.py` refà `<mat>_mask_rgba.png` quan la màscara és més nova (abans el reaprofitava i una màscara nova
+  no canviava el GLB).
 - **Textures virtuals**: capes 0/1/2 = BM/NM/PM segons l'ordre de LSLib (**[I]**, comprovat amb el llop).
 - **Sobreescriptures**: valors del material → preset (`MaterialPresetBank`) → `MaterialOverrides` del
   CharacterVisual. **[I]**

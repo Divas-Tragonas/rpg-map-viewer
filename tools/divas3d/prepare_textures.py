@@ -296,8 +296,34 @@ def vt_layers(gtex, workdir):
     return [dds_png(h, outdir) if os.path.exists(h) else None for h in have]
 
 
+def fur_idmsk(m, tex_all, work, name, out):
+    """Cobertura dels fils del pelatge CHAR_Fur_IDmsk. Llegit del SPIR-V de la passada de profunditat
+    (CHAR_Fur_IDmsk_ST_DEP): alfa = IDMsk.a × (1 − smoothstep(DitherSoftenMinimum, DitherSoftenMaximum, IDMsk.b)),
+    amb 0,6 i 1,0 per defecte. B és l'arrel → punta: l'arrel queda sòlida i la punta s'esvaeix.
+    La IDMsk sovint ve amb Enabled = false (la del shader per defecte, FUR_Atlas_A_MSKA a l'ós-mussol): abans es
+    descartava i el pelatge es pintava com un material normal (targetes opaques amb colors d'un altre lloc del cos).
+    Abans també es feia servir la R (variació per fil), que no és l'alfa."""
+    idm = next((t for k, t in tex_all.items() if k.lower() == 'idmsk' and t.get('dds')), None)
+    if not idm:
+        return
+    a = tex_png(idm, work)
+    sc = m.get('scalars') or {}
+    def num(keys, d):
+        for k in keys:
+            try:
+                return float(sc[k])
+            except (KeyError, TypeError, ValueError):
+                pass
+        return d
+    lo = num(('DitherSoftenMinimum', 'DitherSoftenMin'), 0.6)
+    hi = num(('DitherSoftenMaximum', 'DitherSoftenMax'), 1.0)
+    x = np.clip((a[..., 2] - lo) / max(hi - lo, 1e-3), 0, 1)
+    out['mask'] = save(a[..., 3] * (1 - x * x * (3 - 2 * x)), os.path.join(work, f'{name}_mask.png'), 'L')
+
+
 def fur_plain(m, tex_all, cv_vecs, work, name, out):
-    """Pelatge CHAR_Fur (sense IDmsk; p. ex. la pell de l'espatlla de l'ogre = trol). Llegit del shader compilat
+    """Pelatge CHAR_Fur (sense IDmsk; p. ex. la pell de l'espatlla de l'ogre = trol) i plomes CHAR_Feathers
+    (ós-mussol; el SPIR-V de CHAR_Feathers_ST_DEF/DEP fa el mateix). Llegit del shader compilat
     del joc (CHAR_Fur_ST_DEP/DEF_DX11.bshd, desassemblat amb D3DDisassemble):
       · passada de profunditat: descarta amb tramat segons basecolor.A (UV 0)  → alfa = basecolor.A
       · G-buffer: albedo = Body_color_texture.rgb mostrejat a l'UV 1 × paràmetre «Color» (+ brutícia i sang, 0
@@ -346,8 +372,12 @@ def prepare(plan_path):
         tex_all = m.get('textures', {})
         tex = {k: t for k, t in tex_all.items() if t.get('enabled', True)}
         try:
-            if shader.endswith('/char_fur.lsf'):
+            if shader.endswith('/char_fur.lsf') or shader.endswith('/char_feathers.lsf'):
+                # plomes (v6.56): abans, la basecolor grisa × el to mitjà de tot el cos × 1,3, igual per a totes les
+                # plomes; les dels flancs de l'ós-mussol sortien beix clar (#977e6e) i al joc són marró fosc (#7b5b4a)
                 fur_plain(m, tex_all, cv_vecs, work, name, out)
+            elif 'char_fur_idmsk' in shader:
+                fur_idmsk(m, tex_all, work, name, out)
             if m.get('vt'):
                 l0, l1, l2 = vt_layers(m['vt']['gtex'], work)
                 if l0 and 'char_skin' in shader and 'creature' not in shader:
@@ -369,8 +399,7 @@ def prepare(plan_path):
                 low = pname.lower()
                 is_bm = t.get('role') == 'BM'
                 is_nm = t.get('role') == 'NM' and 'wrinkle' not in low
-                is_fur_mask = 'fur' in shader and low == 'idmsk'
-                if not (is_bm or is_nm or is_fur_mask) or (is_bm and 'bm' in out):
+                if not (is_bm or is_nm) or (is_bm and 'bm' in out):
                     continue
                 bg3x.extract([t['dds']])
                 png = dds_png(bg3x.local(t['dds']), os.path.join(work, 'dds'))
@@ -382,9 +411,6 @@ def prepare(plan_path):
                     # inclinava totes les normals i la cara sortia a facetes (fase 9)
                     xc = 3 if a.shape[-1] == 4 and a[..., 0].std() < 0.02 and a[..., 3].std() > 0.02 else 0
                     out['nm'] = save(normal_from(a[..., xc], a[..., 1]), os.path.join(work, f'{name}_nm.png'), 'RGB')
-                elif is_fur_mask:
-                    a = load(png)
-                    out['mask'] = save(a[..., 0], os.path.join(work, f'{name}_mask.png'), 'L')
             # Tints (prompt §6.6.4): pell sense textura de color → de la HMVY; roba/armadura → màscara MSKColor.
             if 'char_eye' in shader and tex.get('RegionMask', {}).get('dds') and tex.get('ColorsMask', {}).get('dds'):
                 rgb = eye_albedo(tex_png(tex['RegionMask'], work), tex_png(tex['ColorsMask'], work),
@@ -438,15 +464,6 @@ def prepare(plan_path):
                     save(bm, out['bm'])
                     src = 'cos' if 'fur' in shader else 'material'
                     out['tint'] = f'pesos ({src}' + (f' + {cv_name}' if any(k in cv_vecs for k in WEIGHT_TINTS) else '') + '): ' + ', '.join(used)
-            elif out.get('bm') and 'feather' in shader and tex.get('Body_color_texture', {}).get('dds'):
-                # plomes: la textura és grisa (forma i alfa); el color surt del cos (to mitjà de la seva textura)
-                body = tex_png(tex['Body_color_texture'], work)
-                c = srgb_to_lin(body[..., :3]).reshape(-1, 3).mean(0)
-                bm = load(out['bm'])
-                lin = srgb_to_lin(bm[..., :3])
-                bm[..., :3] = lin_to_srgb(np.clip(lin / max(float(lin.mean()), 1e-3) * c * 1.3, 0, 1))
-                save(bm, out['bm'])
-                out['tint'] = 'to mitjà del cos sobre les plomes'
             elif out.get('bm') and 'fur' in shader and not out.get('tint'):
                 # pelatge sense màscara de pesos (p. ex. l'ós-goblin, textura FUR_B genèrica, gairebé blanca): es
                 # tenyeix amb el primer color del material, conservant el detall de la textura (fase 9)

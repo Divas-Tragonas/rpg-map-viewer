@@ -288,7 +288,8 @@ def bake_fur_colors(ob, bm_path):
 def fur_rgba(mask_path):
     """Màscara L → RGBA blanca amb la màscara a l'alfa."""
     out = mask_path[:-4] + '_rgba.png'
-    if not os.path.exists(out):
+    # es refà si la màscara és més nova: abans es reaprofitava sempre i, amb una màscara nova, el GLB sortia igual
+    if not os.path.exists(out) or os.path.getmtime(out) < os.path.getmtime(mask_path):
         w, h, p = _pixels(mask_path)
         rgba = np.ones((h, w, 4), dtype=np.float32)
         rgba[..., 3] = p[..., 0]
