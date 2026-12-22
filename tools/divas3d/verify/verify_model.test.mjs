@@ -115,3 +115,19 @@ test('un GLB optimitzat (meshopt + quantitzat, com els de assets3d) dona les mat
   assert.ok(Math.abs(r.height - 1.8) < 0.01, `alçada ${r.height}`);
   assert.deepEqual(level(r, 'pesos'), ['OK']);
 });
+
+test('un os amb un altre eix de repòs que a les animacions (com si Blender l\'hagués girat) és un error', async () => {
+  const { file, afile } = await build();
+  const io = new NodeIO();
+  const doc = await io.read(file);
+  const skirt = doc.getRoot().listNodes().find(n => n.getName() === 'Skirt');
+  skirt.setRotation([0, Math.sin(Math.PI / 8), 0, Math.cos(Math.PI / 8)]);   // 45° al voltant de Y
+  const f2 = file.replace('.glb', '.rot.glb');
+  await io.write(f2, doc);
+  const ok = await verifyModel(file, { anims: afile });
+  assert.deepEqual(level(ok, 'esquelet'), ['OK']);
+  assert.deepEqual(level(ok, 'bind'), ['OK']);
+  const r = await verifyModel(f2, { anims: afile });
+  assert.deepEqual(level(r, 'esquelet'), ['ERROR']);
+  assert.equal(r.checks.find(c => c.check === 'esquelet').data[0].os, 'Skirt');
+});

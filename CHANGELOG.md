@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.64 — App 3D: comprovar si Blender canvia l'esquelet o perd dades
+- Dues comprovacions noves a la verificació: «esquelet» (cada os del model té el mateix repòs que a les animacions del joc) i «bind» (el repòs de les animacions encaixa amb la pell del model). Si Blender gira l'eix d'un os, el clip el mou malament: un dit mal orientat, una faldilla estirada, una posa sota terra
+- `verify/blender_loss.mjs`: compara malla a malla i os a os el que dona LSLib amb el que surt de Blender (vèrtexs, normals, UV, colors de vèrtex, dades de LSLib)
+
 ### v6.63 — App 3D: clips amb ossos d'efectes que l'esquelet no té
 - `build_rig.py`: si un clip només falla per un os d'efectes o un Dummy que l'esquelet no té (els walk/run de la humana porten `Dummy_HornFX`), es converteix sense conform i aquella pista es descarta. Abans la humana es quedava sense caminar ni córrer
 - Al PC s'han refet amb la tria de clips del joc l'elf (ja no s'enfonsa 0,93 m en morir), l'os mussol i el hobgoblin. Abans se'n va fer còpia

@@ -11,6 +11,8 @@
 //   mascara     el cos nu no conserva vèrtexs de zones que tapa l'equip (VertexColorMaskSlots, canal G)
 //   pesos       pesos que sumen 1 i vèrtexs lligats a ossos que cap clip mou (la roba es queda enrere)
 //   estirament  amb --anims: arestes que s'allarguen en animar (faldilles estirades, peces arrencades)
+//   esquelet    amb --anims: cada os del model té el mateix repòs (eixos) que a la llibreria d'animacions
+//   bind        amb --anims: el repòs de les animacions × la matriu de bind del model = identitat
 //   terra       amb --anims: punt més baix del model al llarg de cada clip; mort/estirat: ni enfonsat ni flotant
 // Surt amb codi 1 si hi ha cap ERROR.
 import fs from 'node:fs';
@@ -19,7 +21,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import sharp from 'sharp';
-import { poseAt, worldMatrices, skinnedPrims, skinPositions, edges, clipDuration, floats } from './skin.mjs';
+import { poseAt, worldMatrices, skinnedPrims, skinPositions, edges, clipDuration, floats, mul } from './skin.mjs';
 
 // Codis del canal G del color de vèrtex del cos nu (bg3.wiki, Modding:VertexColorMaskSlots).
 export const MASK_CODES = {
@@ -281,6 +283,48 @@ export async function verifyModel(file, { plan, anims } = {}) {
   if (anims) {
     const adoc = await io.read(anims);
     const clips = adoc.getRoot().listAnimations();
+
+    // ── esquelet: el repòs dels ossos del model (el que surt de Blender) ha de ser el mateix que el de la
+    // llibreria d'animacions (directa de Divine). three.js aplica els valors locals dels clips sobre els ossos
+    // del model pel nom: si un os té un altre eix de repòs, el clip el gira malament (dits, faldilles, posa
+    // d'estirat sota terra). També: la posa de repòs del model × la seva matriu de bind ha de ser la identitat.
+    {
+      const aNodes = new Map(adoc.getRoot().listNodes().map(n => [n.getName(), n]));
+      const aWorld = worldMatrices(adoc, poseAt(adoc, null, 0));
+      const ang = (q1, q2) => { const d = Math.abs(q1[0] * q2[0] + q1[1] * q2[1] + q1[2] * q2[2] + q1[3] * q2[3]); return 2 * Math.acos(Math.min(1, d)) * 180 / Math.PI; };
+      const rows = [];
+      const bind = [];
+      const seen = new Set();
+      for (const p of prims) {
+        if (!p.skin) continue;
+        const ibm = p.skin.getInverseBindMatrices() ? floats(p.skin.getInverseBindMatrices()) : null;
+        p.skin.listJoints().forEach((j, k) => {
+          const name = j.getName();
+          if (seen.has(name)) return;
+          seen.add(name);
+          const a = aNodes.get(name);
+          if (a) {
+            const dr = ang(j.getRotation(), a.getRotation());
+            const t1 = j.getTranslation(), t2 = a.getTranslation();
+            const dt = Math.hypot(t1[0] - t2[0], t1[1] - t2[1], t1[2] - t2[2]);
+            if (dr > 1 || dt > 0.005) rows.push({ os: name, graus: +dr.toFixed(1), m: +dt.toFixed(3) });
+            if (ibm) {   // el model posat al repòs de les animacions: ha de quedar igual que el bind
+              const m = mul(aWorld.get(a), Float64Array.from(ibm.slice(k * 16, k * 16 + 16)));
+              const off = Math.hypot(m[12], m[13], m[14]);
+              const rot = Math.acos(Math.max(-1, Math.min(1, (m[0] + m[5] + m[10] - 1) / 2))) * 180 / Math.PI;
+              if (rot > 1 || off > 0.01) bind.push({ os: name, graus: +rot.toFixed(1), m: +off.toFixed(3) });
+            }
+          }
+        });
+      }
+      rows.sort((x, y) => y.graus - x.graus); bind.sort((x, y) => y.graus - x.graus || y.m - x.m);
+      add('esquelet', rows.length ? 'ERROR' : 'OK', rows.length
+        ? `${rows.length} ossos amb un repòs diferent del de les animacions (pitjor ${rows[0].os}: ${rows[0].graus}°, ${rows[0].m} m)`
+        : `${seen.size} ossos amb el mateix repòs que les animacions`, rows.slice(0, 40));
+      add('bind', bind.length ? 'ERROR' : 'OK', bind.length
+        ? `${bind.length} ossos on el repòs de les animacions no coincideix amb el bind del model (pitjor ${bind[0].os}: ${bind[0].graus}°, ${bind[0].m} m)`
+        : 'el repòs de les animacions coincideix amb el bind del model', bind.slice(0, 40));
+    }
     const animated = new Set();
     for (const a of clips) for (const ch of a.listChannels()) if (ch.getTargetPath() === 'rotation' || ch.getTargetPath() === 'translation') {
       const out = floats(ch.getSampler().getOutput()), s = ch.getSampler().getOutput().getElementSize();
