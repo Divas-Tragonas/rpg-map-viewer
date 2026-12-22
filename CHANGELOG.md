@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.69 — App 3D: els cercles tornen a dir els estats, el color del grup i el ressaltat
+- Els cercles dels models 3D són els mateixos que els del 2D: l'anell de colors dels estats (Tombat, Agafat, Enverinat…), el color de cada jugador del grup i de cada enemic, el resplendor del torn i el blau de la selecció. Abans eren d'un sol color per bàndol (blau, vermell o verd)
+- «Ressaltar enemics» torna a funcionar en 3D: els cercles dels enemics resplendeixen
+- Els estats també es veuen al model: estrelles a l'Atordit, cors a l'Encisat, espurnes al Paralitzat, bombolles verdes i pell verdosa a l'Enverinat, fulles als peus al Retingut, zetes a l'Inconscient, espurnes daurades al Beneït, gotes liles a l'Espantat, color de pedra al Petrificat i vermellós al Morint
+
 ### v6.68 — App 3D: l'arma es queda a la mà com al joc
 - L'arma d'un atac es desenfunda i es queda a la mà fins a un atac que no la fa servir (un conjur, una mossegada, un cop de puny) o fins que s'acaba el combat; mentre camina, cau o mor, va a la funda (si el joc en dona una) o s'amaga, i torna a la mà quan es queda quiet
 - Tots els atacs amb arma en porten: si el nom no diu quina, es tria pel tipus de dany (tallant, perforant, contundent); sense arma dita, ataca amb la que ja porta o amb la seva del joc

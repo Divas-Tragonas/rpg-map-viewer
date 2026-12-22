@@ -195,6 +195,7 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
   const turn = fc.rTurn?.current;
   const sel = fc.rSelectedToken.current, multi = fc.rMultiSelected.current;
   const ov = fc.rTokenSizeOverride.current;
+  const hl = fc.rHighlightAlpha.current;
   for (const en of fc.rLibEnemies.current) {
     const key = `lib_${en.id}`;
     const jp = tokenJumpPhase(fc, key);
@@ -212,6 +213,13 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
       hp: en.hpMax > 0 ? en.hp : null, hpMax: en.hpMax > 0 ? en.hpMax : null,
       defeated: !!def[key], conditions: cs, alpha: jp ? alpha * jp.alpha : alpha, snap: !!jp,
       selected: sel === key || multi.has(key), activeTurn: isTurnToken(turn, key),
+      // Halos com al 2D (`renderLibEnemyTokens`): el ressaltar enemics i el torn fan resplendir el color.
+      glow: Math.max(
+        hl > 0.01 && en.visible !== false && !def[key] && alpha > 0.3 && !en.ally ? hl : 0,
+        isTurnToken(turn, key) && !def[key] && alpha > 0.3 ? 1 : 0),
+      phase: isTurnToken(turn, key) ? 0 : en.id * 0.43,
+      invis: cs.includes('invisible') && (fc.isDM || !cs.includes('outlined')),
+      showStates: fc.isDM || !cs.includes('invisible'),
       ...hitOf(fc, key, en.hpHit),
     });
   }
@@ -236,6 +244,8 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
       hp: pl.hpMax > 0 ? pl.hp : null, hpMax: pl.hpMax > 0 ? pl.hpMax : null,
       defeated: !!def[key], conditions: cs, alpha: jp ? alpha * jp.alpha : alpha, snap: !!jp,
       selected: sel === key || multi.has(key), activeTurn: isTurnToken(turn, key),
+      glow: isTurnToken(turn, key) && !def[key] ? 1 : 0, phase: 0,
+      invis: cs.includes('invisible'), showStates: true,
       ...hitOf(fc, key, pl.hpHit),
     });
   }

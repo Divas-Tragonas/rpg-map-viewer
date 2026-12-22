@@ -32,6 +32,9 @@ import { isWeaponKind, NO_WEAPON, spellLook, RANGED_WEAPONS, THROWN_WEAPONS, typ
 import { makeProjectile } from './weapons';
 import { frameCues, locoStep, newLoco, type CueFrame, type Loco, type TokenSnap } from './events';
 import { perf3d, perfOverlayDone, knobs } from './perf';
+import { TokenHalo } from './halo';
+import { StatusFx3D, statusTint, type Anchors } from './statusFx3d';
+import { reducedMotion } from '@/lib/sprites/states';
 
 export const VFOV = 40;
 
@@ -53,6 +56,10 @@ export interface TokenInput {
   alpha: number;
   selected: boolean;
   activeTurn: boolean;
+  /** Halos com al 2D (v6.69): resplendor del color (torn o ressaltar enemics, 0–1) i desfasament del pols. */
+  glow: number; phase: number;
+  /** Aro de color discontinu (invisible) i anell dels estats visible (al jugador, no als enemics invisibles). */
+  invis: boolean; showStates: boolean;
   /** Recol·locat pel DM (salt, no camina): el model s'hi posa sense locomoció. */
   snap?: boolean;
   /** Últim cop del DM (`HpHit`): comptador, tipus i qui l'ha fet. */
@@ -93,8 +100,10 @@ const MAX_MAP_LIGHTS = 8;
 
 interface Entry {
   tok: Token3D;
-  ring: THREE.Mesh;
-  sel: THREE.Mesh;
+  /** Halos de terra, els mateixos del 2D (`halo.ts`). */
+  halo: TokenHalo;
+  /** Partícules dels estats al model (`statusFx3d.ts`). */
+  fx: StatusFx3D;
   modelId: string | null;
   loadingId: string | null;
   /** Locomoció pròpia del model (segueix la posició 2D; `events.ts`, locoStep). */
@@ -105,9 +114,7 @@ interface Entry {
   input: TokenInput | null;
 }
 
-const RING_GEO = new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2);
-const SEL_GEO = new THREE.RingGeometry(1.04, 1.14, 48).rotateX(-Math.PI / 2);
-const SIDE_COLOR: Record<TokenInput['side'], number> = { pl: 0x58a6ff, enemy: 0xf85149, ally: 0x3fb950 };
+const _head = new THREE.Vector3();
 
 export class Scene3D {
   readonly canvas: HTMLCanvasElement;
@@ -526,13 +533,11 @@ export class Scene3D {
     let e = this.entries.get(t.key);
     if (!e) {
       const tok = new Token3D(t.key);
-      const ring = new THREE.Mesh(RING_GEO, new THREE.MeshBasicMaterial({ color: SIDE_COLOR[t.side], transparent: true, opacity: 0.85, depthWrite: false }));
-      ring.renderOrder = 2;
-      const sel = new THREE.Mesh(SEL_GEO, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false }));
-      sel.renderOrder = 2;
-      tok.root.add(ring, sel);
-      this.scene.add(tok.root);
-      e = { tok, ring, sel, modelId: null, loadingId: null, loco: null, heightM: 1.8, scale: 1, billboardSrc: null, input: null };
+      const halo = new TokenHalo();
+      tok.root.add(halo.mesh);
+      const fx = new StatusFx3D();
+      this.scene.add(tok.root, fx.group);
+      e = { tok, halo, fx, modelId: null, loadingId: null, loco: null, heightM: 1.8, scale: 1, billboardSrc: null, input: null };
       this.entries.set(t.key, e);
     }
     return e;
@@ -673,17 +678,14 @@ export class Scene3D {
         e.tok.billboard.scale.set(d, d, 1);
         e.tok.billboard.position.y = d / 2 + 0.02;
       }
-      e.ring.scale.setScalar(rM);
-      e.ring.rotation.y = -e.tok.root.rotation.y;
-      const pulse = t.activeTurn ? 0.6 + 0.4 * Math.sin(now / 180) : 0.85;
-      (e.ring.material as THREE.MeshBasicMaterial).opacity = (t.defeated ? 0.3 : pulse) * t.alpha;
-      e.ring.position.y = 0.03;
-      e.sel.visible = t.selected && f.isDM;
-      e.sel.scale.setScalar(rM);
-      e.sel.position.y = 0.03;
+      // Halos a terra com al 2D: estats, color (torn, ressaltar enemics) i selecció del DM.
+      e.halo.mesh.rotation.y = -e.tok.root.rotation.y;
+      e.halo.mesh.position.y = 0.03;
+      e.halo.update({ ...t, selected: t.selected && f.isDM }, ppm, t.alpha, now);
       e.tok.root.visible = t.alpha > 0.02;
       e.tok.setOpacity(Math.min(1, t.alpha));
       e.tok.frozen = t.conditions.includes('petrified');
+      this.statusLook(e, t, rM);
       e.tok.talking = f.talkKey === t.key;
       e.tok.setState(snaps.get(t.key)!, delays.get(t.key) ?? 0);
       if (pc) {
@@ -699,7 +701,7 @@ export class Scene3D {
     this.vfx.update(dt);
     this.prevSnaps = snaps;
     for (const [k, e] of this.entries) {
-      if (!seen.has(k)) { e.tok.dispose(); this.entries.delete(k); }
+      if (!seen.has(k)) { e.tok.dispose(); e.halo.dispose(); e.fx.dispose(); this.entries.delete(k); }
     }
     if (!pc) { this.renderer.render(this.scene, this.camera); return; }
     pc.dt = dt;
@@ -719,6 +721,22 @@ export class Scene3D {
     perf3d.info.geometries = this.renderer.info.memory.geometries;
     perf3d.info.programs = this.renderer.info.programs?.length ?? 0;
     perf3d.info.overlayPx = `${this.overlay.width}x${this.overlay.height}`;
+  }
+
+  /**
+   * Estats al model (v6.69): partícules (estrelles, cors, bombolles…) i el tint de la pell, com les
+   * figuretes de l'app Píxel. No a les derrotades ni a les que el jugador no ha de veure.
+   */
+  private statusLook(e: Entry, t: TokenInput, rM: number): void {
+    const show = !t.defeated && !t.invis && t.alpha > 0.02;
+    const tt = reducedMotion() ? 0.4 : performance.now() / 1000;
+    e.tok.setTint(t.alpha > 0.02 ? statusTint(t.conditions, tt) : null);
+    if (!show && !e.fx.group.visible) return;
+    const feet = e.tok.root.position;
+    const h = e.heightM * e.scale;
+    if (e.tok.inst) e.tok.mouthWorld(_head); else _head.set(feet.x, feet.y + h, feet.z);
+    const a: Anchors = { head: _head, feet, h, r: rM };
+    e.fx.update(show ? t.conditions : [], a, tt, Math.min(1, t.alpha));
   }
 
   /**

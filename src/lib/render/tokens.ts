@@ -986,3 +986,19 @@ function renderPlayerTokens(ctx: CanvasRenderingContext2D, fc: FrameContext, onl
     if (fig) drawCross();
   });
 }
+
+/**
+ * App 3D (v6.69): els mateixos halos del disc 2D (estats, color amb el resplendor del torn i del
+ * «Ressaltar enemics», selecció) pintats en un llenç que `Scene3D` posa a terra sota el model. Abans
+ * el 3D tenia un anell propi d'un sol color per bàndol (blau, vermell, verd) i no mostrava ni els
+ * estats, ni el color de cada jugador, ni el ressaltat. `sc`: px de llenç per px de mapa a la vista
+ * que es vol imitar (les línies del 2D van en px de pantalla).
+ */
+export function drawTokenHalos(ctx: CanvasRenderingContext2D, o: {
+  cx: number; cy: number; R: number; sc: number; color: string; conds: string[];
+  showStates: boolean; invis: boolean; glow: number; phase: number; selected: boolean;
+}): void {
+  if (o.showStates) drawConditionRingFor(ctx, o.cx, o.cy, o.R, o.conds, o.sc);
+  drawColorHalo(ctx, o.cx, o.cy, o.R, o.sc, o.color, false, o.invis, o.glow, o.phase);
+  if (o.selected) drawSelectionRing(ctx, o.cx, o.cy, o.R, o.sc, false);
+}

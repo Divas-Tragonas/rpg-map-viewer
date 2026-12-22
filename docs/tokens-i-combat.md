@@ -60,6 +60,7 @@
 - **Pols del torn** (v5.09): el halo del torn/ressaltat ara es nota més: línia més gruixuda (2,2 → 4,4 px amb `glow`=1) i dos vels (un de mitjà i un d'exterior de 16–26 px) que varien alhora **d'intensitat i de mida** a ~0,35 cops/s, lent (`drawColorHalo`). Sense `shadowBlur`; `prefers-reduced-motion` el deixa quiet.
 - Tots es pinten **sota** la figureta (la figura els trepitja); al disc, la vora blanca és més fina (1,5 px): és la vora del disc, no un halo.
 - `prefers-reduced-motion` atura el parpelleig i la respiració.
+- **App 3D** (v6.69): els halos són **els mateixos** (`drawTokenHalos`, que crida aquestes funcions amb el disc), pintats en un llenç sota el model (`lib/three/halo.ts`). Vegeu `docs/3d.md`, «Halos i estats».
 
 ## Centre del token i figureta (`render/token-geom.ts`, v4.79)
 - **Centre**: jugadors per la cantonada (`pos + R`), enemics de la biblioteca pel centre. ⚠️ A la pantalla de jugador el LERP suavitza la **cantonada**: en canviar el radi, la cantonada de destí es mou −ΔR i el token feia un salt d'un radi i tornava durant un segon. `renderPlayerTokens` recorda l'últim radi (`_lastR`) i mou també la cantonada visual perquè el centre es quedi quiet (v4.80). ⚠️ En canviar el radi d'un jugador s'ha de moure la cantonada (−ΔR) perquè el centre no surti de la casella: ho fan `setTokenSize` i `sizeAllTokens` (que ara també fa el reset en apagar «Mida» a `GridPanel`; abans el reset deixava els jugadors descentrats).

@@ -90,6 +90,7 @@ export class Token3D {
     if (this.billboard) { this.billboard.removeFromParent(); this.billboard = null; }
     this.inst = inst;
     this.root.add(inst.root);
+    this.tintKey = '-';
     // Punys a la posa de repòs (abans que el mixer mogui res): després l'arma segueix l'os sola.
     this.grips = {};
     for (const h of ['dreta', 'esquerra'] as Hand[]) {
@@ -625,6 +626,30 @@ export class Token3D {
         mat.depthWrite = o < 1 ? false : mat.userData.__op.depthWrite;
         mat.opacity = o;
         mat.needsUpdate = true;
+      }
+    });
+  }
+
+  private tintKey = '';
+  /**
+   * Tint dels estats (v6.69, `statusTint`): multiplica el color de cada material pel tint (verdós
+   * enverinat, pedra, vermellós…); null el treu. Els materials són propis de cada clon (`loader.ts`).
+   */
+  setTint(rgb: readonly [number, number, number] | null): void {
+    const key = rgb ? rgb.map(v => v.toFixed(2)).join(',') : '';
+    if (key === this.tintKey || !this.inst) return;
+    this.tintKey = key;
+    // Només el model (amb l'arma, que penja dels seus ossos): ni els halos de terra ni el cartell.
+    this.inst.root.traverse(obj => {
+      const m = obj as THREE.Mesh;
+      if (!m.isMesh) return;
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      for (const mat of mats) {
+        const col = (mat as THREE.MeshStandardMaterial).color;
+        if (!col) continue;
+        if (!mat.userData.__col) mat.userData.__col = col.clone();
+        col.copy(mat.userData.__col as THREE.Color);
+        if (rgb) col.multiply(new THREE.Color(rgb[0], rgb[1], rgb[2]));
       }
     });
   }
