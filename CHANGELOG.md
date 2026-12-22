@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.76 — App 3D: conjurs i efectes del joc (pipeline)
+- Cada màgia de l'app té el seu encanteri del joc: les llibreries d'animacions porten els clips de preparar, llançar i recuperar (9 humanoides i 5 criatures), amb l'instant de l'impacte del joc. Al catàleg: `rigs[].conjurs`
+- Efectes de 35 màgies extrets dels `.lsfx` del joc (textures, rampes de color i malles) a `assets3d/vfx`. Al catàleg: `vfx`
+- Les parts d'efecte amb malla ja no porten una «mida» que l'app llegia com a metres (el raig de gebre sortia enorme)
+- Els mapes d'animacions ja no apunten a clips que no s'han pogut construir (goblin, humà gran, hobgoblin)
+- Com són els `.lsfx` i com se n'extreuen els efectes: `docs/3d-bg3-lsfx.md`
+
 ### v6.75 — App 3D: armes i escuts de l'equip del joc
 - Els conjurs es llancen amb l'arma a la mà quan el joc ho fa així (els conjurs genèrics no la guarden)
 - Cada criatura fa servir el seu equip del joc: l'arma a distància per als atacs a distància i l'escut a l'altra mà (amb les animacions d'arma i escut)

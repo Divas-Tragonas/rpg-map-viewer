@@ -232,7 +232,24 @@ proper abans de comparar.
 Escala del model = unitats del GR2 (metres) × `Transform.Scale` de la plantilla (heretada per
 `ParentTemplateId`). La mida 5e (Medium, Large…) **no** és una escala de render. **[C/I]**
 
-## 8. Verificació automàtica
+## 8. Màgies: SpellAnimation i efectes (.lsfx)
+
+Detall a [`3d-bg3-lsfx.md`](3d-bg3-lsfx.md) (`tools/divas3d/build_spells.py`, v6.75). Resum:
+
+- Cada tipus de màgia de l'app té un conjur de `Stats/Generated/Data/Spell_*.txt` (taula `TYPES` de
+  `build_spells.py`; quatre sense equivalent directe, justificats a `spells-map.json` `conjurs[].nota`).
+- `SpellAnimation` = 9 posicions separades per `;` (prepare, antic, cast, recover, prepare_loop, dash, cancel,
+  cast_self, recover_self), cadascuna amb 3 GUID de tipus d'animació (normal, `_LOW`, `_HIGH` segons l'alçada de
+  l'objectiu) **[C]**; es resolen a clips amb la cascada del rig com els subconjunts (§6). L'impacte és l'event `Cast`.
+- Efectes: camp del conjur (`PrepareEffect`, `CastEffect`, `TargetEffect`, `HitEffect`, `Trajectories`…) →
+  MultiEffectInfo (amb ossos) → EffectBank → `.lsfx` (Divine el converteix a LSX) → components (fases amb inici i fi)
+  → material → textura (flipbook, sovint d'un sol canal: el color el posa la partícula) **[C]**. Quin component és
+  «el principal» d'un efecte el tria el script per puntuació **[I]**: revisar a ull (sacred_flame, shield).
+- Al catàleg: `rigs[].conjurs = { <tipus>: { preparar?, llancar, recuperar?, impacte_t? } }` (clips de la llibreria
+  del rig, `<tipus>:<fase>` o el slot que ja era el mateix clip) i `vfx = { <tipus>: { preparar?, projectil?, raig?,
+  impacte?, aura?, llancar? } }` amb les parts de `3d-bg3-lsfx.md` §5.
+
+## 9. Verificació automàtica
 
 ```
 node verify/verify_model.mjs <model.glb> --plan WORK/build/plans/<id>.tex.json --anims <rig.glb>

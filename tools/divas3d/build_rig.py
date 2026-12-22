@@ -123,6 +123,24 @@ def build(rig, all_clips=False):
                 by_clip[short] = f'{sub}:{slot}'
                 jobs.append((by_clip[short], short))
             subsets.setdefault(sub, {})[slot] = by_clip[short]
+    # Conjurs del joc (build_spells.py → WORK/sheets/spells-map.json): tipus de màgia de l'app → clips de preparar,
+    # llançar i recuperar d'aquest rig, amb el nom «<tipus>:<fase>» (o el del clip que ja hi és, si és el mateix).
+    spells, sp_path = {}, os.path.join(SHEETS, 'spells-map.json')
+    if os.path.exists(sp_path) and not spec.get('sense_conjurs'):
+        for tipus, row in (json.load(open(sp_path, encoding='utf-8')).get('rigs', {}).get(rig) or {}).items():
+            e = {}
+            for fase in ('preparar', 'llancar', 'recuperar'):
+                short = row.get(fase)
+                if not short:
+                    continue
+                if short not in by_clip:
+                    by_clip[short] = f'{tipus}:{fase}'
+                    jobs.append((by_clip[short], short))
+                e[fase] = by_clip[short]
+            if e.get('llancar'):
+                if isinstance(row.get('impacte_t'), (int, float)):
+                    e['impacte_t'] = row['impacte_t']
+                spells[tipus] = e
     if all_clips:
         used = {s for _, s in jobs}
         for r in bg3x.find('name LIKE ? AND path LIKE ?', (spec['prefix'].lower() + '%', f"%{spec['anim_dir']}%")):
@@ -213,6 +231,7 @@ def build(rig, all_clips=False):
     dst = f'anims/{rig}.{h}.glb'
     shutil.copy(opt, os.path.join(ASSETS, dst))
     src_of = {c['clip']: c['src'] for c in clips}
+    built = set(src_of)   # `paths` també té els slots que no s'han pogut convertir: només val el que s'ha construït
     for s in summary:
         s['src'] = src_of.get(s['clip'])
         # instant de l'impacte segons el joc (event de text «Cast» del recurs d'animació), per als atacs i conjurs
@@ -223,9 +242,12 @@ def build(rig, all_clips=False):
     # corbes: 'mostres' = les claus són la corba de Granny mostrejada (build_anims.mjs + grannyCurve.mjs), no
     # els punts de control de LSLib. El catàleg el passa a l'app (loader.ts avisa si una llibreria no el porta).
     res = {'rig': rig, 'hi': dst, 'lo': dst, 'corbes': 'mostres', 'clips': summary, 'errors': errors,
-           'slots': {k: (k if v != 'cap' and k in paths else 'cap') for k, v in spec['slots'].items()},
+           'slots': {k: (k if v != 'cap' and k in built else 'cap') for k, v in spec['slots'].items()},
            # subconjunt de l'arma → slot → clip de la llibreria (només els que s'han pogut construir)
-           'subconjunts': {sub: {sl: c for sl, c in row.items() if c in paths} for sub, row in subsets.items()}}
+           'subconjunts': {sub: {sl: c for sl, c in row.items() if c in built} for sub, row in subsets.items()},
+           # tipus de màgia → {preparar?, llancar, recuperar?, impacte_t?} (només si el clip de llançar s'ha construït)
+           'conjurs': {t: {k: v for k, v in e.items() if k == 'impacte_t' or v in built} for t, e in spells.items()
+                       if e['llancar'] in built}}
     json.dump(res, open(os.path.join(SHEETS, f'anims_{rig}.json'), 'w', encoding='utf-8'), indent=1)
     print(json.dumps({k: res[k] for k in ('rig', 'hi', 'errors')}), len(summary), 'clips')
     for s in summary:

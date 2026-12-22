@@ -178,6 +178,9 @@ def cmd_catalog(a):
                         rr['periodes'][clip] = c['loop']['period']
                     if isinstance(c.get('impacte_bg3'), (int, float)):
                         rr['impacte'][clip] = c['impacte_bg3']
+        # Conjurs del joc (build_spells.py + build_rig.py): tipus de màgia → clips de preparar / llançar / recuperar
+        if summ.get('conjurs'):
+            cat['rigs'][-1]['conjurs'] = summ['conjurs']
         # Esprint (opcional): el clip extra_sprint, si el rig en té, com a tercera marxa.
         sp = next((c for c in summ['clips'] if c['clip'] == 'extra_sprint' and not c.get('missing')), None)
         if sp and isinstance(sp.get('speed'), (int, float)) and sp['speed'] > 0:
@@ -233,6 +236,19 @@ def cmd_catalog(a):
                         e[k] = entry(ok_w[x[k]])
                 cat['armesModel'][mid] = e
         print('armes', len(cat['armes']), 'tipus,', len(cat['armesModel']), 'models amb arma pròpia')
+    # Efectes de les màgies trets del joc (build_spells.py): tipus de màgia → parts; només les que tenen textura (o malla)
+    spp = os.path.join(sheets.SHEETS, 'spells-map.json')
+    if os.path.exists(spp):
+        have_file = lambda rel: bool(rel) and os.path.exists(os.path.join(ASSETS, rel))
+        vfx = {}
+        for tipus, parts in (json.load(open(spp, encoding='utf-8')).get('vfx') or {}).items():
+            ok_p = {k: {f: v for f, v in p.items() if f != 'font'} for k, p in parts.items()
+                    if isinstance(p, dict) and (have_file(p.get('tex')) or have_file(p.get('malla')))}
+            if ok_p:
+                vfx[tipus] = ok_p
+        if vfx:
+            cat['vfx'] = vfx
+        print('vfx', len(vfx), 'màgies;', sum(1 for r in cat['rigs'] if r.get('conjurs')), 'rigs amb conjurs')
     json.dump(cat, open(os.path.join(ASSETS, 'catalog.json'), 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
     print('personatges', len(cat['personatges']))
     print('catalog', len(cat['models']), 'models', len(cat['rigs']), 'rigs', len(cat['maps']), 'maps', len(cat['bestiari']), 'bestiari')
