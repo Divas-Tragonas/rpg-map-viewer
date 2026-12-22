@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.60 — App 3D: textures virtuals repartides en diverses pàgines
+- Quan una textura virtual té trossos en un altre fitxer de pàgines, el pipeline l'extreu del joc i torna a provar. És el cas de l'espasa gran, que sortia de color pla
+- `build_weapons.py` avisa de les armes amb textures que han fallat; abans les comptava com a bones
+- `auto_rig.py`: un zombi o un gul ja no agafa l'arc d'un humà com a atac a distància
+
 ### v6.59 — App 3D: armes del joc exportades i tria de clips més fina
 - Primera exportació al PC: 16 armes del joc (una per tipus: espasa, cimitarra, arc, escut…) i la cimitarra pròpia del goblin, totes verificades
 - `build_weapons.py` diu si l'arma és a dues mans (propietats de Weapon.txt)

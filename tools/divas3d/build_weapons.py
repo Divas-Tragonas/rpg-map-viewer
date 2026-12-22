@@ -167,6 +167,13 @@ def build_weapon(item_uuid, tm, etypes, no_build=False, props=''):
     try:
         out = build_model.build(wid)
         row.update(glb_hi=out['hi'], glb_lo=out['lo'])
+        # errors de textures (prepare_textures els apunta al pla però no para): l'arma surt però s'avisa
+        tp = os.path.join(BUILD, 'plans', f'{wid}.tex.json')
+        if os.path.exists(tp):
+            errs = [f"{m.get('name')}: {m['out']['error']}" for m in json.load(open(tp, encoding='utf-8'))['materials'].values()
+                    if (m.get('out') or {}).get('error')]
+            if errs:
+                row['avisos'] = errs
     except Exception as e:   # p. ex. un GR2 sense esquelet: queda apuntat i no entra al catàleg
         row['error'] = str(e)[:400]
     return row
@@ -225,7 +232,10 @@ def main(a):
            'models': {**old.get('models', {}), **per_model}}
     json.dump(res, open(dst, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
     errs = [r for r in rows if r.get('error')]
-    print(f'{len(rows)} armes ({len(errs)} amb error), {len(per_model)} models →', dst)
+    warn = [r for r in rows if r.get('avisos')]
+    print(f'{len(rows)} armes ({len(errs)} amb error, {len(warn)} amb textures que han fallat), {len(per_model)} models →', dst)
+    for r in warn:
+        print('  AVÍS', r['id'], '; '.join(r['avisos'])[:300])
     for r in errs:
         print('  ERROR', r.get('template_name') or r.get('template'), r['error'][:200])
 

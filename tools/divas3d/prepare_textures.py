@@ -9,7 +9,7 @@ Per a cada material:
   · textures normals (.dds): texconv → PNG.
 Sortida glTF: *_bm.png (sRGB, alfa si cal), *_nm.png (OpenGL, Y amunt), *_pm.png (R oclusió,
 G rugositat, B metall)."""
-import json, os, subprocess, sys
+import json, os, re, subprocess, sys
 import numpy as np
 from PIL import Image
 import bg3x
@@ -291,10 +291,21 @@ def vt_layers(gtex, workdir):
     os.makedirs(outdir, exist_ok=True)
     have = [os.path.join(outdir, f'{gtex}_{i}.dds') for i in range(3)]
     log = ''
-    if not all(os.path.exists(h) for h in have):
+    # una textura pot tenir tessel·les en altres fitxers de pàgines (.gtp) del mateix .gts: vtextract ho diu amb
+    # «Could not find file …_<pàgina>.gtp»; s'extreuen i es torna a provar (l'espasa gran en necessita una segona)
+    for _ in range(8):
+        if all(os.path.exists(h) for h in have):
+            break
         r = subprocess.run([VTEXTRACT, bg3x.local(gts_path), outdir, gtex], capture_output=True, text=True)
         log = (r.stdout + r.stderr).strip()
-        print(log)
+        print(log[-400:])
+        miss = re.findall(r"Could not find file '[^']*?([^'\\/]+\.gtp)'", log)
+        if not miss:
+            break
+        more = [r_[1] for m in set(miss) for r_ in bg3x.find('name=?', (m.lower(),))]
+        if not more:
+            break
+        bg3x.extract(more)
     if not any(os.path.exists(h) for h in have):
         # abans quedava en silenci sense cap textura i el model sortia de color pla (l'espasa gran)
         raise RuntimeError(f'vtextract no ha tret cap capa de {gtex} ({os.path.basename(gts_path)}): {log[-200:] or "sense sortida"}')

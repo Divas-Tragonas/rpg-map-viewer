@@ -193,7 +193,10 @@ def propose(rig, by_name=False):
                  'emote_victory', 'extra_sprint', 'extra_ko', 'extra_deathpose']:
         avoid = set(used) if slot.startswith('attack_melee') or slot in ('hit_heavy', 'cast_long') else set()
         s, pool = None, None
-        for pl in pools:
+        for i, pl in enumerate(pools):
+            # un arc d'humà per a un zombi o un gul no: als morts vivents, l'atac a distància només si és seu
+            if i > 0 and slot == 'attack_ranged' and rig.startswith(('ZOM_', 'GHOUL', 'SKEL')):
+                continue
             # gestos personalitzats (CUST_: la mort de Myrnath, el descans llarg) només als emotes
             cand = pl if slot.startswith('emote') else [x for x in pl if 'CUST_' not in x and not NAMED.search(x)]
             s = pick(cand, P[slot], avoid)
