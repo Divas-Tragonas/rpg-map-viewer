@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { weaponOf, spellLook, isWeaponKind, isSpellLook } from '@/lib/three/attackFx';
+import { weaponOf, weaponHint, spellLook, isWeaponKind, isSpellLook } from '@/lib/three/attackFx';
 import { nextHpHit } from '@/lib/sprites/hitfx';
 
 describe('weaponOf (arma pel nom de l\'atac)', () => {
@@ -61,5 +61,17 @@ describe('HpHit.w', () => {
   it('viatja dins del cop només si n\'hi ha', () => {
     expect(nextHpHit(undefined, -5, 'melee', 'pl_1', 'espasa')).toEqual({ d: -5, n: 1, k: 'melee', a: 'pl_1', w: 'espasa' });
     expect(nextHpHit(undefined, -5, 'melee', 'pl_1', null)).toEqual({ d: -5, n: 1, k: 'melee', a: 'pl_1' });
+  });
+});
+
+describe('weaponHint (el que viatja a HpHit.w, v6.68)', () => {
+  it('el nom mana; un atac natural guarda l\'arma; si no, el tipus de dany', () => {
+    expect(weaponHint('Cimitarra', 'melee', 'slashing')).toBe('cimitarra');
+    expect(weaponHint('Mossegada', 'melee', 'piercing')).toBe('mans');
+    expect(weaponHint('Atac amb arma', 'melee', 'slashing')).toBe('espasa');
+    expect(weaponHint('Atac amb arma', 'melee', 'bludgeoning')).toBe('maça');
+    expect(weaponHint('Atac', 'ranged', 'piercing')).toBe('arc');
+    expect(weaponHint('Toc paralitzant', 'melee', 'cold')).toBe('mans');
+    expect(weaponHint('Atac especial', 'melee', 'necrotic')).toBeNull();
   });
 });

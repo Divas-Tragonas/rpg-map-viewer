@@ -8,6 +8,52 @@
  */
 import * as THREE from 'three';
 import type { SpellLook } from './attackFx';
+import { assetUrl, type CatalogFx, type CatalogFxPart } from './catalog';
+
+/** Una màgia amb les parts del joc (`catalog.vfx`, v6.68): on n'hi ha, mana la textura i el color del joc. */
+export type GameLook = SpellLook & { game?: CatalogFx | null };
+
+const gameTexCache = new Map<string, THREE.Texture>();
+function gameTex(rel: string): THREE.Texture {
+  let t = gameTexCache.get(rel);
+  if (!t) {
+    t = new THREE.TextureLoader().load(assetUrl(rel));
+    t.colorSpace = THREE.SRGBColorSpace;
+    gameTexCache.set(rel, t);
+  }
+  return t;
+}
+
+/**
+ * Sprite del nucli d'un efecte: la textura del joc (flipbook `cols × rows` a `fps`) si la part en porta; si no,
+ * la lluentor radial amb el color de sempre. `tickFlip` en passa el fotograma.
+ */
+function coreMat(part: CatalogFxPart | undefined, fallback: string, opacity = 1): THREE.SpriteMaterial {
+  if (!part?.tex) return spriteMat(part?.color ?? fallback, opacity);
+  const tex = gameTex(part.tex).clone();
+  const cols = Math.max(1, part.cols ?? 1), rows = Math.max(1, part.rows ?? 1);
+  tex.repeat.set(1 / cols, 1 / rows);
+  tex.offset.set(0, 1 - 1 / rows);
+  tex.needsUpdate = true;
+  const m = new THREE.SpriteMaterial({ map: tex, color: part.color ?? '#ffffff', transparent: true, opacity, depthWrite: false,
+    blending: part.additiu === false ? THREE.NormalBlending : THREE.AdditiveBlending, toneMapped: false });
+  m.userData.flip = { cols, rows, fps: part.fps ?? 24 };
+  return m;
+}
+function tickFlip(m: THREE.SpriteMaterial, t: number): void {
+  const f = m.userData.flip as { cols: number; rows: number; fps: number } | undefined;
+  if (!f || !m.map) return;
+  const n = f.cols * f.rows;
+  const i = Math.floor(t * f.fps) % n;
+  m.map.offset.set((i % f.cols) / f.cols, 1 - (Math.floor(i / f.cols) + 1) / f.rows);
+}
+function disposeMat(m: THREE.Material): void {
+  const sm = m as THREE.SpriteMaterial;
+  if (sm.userData.flip && sm.map) sm.map.dispose();
+  m.dispose();
+}
+/** Mida del joc (m) per a una part, o la de sempre. */
+const partSize = (part: CatalogFxPart | undefined, def: number) => (part?.mida && part.mida > 0 ? part.mida : def);
 
 export type Anchor = () => THREE.Vector3 | null;
 
@@ -116,10 +162,12 @@ class HandGlow implements Fx {
   private core: THREE.Sprite;
   private halo: THREE.Sprite;
   private sparks: Particles;
-  constructor(private scene: THREE.Object3D, private at: Anchor, private look: SpellLook, private dur: number, private k: number) {
-    this.halo = new THREE.Sprite(spriteMat(look.color, 0.9));
-    this.core = new THREE.Sprite(spriteMat(look.core, 1));
-    this.sparks = new Particles(60, [look.color, look.core], 0.07 * k, 2.2, 0.4);
+  constructor(private scene: THREE.Object3D, private at: Anchor, private look: GameLook, private dur: number, private k: number) {
+    const part = look.game?.preparar;
+    const color = part?.color ?? look.color;
+    this.halo = new THREE.Sprite(spriteMat(color, 0.9));
+    this.core = new THREE.Sprite(coreMat(part, look.core, 1));
+    this.sparks = new Particles(60, [color, look.core], 0.07 * k, 2.2, 0.4);
     scene.add(this.halo, this.core, this.sparks.points);
   }
   update(dt: number): boolean {
@@ -130,7 +178,8 @@ class HandGlow implements Fx {
     const fade = live ? env : Math.max(0, 1 - (this.t - this.dur) / 0.25);
     if (p) {
       const pulse = 1 + 0.18 * Math.sin(this.t * 22);
-      const s = 0.34 * this.look.size * this.k * pulse * Math.max(0.05, fade);
+      const s = partSize(this.look.game?.preparar, 0.34 * this.look.size) * this.k * pulse * Math.max(0.05, fade);
+      tickFlip(this.core.material as THREE.SpriteMaterial, this.t);
       this.halo.position.copy(p); this.core.position.copy(p);
       this.halo.scale.setScalar(s * 2.6);
       this.core.scale.setScalar(s);
@@ -143,7 +192,7 @@ class HandGlow implements Fx {
   }
   dispose(): void {
     this.halo.removeFromParent(); this.core.removeFromParent();
-    (this.halo.material as THREE.Material).dispose(); (this.core.material as THREE.Material).dispose();
+    (this.halo.material as THREE.Material).dispose(); disposeMat(this.core.material as THREE.Material);
     this.sparks.dispose();
   }
 }
@@ -153,23 +202,29 @@ class Burst implements Fx {
   private t = 0;
   private flash: THREE.Sprite;
   private parts: Particles;
-  constructor(scene: THREE.Object3D, private at: THREE.Vector3, private look: SpellLook, private k: number, big = 1) {
-    this.flash = new THREE.Sprite(spriteMat(look.core, 1));
+  private life: number;
+  constructor(scene: THREE.Object3D, private at: THREE.Vector3, private look: GameLook, private k: number, big = 1) {
+    const part = look.game?.impacte;
+    const color = part?.color ?? look.color;
+    this.flash = new THREE.Sprite(coreMat(part, look.core, 1));
     this.flash.position.copy(at);
-    this.parts = new Particles(80, [look.color, look.core, look.color], 0.09 * k * big, 3, -1.5);
+    this.life = part?.durada && part.durada > 0 ? part.durada : 0.35;
+    this.parts = new Particles(80, [color, look.core, color], 0.09 * k * big, 3, -1.5);
     for (let i = 0; i < 50 * Math.min(2, big); i++) this.parts.emit(at, randDir(tmp, 3 * k * big), 0.3 + Math.random() * 0.45);
     scene.add(this.flash, this.parts.points);
   }
   update(dt: number): boolean {
     this.t += dt;
-    const f = Math.max(0, 1 - this.t / 0.35);
-    this.flash.scale.setScalar((0.4 + this.t * 2.5) * this.look.size * this.k);
+    const f = Math.max(0, 1 - this.t / this.life);
+    tickFlip(this.flash.material as THREE.SpriteMaterial, this.t);
+    const game = this.look.game?.impacte?.mida;
+    this.flash.scale.setScalar((game ? game * Math.min(1, 0.4 + this.t / this.life) : (0.4 + this.t * 2.5) * this.look.size) * this.k);
     (this.flash.material as THREE.SpriteMaterial).opacity = f;
     const n = this.parts.update(dt);
     return f > 0 || n > 0;
   }
   dispose(): void {
-    this.flash.removeFromParent(); (this.flash.material as THREE.Material).dispose(); this.parts.dispose();
+    this.flash.removeFromParent(); disposeMat(this.flash.material as THREE.Material); this.parts.dispose();
   }
 }
 
@@ -182,12 +237,14 @@ class Bolt implements Fx {
   private done = false;
   private from = new THREE.Vector3();
   private bend: THREE.Vector3;
-  constructor(private scene: THREE.Object3D, private src: Anchor, private to: Anchor, private look: SpellLook, private dur: number,
+  constructor(private scene: THREE.Object3D, private src: Anchor, private to: Anchor, private look: GameLook, private dur: number,
     private delay: number, private k: number, private onHit: (p: THREE.Vector3) => void, seed: number) {
-    this.core = new THREE.Sprite(spriteMat(look.core, 1));
-    this.halo = new THREE.Sprite(spriteMat(look.color, 0.85));
+    const part = look.game?.projectil;
+    const color = part?.color ?? look.color;
+    this.core = new THREE.Sprite(coreMat(part, look.core, 1));
+    this.halo = new THREE.Sprite(spriteMat(color, 0.85));
     this.core.visible = this.halo.visible = false;
-    this.trail = new Particles(120, [look.color, look.core], 0.08 * k * look.size, 2.5, 0);
+    this.trail = new Particles(120, [color, look.core], 0.08 * k * look.size, 2.5, 0);
     // Corba: els projectils de la mateixa salva surten en ventall.
     this.bend = new THREE.Vector3(Math.sin(seed * 2.1) * 0.6, 0.35 + 0.25 * Math.cos(seed * 1.7), Math.cos(seed * 2.1) * 0.6).multiplyScalar(k);
     scene.add(this.core, this.halo, this.trail.points);
@@ -203,7 +260,8 @@ class Bolt implements Fx {
         const e = Math.min(1, u);
         const p = tmp.copy(this.from).lerp(to, e).addScaledVector(this.bend, Math.sin(Math.PI * e) * 0.5);
         this.core.position.copy(p); this.halo.position.copy(p);
-        const s = 0.24 * this.look.size * this.k;
+        const s = partSize(this.look.game?.projectil, 0.24 * this.look.size) * this.k;
+        tickFlip(this.core.material as THREE.SpriteMaterial, this.t);
         this.core.scale.setScalar(s); this.halo.scale.setScalar(s * 2.8);
         for (let i = 0; i < 4; i++) this.trail.emit(p, randDir(new THREE.Vector3(), 0.25 * this.k), 0.25 + Math.random() * 0.25);
         if (u >= 1) { this.done = true; this.onHit(to.clone()); }
@@ -215,7 +273,7 @@ class Bolt implements Fx {
   }
   dispose(): void {
     this.core.removeFromParent(); this.halo.removeFromParent();
-    (this.core.material as THREE.Material).dispose(); (this.halo.material as THREE.Material).dispose();
+    disposeMat(this.core.material as THREE.Material); (this.halo.material as THREE.Material).dispose();
     this.trail.dispose();
   }
 }
@@ -227,10 +285,14 @@ class Ray implements Fx {
   private inner: THREE.Mesh;
   private hit = false;
   private static geo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2);
-  constructor(private scene: THREE.Object3D, private src: Anchor, private to: Anchor, private look: SpellLook, private delay: number,
+  constructor(private scene: THREE.Object3D, private src: Anchor, private to: Anchor, private look: GameLook, private delay: number,
     private k: number, private onHit: (p: THREE.Vector3) => void) {
+    const part = look.game?.raig;
     const mk = (c: string, o: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide });
-    this.beam = new THREE.Mesh(Ray.geo, mk(look.color, 0.55));
+    const outer = mk(part?.color ?? look.color, 0.55);
+    // Textura del raig del joc: s'enrotlla al cilindre.
+    if (part?.tex) { outer.map = gameTex(part.tex); outer.color.set(part.color ?? '#ffffff'); }
+    this.beam = new THREE.Mesh(Ray.geo, outer);
     this.inner = new THREE.Mesh(Ray.geo, mk(look.core, 0.9));
     this.beam.visible = this.inner.visible = false;
     this.beam.renderOrder = this.inner.renderOrder = 5;
@@ -249,7 +311,8 @@ class Ray implements Fx {
       m.visible = f > 0;
       m.position.copy(a);
       m.lookAt(b);
-      const w = r * this.look.size * this.k * (1 + 0.25 * Math.sin(u * 60));
+      const gm = this.look.game?.raig?.mida;
+      const w = (gm ? gm * (r / 0.07) : r * this.look.size) * this.k * (1 + 0.25 * Math.sin(u * 60));
       m.scale.set(w, w, L * grow);
       (m.material as THREE.MeshBasicMaterial).opacity = (m === this.beam ? 0.55 : 0.9) * f;
     }
@@ -266,9 +329,9 @@ class Aura implements Fx {
   private t = 0;
   private ring: THREE.Mesh;
   private parts: Particles;
-  constructor(private scene: THREE.Object3D, private at: Anchor, private look: SpellLook, private k: number, private r: number) {
+  constructor(private scene: THREE.Object3D, private at: Anchor, private look: GameLook, private k: number, private r: number) {
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 48).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: look.color, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      new THREE.MeshBasicMaterial({ color: look.game?.aura?.color ?? look.color, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
     this.ring.renderOrder = 4;
     this.parts = new Particles(140, [look.color, look.core], 0.07 * k, 0.6, 0.6);
     scene.add(this.ring, this.parts.points);
@@ -364,14 +427,14 @@ export class Vfx {
 
   get busy(): boolean { return this.list.length > 0; }
 
-  handGlow(at: Anchor, look: SpellLook, dur: number, k = 1): void {
+  handGlow(at: Anchor, look: GameLook, dur: number, k = 1): void {
     this.list.push(new HandGlow(this.scene, at, look, dur, k));
   }
-  burst(at: THREE.Vector3, look: SpellLook, k = 1, big = 1): void {
+  burst(at: THREE.Vector3, look: GameLook, k = 1, big = 1): void {
     this.list.push(new Burst(this.scene, at, look, k, big));
   }
   /** Projectils (salva de `look.count`), de `src` a `to`, que surten al cap de `delay` s. */
-  bolt(src: Anchor, to: Anchor, look: SpellLook, delay: number, k = 1): number {
+  bolt(src: Anchor, to: Anchor, look: GameLook, delay: number, k = 1): number {
     const dist = (() => { const a = src(), b = to(); return a && b ? a.distanceTo(b) : 5; })();
     const dur = Math.max(0.18, Math.min(0.9, dist / 14));
     for (let i = 0; i < look.count; i++) {
@@ -380,13 +443,13 @@ export class Vfx {
     }
     return delay + dur + (look.count - 1) * 0.09;
   }
-  ray(src: Anchor, to: Anchor, look: SpellLook, delay: number, k = 1): void {
+  ray(src: Anchor, to: Anchor, look: GameLook, delay: number, k = 1): void {
     this.list.push(new Ray(this.scene, src, to, look, delay, k, p => this.burst(p, look, k, 0.7)));
   }
-  aura(at: Anchor, look: SpellLook, r: number, k = 1): void {
+  aura(at: Anchor, look: GameLook, r: number, k = 1): void {
     this.list.push(new Aura(this.scene, at, look, k, r));
   }
-  breath(src: Anchor, to: Anchor, look: SpellLook, delay: number, k = 1): void {
+  breath(src: Anchor, to: Anchor, look: GameLook, delay: number, k = 1): void {
     this.list.push(new Breath(this.scene, src, to, look, delay, k));
   }
   missile(obj: THREE.Object3D, src: Anchor, to: Anchor, delay: number, spin = false): number {

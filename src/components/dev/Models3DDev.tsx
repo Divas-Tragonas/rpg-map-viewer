@@ -14,7 +14,7 @@ import { loadCatalog, modelById, slotsOf, ALL_SLOTS, MANDATORY_SLOTS, type Catal
 import { instantiateModel, auditModel, gameWeaponsFor, type Quality } from '@/lib/three/loader';
 import { applyModelEnv, modelEnvMap, MODEL_ENV_INTENSITY } from '@/lib/three/env';
 import { Token3D } from '@/lib/three/Token3D';
-import { Vfx } from '@/lib/three/vfx';
+import { Vfx, type GameLook } from '@/lib/three/vfx';
 import { isWeaponKind, spellLook } from '@/lib/three/attackFx';
 
 export function Models3DDev() {
@@ -141,8 +141,8 @@ export function Models3DDev() {
     let nextCast = 0.6, tt = 0;
     const castOnce = () => {
       if (!magia || !tok.inst) return;
-      const look = spellLook(magia);
-      const d = Math.max(0.3, tok.attack(magia.startsWith('breath') ? 'cast_long' : 'cast'));
+      const look: GameLook = { ...spellLook(magia), game: cat?.vfx?.[magia] ?? null };
+      const d = Math.max(0.3, tok.attack(magia.startsWith('breath') ? 'cast_long' : 'cast', null, magia));
       const k = (tok.inst.model.alcada || 1.8) / 1.8;
       const hand = () => tok.handWorld('dreta');
       const target = new THREE.Vector3(0, 1 * k, 3.2 * k).applyAxisAngle(new THREE.Vector3(0, 1, 0), tok.heading);

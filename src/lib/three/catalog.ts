@@ -41,6 +41,10 @@ export interface CatalogRig {
    *  llibreria d'abans, amb els punts de control de LSLib com a claus (moviment poligonal; cal refer-la). */
   corbes?: 'mostres';
   extres: string[];
+  /** Clips segons l'arma (subconjunts del joc: 1HS, 2H, BOW…): subconjunt → slot → clip (v6.68). */
+  subconjunts?: Record<string, Partial<Record<Slot, string>>>;
+  /** Clips dels conjurs del joc: tipus de màgia de l'app → clips de preparar i llançar (v6.68). */
+  conjurs?: Record<string, { preparar?: string | null; llancar: string; impacte_t?: number | null }>;
 }
 export interface CatalogMap {
   id: string; nom: string;
@@ -68,7 +72,19 @@ export interface CatalogWeapon {
   tipus?: string | null;
   os?: string | null; osEsquerra?: string | null; osEnfundada?: string | null;
   duesMans?: boolean;
+  /** Subconjunt d'animacions del joc que fa servir (1HS, 2H, BOW…; `CatalogRig.subconjunts`). */
+  subconjunt?: string | null;
+  /** On es penja enfundada: os del personatge i transformació de l'arma respecte a l'os (16 números, column-major). */
+  enfundada?: { os: string; matriu: number[] } | null;
 }
+
+/** Part d'un efecte de màgia del joc (v6.68): textura (flipbook cols × rows), color i mida. */
+export interface CatalogFxPart {
+  tex?: string | null; cols?: number; rows?: number; fps?: number;
+  color?: string | null; additiu?: boolean; mida?: number | null; durada?: number | null; particules?: number | null;
+  malla?: string | null;
+}
+export type CatalogFx = Partial<Record<'preparar' | 'projectil' | 'raig' | 'impacte' | 'aura', CatalogFxPart>>;
 export interface Catalog {
   version: string;
   models: CatalogModel[];
@@ -82,6 +98,8 @@ export interface Catalog {
   armes?: Record<string, CatalogWeapon>;
   /** Arma de l'equip de cada criatura al joc (id de model → arma). */
   armesModel?: Record<string, CatalogWeapon>;
+  /** Efectes de les màgies tretes del joc (tipus de màgia de l'app → parts). */
+  vfx?: Record<string, CatalogFx>;
 }
 
 export function assetUrl(rel: string): string {

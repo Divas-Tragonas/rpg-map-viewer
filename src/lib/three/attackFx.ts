@@ -16,6 +16,9 @@ export const WEAPON_KINDS: readonly WeaponKind[] = [
   'llança', 'alabarda', 'basto', 'garrot', 'arc', 'ballesta', 'fona', 'javelina', 'escut',
 ];
 
+/** Atac natural o a mans nues (mossegada, urpes, puny): `HpHit.w` = 'mans' → es guarda l'arma (v6.68). */
+export const NO_WEAPON = 'mans';
+
 /** A distància: l'arma va a la mà esquerra (arc) o a la dreta (ballesta, fona) i dispara un projectil. */
 export const RANGED_WEAPONS: ReadonlySet<WeaponKind> = new Set(['arc', 'ballesta', 'fona']);
 /** Es llancen: la mateixa arma fa de projectil (una daga llançada, una javelina). */
@@ -66,6 +69,30 @@ export function weaponOf(label: string | null | undefined, kind?: 'melee' | 'ran
     if (NATURAL.test(n)) return null;
   }
   return kind === 'ranged' ? 'arc' : null;
+}
+
+/** És un atac natural (mossegada, urpes, puny…), que no fa servir cap arma? */
+export function isNaturalAttack(label: string | null | undefined): boolean {
+  const n = norm(label ?? '');
+  return !!n && !RULES.some(([re]) => re.test(n)) && NATURAL.test(n);
+}
+
+/**
+ * El que viatja a `HpHit.w` per a un atac del menú (v6.68): l'arma pel nom; si el nom no en diu cap, pel tipus de
+ * dany (tallant → espasa, perforant → llança si és cos a cos, contundent → maça), perquè tot atac amb arma en porti;
+ * un atac natural → `NO_WEAPON` (es guarda l'arma). Un nom que no diu res i sense tipus de dany → null (la que porta).
+ */
+export function weaponHint(label: string | null | undefined, kind?: 'melee' | 'ranged' | 'thrown' | null, damageType?: string | null): WeaponKind | typeof NO_WEAPON | null {
+  const w = weaponOf(label, null);
+  if (w) return w;
+  if (isNaturalAttack(label)) return NO_WEAPON;
+  if (kind === 'ranged') return 'arc';
+  switch (damageType) {
+    case 'slashing': return 'espasa';
+    case 'piercing': return kind === 'thrown' ? 'javelina' : 'llança';
+    case 'bludgeoning': return 'maça';
+    default: return null;
+  }
 }
 
 // ── Màgies ───────────────────────────────────────────────────────────────────────────────────

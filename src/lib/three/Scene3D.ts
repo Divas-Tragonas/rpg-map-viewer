@@ -27,8 +27,8 @@ import { gameWeaponsFor, instantiateModel, loadGLB, type Quality } from './loade
 import { applyModelEnv, modelEnvMap } from './env';
 import { decodeHeightmap, heightAt, type HeightMap } from './heightmap';
 import { Token3D } from './Token3D';
-import { Vfx, type Anchor } from './vfx';
-import { isWeaponKind, spellLook, RANGED_WEAPONS, THROWN_WEAPONS, type WeaponKind } from './attackFx';
+import { Vfx, type Anchor, type GameLook } from './vfx';
+import { isWeaponKind, NO_WEAPON, spellLook, RANGED_WEAPONS, THROWN_WEAPONS, type WeaponKind } from './attackFx';
 import { makeProjectile } from './weapons';
 import { frameCues, locoStep, newLoco, type CueFrame, type Loco, type TokenSnap } from './events';
 import { perf3d, perfOverlayDone, knobs } from './perf';
@@ -643,7 +643,8 @@ export class Scene3D {
       if (!ae || !at) continue;
       if (vt) ae.tok.faceTowards((vt.x - at.x) / ppm, (vt.y - at.y) / ppm);
       const weapon = isWeaponKind(a.weapon) ? a.weapon : null;
-      let d = ae.tok.attack(a.kind, weapon);
+      const spellType = a.spell ? f.spells?.find(s => s.id === a.spell)?.type : a.weapon && !weapon && a.weapon !== NO_WEAPON ? a.weapon : undefined;
+      let d = ae.tok.attack(a.kind, a.weapon === NO_WEAPON ? NO_WEAPON : weapon, spellType);
       if (ae.tok.lastAttackNew) d = this.attackFx(ae, a, d, f, weapon);
       if (a.victim) delays.set(a.victim, d);
     }
@@ -742,7 +743,7 @@ export class Scene3D {
     if (a.kind !== 'cast' && a.kind !== 'cast_long') return d;
     const sp = a.spell ? f.spells?.find(s => s.id === a.spell) : undefined;
     const type = sp?.type ?? (a.weapon && !isWeaponKind(a.weapon) ? a.weapon : undefined);
-    const look = spellLook(type, sp?.color);
+    const look: GameLook = { ...spellLook(type, sp?.color), game: type ? catalogNow()?.vfx?.[type] ?? null : null };
     const hand: Anchor = () => tok.handWorld('dreta');
     const lead = Math.max(0.25, d);
     tok.root.updateMatrixWorld(true);

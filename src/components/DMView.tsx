@@ -11,7 +11,7 @@ import { spellTargets, SPELL_EFFECTS } from '@/lib/rules/spell-effects';
 import { powerDef, powerName, REST_SPENT, spentKey, type MonsterPower } from '@/lib/monster-powers';
 import { spellImpactS } from '@/lib/render/spells';
 import { tickTurnStart, onDamaged, type TimedEffect } from '@/lib/rules/timed-effects';
-import { weaponOf } from '@/lib/three/attackFx';
+import { weaponHint } from '@/lib/three/attackFx';
 import { gridOf } from '@/lib/rules/cells';
 import { mapToClient } from '@/lib/screen';
 import { tokenSlots } from '@/lib/render/token-geom';
@@ -2384,7 +2384,7 @@ export function DMView() {
               if (amount > 0 && (conditions[k] ?? []).includes('invisible') && !info.endInvis) invisRipple(k);
               if (amount > 0) {
                 // Amb quina arma (l'app 3D la posa a la mà): pel nom de l'atac.
-                const wpn = weaponOf(damagePrompt.label, damagePrompt.hitKind === 'spell' ? null : damagePrompt.hitKind);
+                const wpn = damagePrompt.hitKind === 'spell' ? null : weaponHint(damagePrompt.label, damagePrompt.hitKind, damagePrompt.damageType);
                 if (pl) adjustPlayerHp(pl.id, -amount, damagePrompt.hitKind, damagePrompt.attackerKey, wpn);
                 else if (en) adjustLibEnemyHp(en.id, -amount, damagePrompt.hitKind, damagePrompt.attackerKey, wpn);
                 effectsOnDamage(k);

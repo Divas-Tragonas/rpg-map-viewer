@@ -26,6 +26,10 @@ const FADE_FAST = 0.1;
 
 interface Pending extends OneShot { t: number }
 
+/** Sense subconjunts del joc: animacions on l'arma es queda a la mà (les altres la guarden). */
+const WEAPON_POSES: ReadonlySet<Slot> = new Set<Slot>(['idle', 'idle_combat', 'attack_melee_1', 'attack_melee_2', 'attack_melee_3',
+  'attack_ranged', 'hit', 'hit_heavy', 'dodge', 'emote_ready', 'emote_taunt']);
+
 const isLoco = (s: Slot): boolean => s === 'walk' || s === 'run' || s === 'sprint';
 
 export class Token3D {
@@ -34,7 +38,7 @@ export class Token3D {
   inst: ModelInstance | null = null;
   private mixer: THREE.AnimationMixer | null = null;
   private actions = new Map<string, THREE.AnimationAction>();
-  private current: { slot: Slot; action: THREE.AnimationAction; oneShot: boolean; hold: boolean } | null = null;
+  private current: { slot: Slot; clip: string; action: THREE.AnimationAction; oneShot: boolean; hold: boolean } | null = null;
   private queue: Pending[] = [];
   private snap: TokenSnap | null = null;
   private attackN = 0;
@@ -61,8 +65,15 @@ export class Token3D {
   /** Puny de cada mà (v6.45), calculat a la posa de repòs en carregar el model; null = no en té. */
   private grips: Partial<Record<Hand, Grip | null>> = {};
   /** Arma que porta (la de l'últim atac) i fins quan es veu fora de combat (rellotge propi). */
-  private weapon: { kind: WeaponKind; obj: THREE.Object3D; hand: Hand } | null = null;
-  private weaponUntil = 0;
+  private weapon: {
+    kind: WeaponKind; entry: CatalogWeapon | null; obj: THREE.Object3D; hand: Hand;
+    /** On va a la mà (os i transformació respecte a l'os) i a la funda (si el joc en dona una). */
+    handBone: THREE.Object3D; handM: THREE.Matrix4; sheath: { bone: THREE.Object3D; m: THREE.Matrix4 } | null;
+    loaded: boolean;
+  } | null = null;
+  /** Conjur que llança ara (tipus de l'app): fa servir el seu clip del joc si el rig el té (`conjurs`). */
+  private castType: string | null = null;
+  private prevCombat = false;
   /** L'últim `attack()` ha començat una animació nova (i no ha aprofitat la d'abans). */
   lastAttackNew = false;
   /** Fàbrica d'armes (el catàleg pot donar un GLB del joc; si no, la geometria de `weapons.ts`). */
@@ -84,10 +95,12 @@ export class Token3D {
     for (const h of ['dreta', 'esquerra'] as Hand[]) {
       try { this.grips[h] = findGrip(inst.root, h, inst.model.alcada || 1.8); } catch { this.grips[h] = null; }
     }
-    if (this.weapon) { const w = this.weapon; this.weapon = null; this.setWeapon(w.kind); }
     this.mixer = new THREE.AnimationMixer(inst.inner);
     this.actions.clear();
     this.current = null;
+    // L'arma que portava, o la pròpia de la criatura enfundada (al joc la porten penjada fora de combat).
+    if (this.weapon) { const w = this.weapon; this.weapon = null; this.setWeapon(w.kind, this.drawn); }
+    else if (this.gameWeapons?.own?.enfundada) this.setWeapon(this.ownWeaponKind(), false);
     this.playBase(true);
   }
 
@@ -103,14 +116,32 @@ export class Token3D {
   }
 
   has = (s: Slot): boolean => {
-    const r = this.inst?.rig;
-    const clip = r?.slots[s];
+    const clip = this.clipName(s);
     return !!clip && !!this.inst?.clips.get(clip);
   };
 
+  /**
+   * Clip d'un slot (v6.68): el del conjur que llança (`rig.conjurs`), el del subconjunt de l'arma que porta a la
+   * mà (`rig.subconjunts`, com el joc: l'atac canvia segons l'arma) o el de sempre.
+   */
+  clipName(slot: Slot): string | undefined {
+    const r = this.inst?.rig;
+    if (!r) return undefined;
+    const ok = (c: string | undefined) => !!c && !!this.inst?.clips.get(c);
+    if (this.castType && (slot === 'cast_short' || slot === 'cast_long')) {
+      const c = r.conjurs?.[this.castType]?.llancar;
+      if (ok(c)) return c;
+    }
+    if (this.weapon && this.drawn) {
+      const c = this.subsetMap()?.[slot];
+      if (ok(c)) return c;
+    }
+    return r.slots[slot];
+  }
+
   private action(slot: Slot): THREE.AnimationAction | null {
     if (!this.mixer || !this.inst?.rig) return null;
-    const name = this.inst.rig.slots[slot];
+    const name = this.clipName(slot);
     if (!name) return null;
     let a = this.actions.get(name);
     if (!a) {
@@ -126,7 +157,7 @@ export class Token3D {
   duration(slot: Slot): number {
     const s = resolveSlot(slot, this.has);
     if (!s) return 0;
-    const name = this.inst?.rig?.slots[s];
+    const name = this.clipName(s);
     const clip = name ? this.inst?.clips.get(name) : undefined;
     return clip?.duration ?? 0;
   }
@@ -135,7 +166,14 @@ export class Token3D {
   impact(slot: Slot): number {
     const s = resolveSlot(slot, this.has);
     if (!s) return 0;
-    return this.inst?.rig?.impacte[s] ?? this.duration(s) * 0.45;
+    const r = this.inst?.rig;
+    const clip = this.clipName(s);
+    if (this.castType && (s === 'cast_short' || s === 'cast_long') && clip === r?.conjurs?.[this.castType]?.llancar) {
+      const t = r?.conjurs?.[this.castType]?.impacte_t;
+      if (t != null) return t;
+    }
+    // El moment d'impacte del catàleg és el del clip de sempre; un altre clip (subconjunt), el 45 %.
+    return clip === r?.slots[s] && r?.impacte[s] != null ? r.impacte[s]! : this.duration(s) * 0.45;
   }
 
   private crossTo(slot: Slot, opts: { oneShot: boolean; hold?: boolean; fade?: number }): boolean {
@@ -144,6 +182,7 @@ export class Token3D {
     const a = this.action(real);
     if (!a) return false;
     if (this.current && this.current.action === a && !opts.oneShot) return true;
+    const clipName = a.getClip().name;
     // walk ↔ run: el clip nou comença a la mateixa fase del pas (mateixa pota a terra), no a 0.
     const prev = this.current;
     const phase = prev && !prev.oneShot && isLoco(prev.slot) && isLoco(real) && !opts.oneShot
@@ -163,8 +202,9 @@ export class Token3D {
     const fade = opts.fade ?? (real === 'death' || real === 'knockdown' ? FADE_FAST : FADE);
     if (this.current) a.crossFadeFrom(this.current.action, fade, false);
     a.play();
-    this.current = { slot: real, action: a, oneShot: opts.oneShot, hold: !!opts.hold };
+    this.current = { slot: real, clip: clipName, action: a, oneShot: opts.oneShot, hold: !!opts.hold };
     this.curAt = this.clock;
+    this.placeWeapon();
     return true;
   }
 
@@ -192,7 +232,7 @@ export class Token3D {
   }
 
   /** L'atacant: tria attack_melee_1..3 per torns. Torna el retard d'impacte. */
-  attack(kind: 'melee' | 'ranged' | 'cast' | 'cast_long' = 'melee', weapon?: WeaponKind | null): number {
+  attack(kind: 'melee' | 'ranged' | 'cast' | 'cast_long' = 'melee', weapon?: WeaponKind | 'mans' | null, spell?: string | null): number {
     this.lastAttackNew = false;
     let slot: Slot;
     if (kind === 'cast' || kind === 'cast_long') {
@@ -200,6 +240,11 @@ export class Token3D {
       // torna a fer i el cop de la víctima no s'espera.
       if (this.clock - this.castAt < 4) return 0;
       this.castAt = this.clock;
+      this.castType = spell ?? null;
+      // Un conjur no fa servir l'arma: es guarda (a la funda, si n'hi ha), tret que el subconjunt de l'arma
+      // tingui el conjur (al joc, llavors es llança amb l'arma a la mà).
+      const sub = this.subsetMap();
+      if (!sub?.[kind === 'cast_long' ? 'cast_long' : 'cast_short']) this.drawn = false;
       slot = kind === 'cast_long' ? 'cast_long' : 'cast_short';
     } else if (kind === 'ranged') slot = 'attack_ranged';
     else slot = (['attack_melee_1', 'attack_melee_2', 'attack_melee_3'] as Slot[])[this.attackN % 3];
@@ -209,11 +254,15 @@ export class Token3D {
     if ((kind === 'melee' || kind === 'ranged') && this.clock - this.attackAt < ATTACK_MERGE_S) return Math.max(0, this.attackHitAt - this.clock);
     if (kind === 'melee') this.attackN++;
     this.lastAttackNew = true;
-    // L'arma del cop (si el DM l'ha dit; si no, la que ja portava). Els conjurs, amb les mans buides
-    // si l'arma és de dues mans o a distància.
-    if (weapon) this.setWeapon(weapon);
-    else if (!this.weapon && kind !== 'cast' && kind !== 'cast_long') this.setWeapon(this.ownWeaponKind());
-    if (this.weapon) this.weaponUntil = this.clock + this.duration(real) + 1.5;
+    // L'arma del cop (v6.68, com BG3): la que diu el DM es desenfunda i es queda a la mà fins a un atac que no
+    // la fa servir (un conjur, un atac natural: «mans») o fins que s'acaba el combat. Sense arma dita: la que
+    // ja portava o, si no, la pròpia de la criatura al joc.
+    if (kind === 'melee' || kind === 'ranged') {
+      if (weapon === 'mans') this.drawn = false;
+      else if (weapon) this.setWeapon(weapon, true);
+      else if (this.weapon) this.drawn = true;
+      else this.setWeapon(this.ownWeaponKind(), true);
+    }
     // Arrenca ara: un gest en curs (torn, victòria) s'interromp, perquè el cop de la víctima
     // arriba a l'impacte comptat des d'ara. Caigut o mort (posa fixa), a la cua.
     if (this.mixer && !this.current?.hold) {
@@ -243,7 +292,7 @@ export class Token3D {
       a.clampWhenFinished = !loop;
       if (this.current) a.crossFadeFrom(this.current.action, FADE, false);
       a.play();
-      this.current = { slot: 'idle', action: a, oneShot: !loop, hold: false };
+      this.current = { slot: 'idle', clip: clip.name, action: a, oneShot: !loop, hold: false };
       return true;
     }
     return this.crossTo(slot as Slot, { oneShot: !loop });
@@ -260,16 +309,18 @@ export class Token3D {
   }
 
   /**
-   * Posa l'arma a la mà (la treu amb null). Amb armes del joc al catàleg (v6.55) es fa servir la del joc:
-   * la pròpia de la criatura si és del mateix tipus (o si el DM no n'ha dit cap), si no la del tipus. El
-   * GLB del joc ja té l'origen al puny i es penja tal qual de l'os d'`EquipmentTypes` (`Dummy_R_Hand`…).
-   * Sense arma del joc, o si l'esquelet no té aquell os, la de geometria al puny trobat pels dits.
-   * Sense puny (criatures), res.
+   * Agafa una arma (v6.68). Amb armes del joc al catàleg es fa servir la del joc: la pròpia de la criatura si
+   * és del mateix tipus (o si el DM no n'ha dit cap), si no la del tipus. El GLB del joc ja té l'origen al puny
+   * i es penja tal qual de l'os d'`EquipmentTypes` (`Dummy_R_Hand`…). Sense arma del joc, o si l'esquelet no té
+   * aquell os, la de geometria al puny trobat pels dits. Sense puny (criatures), res.
+   *
+   * `drawn`: a la mà (desenfundada) o a la funda. On es veu ho decideix `placeWeapon` a cada fotograma.
    */
-  setWeapon(kind: WeaponKind | null): void {
-    if (this.weapon?.kind === kind && kind) return;
+  setWeapon(kind: WeaponKind | null, drawn = true): void {
+    if (kind && this.weapon?.kind === kind) { this.drawn = drawn; return; }
     if (this.weapon) { this.weapon.obj.removeFromParent(); this.weapon = null; }
     const req = ++this.weaponReq;
+    this.drawn = drawn;
     if (!kind || !this.inst) return;
     const gw = this.gameWeapons;
     const own = gw?.own && (gw.own.tipus === kind || !gw.own.tipus) ? gw.own : null;
@@ -280,7 +331,9 @@ export class Token3D {
       const holder = new THREE.Group();
       holder.name = `arma:${entry.id}`;
       holder.visible = false;
-      this.weapon = { kind, obj: holder, hand: /_L_|Left|_L$/i.test(bone.name) ? 'esquerra' : 'dreta' };
+      const sb = entry.enfundada ? this.boneNamed(entry.enfundada.os) : null;
+      const sheath = sb && entry.enfundada?.matriu?.length === 16 ? { bone: sb, m: new THREE.Matrix4().fromArray(entry.enfundada.matriu) } : null;
+      this.weapon = { kind, entry, obj: holder, hand: /_L_|Left|_L$/i.test(bone.name) ? 'esquerra' : 'dreta', handBone: bone, handM: new THREE.Matrix4(), sheath, loaded: false };
       gw.load(entry).then(obj => {
         if (req !== this.weaponReq || !this.weapon || this.weapon.obj !== holder) return;
         this.prepWeapon(obj);
@@ -290,9 +343,10 @@ export class Token3D {
           this.inst.root.updateMatrixWorld(true);
           const rel = this.inst.root.matrixWorld.clone().invert().multiply(bone.matrixWorld);
           const sc = new THREE.Vector3().setFromMatrixScale(rel);
-          if (sc.x > 1e-6 && Math.abs(sc.x - 1) > 0.02) holder.scale.set(1 / sc.x, 1 / sc.y, 1 / sc.z);
+          if (sc.x > 1e-6 && Math.abs(sc.x - 1) > 0.02) this.weapon.handM.makeScale(1 / sc.x, 1 / sc.y, 1 / sc.z);
         }
-        bone.add(holder);
+        this.weapon.loaded = true;
+        this.placeWeapon(true);
       }).catch(() => {
         if (req !== this.weaponReq) return;
         console.warn(`[3D] ${this.key}: no s'ha pogut carregar l'arma ${entry.id}; la de geometria`);
@@ -312,6 +366,10 @@ export class Token3D {
     load: (w: CatalogWeapon) => Promise<THREE.Object3D>;
   } | null = null;
   private weaponReq = 0;
+  /** L'arma és a la mà (desenfundada) i no a la funda. */
+  private drawn = false;
+  /** Pàgina de proves: l'arma a la mà sempre, sigui quina sigui l'animació. */
+  private forceDrawn = false;
 
   /** L'arma pròpia de la criatura al joc (si en té): la fa servir quan el DM no en diu cap. */
   ownWeaponKind(): WeaponKind | null {
@@ -343,7 +401,7 @@ export class Token3D {
     });
   }
 
-  /** Arma de geometria al puny trobat pels dits. */
+  /** Arma de geometria al puny trobat pels dits (no té funda: guardada, no es veu). */
   private placeMadeWeapon(kind: WeaponKind, req: number): void {
     if (req !== this.weaponReq) return;
     const hand = handFor(kind);
@@ -353,20 +411,61 @@ export class Token3D {
     this.prepWeapon(obj);
     const holder = new THREE.Group();
     holder.name = `puny:${hand}`;
-    g.local.decompose(holder.position, holder.quaternion, holder.scale);
     holder.add(obj);
-    g.bone.add(holder);
     holder.visible = false;
-    this.weapon = { kind, obj: holder, hand };
+    this.weapon = { kind, entry: null, obj: holder, hand, handBone: g.bone, handM: g.local.clone(), sheath: null, loaded: true };
+    this.placeWeapon(true);
+  }
+
+  /**
+   * On es veu l'arma ara (v6.68, com BG3): a la mà si està desenfundada i l'animació actual és d'arma (amb
+   * subconjunts del joc: un clip del subconjunt de l'arma; sense: les postures de combat i els atacs); si no, a
+   * la funda (si el joc en dona una) o amagada. Morts i caiguts no la porten a la mà.
+   */
+  private placeWeapon(force = false): void {
+    const w = this.weapon;
+    if (!w || !w.loaded) return;
+    const inHand = this.forceDrawn || (this.drawn && this.poseTakesWeapon());
+    const target = inHand ? { bone: w.handBone, m: w.handM } : w.sheath;
+    const where = inHand ? 'mà' : target ? 'funda' : 'cap';
+    if (!force && where === this.weaponWhere) return;
+    this.weaponWhere = where;
+    if (!target) { w.obj.visible = false; return; }
+    target.m.decompose(w.obj.position, w.obj.quaternion, w.obj.scale);
+    if (w.obj.parent !== target.bone) target.bone.add(w.obj);
+    w.obj.visible = true;
+  }
+  private weaponWhere: 'mà' | 'funda' | 'cap' | '' = '';
+
+  /** L'animació d'ara és d'arma a la mà (vegeu `placeWeapon`). */
+  private poseTakesWeapon(): boolean {
+    const c = this.current;
+    if (!c || !this.snap) return false;
+    if (this.snap.defeated || (this.snap.hp !== null && this.snap.hp <= 0)) return false;
+    const sub = this.subsetMap();
+    if (sub) return Object.values(sub).includes(c.clip);
+    return WEAPON_POSES.has(c.slot);
+  }
+
+  /** Clips del subconjunt de l'arma que porta (del joc), o null si el rig o l'arma no en tenen. */
+  private subsetMap(): Partial<Record<Slot, string>> | null {
+    const sub = this.weapon?.entry?.subconjunt;
+    const m = sub ? this.inst?.rig?.subconjunts?.[sub] : undefined;
+    return m && Object.keys(m).length ? m : null;
   }
 
   /** Arma a la mà sempre visible (pàgina de proves). */
   holdWeapon(kind: WeaponKind | null): void {
-    this.setWeapon(kind);
-    this.weaponUntil = Infinity;
+    this.forceDrawn = true;
+    this.setWeapon(kind, true);
   }
 
   weaponKind(): WeaponKind | null { return this.weapon?.kind ?? null; }
+
+  /** On és l'arma ara i amb quin clip (pàgina de proves, tests). */
+  weaponState(): { kind: WeaponKind | null; drawn: boolean; where: string; clip: string | null } {
+    return { kind: this.weapon?.kind ?? null, drawn: this.drawn, where: this.weapon ? this.weaponWhere || 'cap' : 'cap', clip: this.current?.clip ?? null };
+  }
 
   /** Com s'han trobat els punys (diagnòstic de /dev). */
   gripInfo(): string {
@@ -424,11 +523,12 @@ export class Token3D {
     this.root.rotation.y = this.heading;
 
     if (!this.mixer) return;
-    // L'arma es veu en combat (desenfundada, com al joc) i mentre dura un atac i una estona després.
-    if (this.weapon) {
-      const dead = !!this.snap && (this.snap.defeated || (this.snap.hp !== null && this.snap.hp <= 0));
-      this.weapon.obj.visible = !dead && (!!this.snap?.combat || this.clock < this.weaponUntil);
-    }
+    // S'acaba el combat: l'arma s'enfunda (com al joc). Un conjur acabat deixa de manar sobre el clip.
+    const combat = !!this.snap?.combat;
+    if (this.prevCombat && !combat) this.drawn = false;
+    this.prevCombat = combat;
+    if (this.castType && !(this.current?.oneShot && (this.current.slot === 'cast_short' || this.current.slot === 'cast_long')) && !this.queue.some(q => q.slot === 'cast_short' || q.slot === 'cast_long')) this.castType = null;
+    this.placeWeapon();
     // Cua d'animacions puntuals.
     for (const p of this.queue) p.t -= dt;
     const ready = this.queue.findIndex(p => p.t <= 0);
@@ -451,7 +551,7 @@ export class Token3D {
       const want = resolveSlot(base, this.has);
       // Mort: si la `death` és a la cua (espera l'impacte de l'atacant), no s'avança.
       if (base === 'death') { if (!this.queue.some(q => q.slot === 'death')) this.playBase(); }
-      else if (want && want !== cur.slot) this.crossTo(base, { oneShot: false });
+      else if (want && (want !== cur.slot || this.clipName(want) !== cur.clip)) this.crossTo(base, { oneShot: false });
     } else {
       this.playBase(true);
     }

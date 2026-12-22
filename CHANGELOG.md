@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.68 — App 3D: l'arma es queda a la mà com al joc
+- L'arma d'un atac es desenfunda i es queda a la mà fins a un atac que no la fa servir (un conjur, una mossegada, un cop de puny) o fins que s'acaba el combat; mentre camina, cau o mor, va a la funda (si el joc en dona una) o s'amaga, i torna a la mà quan es queda quiet
+- Tots els atacs amb arma en porten: si el nom no diu quina, es tria pel tipus de dany (tallant, perforant, contundent); sense arma dita, ataca amb la que ja porta o amb la seva del joc
+- Preparat per a les dades del joc que treu el pipeline: animacions segons l'arma (subconjunts 1HS, 2H, BOW…), arma enfundada, clip de cada conjur i textures i colors dels efectes de les màgies
+
 ### v6.67 — App 3D: el token arrossegat es queda sota el ratolí
 - En agafar un model 3D, queda agafat pel punt on s'ha clicat (el cap, el pit…) i el segueix exactament. Abans, amb la càmera baixa, agafar-lo pel cap el deixava molt lluny del ratolí (76 px a 20° d'inclinació; ara 0). També a la pantalla de jugador
 - La zona de clic d'un token és el seu cos i no una esfera d'un metre: a prop d'un token, el clic i la fletxa d'atac ja no salten al seu centre
