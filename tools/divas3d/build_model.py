@@ -60,6 +60,12 @@ def build(mid, q=None):
                 objs[o['object'].split('.')[1]] = o['material']
         naked = p.get('slot') == 'NakedBody' or '_NKD_Body' in os.path.basename(p['gr2'])
         parts.append({'glb': glb, 'objects': objs, 'naked_body': naked})
+    # roba simulada (v6.71): assemble.py reparteix els pesos dels vèrtexs simulats de les malles visibles
+    # (pas «roba»); les malles de simulació ja no hi són (cloth_proxies)
+    for pp, p in zip(parts, plan['parts']):
+        c = p.get('cloth')
+        if c:
+            pp['cloth'] = {'render': [r.split('.')[1] for r in c['render'] if '.' in r]}
     # BG3 no pinta les parts del cos nu que l'equip tapa: cada peça diu quines (VertexColorMaskSlots)
     # (només l'equip: algun cos nu, com el del mitjà, porta la seva pròpia llista i s'amagava els braços)
     hide = sorted({s for pp, p in zip(parts, plan['parts']) if not pp['naked_body']

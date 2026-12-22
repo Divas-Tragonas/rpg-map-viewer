@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.71 — App 3D: la falda del hobgoblin ja no s'estira
+- `resolve.py` llegeix la roba simulada de cada peça del joc (`ClothParams` i `ClothProxyMapping`: malla de simulació, malles visibles i vèrtexs propers) i la desa al pla
+- `assemble.py` té un pas «roba»: a les malles amb roba, els vèrtexs simulats de la franja del mig on s'uneixen les meitats esquerra i dreta reparteixen el pes entre les dues cames i en donen una part a l'arrel. Abans cada meitat anava al seu genoll i, en obrir les cames, la falda s'obria com una cortina
+- Falda del hobgoblin: estirament p99 ×25,3 → ×4,3 i màxim ×215 → ×11,9. Vestit de la mòmia: màxim ×17,2 → ×8,2. Els altres models amb roba (minotaure, cavallers, barda, mag, cultista, goblin) no tenen aquestes costures i queden igual
+- `DIVAS_NO_CLOTH=1` desactiva el pas; l'informe d'`assemble.py` diu què ha canviat a cada malla
+- Documentat a `docs/3d.md` i `docs/3d-bg3-motor.md` §4 (com fa servir el joc la roba simulada)
+
 ### v6.70 — App 3D: la humana torna a caminar i córrer amb els clips del joc
 - Els walk/run 1HS de la humana porten la pista d'un os d'efectes (Dummy_HornFX) que el seu esquelet no té, i no es podien adaptar. Ara `gr2info --strip` treu aquella pista d'una còpia del clip i l'adaptació es fa sobre la còpia; la resta de corbes queden idèntiques
 - Treta la conversió sense adaptar de la v6.63, que no funcionava

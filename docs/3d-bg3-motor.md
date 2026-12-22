@@ -67,10 +67,20 @@ proper abans de comparar.
 - El canal **R** del color de vèrtex és quant simula cada vèrtex (negre = enganxat a l'os; B alenteix). **[C]**
 - Una malla de simulació de baixa resolució mou les malles visibles per proximitat (`ClothProxyMapping`). Les
   malles de simulació no es pinten (són claus del mapatge, no objectes amb material). **[I]**
+- Cada peça amb roba porta `ClothParams` (un per malla de simulació, `UUID` = ObjectID: `AnimDriveSpringForce`,
+  `StretchLimit`, `CompressionLimit`, `TetherConstraint*`, `SolverFrequency`…) i `ClothProxyMapping`
+  (`MapKey` = malla de simulació → `Name` = malla visible, `ClosestVertices` = 3 índexs uint16 per vèrtex visible,
+  base64 + zlib, 0xFFFF = cap). **[C]** (`resolve.cloth`, al pla com a `part['cloth']`).
+- La simulació estira la roba cap a la posa de la pell amb una molla, però no deixa allargar cap aresta més de
+  `StretchLimit` (×1,2 a la faldilla del hobgoblin). Els pesos dels vèrtexs vermells són només l'objectiu de la
+  molla. **[I]**
 - El motor té un mode «roba sense simular» (`UnsimulatedCloth`) que fa servir només els pesos **[C la marca;
-  I l'ús]**: és el que fem nosaltres. Si una faldilla s'estira, els seus vèrtexs vermells van a ossos que el
-  joc mou amb física i les nostres animacions no: cal tornar a repartir-ne els pesos cap als vèrtexs ancorats
-  (comprovacions «pesos» i «estirament»).
+  I l'ús]**: és el que fem nosaltres, i per això les faldilles s'estiren. **No** és per ossos de física que les
+  animacions no mouen: a la faldilla del hobgoblin tots els ossos són de la cama i els clips els mouen. És que
+  cada meitat del panell va al 100 % al seu genoll i les dues meitats estan cosides a la línia del mig: amb les
+  cames separades el panell s'obre com una cortina (arestes ×90 a idle, ×153 a walk). Solució actual: pas
+  «roba» d'`assemble.py` (vegeu docs/3d.md, «Roba simulada»). Pendent: simular-la a l'app amb la malla de
+  simulació i el mapatge (fidel al joc).
 
 ## 5. Materials i textures
 

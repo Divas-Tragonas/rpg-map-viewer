@@ -104,7 +104,45 @@ def visual(vid, slot=None):
             'skeleton': v(d.get('SkeletonResource')), 'attach_bone': v(d.get('AttachBone')),
             'bounds': [v(d.get('BoundsMin')), v(d.get('BoundsMax'))], 'objects': objs,
             # parts del cos nu que la peça amaga (el motor les treu pel color de vèrtex del cos, vegeu assemble.py)
-            'mask_slots': [v(x.get('Object')) for x in d.get('VertexColorMaskSlots', []) if v(x.get('Object'))]}
+            'mask_slots': [v(x.get('Object')) for x in d.get('VertexColorMaskSlots', []) if v(x.get('Object'))],
+            'cloth': cloth(d)}
+
+
+def cloth(d):
+    """Roba simulada d'una peça del VisualBank (v6.71). El motor simula les malles de `ClothParams` (una per
+    malla de simulació, UUID = ObjectID) i hi enganxa les malles visibles de `ClothProxyMapping`: cada vèrtex
+    visible segueix fins a 3 vèrtexs de simulació propers (`ClosestVertices`, uint16 en base64 + zlib, 0xFFFF =
+    cap). El canal R del color de vèrtex diu quant simula cada vèrtex. Nosaltres no simulem: assemble.py
+    reparteix els pesos dels vèrtexs simulats (pas «roba»). Retorna None si la peça no en té."""
+    import base64, struct, zlib
+    params = {}
+    for cp in d.get('ClothParams', []):
+        uid = v(cp.get('UUID'))
+        if uid:
+            params[uid] = {k: v(x) for k, x in cp.items() if k != 'UUID' and isinstance(x, dict)}
+    maps = []
+    for cp in d.get('ClothProxyMapping', []):
+        for o in cp.get('Object') or []:
+            key = v(o.get('MapKey'))
+            for mv in o.get('MapValue') or []:
+                for t in mv.get('Object') or []:
+                    raw, idx = v(t.get('ClosestVertices')), []
+                    try:
+                        b = zlib.decompress(base64.b64decode(raw))
+                        idx = list(struct.unpack('<%dH' % (len(b) // 2), b))
+                    except Exception as e:   # format desconegut: es desa igual, sense descodificar
+                        print('ClosestVertices', key, e)
+                    maps.append({'proxy': key, 'render': v(t.get('Name')), 'nb': v(t.get('NbClosestVertices')),
+                                 'per_vertex': 3, 'vertices': len(idx) // 3,
+                                 'max_index': max([i for i in idx if i != 0xFFFF], default=-1),
+                                 'closest_b64': raw})
+    if not params and not maps:
+        return None
+    # proxy (malla de simulació, no es pinta) = només les MapKey del mapatge. ClothParams també el porten malles
+    # visibles (la cuirassa del goblin: Mesh.0 i Cloth_Mesh.1): vol dir «té roba», no «és proxy»
+    proxies = sorted({m['proxy'] for m in maps})
+    render = {m['render'] for m in maps if m['render']} | (set(params) - set(proxies))
+    return {'proxies': proxies, 'render': sorted(render), 'params': params, 'mapping': maps}
 
 
 def find_template(q):

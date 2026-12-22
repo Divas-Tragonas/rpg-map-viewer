@@ -229,6 +229,122 @@ for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
 
 
+# --- Pas «roba» (v6.71) -------------------------------------------------------------------------------------
+# BG3 mou les faldilles i capes amb una simulació (ClothParams + ClothProxyMapping): els pesos de la malla visible
+# només són l'objectiu d'una molla, i la simulació no deixa estirar cap aresta més de ×1,2. Nosaltres pintem només
+# els pesos: la faldilla del hobgoblin té cada meitat del panell al seu genoll al 100 % i s'obria pel mig com una
+# cortina (arestes ×90 a idle, ×153 a walk). Només a les malles amb costures L↔R (arestes entre un vèrtex simulat
+# de la cama L i un de la R), a la franja del mig (|x| < CLOTH_HALF, escalat amb la separació dels malucs): el pes
+# total de la cama es reparteix entre L i R amb un fos suau per x i una part CLOTH_ROOT × R passa a l'arrel; cap a
+# les vores de la franja es fon amb els pesos originals. Diagnosi: WORK/evidence/hobgoblin-falda.
+CLOTH_HALF = 0.20      # m, per a malucs a ±0,111 m (hobgoblin)
+CLOTH_ROOT = 0.30
+
+
+def cloth_reweight(o, a):
+    me = o.data
+    if not len(me.color_attributes) or not o.vertex_groups:
+        return None
+    ca = me.color_attributes[0]
+    n = len(ca.data)
+    col = np.empty(n * 4, dtype=np.float32)
+    ca.data.foreach_get('color', col)
+    r = col.reshape(n, 4)[:, 0]
+    if ca.domain == 'CORNER':
+        cw = np.zeros(len(me.vertices), dtype=np.float32)
+        vi = np.empty(len(me.loops), dtype=np.int64); me.loops.foreach_get('vertex_index', vi)
+        np.maximum.at(cw, vi, r)
+    else:
+        cw = r
+    bones = a.data.bones
+    hl, hr = bones.get('Hip_L'), bones.get('Hip_R')
+    if hl is None or hr is None:
+        return None
+    xl, xr = (a.matrix_world @ hl.head_local).x, (a.matrix_world @ hr.head_local).x
+    if abs(xl - xr) < 1e-4:
+        return None
+    sgn = 1.0 if xl > xr else -1.0
+    half = CLOTH_HALF * abs(xl - xr) / 0.222
+    side = {}
+    for b in bones:
+        for h, s in ((hl, 'L'), (hr, 'R')):
+            if b == h or h in b.parent_recursive:
+                side[b.name] = s
+    swap = lambda nm, s: re.sub(r'_%s(?=_|$)' % s, '_' + ('R' if s == 'L' else 'L'), nm)
+    root = 'Root_M' if 'Root_M' in bones else None
+    idx = {g.index: g.name for g in o.vertex_groups}
+    ss = lambda e0, e1, x: (lambda t: t * t * (3 - 2 * t))(min(1.0, max(0.0, (x - e0) / (e1 - e0))))
+    W, lab = {}, {}
+    for vtx in me.vertices:
+        w = {}
+        for g in vtx.groups:
+            if g.weight > 0:
+                w[idx[g.group]] = w.get(idx[g.group], 0.0) + g.weight
+        W[vtx.index] = w
+        wl = sum(x for k, x in w.items() if side.get(k) == 'L')
+        wr = sum(x for k, x in w.items() if side.get(k) == 'R')
+        if cw[vtx.index] > 0 and wl + wr > 0.3:
+            lab[vtx.index] = 'L' if wl > 2 * wr else ('R' if wr > 2 * wl else None)
+    # Només on el problema hi és: costures entre un vèrtex de la cama L i un de la R (el panell del mig de la
+    # faldilla del hobgoblin). Aplicat a tota la roba, empitjorava el minotaure, el bard i el cavaller negre.
+    seams = [e for e in me.edges if {lab.get(e.vertices[0]), lab.get(e.vertices[1])} == {'L', 'R'}]
+    rep = {'vertices': len(me.vertices), 'simulats': int((cw > 0).sum()), 'costures': len(seams), 'repartits': 0,
+           'mig_m': round(half, 3), 'arrel': CLOTH_ROOT}
+    if not seams:
+        return rep
+    for vtx in me.vertices:
+        c = float(cw[vtx.index])
+        if c <= 0:
+            continue
+        x = sgn * (o.matrix_world @ vtx.co).x
+        g_ = 1.0 - ss(0.5 * half, half, abs(x))     # 1 a la franja del mig, 0 fora de ±mig
+        if g_ <= 0:
+            continue
+        w = W[vtx.index]
+        leg = {k: x_ for k, x_ in w.items() if k in side}
+        tot = sum(leg.values())
+        if tot <= 0:
+            continue
+        dist = {}   # repartiment per os, expressat al costat L
+        for k, x_ in leg.items():
+            kl = k if side[k] == 'L' else swap(k, 'R')
+            dist[kl] = dist.get(kl, 0.0) + x_ / tot
+        if any(swap(k, 'L') not in bones or k not in bones for k in dist):
+            continue   # sense os simètric: no es toca
+        f = ss(-half, half, x)
+        nw = {k: x_ for k, x_ in w.items() if k not in side}
+        for kl, s_ in dist.items():
+            nw[kl] = nw.get(kl, 0.0) + tot * s_ * f
+            kr = swap(kl, 'L')
+            nw[kr] = nw.get(kr, 0.0) + tot * s_ * (1 - f)
+        if root:
+            s_ = sum(nw.values()) or 1.0
+            nw = {k: x_ / s_ * (1 - CLOTH_ROOT * c) for k, x_ in nw.items()}
+            nw[root] = nw.get(root, 0.0) + CLOTH_ROOT * c
+        so = sum(w.values()) or 1.0      # fos amb els pesos originals segons la franja
+        mix = {k: (1 - g_) * w.get(k, 0.0) / so + g_ * nw.get(k, 0.0) for k in set(w) | set(nw)}
+        top = sorted(mix.items(), key=lambda kv: -kv[1])[:4]
+        s_ = sum(x_ for _, x_ in top) or 1.0
+        for g in list(vtx.groups):
+            o.vertex_groups[g.group].remove([vtx.index])
+        for k, x_ in top:
+            if x_ / s_ > 1e-4:
+                (o.vertex_groups.get(k) or o.vertex_groups.new(name=k)).add([vtx.index], x_ / s_, 'REPLACE')
+        rep['repartits'] += 1
+    return rep
+
+
+cloth_report = {}
+if not os.environ.get('DIVAS_NO_CLOTH'):
+    cloth_render = {nm for p in cfg['parts'] for nm in (p.get('cloth') or {}).get('render', [])}
+    for o in kept:
+        if o.name in cloth_render and o.name in bpy.data.objects:
+            r = cloth_reweight(o, arm)
+            if r:
+                cloth_report[o.name] = r
+# ------------------------------------------------------------------------------------------------------------
+
+
 def tex(nt, path, non_color=False):
     n = nt.nodes.new('ShaderNodeTexImage')
     n.image = bpy.data.images.load(path)
@@ -418,4 +534,5 @@ bpy.ops.export_scene.gltf(filepath=cfg['out'], export_format='GLB', export_anima
 print('ASSEMBLE_JSON ' + json.dumps({'meshes': report, 'bones': len(bone_names),
                                      'missing_bones': sorted(missing_bones), 'added_bones': len(added_bones),
                                      'retargeted': retargeted, 'subdivided': subdivided,
-                                     'hide_body_slots': cfg.get('hide_body_slots', []), 'masked': masked}))
+                                     'hide_body_slots': cfg.get('hide_body_slots', []), 'masked': masked,
+                                     'cloth': cloth_report}))
