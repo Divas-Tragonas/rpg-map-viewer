@@ -8,6 +8,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { knobs } from './perf';
+import { ClothRig, loadClothData } from './clothRender';
 import { closeLoop, isLoopClip, seamReport } from './loopSeam.mjs';
 import { assetUrl, type Catalog, type CatalogModel, type CatalogRig, type CatalogWeapon, modelById, rigById } from './catalog';
 
@@ -41,6 +42,8 @@ export interface ModelInstance {
   clips: Map<string, THREE.AnimationClip>;
   model: CatalogModel;
   rig: CatalogRig | null;
+  /** Roba simulada (v6.78): només amb qualitat alta i si el catàleg en porta (`model.roba`). */
+  cloth?: ClothRig | null;
 }
 
 /** Comprova un model carregat: avisa per consola de textures o ossos absents (diagnòstic de /dev). */
@@ -128,9 +131,10 @@ export async function instantiateModel(cat: Catalog, modelId: string, q: Quality
   const model = modelById(cat, modelId);
   if (!model) throw new Error(`model desconegut: ${modelId}`);
   const rig = rigById(cat, model.rig);
-  const [g, clips] = await Promise.all([
+  const [g, clips, clothData] = await Promise.all([
     loadGLB(q === 'hi' ? model.hi : model.lo),
     rig ? loadRigClips(rig, q) : Promise.resolve(new Map<string, THREE.AnimationClip>()),
+    q === 'hi' && model.roba && knobs.cloth ? loadClothData(model.roba) : Promise.resolve(null),
   ]);
   const inner = skeletonClone(g.scene);
   inner.rotation.y = THREE.MathUtils.degToRad(model.yaw || 0);
@@ -148,7 +152,13 @@ export async function instantiateModel(cat: Catalog, modelId: string, q: Quality
   const root = new THREE.Group();
   root.name = `token3d:${modelId}`;
   root.add(inner);
-  return { root, inner, clips, model, rig };
+  // roba simulada: es munta abans que el mixer mogui res (els materials ja són propis d'aquest clon)
+  let cloth: ClothRig | null = null;
+  if (clothData) {
+    try { cloth = new ClothRig(clothData, inner); if (!cloth.ok) cloth = null; } catch (err) { console.warn('[3D] roba:', err); cloth = null; }
+    if (cloth) console.info(`[3D] ${modelId}: roba simulada (${clothData.peces.map(p => p.malla).join(', ')})`);
+  }
+  return { root, inner, clips, model, rig, cloth };
 }
 
 /** Allibera geometries/materials propis d'un clon (les textures es comparteixen: no es toquen). */

@@ -4,6 +4,10 @@
 //   gr2info.exe --strip <in.GR2> <out.GR2> <regex d'ossos>
 //     Treu les TransformTracks dels ossos que coincideixen amb la regex i desa el GR2 amb el mateix
 //     VersionTag que l'original (build_rig.py: clips amb pistes d'ossos que l'esquelet base no té).
+//   gr2info.exe --mesh <in.GR2> <out.json>
+//     Vèrtexs de cada malla en l'ordre del GR2 (posició, color 0, ossos i pesos) i índexs dels triangles:
+//     l'ordre que fan servir les dades de roba del joc (ClothProxyMapping.ClosestVertices). L'export a glTF/DAE
+//     de LSLib el canvia (build_cloth.mjs).
 // Escriu, de la primera animació: duration (Animation.Duration), timeStep, oversampling, i per os
 // (nom de la pista) i camí (rotation / translation / scale): format de la corba, grau, knots i controls
 // (quaternions x,y,z,w; vectors x,y,z; aplanats). L'export a glTF de LSLib escriu aquests controls com
@@ -60,7 +64,31 @@ static class P {
     return gone.Count > 0 ? 0 : 3;
   }
 
+  static int Meshes(string src, string dst) {
+    var root = GR2Utils.LoadModel(src);
+    var list = new List<object>();
+    foreach (var m in root.Meshes ?? new List<Mesh>()) {
+      var vs = m.PrimaryVertexData.Vertices;
+      var desc = vs.Count > 0 ? vs[0].Format : null;
+      list.Add(new {
+        name = m.Name,
+        count = vs.Count,
+        pos = vs.SelectMany(v => new[] { v.Position.X, v.Position.Y, v.Position.Z }).ToArray(),
+        col = desc != null && desc.ColorMaps > 0 ? vs.SelectMany(v => new[] { v.Color0.X, v.Color0.Y, v.Color0.Z, v.Color0.W }).ToArray() : null,
+        bones = m.BoneBindings?.Select(b => b.BoneName).ToArray(),
+        joints = desc != null && desc.HasBoneWeights ? vs.SelectMany(v => new[] { (int)v.BoneIndices.A, (int)v.BoneIndices.B, (int)v.BoneIndices.C, (int)v.BoneIndices.D }).ToArray() : null,
+        weights = desc != null && desc.HasBoneWeights ? vs.SelectMany(v => new[] { (int)v.BoneWeights.A, (int)v.BoneWeights.B, (int)v.BoneWeights.C, (int)v.BoneWeights.D }).ToArray() : null,
+        tris = m.PrimaryTopology.Indices?.Select(i => (int)i).ToArray() ?? m.PrimaryTopology.Indices16?.Select(i => (int)i).ToArray(),
+      });
+    }
+    File.WriteAllText(dst, JsonSerializer.Serialize(new { file = src, meshes = list }));
+    return 0;
+  }
+
   static int Main(string[] args) {
+    if (args.Length == 3 && args[0] == "--mesh") {
+      try { return Meshes(args[1], args[2]); } catch (Exception e) { Console.Error.WriteLine($"{args[1]}: {e}"); return 1; }
+    }
     if (args.Length == 4 && args[0] == "--strip") {
       try { return Strip(args[1], args[2], args[3]); } catch (Exception e) { Console.Error.WriteLine($"{args[1]}: {e.Message}"); return 1; }
     }

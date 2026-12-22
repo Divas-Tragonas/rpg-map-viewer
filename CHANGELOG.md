@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.78 — App 3D: la faldilla del hobgoblin es mou com al joc (simulació de roba)
+- La roba amb simulació del joc (`ClothProxyMapping`) es simula a l'app: es balanceja en caminar i no travessa les cames (càpsules)
+- Pipeline: `build_cloth.mjs` exporta les dades de roba de cada model (`models/<id>.<hash>.cloth.json`, al catàleg `roba`)
+- Només a qualitat alta i a prop de la càmera; `?cloth=0` l'apaga. Verificació amb `verify_cloth.mjs` i captures amb `capture_cloth.mjs`
+- Miniatura del bestiari del hobgoblin refeta (Dror Ragzlin)
+
 ### v6.77 — App 3D: recuperar després dels conjurs i flaix de la mà
 - Després de llançar una màgia, el personatge fa el clip de recuperar del joc abans de tornar a la postura
 - El flaix de la mà del joc (`vfx.llancar`) surt quan el conjur es llança

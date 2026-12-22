@@ -140,7 +140,9 @@ def cmd_catalog(a):
         cat['models'].append({'id': m['id'], 'nom': m['nom_ca'], 'rig': m['rig'], 'hi': m['glb_hi'], 'lo': m['glb_lo'],
                               'thumb': m['miniatura'] if os.path.exists(os.path.join(ASSETS, m['miniatura'])) else None,
                               'alcada': measured.get(m['id']) or m['alcada_m'], 'mida': m['mida_5e'], 'escala': m['escala'],
-                              'offsetPeus': m['offset_peus_m'], 'yaw': m.get('yaw_deg', 0)})
+                              'offsetPeus': m['offset_peus_m'], 'yaw': m.get('yaw_deg', 0),
+                              # roba simulada (v6.78, build_cloth.mjs): va lligada al GLB hi (mateix hash)
+                              'roba': (lambda r: r if os.path.exists(os.path.join(ASSETS, r)) else None)(m['glb_hi'][:-len('.hi.glb')] + '.cloth.json')})
         used.add(m['rig'])
     for rid in sorted(used):
         r = rigs.get(rid)

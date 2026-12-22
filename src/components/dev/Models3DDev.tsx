@@ -132,6 +132,7 @@ export function Models3DDev() {
         tok.frozen = true;
       } else {
         tok.play(slot as Slot, true);
+        tok.forceBase = slot as Slot;   // que no torni a idle (no hi ha estat de joc)
       }
       (window as unknown as { __m3dReady?: boolean }).__m3dReady = true;
     }).catch(err => { console.error('[3D] error carregant', modelId, err); setInfo('ERROR: ' + String(err)); });

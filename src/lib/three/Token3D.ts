@@ -80,6 +80,10 @@ export class Token3D {
   weaponFactory: (kind: WeaponKind) => THREE.Object3D = makeWeapon;
   /** Entorn per als reflexos del metall de l'arma (el posa l'escena). */
   weaponEnv: THREE.Texture | null = null;
+  /** Roba simulada (v6.78) encesa: l'escena l'apaga lluny de la càmera. */
+  clothNear = true;
+  /** /dev/models3d: el clip de fons que es repeteix (sense estat de joc, el de fons seria idle). */
+  forceBase: Slot | null = null;
 
   constructor(key: string) {
     this.key = key;
@@ -614,6 +618,7 @@ export class Token3D {
     const cur = this.current;
     let base = this.snap ? baseSlot(this.snap, this.speed, this.gait) : 'idle';
     if (this.talking && (base === 'idle' || base === 'idle_combat') && this.has('talk')) base = 'talk';
+    if (this.forceBase) base = this.forceBase;
     if (cur && cur.oneShot) {
       const done = !cur.action.isRunning();
       const rec = done && !cur.hold ? this.recoverClip(cur) : null;
@@ -635,6 +640,8 @@ export class Token3D {
       this.current.action.setEffectiveTimeScale(locomotionTimeScale(this.speed, native ? native * this.scale : undefined, TS_MIN, TS_MAX));
     }
     if (!this.frozen) this.mixer.update(dt);
+    // roba simulada (v6.78): després de l'animació; congelat (pedra, captures amb t fix) s'assenta i no avança
+    this.inst?.cloth?.update(this.frozen ? 0 : dt, this.clothNear && this.root.visible, this.root);
   }
 
   /** Estat de l'animació actual (banc de proves, `perf.ts`). */
@@ -729,6 +736,7 @@ export class Token3D {
 
   dispose(): void {
     this.mixer?.stopAllAction();
+    this.inst?.cloth?.dispose();
     this.root.removeFromParent();
   }
 }

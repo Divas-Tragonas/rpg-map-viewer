@@ -27,6 +27,8 @@ export interface CatalogModel {
   /** Tints opcionals (humanoides multipart): nom de paràmetre → color css per defecte. */
   tints?: Record<string, string>;
   categoria?: string;
+  /** Roba simulada (v6.78): dades per a `clothRender.ts` (només per al GLB hi), de `build_cloth.mjs`. */
+  roba?: string | null;
 }
 export interface CatalogRig {
   id: string; hi: string; lo: string;

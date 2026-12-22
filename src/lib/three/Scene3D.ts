@@ -116,6 +116,9 @@ interface Entry {
 
 const _head = new THREE.Vector3();
 
+/** Distància (m) de la càmera fins on es simula la roba dels models (v6.78). */
+const CLOTH_DIST = 25;
+
 export class Scene3D {
   readonly canvas: HTMLCanvasElement;
   readonly overlay: HTMLCanvasElement;
@@ -688,6 +691,8 @@ export class Scene3D {
       this.statusLook(e, t, rM);
       e.tok.talking = f.talkKey === t.key;
       e.tok.setState(snaps.get(t.key)!, delays.get(t.key) ?? 0);
+      // roba simulada (v6.78): només a prop de la càmera (lluny no es veu i costa ~0,2 ms per model)
+      e.tok.clothNear = this.camera.position.distanceToSquared(e.tok.root.position) < CLOTH_DIST * CLOTH_DIST;
       if (pc) {
         const t0 = performance.now();
         e.tok.update(dt);

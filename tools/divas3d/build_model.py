@@ -96,6 +96,11 @@ def build(mid, q=None):
         out[q_] = 'models/' + os.path.basename(dst)
         out[q_ + '_info'] = info
         print(q_, out[q_], os.path.getsize(dst) // 1024, 'KB', info)
+    # roba simulada (v6.78): dades per a l'app, lligades al GLB hi d'aquest build
+    if any(p.get('cloth') for p in plan['parts']):
+        r = subprocess.run(['node', os.path.join(HERE, 'build_cloth.mjs'), mid, '--hi', out['hi']],
+                           capture_output=True, text=True, encoding='utf-8', errors='replace')
+        print(r.stdout.strip() or r.stderr[-800:])
     return out
 
 

@@ -32,6 +32,8 @@ export const knobs = {
   ovSrgb: q?.get('ovcs') === '1',
   stepInterp: q?.get('interp') === 'step',
   ovScale: q?.get('ovk') ? Number(q.get('ovk')) : 1,
+  /** `?cloth=0`: sense roba simulada (comparar; v6.78). */
+  cloth: q?.get('cloth') !== '0',
 };
 
 export const perf3d = {
