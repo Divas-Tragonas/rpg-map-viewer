@@ -45,7 +45,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
     title: 'App 3D (en Jugar; en Preparar es treballa en 2D)',
     rows: [
       ['Q · E', 'Girar la càmera 15° (els jugadors la segueixen)'],
-      ['Botó esquerre + arrossegar en buit', 'Girar i inclinar la càmera (s\'atura en deixar anar)'],
+      ['Botó esquerre + arrossegar en buit', 'Girar i inclinar la càmera al voltant del punt clicat'],
       ['Botó central + arrossegar', 'Desplaçar la càmera'],
       ['F', 'Enquadrar la selecció (sense selecció, tots els tokens)'],
       ['T', 'Vista cenital (i tornar a la inclinada)'],

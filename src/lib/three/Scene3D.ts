@@ -246,7 +246,11 @@ export class Scene3D {
   }
 
   /** Prepara la càmera d'aquest fotograma (abans de `project`/`pick` i de `render`). */
+  /** Últim `setView` (gir al voltant del punt clicat: `groundUnder`). */
+  lastView: Pick<FrameInput, 'W' | 'H' | 'rect' | 'cam' | 'gridSize'> | null = null;
+
   setView(f: Pick<FrameInput, 'W' | 'H' | 'rect' | 'cam' | 'gridSize'>): void {
+    this.lastView = { W: f.W, H: f.H, rect: { ...f.rect }, cam: { ...f.cam }, gridSize: f.gridSize };
     this.frame = frameForGrid(f.gridSize);
     const W = Math.max(1, f.W), H = Math.max(1, f.H);
     const c = cameraFromRect(this.frame, f.rect, W / H, f.cam, VFOV);
@@ -281,6 +285,33 @@ export class Scene3D {
     const v = new THREE.Vector3(w.x, this.groundY(w.x, w.z) + yM, w.z).project(this.camera);
     const W = this.canvas.clientWidth || 1, H = this.canvas.clientHeight || 1;
     return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H };
+  }
+
+  /**
+   * Punt de mapa que hi hauria sota el píxel (sx, sy) del canvas amb la vista `v` (rectangle i
+   * gir), al pla horitzontal d'alçada `planeY` (m). No toca la càmera de l'escena. Per girar la
+   * càmera al voltant del punt clicat: amb el gir nou, on cau el clic, i se'n corregeix el pan.
+   */
+  groundUnder(v: Pick<FrameInput, 'W' | 'H' | 'rect' | 'cam' | 'gridSize'>, sx: number, sy: number, planeY = 0): { x: number; y: number } | null {
+    const W = Math.max(1, v.W), H = Math.max(1, v.H);
+    const f = frameForGrid(v.gridSize);
+    const c = cameraFromRect(f, v.rect, W / H, v.cam, VFOV);
+    const cam = new THREE.PerspectiveCamera(VFOV, W / H, 0.05, c.distance * 20 + 100);
+    cam.position.set(...c.position);
+    cam.lookAt(...c.target);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(sx / W * 2 - 1, -(sy / H) * 2 + 1), cam);
+    const hit = new THREE.Vector3();
+    if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -planeY), hit)) return null;
+    return worldToMap(f, { x: hit.x, z: hit.z });
+  }
+
+  /** Alçada del terra (m) sota un punt de mapa. */
+  groundYAtMap(p: { x: number; y: number }): number {
+    const w = mapToWorld(this.frame, p);
+    return this.groundY(w.x, w.z);
   }
 
   /** Escala px de pantalla per px de mapa al voltant d'un punt de mapa (marges de clic, noms). */

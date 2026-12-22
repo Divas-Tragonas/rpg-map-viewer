@@ -53,18 +53,44 @@ export function setCam3D(c: Partial<Cam3D>): void {
   wake();
 }
 
-/** Gir de la càmera (botó esquerre en buit): començar, seguir (true si n'hi ha un en curs) i acabar. */
-export function rotate3DStart(x: number, y: number): void {
+/**
+ * Gir de la càmera (botó esquerre en buit, v6.65): començar, seguir i acabar. Des de la v6.81 gira
+ * al voltant del punt de terra on s'ha clicat, com els programes 3D: a cada moviment es calcula on
+ * cauria el clic amb el gir nou i es corregeix el pan perquè el punt clicat no es mogui de la
+ * pantalla. Arrossegar cap a la dreta gira l'escena cap a la dreta (abans, al revés).
+ */
+let orbit: null | {
+  sx: number; sy: number; pivot: { x: number; y: number; h: number } | null;
+  view: NonNullable<Scene3D['lastView']>; pan: { x: number; y: number };
+} = null;
+
+/** `clientX/Y` i `r`: el clic i el rectangle del canvas; `pan`: el pan 2D que es mourà (compartit o privat). */
+export function rotate3DStart(x: number, y: number, r?: DOMRect, pan?: { x: number; y: number }): void {
   // Des de la vista cenital: el gir en surt amb la mateixa inclinació.
   if (view3d.topDown) { view3d.cam = effectiveCam(); view3d.topDown = false; }
   view3d.rot = { x, y, yaw: view3d.cam.yaw, pitch: view3d.cam.pitch };
+  orbit = null;
+  const s = drawing, v = s?.lastView;
+  if (!s || !v || !r || !pan) return;
+  const sx = x - r.left, sy = y - r.top;
+  const p = s.pick(sx, sy, true);
+  orbit = { sx, sy, pivot: p ? { x: p.mx, y: p.my, h: s.groundYAtMap({ x: p.mx, y: p.my }) } : null, view: v, pan: { ...pan } };
 }
-export function rotate3DMove(x: number, y: number): boolean {
-  const r0 = view3d.rot; if (!r0) return false;
-  setCam3D({ yaw: r0.yaw + (x - r0.x) * 0.008, pitch: r0.pitch + (y - r0.y) * 0.005 });
-  return true;
+
+/** Segueix el gir; torna el pan nou (perquè el punt clicat no es mogui) o null si no n'hi ha cap a corregir. */
+export function rotate3DMove(x: number, y: number): { pan: { x: number; y: number } | null } | null {
+  const r0 = view3d.rot; if (!r0) return null;
+  setCam3D({ yaw: r0.yaw - (x - r0.x) * 0.008, pitch: r0.pitch + (y - r0.y) * 0.005 });
+  const o = orbit, s = drawing;
+  if (!o?.pivot || !s) return { pan: null };
+  const g = s.groundUnder({ ...o.view, cam: effectiveCam() }, o.sx, o.sy, o.pivot.h);
+  if (!g) return { pan: null };
+  // Moure el centre de la vista d (px de mapa) mou el punt de sota el clic d: d = pivot − g.
+  // El centre del rectangle és (W/2 − ox)/sc, amb ox = … + pan: el pan va al revés i en px de pantalla.
+  const sc = o.view.W / Math.max(1e-6, o.view.rect.w);
+  return { pan: { x: o.pan.x - (o.pivot.x - g.x) * sc, y: o.pan.y - (o.pivot.y - g.y) * sc } };
 }
-export function rotate3DEnd(): void { view3d.rot = null; }
+export function rotate3DEnd(): void { view3d.rot = null; orbit = null; }
 
 /** Comença a carregar el catàleg (la pantalla de jugador, en rebre `appStyle: '3d'`). */
 export function loadCatalog3D(): void { void loadCatalog(); }

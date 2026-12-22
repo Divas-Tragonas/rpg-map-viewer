@@ -554,13 +554,26 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
     e.preventDefault();
   }, [mc, _broadcastState, startPan]);
 
+  // Gir de la càmera 3D en curs: al voltant del punt clicat (el pan es corregeix perquè no es mogui).
+  const orbitMove = useCallback((e: React.MouseEvent | MouseEvent): boolean => {
+    const rot = rotate3DMove(e.clientX, e.clientY);
+    if (!rot) return false;
+    if (rot.pan) {
+      if (R.panDragRef.current?.private) { R.dmLocalPan.current = rot.pan; S.setDmPrivateActive(true); }
+      else R.rPanOffset.current = rot.pan;
+      const now = Date.now();
+      if (now - R.dmPreviewBcastRef.current > 48) { R.dmPreviewBcastRef.current = now; _broadcastState({}); }
+    }
+    return true;
+  }, [_broadcastState]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const onMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     // Update screen-space cursor even during pan
     if (R.rDrawTool.current === 'pen' || R.rDrawTool.current === 'eraser' || R.rDrawTool.current === 'shape') {
       const rect0 = getCanvasRect();
       R.rCursorScreenPos.current = { x: e.clientX - rect0.left, y: e.clientY - rect0.top };
     }
-    if (rotate3DMove(e.clientX, e.clientY)) return;
+    if (orbitMove(e)) return;
     if (R.panDragRef.current) {
       const pd = R.panDragRef.current;
       const { startX, startY, startPanX, startPanY, private: isPrivate } = pd;
@@ -568,9 +581,9 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
       if (!pd.moved) {
         if (Math.hypot(e.clientX - startX, e.clientY - startY) < 4) return;
         pd.moved = true; S.setPanning(true);
-        // 3D, botó esquerre en buit: gira la càmera des d'on s'ha clicat. Els moviments següents
-        // els porta `rotate3DMove` (a dalt) fins que es deixa anar el botó.
-        if (pd.orbit) { rotate3DStart(startX, startY); rotate3DMove(e.clientX, e.clientY); return; }
+        // 3D, botó esquerre en buit: gira la càmera al voltant del punt clicat. Els moviments
+        // (aquest també) els porta `rotate3DMove` (a dalt) fins que es deixa anar el botó.
+        if (pd.orbit) { rotate3DStart(startX, startY, getCanvasRect(), { x: startPanX, y: startPanY }); orbitMove(e); return; }
       }
       // En 3D, el desplaçament de pantalla es gira amb la càmera (`panDelta3D`).
       const dd = drawing3D() ? panDelta3D(e.clientX - startX, e.clientY - startY, effectiveCam()) : { x: e.clientX - startX, y: e.clientY - startY };

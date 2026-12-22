@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.81 — App 3D: la càmera gira al voltant del punt clicat
+- Botó esquerre + arrossegar en buit: la càmera gira al voltant del punt del terra on s'ha clicat, que no es mou de la pantalla (com als programes 3D). Abans girava al voltant del centre de la vista
+- El gir esquerra-dreta va al revés que abans: arrossegar cap a la dreta gira l'escena cap a la dreta
+
 ### v6.80 — Biblioteca: les criatures amb model 3D surten també fora del píxel
 - Les criatures del bestiari que ja tenen model 3D (minotaure, mòmia…) només sortien a la Biblioteca de l'App Píxel. Ara també surten fora del píxel, per poder-les posar al mapa 3D
 
