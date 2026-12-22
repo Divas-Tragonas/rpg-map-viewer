@@ -12,6 +12,7 @@
 | Fons | Element DOM `<img>` o `<video>` posicionat absolutament darrere del canvas |
 | Sync | `BroadcastChannel` (`BC_CHANNEL = 'rpg_map_sync_v18'`) — DM envia, Jugador rep |
 | Dev server | `npm run dev` → `http://localhost:3001` |
+| Obrir l'app d'un clic | `Obrir Divas.bat` (arrel) → `scripts/obrir-divas.ps1`: fa `git fetch` i, si master va endarrerit, `git merge --ff-only` (mai descarta ni amaga canvis locals: si bloquegen, avisa i obre igualment); `npm install` si cal; engega `npm run dev` en una finestra «Divas - servidor» si el 3001 no respon; obre `http://localhost:3001` |
 | Comprovacions | `npm run lint` (0 errors), `npx tsc --noEmit`, `npm test` (Vitest), `npm run build`. Les quatre corren soles a GitHub a cada push (`.github/workflows/ci.yml`) |
 
 ### Tests (Vitest, v5.63)

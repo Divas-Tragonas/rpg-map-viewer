@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.62 — Obrir l'app d'un clic
+- `Obrir Divas.bat` (doble clic): comprova que la carpeta té l'última versió de GitHub, actualitza si pot, engega l'app en local i obre el navegador a `http://localhost:3001`
+- Mai descarta canvis locals: si n'hi ha que impedeixen actualitzar, ho avisa i obre l'app igualment
+- Instal·la les llibreries si falten o han canviat; si l'app ja està engegada, només obre el navegador
+
 ### v6.61 — App 3D: el grup amb mans, braços i cames
 - Els 5 personatges del grup es tornen a fer amb el cos nu a sota de l'equip (abans `nude_body:false`): en Liriandor no tenia mans i l'Espardeny i en Cigarramic no tenien la part de dalt dels braços
 - `build_model.py`: només l'equip amaga zones del cos; el cos nu del mitjà s'amagava a si mateix els braços
