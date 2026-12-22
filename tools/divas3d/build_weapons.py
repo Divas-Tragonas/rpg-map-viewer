@@ -138,7 +138,7 @@ def equipment_types():
 
 
 # ── construir una arma
-def build_weapon(item_uuid, tm, etypes, no_build=False):
+def build_weapon(item_uuid, tm, etypes, no_build=False, props=''):
     vt = tfield(tm, item_uuid, 'VisualTemplate')
     et = etypes.get(tfield(tm, item_uuid, 'EquipmentTypeID') or '', {})
     vis = vt and resolve.visual(vt, 'Weapon')
@@ -155,7 +155,9 @@ def build_weapon(item_uuid, tm, etypes, no_build=False):
            'gr2': vis['gr2'], 'equipment_type': et.get('Name'), 'kind': KIND.get(et.get('Name') or ''),
            'os': et.get('BoneMainUnsheathed') or 'Dummy_R_Hand', 'os_ma_esquerra': et.get('BoneOffHandUnsheathed'),
            'os_enfundada': et.get('BoneMainSheathed'), 'os_origen_enfundada': et.get('SourceBoneSheathed'),
-           'dues_mans': et.get('WeaponType_TwoHanded') if et.get('WeaponType_OneHanded') in (None, '', 'None') else None}
+           # a dues mans: les propietats de l'arma a Weapon.txt («Twohanded»), no l'EquipmentType (que també
+           # porta l'animació de dues mans de les armes versàtils)
+           'dues_mans': 'twohanded' in (props or '').lower(), 'propietats': props or None}
     if no_build:
         return row
     p = os.path.join(BUILD, 'plans', f'{wid}.json')
@@ -182,7 +184,7 @@ def main(a):
         if not rt or rt not in tm:
             return {'error': f'{name}: sense RootTemplate'}
         if rt not in by_item:
-            by_item[rt] = build_weapon(rt, tm, etypes, no_build)
+            by_item[rt] = build_weapon(rt, tm, etypes, no_build, field(weapons, name, 'Weapon Properties'))
             rows.append(by_item[rt])
         return by_item[rt]
 

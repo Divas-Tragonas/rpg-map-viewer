@@ -29,7 +29,9 @@ P = {
                        r'CMBT_Skill_Multiattack.*_Attack$', r'CMBT_Skill_(?!.*(Dash|Fly|Jump|Shove)).*(Slam|Bite|Claw|Slash|Swipe|Strike|Attack).*_Attack$'],
     'attack_melee_2': [r'^1HS_CMBT_Melee_RHand_01_Attack_HIGH$', r'CMBT_Melee_RHand_02_Attack$', r'CMBT_Melee_LHand_01_Attack$', r'CMBT_Melee_.*_02_Attack$', r'CMBT_Melee_.*Attack_HIGH$', r'CMBT_Skill_.*Slash.*Attack$', r'CMBT_Melee_.*Attack$'],
     'attack_melee_3': [r'^DFLT_CMBT_Skill_Shove_01_Attack$', r'CMBT_Skill_Shove_01_Attack$', r'CMBT_Melee_.*_03_Attack$', r'CMBT_Skill_.*_Attack$'],
-    'attack_ranged': [r'^BOW_CMBT_Ranged_RHand_01_Attack$', r'CMBT_Skill_.*(Fireball|Breath|Bolt|Ray|Spit|Throw).*_Attack$', r'^BOW_CMBT_Range_RHand_01_Attack$', r'^BOW_CMBT_Range_.*RHand_01_Attack$', r'CMBT_Ranged_RHand_01_Attack$', r'CMBT_Ranged_.*Attack$', r'CMBT_Ranged'],
+    'attack_ranged': [r'^BOW_CMBT_Ranged_RHand_01_Attack$', r'^BOW_CMBT_Range_RHand_01_Attack$', r'^BOW_CMBT_Range_.*RHand_01_Attack$', r'CMBT_Ranged_RHand_01_Attack$', r'CMBT_Ranged_.*Attack$', r'CMBT_Ranged',
+                      # al final: criatures sense arc que disparen amb una habilitat (el foc del drac)
+                      r'CMBT_Skill_.*(Fireball|Breath|Bolt|Ray|Spit).*_Attack$'],
     'cast_short': [r'^DFLT_SPL_Somatic_ThrowHorizontal_01$', r'^DFLT_SPL_Somatic_Projectile_01_Cast$', r'SPL_Somatic_Projectile.*_Cast$', r'SPL_.*_Damage_01_Cast$', r'SPL_Somatic_Throw', r'SPL_Somatic_.*_01$', r'SPL_.*_01$', r'CMBT_Skill_.*Attack$', r'REAC_Magic_NonDamage'],
     'cast_long': [r'^DFLT_CMBT_Skill_Throw_01_Attack$', r'^DFLT_SPL_Somatic_Aoe_Rise_01_Cast$', r'SPL_Somatic_Aoe.*_Cast$', r'SPL_.*_Summon_01_Cast$', r'SPL_.*_01_Cast$', r'SPL_.*(Cast|Channel).*Loop', r'SPL_Verbal_.*_01$', r'SPL_.*_02$', r'CMBT_Skill_.*(Howl|Roar).*Attack$'],
     'hit': [r'^(1HS_|DFLT_)?REAC_Hit_F_Combat_01$', r'REAC_Hit_F_Combat', r'REAC_Hit_F', r'REAC_Hit_'],
@@ -48,6 +50,10 @@ P = {
     'extra_deathpose': [r'DIE_Generic_Deathpose'],
 }
 STANCE = ('1HS_', 'DFLT_', '')
+# clips d'un personatge concret de la història (la mort de Myrnath, el ratpenat de l'Astarion, les tropes de
+# Ketheric): mai per a un slot genèric, només als emotes
+NAMED = re.compile(r'(Astarion|Ketheric|Myrnath|Shadowheart|Karlach|Laezel|Lae_zel|Gale|Wyll|Minthara|Halsin|Orin|'
+                   r'Gortash|Raphael|Jaheira|Minsc|Volo|Withers|Kagha|Nere|Dror|Balthazar|Isobel|Aylin|Lorroakan|Thorm)', re.I)
 
 
 MAIN = set()   # clips de la carpeta principal de l'esquelet (els d'altres carpetes sovint no conformen)
@@ -169,7 +175,9 @@ def propose(rig, by_name=False):
             if not n.lower().startswith(pre.lower()) and '_Rig_' in n:
                 others.setdefault(n.split('_Rig_', 1)[1], '@' + n)
         kept = [x for x in shorts if x.lower() in own]
-        alias = {k: v for k, v in others.items() if k.lower() not in own and not any(w in k for w in SKIP)}
+        # els clips de zombi només per a zombis: l'elf queia «com un zombi» perquè ZOM_HUM_M és a la seva cascada
+        alias = {k: v for k, v in others.items() if k.lower() not in own and not any(w in k for w in SKIP)
+                 and (rig.startswith('ZOM') or not v.startswith('@ZOM_'))}
         font = f'AnimationWaterfall de {rig}_Base ({len(kept)} clips propis, {len(alias)} d\'altres esquelets)'
         # Primer els clips propis; els d'un altre esquelet de la cascada (HUM_M per al goblin, l'elf…) només
         # quan la criatura no en té cap que encaixi (abans guanyaven per ordre de patró i l'elf moria com un zombi)
@@ -187,7 +195,7 @@ def propose(rig, by_name=False):
         s, pool = None, None
         for pl in pools:
             # gestos personalitzats (CUST_: la mort de Myrnath, el descans llarg) només als emotes
-            cand = pl if slot.startswith('emote') else [x for x in pl if 'CUST_' not in x]
+            cand = pl if slot.startswith('emote') else [x for x in pl if 'CUST_' not in x and not NAMED.search(x)]
             s = pick(cand, P[slot], avoid)
             if s:
                 pool = pl

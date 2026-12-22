@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.59 — App 3D: armes del joc exportades i tria de clips més fina
+- Primera exportació al PC: 16 armes del joc (una per tipus: espasa, cimitarra, arc, escut…) i la cimitarra pròpia del goblin, totes verificades
+- `build_weapons.py` diu si l'arma és a dues mans (propietats de Weapon.txt)
+- Una textura virtual que no es pot extreure ara és un error que s'apunta. Abans l'espasa gran sortia de color pla sense cap avís
+- `auto_rig.py`: l'arc va abans que les habilitats de llançar, els clips d'un personatge de la història (Astarion, Ketheric, Myrnath…) no entren als slots genèrics, i els clips de zombi només són per als zombis
+
 ### v6.58 — App 3D: animacions amb la corba de BG3 (adéu al moviment a cops)
 - Els idles (el del llop sobretot) i totes les animacions es movien a cops: LSLib exporta els punts de control de les B-splines de Granny (grau 2, un cada ~0,33 s) com si fossin claus, i l'app els unia amb rectes. La velocitat saltava a cada clau (canell del llop: 140 °/s de salt entre fotogrames; ara 4, com la corba real), l'amplitud era un 20–30 % més gran i hi havia un cop a cada inici de cicle
 - Pipeline: eina `gr2info` (C#, LSLib) que llegeix de cada GR2 la durada i les corbes; `build_anims.mjs` refà la corba de cada canal amb `grannyCurve.mjs` i la mostreja a 60 Hz (tots els clips, no només els bucles)

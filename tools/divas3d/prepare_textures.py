@@ -290,9 +290,14 @@ def vt_layers(gtex, workdir):
     outdir = os.path.join(workdir, 'vt')
     os.makedirs(outdir, exist_ok=True)
     have = [os.path.join(outdir, f'{gtex}_{i}.dds') for i in range(3)]
+    log = ''
     if not all(os.path.exists(h) for h in have):
         r = subprocess.run([VTEXTRACT, bg3x.local(gts_path), outdir, gtex], capture_output=True, text=True)
-        print(r.stdout.strip())
+        log = (r.stdout + r.stderr).strip()
+        print(log)
+    if not any(os.path.exists(h) for h in have):
+        # abans quedava en silenci sense cap textura i el model sortia de color pla (l'espasa gran)
+        raise RuntimeError(f'vtextract no ha tret cap capa de {gtex} ({os.path.basename(gts_path)}): {log[-200:] or "sense sortida"}')
     return [dds_png(h, outdir) if os.path.exists(h) else None for h in have]
 
 
