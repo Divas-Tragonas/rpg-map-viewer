@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.57 — App 3D: tria de clips i catàleg més segurs
+- `auto_rig.py`: primer els clips propis de la criatura i només després els d'altres esquelets de la cascada del joc. Abans l'elf moria amb el clip del zombi. Els prefixos ja no distingeixen majúscules (os mussol, llim), els atacs fets amb habilitats compten (drac), els gestos personalitzats no entren al combat, i un slot que la proposta deixa buit conserva el que ja tenia
+- `pipeline.py catalog` posa per defecte tots els models construïts i avisa dels que tenen errors. Abans en treia 41 de 59 perquè estaven a «fet»
+- `build_weapons.py`: noms d'arma sense «wpn_» repetit
+
 ### v6.56 — App 3D: plomes i pelatge de l'ós-mussol com al joc
 - Les plomes agafen el color del cos al punt on neixen, com fa el joc: les dels flancs de l'ós-mussol (les «ales») surten marró fosc i les del pit, clares (abans totes beix clar, el to mitjà del cos)
 - El pelatge fa servir la màscara de fils del shader encara que el material no la declari: s'acaben les targetes opaques amb taques blanquinoses als flancs de l'ós-mussol

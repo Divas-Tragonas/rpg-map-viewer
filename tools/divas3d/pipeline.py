@@ -2,7 +2,7 @@
 
   python pipeline.py model <id> --q <uuid|nom> --rig <RIG> --nom "<nom en català>" --mida Medium [--yaw 180]
   python pipeline.py rig <RIG> [--all]
-  python pipeline.py catalog [--all]      (sense --all: només files 'verificat')
+  python pipeline.py catalog [--verificats|--all]   (per defecte: «fet» i «verificat»; avisa dels que tenen errors)
   python pipeline.py verify <id> <ok|ko> "<nota>" [captura] [--force]   (marca el model; «ok» exigeix verify_all.mjs sense errors)
 """
 import json, os, sys, time
@@ -113,8 +113,18 @@ def cmd_verify(a):
 
 
 def cmd_catalog(a):
-    allrows = '--all' in a
-    ok = lambda r: allrows or r.get('estat') == 'verificat'
+    # Per defecte, tots els models construïts («fet» i «verificat»): un model refet torna a «fet» fins que se'l
+    # verifica, i abans desapareixia de l'app en regenerar el catàleg (en quedaven 18 de 59). Els que tenen
+    # errors a l'última verificació automàtica (verify/verify_all.mjs) entren igualment però s'avisen.
+    # --verificats: només els «verificat»; --all: també els que no estan ni fets.
+    strict, allrows = '--verificats' in a, '--all' in a
+    ok = lambda r: allrows or r.get('estat') == 'verificat' or (not strict and r.get('estat') == 'fet')
+    from divas3d_config import EVIDENCE
+    lp = os.path.join(EVIDENCE, 'verify', 'last.json')
+    last = json.load(open(lp, encoding='utf-8')) if os.path.exists(lp) else {}
+    bad = [r['id'] for r in sheets.load('models') if ok(r) and (last.get(r['id']) or {}).get('result') == 'ERROR']
+    if bad:
+        print(f'AVÍS: {len(bad)} models amb errors a la verificació automàtica:', ', '.join(bad))
     models = [r for r in sheets.load('models') if ok(r)]
     rigs = {r['id']: r for r in sheets.load('rigs')}
     anims = sheets.load('animations')

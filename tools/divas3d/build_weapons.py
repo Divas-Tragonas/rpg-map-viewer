@@ -53,7 +53,9 @@ def parse_entries(files):
     """`new entry "X"` / `using "Y"` / `data "K" "V"` → {X: {'using': Y, K: V}} (els posteriors manen)."""
     out, cur = {}, None
     for f in files:
-        for line in open(f, encoding='utf-8', errors='replace'):
+        with open(f, encoding='utf-8', errors='replace') as fh:
+            lines = fh.readlines()
+        for line in lines:
             m = re.match(r'\s*new entry "([^"]+)"', line)
             if m:
                 cur = out.setdefault(m.group(1), {})
@@ -80,7 +82,9 @@ def parse_equipment(files):
     """`new equipment "EQP_X"` → [noms d'entrada] (i el conjunt d'armes inicial)."""
     out, cur = {}, None
     for f in files:
-        for line in open(f, encoding='utf-8', errors='replace'):
+        with open(f, encoding='utf-8', errors='replace') as fh:
+            lines = fh.readlines()
+        for line in lines:
             m = re.match(r'\s*new equipment "([^"]+)"', line)
             if m:
                 cur = out[m.group(1)] = {'items': [], 'weaponset': None}
@@ -140,7 +144,7 @@ def build_weapon(item_uuid, tm, etypes, no_build=False):
     vis = vt and resolve.visual(vt, 'Weapon')
     if not vis:
         return {'error': f'sense visual (VisualTemplate {vt})', 'template': item_uuid}
-    wid = 'wpn_' + vis['name'].lower()
+    wid = vis['name'].lower() if vis['name'].upper().startswith('WPN_') else 'wpn_' + vis['name'].lower()
     mats = {o['material']: resolve.material(o['material']) for o in vis['objects'] if o['material']}
     plan = {'id': wid, 'template': {'uuid': item_uuid, 'name': tm[item_uuid]['Name'], 'display': None},
             'character_visual': {'id': None, 'name': ''},

@@ -24,10 +24,12 @@ P = {
     'walk': [r'^(1HS_|DFLT_)?LOCO_Walk_F_Peace_01$', r'LOCO_Walk_F_Peace', r'LOCO_Walk_F_Combat', r'LOCO_Walk_F', r'LOCO_Walk'],
     'run': [r'^(1HS_|DFLT_)?LOCO_Run_F_Peace_01$', r'LOCO_Run_F_Peace', r'LOCO_Run_F_Combat', r'LOCO_Run_F', r'LOCO_Run'],
     'extra_sprint': [r'^(1HS_|DFLT_)?LOCO_Sprint_F', r'LOCO_Sprint'],
-    'attack_melee_1': [r'^1HS_CMBT_Melee_RHand_01_Attack$', r'^(DFLT_)?CMBT_Melee_RHand_01_Attack$', r'CMBT_Melee_RHand_01_Attack$', r'CMBT_Melee_.*_01_Attack$', r'CMBT_Melee_.*Attack$', r'CMBT_?Melee_RHand_01_Attack$', r'CMBT_Melee'],
+    'attack_melee_1': [r'^1HS_CMBT_Melee_RHand_01_Attack$', r'^(DFLT_)?CMBT_Melee_RHand_01_Attack$', r'CMBT_Melee_RHand_01_Attack$', r'CMBT_Melee_.*_01_Attack$', r'CMBT_Melee_.*Attack$', r'CMBT_?Melee_RHand_01_Attack$', r'CMBT_Melee',
+                       # criatures que només ataquen amb habilitats (el drac: Multiattack, MightySlam)
+                       r'CMBT_Skill_Multiattack.*_Attack$', r'CMBT_Skill_(?!.*(Dash|Fly|Jump|Shove)).*(Slam|Bite|Claw|Slash|Swipe|Strike|Attack).*_Attack$'],
     'attack_melee_2': [r'^1HS_CMBT_Melee_RHand_01_Attack_HIGH$', r'CMBT_Melee_RHand_02_Attack$', r'CMBT_Melee_LHand_01_Attack$', r'CMBT_Melee_.*_02_Attack$', r'CMBT_Melee_.*Attack_HIGH$', r'CMBT_Skill_.*Slash.*Attack$', r'CMBT_Melee_.*Attack$'],
     'attack_melee_3': [r'^DFLT_CMBT_Skill_Shove_01_Attack$', r'CMBT_Skill_Shove_01_Attack$', r'CMBT_Melee_.*_03_Attack$', r'CMBT_Skill_.*_Attack$'],
-    'attack_ranged': [r'^BOW_CMBT_Ranged_RHand_01_Attack$', r'^BOW_CMBT_Range_RHand_01_Attack$', r'^BOW_CMBT_Range_.*RHand_01_Attack$', r'CMBT_Ranged_RHand_01_Attack$', r'CMBT_Ranged_.*Attack$', r'CMBT_Ranged'],
+    'attack_ranged': [r'^BOW_CMBT_Ranged_RHand_01_Attack$', r'CMBT_Skill_.*(Fireball|Breath|Bolt|Ray|Spit|Throw).*_Attack$', r'^BOW_CMBT_Range_RHand_01_Attack$', r'^BOW_CMBT_Range_.*RHand_01_Attack$', r'CMBT_Ranged_RHand_01_Attack$', r'CMBT_Ranged_.*Attack$', r'CMBT_Ranged'],
     'cast_short': [r'^DFLT_SPL_Somatic_ThrowHorizontal_01$', r'^DFLT_SPL_Somatic_Projectile_01_Cast$', r'SPL_Somatic_Projectile.*_Cast$', r'SPL_.*_Damage_01_Cast$', r'SPL_Somatic_Throw', r'SPL_Somatic_.*_01$', r'SPL_.*_01$', r'CMBT_Skill_.*Attack$', r'REAC_Magic_NonDamage'],
     'cast_long': [r'^DFLT_CMBT_Skill_Throw_01_Attack$', r'^DFLT_SPL_Somatic_Aoe_Rise_01_Cast$', r'SPL_Somatic_Aoe.*_Cast$', r'SPL_.*_Summon_01_Cast$', r'SPL_.*_01_Cast$', r'SPL_.*(Cast|Channel).*Loop', r'SPL_Verbal_.*_01$', r'SPL_.*_02$', r'CMBT_Skill_.*(Howl|Roar).*Attack$'],
     'hit': [r'^(1HS_|DFLT_)?REAC_Hit_F_Combat_01$', r'REAC_Hit_F_Combat', r'REAC_Hit_F', r'REAC_Hit_'],
@@ -159,25 +161,43 @@ def propose(rig, by_name=False):
     if game:
         # només els clips que el joc assigna a la criatura; els d'un altre esquelet de la cascada (p. ex. el goblin
         # cau a HUM_M_Base) entren com a «@<nom sencer>», que build_rig.py ja sap buscar i conformar
-        own = {n[len(pre):] for n in game if n.startswith(pre)}
-        others = {n.split('_Rig_', 1)[1]: '@' + n for n in sorted(game, key=lambda n: game[n][0])
-                  if not n.startswith(pre) and '_Rig_' in n}
-        kept = [s for s in shorts if s in own]
-        alias = {k: v for k, v in others.items() if k not in own and not any(w in k for w in SKIP)}
-        shorts = kept + sorted(alias)
+        # el prefix sense distingir majúscules: part dels fitxers de l'os mussol són «Owlbear_Rig_…» i els del
+        # llim «Ooze_Rig_…» (abans no comptaven com a propis i guanyaven els de l'ós)
+        own = {n[len(pre):].lower() for n in game if n.lower().startswith(pre.lower())}
+        others = {}
+        for n in sorted(game, key=lambda n: game[n][0]):   # ordre de la cascada: el primer conjunt mana
+            if not n.lower().startswith(pre.lower()) and '_Rig_' in n:
+                others.setdefault(n.split('_Rig_', 1)[1], '@' + n)
+        kept = [x for x in shorts if x.lower() in own]
+        alias = {k: v for k, v in others.items() if k.lower() not in own and not any(w in k for w in SKIP)}
         font = f'AnimationWaterfall de {rig}_Base ({len(kept)} clips propis, {len(alias)} d\'altres esquelets)'
+        # Primer els clips propis; els d'un altre esquelet de la cascada (HUM_M per al goblin, l'elf…) només
+        # quan la criatura no en té cap que encaixi (abans guanyaven per ordre de patró i l'elf moria com un zombi)
+        pools = [kept, list(alias)]
     else:
         alias = {}
+        pools = [shorts]
+    all_shorts = shorts
     slots, used = {}, set()
     for slot in ['idle', 'idle_combat', 'walk', 'run', 'attack_melee_1', 'attack_melee_2', 'attack_melee_3',
                  'attack_ranged', 'cast_short', 'cast_long', 'hit', 'hit_heavy', 'dodge', 'death', 'knockdown',
                  'prone_loop', 'get_up', 'stunned_loop', 'heal_receive', 'emote_ready', 'emote_taunt',
                  'emote_victory', 'extra_sprint', 'extra_ko', 'extra_deathpose']:
-        avoid = used if slot.startswith('attack_melee') or slot in ('hit_heavy', 'cast_long') else ()
-        s = pick(shorts, P[slot], avoid)
+        avoid = set(used) if slot.startswith('attack_melee') or slot in ('hit_heavy', 'cast_long') else set()
+        s, pool = None, None
+        for pl in pools:
+            # gestos personalitzats (CUST_: la mort de Myrnath, el descans llarg) només als emotes
+            cand = pl if slot.startswith('emote') else [x for x in pl if 'CUST_' not in x]
+            s = pick(cand, P[slot], avoid)
+            if s:
+                pool = pl
+                break
+        if not s and game:
+            # cap clip de la cascada encaixa: com abans, pel nom entre tots els fitxers de l'esquelet
+            s, pool = pick(all_shorts, P[slot], avoid), all_shorts
         if s and slot.startswith(('attack_', 'cast_long')):
             used.add(s)
-            s = chain(s, shorts)
+            s = chain(s, pool)   # Antic/Recover del mateix esquelet que l'Attack
         elif s and slot == 'hit':
             used.add(s)
         slots[slot] = '+'.join(alias.get(x, x) for x in s.split('+')) if s else 'cap'
@@ -200,6 +220,14 @@ if __name__ == '__main__':
             if v == 'cap' and fb['slots'].get(k, 'cap') != 'cap':
                 spec['slots'][k] = '+'.join('@' + fb['prefix'] + x for x in fb['slots'][k].split('+'))
         spec['notes'] += f'; slots buits omplerts amb {other} (@)'
+    if os.path.exists(dst) and '--force' in sys.argv:
+        # un slot que el full ja té i la proposta deixa buit es conserva (el drac no té LOCO_Walk: el seu full fet a
+        # mà fa servir el vol en lloc de caminar)
+        old = json.load(open(dst, encoding='utf-8')).get('slots', {})
+        for k, v in old.items():
+            if spec['slots'].get(k, 'cap') == 'cap' and v != 'cap':
+                spec['slots'][k] = v
+                print('conservo', k, v)
     if os.path.exists(dst) and '--force' not in sys.argv:
         print('ja existeix (no el toco):', dst)
     else:
