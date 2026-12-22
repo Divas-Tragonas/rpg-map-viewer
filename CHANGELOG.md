@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.88 — Documentació: comparativa de les màgies 3D amb el joc
+- `docs/3d/magies-comparativa/`: per a cada un dels 36 tipus de màgia amb efectes del joc, una tira de 6 fotogrames de l'app (`app/`), tots els components visuals dels efectes del joc per fase amb la Part que passa el catàleg marcada (`components/`) i una làmina amb les textures principals tenyides (`textures/`). Format a `_llegenda.json`
+- Només documentació: no canvia cap model, efecte ni el catàleg
+
 ### v6.87 — App 3D: ulls castanys per al Gota i en Dror
 - Ulls castanys i menys saturats (abans taronja i groc), amb la clau de compose `ulls`; la resta de models no canvia
 

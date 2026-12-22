@@ -1,0 +1,15 @@
+{
+ "que_es": "Comparativa de les màgies 3D de l'app amb els efectes del joc (BG3). Només captures i dades; no s'ha canviat cap model ni el catàleg.",
+ "app/<tipus>.jpg": "6 fotogrames de /dev/models3d?model=npc_mage&magia=<tipus>&view=34&fx=<s> repartits de 0,05 s a impacte + 0,3 s. Càmera allunyada x1,5 i centrada 1,6 m endavant (paràmetre local de captura 'far', no publicat) perquè es vegi el trajecte fins al destí (3,2 m davant). El rètol '(imp X)' marca els fotogrames prop de l'impacte.",
+ "app/_captures.json": "per tipus: impacte_s (el que retorna Token3D.attack), instants capturats i avisos de la consola",
+ "components/<tipus>.json": {
+  "cataleg": "les Parts que el catàleg (assets3d/catalog.json · vfx) passa a l'app per fase, amb la 'font' de spells-map.json",
+  "fases": "per fase (preparar, llancar, projectil, raig, impacte, aura): el camp de l'Stats d'on surt, TOTS els efectes (.lsfx) del camp i TOTS els components de cada efecte",
+  "altres_camps": "efectes que build_spells.py no assigna a cap fase (camps sobrants o l'aura substituïda per l'estat)",
+  "component": "tipus, nom, inici/fi (s), material (clau a 'materials'), textura_principal, rampa, color_mes_lluminos, mida_max, particules_max, vida, escala, opacitat, color, emissio, velocitat, malla, puntuacio_build_spells, es_la_part_del_cataleg (true = el component que el catàleg passa a l'app), visual, propietats (la resta)",
+  "materials": "material de cada component: font (material base: AlphaBlend/Additive…), mode, textures (paràmetre, activa, fitxer), escalars i vectors",
+  "corbes": "constant → un valor; FrameType 0 → [[t, valor]] (t de 0 a 1 de la vida); FrameType 1 → {cubic_ABCD: [[t, A, B, C, D]]}; colors '#rrggbb' + '@alfa' si no és 1 + 'xN' si és HDR (>1)",
+  "omesos": "a 'propietats' s'ometen els valors trivials (0, 1, false, buits, vectors 0/1) i les de física/Spawn Fx"
+ },
+ "textures/<tipus>.jpg": "fins a 8 textures dels components principals (primer les del catàleg, marcades amb *; després per la puntuació de build_spells), tenyides amb el color del component o passades per la seva rampa (GradientMap). Text: fase: component · tipus · final del nom del material · textura · mode i color."
+}
