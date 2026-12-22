@@ -49,7 +49,15 @@ def build(mid, q=None):
     os.makedirs(work, exist_ok=True)
     gr2s = [plan['skeleton']['gr2']] + [p['gr2'] for p in plan['parts']]
     bg3x.extract([g for g in gr2s if g])
-    skel = gr2_glb(plan['skeleton']['gr2'], os.path.join(work, 'skeleton.glb'))
+    # gr2_glb no refà un GLB que ja hi és: si el model canvia d'esquelet (p. ex. el Gota, de goblin adult GOB_M a
+    # nen GOB_CHD), el skeleton.glb de l'anterior quedava i les peces es reajustaven (retarget) a l'esquelet vell
+    sk_glb, sk_src = os.path.join(work, 'skeleton.glb'), os.path.join(work, 'skeleton.src')
+    if not os.path.exists(sk_src) or open(sk_src, encoding='utf-8').read() != plan['skeleton']['gr2']:
+        for f in (sk_glb, sk_glb[:-4] + '.dae'):
+            if os.path.exists(f):
+                os.remove(f)
+    skel = gr2_glb(plan['skeleton']['gr2'], sk_glb)
+    open(sk_src, 'w', encoding='utf-8').write(plan['skeleton']['gr2'])
     parts = []
     for p in plan['parts']:
         glb = gr2_glb(p['gr2'], os.path.join(work, os.path.basename(p['gr2'])[:-4] + '.glb'))
@@ -60,6 +68,10 @@ def build(mid, q=None):
                 objs[o['object'].split('.')[1]] = o['material']
         naked = p.get('slot') == 'NakedBody' or '_NKD_Body' in os.path.basename(p['gr2'])
         parts.append({'glb': glb, 'objects': objs, 'naked_body': naked})
+        # compose «escala_peces»: {nom de la peça: [escala, pivot]} (assemble.py; p. ex. la boina del Gota)
+        ep = ((plan.get('compose') or {}).get('escala_peces') or {}).get(os.path.basename(p['gr2'])[:-4])
+        if ep:
+            parts[-1]['escala'], parts[-1]['pivot'] = (ep, 0.3) if isinstance(ep, (int, float)) else ep
     # roba simulada (v6.71): assemble.py reparteix els pesos dels vèrtexs simulats de les malles visibles
     # (pas «roba»); les malles de simulació ja no hi són (cloth_proxies)
     for pp, p in zip(parts, plan['parts']):
@@ -74,6 +86,8 @@ def build(mid, q=None):
     for q_, dec in (('hi', 1.0), ('lo', 0.5)):
         cfg = {'skeleton': skel, 'skeleton_name': plan['skeleton'].get('name') or '',
                'parts': parts, 'materials': plan['materials'], 'decimate': dec, 'hide_body_slots': hide,
+               # compose «subdivisio»: false per no subdividir el cap (al cap de nen del Gota pinçava les comissures)
+               'subdivisio': (plan.get('compose') or {}).get('subdivisio', True),
                'out': os.path.join(work, f'{mid}.{q_}.raw.glb'),
                'blend': os.path.join(work, f'{mid}.{q_}.blend') if q_ == 'hi' else None}
         cp = os.path.join(work, f'assemble_{q_}.json')

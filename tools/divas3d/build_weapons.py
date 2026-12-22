@@ -53,6 +53,8 @@ MODEL_EQP = {
     'npc_bandit': 'CHA_GreatclubBandit', 'npc_drow': 'SCL_Drow_Longsword_Lantern', 'npc_dwarf': 'EQP_Duergar_GreatAxe',
     # el hobgoblin de 5e porta espasa llarga i arc llarg; al joc no té conjunt propi: el del guerrer (espasa + arc)
     'hobgoblin': 'EQP_CC_Fighter', 'npc_sildar': 'EQP_CC_Fighter',
+    # el Gota (aliat, model propi sense plantilla): la cimitarra del goblin, com a la il·lustració
+    'npc_gota': 'EQP_Goblin_Scimitar',
 }
 RANGED = {'arc', 'ballesta', 'fona'}
 

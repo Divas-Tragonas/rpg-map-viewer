@@ -198,6 +198,10 @@ def build(rig, all_clips=False):
             continue
         base = slot.split(':')[-1] if not slot.startswith('x:') else slot   # «Sword2H:walk» → walk
         c = {'clip': slot, 'glb': outs if len(outs) > 1 else outs[0], 'inPlace': base in IN_PLACE, 'src': '+'.join(ps)}
+        # Clips d'un altre esquelet («@…») de proporcions diferents (spec 'escala_estrangers', p. ex. GOB_CHD amb els
+        # de combat del GOB_M): build_anims.mjs hi posa les llargades d'os d'aquest esquelet i escala l'arrel
+        if spec.get('escala_estrangers') and not any(os.path.basename(p).lower().startswith(spec['prefix'].lower()) for p in ps):
+            c['estranger'], c['escala'] = True, spec['escala_estrangers']
         # Corbes de Granny de cada tros (mateix ordre que glb) i, per als bucles, la durada de BG3
         info = gr2info(ps, work)
         if len(info) == len(ps):

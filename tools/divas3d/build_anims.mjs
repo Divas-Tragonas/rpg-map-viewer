@@ -87,6 +87,21 @@ for (const c of spec.clips) {
     const target = e.target; const path = e.path;
     const inp = Float32Array.from(e.inp);
     const outArr = Float32Array.from(e.out);
+    // Clip d'un altre esquelet («@…» a rig_<RIG>_slots.json) amb proporcions diferents (el goblin nen amb els
+    // clips de combat del GOB_M): el conform de Divine hi deixa les translacions de l'altre esquelet i la malla
+    // s'estira (×2-3). Els ossos fan la llargada del repòs d'aquest esquelet; el que penja de l'arrel (Root_M,
+    // els Dummy_*_IK) es multiplica per c.escala (escala_estrangers de l'spec: alçada de Root_M d'aquest ÷ l'altre).
+    if (c.estranger && path === 'translation') {
+      const par = target.getParentNode();
+      const top = !par || /^Dummy_Root$/i.test(par.getName());
+      if (top) {
+        const k = c.escala ?? 1;
+        for (let i = 0; i < outArr.length; i++) outArr[i] *= k;
+      } else {
+        const t = target.getTranslation();
+        for (let i = 0; i < outArr.length; i += 3) { outArr[i] = t[0]; outArr[i + 1] = t[1]; outArr[i + 2] = t[2]; }
+      }
+    }
     tMax = Math.max(tMax, inp[inp.length - 1] - inp[0]);
     if (path === 'translation' && inp.length > 1) {
       const n = inp.length, l = (n - 1) * 3;

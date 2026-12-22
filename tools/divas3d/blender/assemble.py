@@ -198,6 +198,7 @@ for part in cfg['parts']:
         added_bones += copy_missing_bones(a, arm)
     bone_names = {b.name for b in arm.data.bones}
     want = part['objects']
+    k0 = len(kept)
     for o in objs:
         if o.type != 'MESH':
             continue
@@ -221,6 +222,22 @@ for part in cfg['parts']:
             if r:
                 masked[base] = r
         kept.append(o)
+    # peça escalada (compose «escala_peces», p. ex. la boina d'en Volo al Gota, feta per a un cap de gnom): al
+    # voltant del centre horitzontal de la peça i d'una alçada «pivot» (fracció de la caixa des de baix), en repòs
+    if part.get('escala'):
+        from mathutils import Vector
+        pm = kept[k0:]
+        pts = [o.matrix_world @ v.co for o in pm for v in o.data.vertices]
+        if pts:
+            lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+            hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+            piv = Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z + (hi.z - lo.z) * part.get('pivot', 0.3)))
+            k = part['escala']
+            for o in pm:
+                inv = o.matrix_world.inverted()
+                for v in o.data.vertices:
+                    w = o.matrix_world @ v.co
+                    v.co = inv @ (piv + (w - piv) * k)
     for o in list(bpy.data.objects):
         if o.type == 'ARMATURE' and o != arm:
             bpy.data.objects.remove(o)
@@ -497,7 +514,7 @@ if dec < 1.0:
 
 # Alta qualitat: el joc tessel·la les cares en temps real; aquí fem una subdivisió
 # Catmull-Clark (nivell 1) al cap i a les orelles perquè el perfil no es vegi poligonal.
-if dec >= 1.0 and not os.environ.get('DIVAS_NO_SUBDIV'):
+if dec >= 1.0 and not os.environ.get('DIVAS_NO_SUBDIV') and cfg.get('subdivisio', True):
     for o in [x for x in bpy.data.objects if x.type == 'MESH']:
         n = o.name
         if '_NKD_Head_' in n and not any(k in n for k in ('Eyes', 'Mouth', 'Tear', 'Lashes')):

@@ -469,8 +469,10 @@ def prepare(plan_path):
                     xc = 3 if a.shape[-1] == 4 and a[..., 0].std() < 0.02 and a[..., 3].std() > 0.02 else 0
                     out['nm'] = save(normal_from(a[..., xc], a[..., 1]), os.path.join(work, f'{name}_nm.png'), 'RGB')
             # Tints (prompt §6.6.4): pell sense textura de color → de la HMVY; roba/armadura → màscara MSKColor.
-            if 'char_eye' in shader and tex.get('RegionMask', {}).get('dds') and tex.get('ColorsMask', {}).get('dds'):
-                rgb = eye_albedo(tex_png(tex['RegionMask'], work), tex_png(tex['ColorsMask'], work),
+            # Ulls: les màscares venen amb Enabled = false (són les del shader per defecte, que el joc mostreja
+            # igual); filtrant-les, tots els ulls sortien d'un color pla (el Gota)
+            if 'char_eye' in shader and tex_all.get('RegionMask', {}).get('dds') and tex_all.get('ColorsMask', {}).get('dds'):
+                rgb = eye_albedo(tex_png(tex_all['RegionMask'], work), tex_png(tex_all['ColorsMask'], work),
                                  m.get('vectors', {}), m.get('scalars', {}))
                 out['bm'] = save(np.concatenate([rgb, np.ones(rgb.shape[:2] + (1,), np.float32)], -1),
                                  os.path.join(work, f'{name}_bm.png'))

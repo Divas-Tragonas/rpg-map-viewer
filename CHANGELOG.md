@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.84 — App 3D: el Gota és un goblin nen del joc; ulls i cabell d'en Dror
+- El Gota (aliat) és ara un goblin nen de BG3: cap amb orelles grans, roba dels nens de les gàbies dels llops, boina d'en Volo més petita i pell verd oliva. Els atacs i cops són els del goblin adult adaptats a les proporcions del nen (`escala_estrangers` al full del rig)
+- Els ulls de tots els models que es refacin surten amb iris, pupil·la i escleròtica (abans, d'un color pla)
+- En Dror Ragzlin té el cabell negre del seu visual del joc (abans gris posat a mà)
+- Pipeline: l'esquelet es refà quan un model en canvia; claus de compose `escala_peces` i `subdivisio`
+
 ### v6.83 — App 3D: l'arma no torna a l'esquena a mig atac
 - Quan l'animació de l'arma no té un atac propi i fa servir el de sempre (goblin amb cimitarra), l'arma es queda a la mà durant tot l'atac; abans tornava a la funda
 
