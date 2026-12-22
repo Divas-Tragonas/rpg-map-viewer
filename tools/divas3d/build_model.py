@@ -61,7 +61,9 @@ def build(mid, q=None):
         naked = p.get('slot') == 'NakedBody' or '_NKD_Body' in os.path.basename(p['gr2'])
         parts.append({'glb': glb, 'objects': objs, 'naked_body': naked})
     # BG3 no pinta les parts del cos nu que l'equip tapa: cada peça diu quines (VertexColorMaskSlots)
-    hide = sorted({s for p in plan['parts'] for s in p.get('mask_slots') or []})
+    # (només l'equip: algun cos nu, com el del mitjà, porta la seva pròpia llista i s'amagava els braços)
+    hide = sorted({s for pp, p in zip(parts, plan['parts']) if not pp['naked_body']
+                   for s in p.get('mask_slots') or []})
     out = {}
     for q_, dec in (('hi', 1.0), ('lo', 0.5)):
         cfg = {'skeleton': skel, 'skeleton_name': plan['skeleton'].get('name') or '',

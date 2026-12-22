@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.61 — App 3D: el grup amb mans, braços i cames
+- Els 5 personatges del grup es tornen a fer amb el cos nu a sota de l'equip (abans `nude_body:false`): en Liriandor no tenia mans i l'Espardeny i en Cigarramic no tenien la part de dalt dels braços
+- `build_model.py`: només l'equip amaga zones del cos; el cos nu del mitjà s'amagava a si mateix els braços
+- El cos del mitjà sortia blanc: ara surt bé gràcies a l'arreglament de les textures virtuals de la v6.60
+- `verify_model.mjs`: comprovació nova de continuïtat de braços, mans i cames; `capture_grid.mjs` per a captures abans/després
+
 ### v6.60 — App 3D: textures virtuals repartides en diverses pàgines
 - Quan una textura virtual té trossos en un altre fitxer de pàgines, el pipeline l'extreu del joc i torna a provar. És el cas de l'espasa gran, que sortia de color pla
 - `build_weapons.py` avisa de les armes amb textures que han fallat; abans les comptava com a bones

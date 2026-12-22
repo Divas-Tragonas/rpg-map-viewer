@@ -41,6 +41,66 @@ const KNOWN_PARAMS = /^(basecolor|body_color_texture|albedo|diffuse|normalmap|no
 
 const lvl = { OK: 0, 'AVÍS': 1, ERROR: 2 };
 
+// Trams de les extremitats (ossos de BG3) per a la comprovació de continuïtat. La mà va del canell cap enfora,
+// en la direcció de l'avantbraç (fins a 9 cm).
+const LIMBS = [
+  ['braç', 'Shoulder', 'Elbow'], ['avantbraç', 'Elbow', 'Wrist'], ['mà', 'Wrist', null],
+  ['cuixa', 'Hip', 'Knee'], ['cama', 'Knee', 'Ankle'],
+];
+
+/**
+ * Fracció de cada tram d'extremitat envoltada de malla. Per a 8 punts al llarg de l'os, mira els vèrtexs a
+ * ±2 cm en la direcció de l'os i a menys de 16 cm de l'eix, i compta els quadrants (al voltant de l'eix) on
+ * n'hi ha: un tub de malla en té 3 o 4; el tors al costat del braç o l'altra cama, només 1. `null` si
+ * l'esquelet no té aquests ossos. Exportada per als tests.
+ */
+export function continuity(doc, world, restPos) {
+  const byName = new Map(doc.getRoot().listNodes().map(n => [n.getName(), n]));
+  const at = (name) => { const n = byName.get(name); const m = n && world.get(n); return m ? [m[12], m[13], m[14]] : null; };
+  const out = [];
+  for (const side of ['L', 'R']) {
+    for (const [tram, a, b] of LIMBS) {
+      const A = at(`${a}_${side}`);
+      let B = b ? at(`${b}_${side}`) : null;
+      if (!A) return null;
+      if (!b) {   // mà: prolongació de l'avantbraç
+        const E = at(`Elbow_${side}`);
+        if (!E) return null;
+        const d = [A[0] - E[0], A[1] - E[1], A[2] - E[2]], l = Math.hypot(...d) || 1;
+        B = [A[0] + d[0] / l * 0.09, A[1] + d[1] / l * 0.09, A[2] + d[2] / l * 0.09];
+      }
+      if (!B) return null;
+      const u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], L = Math.hypot(...u);
+      if (L < 1e-4) continue;
+      u[0] /= L; u[1] /= L; u[2] /= L;
+      // base perpendicular a l'eix
+      const t0 = Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+      const v = [u[1] * t0[2] - u[2] * t0[1], u[2] * t0[0] - u[0] * t0[2], u[0] * t0[1] - u[1] * t0[0]];
+      const lv = Math.hypot(...v); v[0] /= lv; v[1] /= lv; v[2] /= lv;
+      const w = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const N = 8, quads = Array.from({ length: N }, () => new Set());
+      const t1 = b ? 0.15 : 0.2, t2 = b ? 0.85 : 1;
+      for (const P of restPos) {
+        for (let i = 0; i < P.length; i += 3) {
+          const dx = P[i] - A[0], dy = P[i + 1] - A[1], dz = P[i + 2] - A[2];
+          const s = (dx * u[0] + dy * u[1] + dz * u[2]) / L;
+          if (s < t1 - 0.05 || s > t2 + 0.05) continue;
+          const px = dx * v[0] + dy * v[1] + dz * v[2], py = dx * w[0] + dy * w[1] + dz * w[2];
+          const r = Math.hypot(px, py);
+          if (r < 0.003 || r > 0.16) continue;
+          const q = (Math.atan2(py, px) + Math.PI) / (Math.PI / 2) | 0;
+          for (let k = 0; k < N; k++) {
+            const sk = t1 + (t2 - t1) * (k / (N - 1));
+            if (Math.abs(s - sk) * L <= 0.02) quads[k].add(Math.min(3, q));
+          }
+        }
+      }
+      out.push({ tram: `${tram} ${side === 'L' ? 'esq.' : 'dr.'}`, frac: quads.filter(q => q.size >= 3).length / N });
+    }
+  }
+  return out;
+}
+
 export async function verifyModel(file, { plan, anims } = {}) {
   await MeshoptDecoder.ready;
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
@@ -101,6 +161,20 @@ export async function verifyModel(file, { plan, anims } = {}) {
     if (empty.length) add('cobertura', 'ERROR', `regions sense malla: ${empty.join(', ')} (l'esquelet en té ossos)`, regionCount);
     else add('cobertura', 'OK', 'mans, avantbraços, braços i peus amb malla', regionCount);
   } else add('cobertura', 'OK', 'no és humanoide (sense ossos de mans): no s\'aplica', regionCount);
+
+  // ── continuïtat (v6.55): cada tram de braç i de cama és un tub de malla al voltant de l'os, en repòs.
+  // Els pesos no ho diuen: una espatllera lligada al braç o el puny d'una màniga lligat a la mà compten com a
+  // «braç» o «mà» encara que no hi hagi res (l'Espardeny sense braços i el Liriandor sense mans hi passaven).
+  if (humanoid) {
+    const holes = continuity(doc, rest, restPos);
+    if (holes === null) add('continuitat', 'OK', 'esquelet sense Shoulder/Elbow/Wrist/Hip/Knee/Ankle: no s\'aplica');
+    else {
+      const bad = holes.filter(h => h.frac < 0.6);
+      const msg = holes.map(h => `${h.tram} ${Math.round(h.frac * 100)} %`).join(', ');
+      if (bad.length) add('continuitat', 'ERROR', `trams sense malla al voltant de l'os: ${bad.map(h => h.tram).join(', ')} (${msg})`, holes);
+      else add('continuitat', 'OK', `braços, mans i cames tancats (${msg})`, holes);
+    }
+  }
 
   // ── caixa
   let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
