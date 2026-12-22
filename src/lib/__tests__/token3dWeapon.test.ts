@@ -73,6 +73,17 @@ describe('Token3D: l\'arma com BG3 (v6.68)', () => {
     expect(tok.weaponState()).toMatchObject({ drawn: false, where: 'funda', clip: 'SPL:fire_bolt' });
   });
 
+  it('si el subconjunt de l\'arma té el conjur (com al joc), es llança amb l\'arma a la mà', async () => {
+    const tok = await setup();
+    tok.inst!.rig!.subconjunts!['1HS'].cast_short = 'cast_short';
+    tok.attack('melee', 'espasa');
+    await flush();
+    for (let i = 0; i < 90; i++) tok.update(0.016);
+    tok.attack('cast', null, 'fire_bolt');
+    tok.update(0.016);
+    expect(tok.weaponState()).toMatchObject({ drawn: true, where: 'mà', clip: 'SPL:fire_bolt' });
+  });
+
   it('un atac natural («mans») la guarda; s\'acaba el combat, s\'enfunda', async () => {
     const tok = await setup();
     tok.attack('melee', 'espasa');

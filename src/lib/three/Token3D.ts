@@ -174,6 +174,7 @@ export class Token3D {
       if (t != null) return t;
     }
     // El moment d'impacte del catàleg és el del clip de sempre; un altre clip (subconjunt), el 45 %.
+    if (clip && clip !== r?.slots[s] && r?.impacte[clip] != null) return r.impacte[clip]!;
     return clip === r?.slots[s] && r?.impacte[s] != null ? r.impacte[s]! : this.duration(s) * 0.45;
   }
 
@@ -261,6 +262,8 @@ export class Token3D {
     if (kind === 'melee' || kind === 'ranged') {
       if (weapon === 'mans') this.drawn = false;
       else if (weapon) this.setWeapon(weapon, true);
+      else if (kind === 'ranged' && this.gameWeapons?.own?.distancia?.tipus && isWeaponKind(this.gameWeapons.own.distancia.tipus)
+        && !(this.weapon && ['arc', 'ballesta', 'fona', 'javelina', 'daga'].includes(this.weapon.kind))) this.setWeapon(this.gameWeapons.own.distancia.tipus, true);
       else if (this.weapon) this.drawn = true;
       else this.setWeapon(this.ownWeaponKind(), true);
     }
@@ -320,11 +323,14 @@ export class Token3D {
   setWeapon(kind: WeaponKind | null, drawn = true): void {
     if (kind && this.weapon?.kind === kind) { this.drawn = drawn; return; }
     if (this.weapon) { this.weapon.obj.removeFromParent(); this.weapon = null; }
+    if (this.shield) { this.shield.obj.removeFromParent(); this.shield = null; }
     const req = ++this.weaponReq;
     this.drawn = drawn;
     if (!kind || !this.inst) return;
     const gw = this.gameWeapons;
-    const own = gw?.own && (gw.own.tipus === kind || !gw.own.tipus) ? gw.own : null;
+    // L'equip de la criatura al joc (arma, arma a distància) mana sobre l'arma genèrica del mateix tipus.
+    const mine = gw?.own ? [gw.own, gw.own.distancia].filter((e): e is CatalogWeapon => !!e) : [];
+    const own = mine.find(e => e.tipus === kind) ?? (gw?.own && !gw.own.tipus ? gw.own : null);
     const entry = own ?? gw?.byKind(kind) ?? null;
     const bone = entry ? this.boneNamed(entry.os) : null;
     if (entry && bone && gw) {
@@ -348,6 +354,8 @@ export class Token3D {
         }
         this.weapon.loaded = true;
         this.placeWeapon(true);
+        // Escut de l'equip de la criatura (v6.74): va amb l'arma d'una mà, a l'altra mà.
+        if (own && own === gw.own && own.escut && !own.duesMans) this.equipShield(own.escut, req);
       }).catch(() => {
         if (req !== this.weaponReq) return;
         console.warn(`[3D] ${this.key}: no s'ha pogut carregar l'arma ${entry.id}; la de geometria`);
@@ -427,6 +435,16 @@ export class Token3D {
     const w = this.weapon;
     if (!w || !w.loaded) return;
     const inHand = this.forceDrawn || (this.drawn && this.poseTakesWeapon());
+    const sh = this.shield;
+    if (sh) {
+      const t = inHand ? { bone: sh.handBone, m: sh.handM } : sh.sheath;
+      if (!t) sh.obj.visible = false;
+      else {
+        t.m.decompose(sh.obj.position, sh.obj.quaternion, sh.obj.scale);
+        if (sh.obj.parent !== t.bone) t.bone.add(sh.obj);
+        sh.obj.visible = true;
+      }
+    }
     const target = inHand ? { bone: w.handBone, m: w.handM } : w.sheath;
     const where = inHand ? 'mà' : target ? 'funda' : 'cap';
     if (!force && where === this.weaponWhere) return;
@@ -444,15 +462,42 @@ export class Token3D {
     if (!c || !this.snap) return false;
     if (this.snap.defeated || (this.snap.hp !== null && this.snap.hp <= 0)) return false;
     const sub = this.subsetMap();
+    // Conjurs: al joc els genèrics es llancen amb l'arma a la mà si el subconjunt els té (no la guarden).
+    if (sub && (c.slot === 'cast_short' || c.slot === 'cast_long') && sub[c.slot]) return true;
     if (sub) return Object.values(sub).includes(c.clip);
     return WEAPON_POSES.has(c.slot);
   }
 
-  /** Clips del subconjunt de l'arma que porta (del joc), o null si el rig o l'arma no en tenen. */
+  /**
+   * Clips del subconjunt de l'arma que porta (del joc: `WeaponType` de cada mà, p. ex. `Slashing1H`, o
+   * `Slashing1H+Shield1H` amb escut), o null si el rig o l'arma no en tenen.
+   */
   private subsetMap(): Partial<Record<Slot, string>> | null {
     const sub = this.weapon?.entry?.subconjunt;
-    const m = sub ? this.inst?.rig?.subconjunts?.[sub] : undefined;
+    if (!sub) return null;
+    const subs = this.inst?.rig?.subconjunts;
+    const withShield = this.shield ? subs?.[`${sub}+Shield1H`] : undefined;
+    const m = withShield ?? subs?.[sub];
     return m && Object.keys(m).length ? m : null;
+  }
+
+  private shield: { obj: THREE.Object3D; handBone: THREE.Object3D; handM: THREE.Matrix4; sheath: { bone: THREE.Object3D; m: THREE.Matrix4 } | null } | null = null;
+
+  private equipShield(e: CatalogWeapon, req: number): void {
+    const gw = this.gameWeapons, bone = this.boneNamed(e.os);
+    if (!gw || !bone) return;
+    const sb = e.enfundada ? this.boneNamed(e.enfundada.os) : null;
+    gw.load(e).then(obj => {
+      if (req !== this.weaponReq) return;
+      this.prepWeapon(obj);
+      const holder = new THREE.Group();
+      holder.name = `escut:${e.id}`;
+      holder.add(obj);
+      holder.visible = false;
+      this.shield = { obj: holder, handBone: bone, handM: new THREE.Matrix4(),
+        sheath: sb && e.enfundada?.matriu?.length === 16 ? { bone: sb, m: new THREE.Matrix4().fromArray(e.enfundada.matriu) } : null };
+      this.placeWeapon(true);
+    }).catch(() => { /* sense escut */ });
   }
 
   /** Arma a la mà sempre visible (pàgina de proves). */

@@ -33,7 +33,8 @@ export interface CatalogRig {
   /** slot → nom del clip dins la llibreria d'animacions del rig. */
   slots: Partial<Record<Slot, string>>;
   velocitats: Partial<Record<Slot, number>>;
-  impacte: Partial<Record<Slot, number>>;
+  /** Instant d'impacte per slot i (v6.74) per nom de clip dels subconjunts. */
+  impacte: Partial<Record<Slot, number>> & Record<string, number | undefined>;
   durades: Partial<Record<Slot, number>>;
   /** Durada de BG3 dels bucles (`Animation.Duration` del GR2): el període del bucle (`loopSeam.mjs`). */
   periodes?: Partial<Record<Slot, number>>;
@@ -76,6 +77,12 @@ export interface CatalogWeapon {
   subconjunt?: string | null;
   /** On es penja enfundada: os del personatge i transformació de l'arma respecte a l'os (16 números, column-major). */
   enfundada?: { os: string; matriu: number[] } | null;
+  /** Versàtil portada a dues mans (v6.74): subconjunt i on va. */
+  subconjuntDuesMans?: string | null;
+  versatil?: { os: string; matriu: number[] } | null;
+  /** Només a `armesModel` (v6.74): l'arma a distància i l'escut de l'equip de la criatura. */
+  distancia?: CatalogWeapon | null;
+  escut?: CatalogWeapon | null;
 }
 
 /** Part d'un efecte de màgia del joc (v6.68): textura (flipbook cols × rows), color i mida. */

@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.75 — App 3D: armes i escuts de l'equip del joc
+- Els conjurs es llancen amb l'arma a la mà quan el joc ho fa així (els conjurs genèrics no la guarden)
+- Cada criatura fa servir el seu equip del joc: l'arma a distància per als atacs a distància i l'escut a l'altra mà (amb les animacions d'arma i escut)
+- L'instant del cop de cada animació d'arma surt del joc
+
 ### v6.74 — App 3D: animacions segons l'arma i armes del joc per a tothom (pipeline)
 - Les llibreries d'animacions dels humanoides porten els clips de cada arma tal com els tria el joc (`WeaponAnimationSetData`: el tipus d'arma de cada mà → subconjunt): espasa a dues mans, destral gran, llança, bastó, arc, ballesta, escut… El catàleg en diu `rigs[].subconjunts` i cada arma el seu `subconjunt`
 - L'impacte dels clips nous surt de l'event «Cast» de l'animació del joc
