@@ -244,8 +244,12 @@ def cmd_catalog(a):
         have_file = lambda rel: bool(rel) and os.path.exists(os.path.join(ASSETS, rel))
         vfx = {}
         for tipus, parts in (json.load(open(spp, encoding='utf-8')).get('vfx') or {}).items():
-            ok_p = {k: {f: v for f, v in p.items() if f != 'font'} for k, p in parts.items()
-                    if isinstance(p, dict) and (have_file(p.get('tex')) or have_file(p.get('malla')))}
+            # peces (v6.89): totes les partícules de la fase, sense la `font` (és per a qui llegeix spells-map)
+            clean = lambda p: {f: ([{a: b for a, b in x.items() if a != 'font'} for x in v if have_file(x.get('tex'))]
+                                   if f == 'peces' else v) for f, v in p.items() if f != 'font'}
+            ok_p = {k: clean(p) for k, p in parts.items()
+                    if isinstance(p, dict) and (have_file(p.get('tex')) or have_file(p.get('malla'))
+                                                or any(have_file(x.get('tex')) for x in p.get('peces') or []))}
             if ok_p:
                 vfx[tipus] = ok_p
         if vfx:

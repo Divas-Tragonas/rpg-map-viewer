@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import type { SpellLook } from './attackFx';
 import { assetUrl, type CatalogFx, type CatalogFxPart } from './catalog';
+import { GamePieces, hasPieces } from './gameFx';
 
 /** Una màgia amb les parts del joc (`catalog.vfx`, v6.68): on n'hi ha, mana la textura i el color del joc. */
 export type GameLook = SpellLook & { game?: CatalogFx | null };
@@ -264,6 +265,9 @@ class Bolt implements Fx {
   private done = false;
   private from = new THREE.Vector3();
   private bend: THREE.Vector3;
+  private gp: GamePieces | null = null;
+  private flying: THREE.Vector3 | null = null;
+  private dirv = new THREE.Vector3(0, 0, 1);
   constructor(private scene: THREE.Object3D, private src: Anchor, private to: Anchor, private look: GameLook, private dur: number,
     private delay: number, private k: number, private onHit: (p: THREE.Vector3) => void, seed: number) {
     const part = look.game?.projectil;
@@ -272,6 +276,10 @@ class Bolt implements Fx {
     this.halo = new THREE.Sprite(spriteMat(color, 0.85));
     this.core.visible = this.halo.visible = false;
     this.trail = new Particles(120, [color, look.core], 0.08 * k * look.size, 2.5, 0);
+    // Peces del joc (v6.89): les partícules del projectil neixen on és ara i en queda l'estela sola.
+    if (hasPieces(part)) {
+      this.gp = new GamePieces(scene, part.peces, k, { at: () => this.flying, dir: () => this.dirv });
+    }
     // Corba: els projectils de la mateixa salva surten en ventall.
     this.bend = new THREE.Vector3(Math.sin(seed * 2.1) * 0.6, 0.35 + 0.25 * Math.cos(seed * 1.7), Math.cos(seed * 2.1) * 0.6).multiplyScalar(k);
     scene.add(this.core, this.halo, this.trail.points);
@@ -286,22 +294,26 @@ class Bolt implements Fx {
       else {
         const e = Math.min(1, u);
         const p = tmp.copy(this.from).lerp(to, e).addScaledVector(this.bend, Math.sin(Math.PI * e) * 0.5);
+        if (this.flying) this.dirv.subVectors(p, this.flying).normalize().negate();
+        this.flying = (this.flying ?? new THREE.Vector3()).copy(p);
         this.core.position.copy(p); this.halo.position.copy(p);
         const s = partSize(this.look.game?.projectil, 0.24 * this.look.size) * this.k;
         tickFlip(this.core.material as THREE.SpriteMaterial, this.t);
         this.core.scale.setScalar(s); this.halo.scale.setScalar(s * 2.8);
-        for (let i = 0; i < 4; i++) this.trail.emit(p, randDir(new THREE.Vector3(), 0.25 * this.k), 0.25 + Math.random() * 0.25);
+        if (!this.gp) for (let i = 0; i < 4; i++) this.trail.emit(p, randDir(new THREE.Vector3(), 0.25 * this.k), 0.25 + Math.random() * 0.25);
         if (u >= 1) { this.done = true; this.onHit(to.clone()); }
       }
-      if (this.done) this.core.visible = this.halo.visible = false;
+      if (this.done) { this.core.visible = this.halo.visible = false; this.flying = null; }
+      if (this.gp) this.core.visible = this.halo.visible = false;
     }
     const n = this.trail.update(dt);
-    return !this.done || n > 0;
+    const g = this.gp && u >= 0 ? this.gp.update(dt) : !!this.gp;
+    return !this.done || n > 0 || g;
   }
   dispose(): void {
     this.core.removeFromParent(); this.halo.removeFromParent();
     disposeMat(this.core.material as THREE.Material); (this.halo.material as THREE.Material).dispose();
-    this.trail.dispose();
+    this.trail.dispose(); this.gp?.dispose();
   }
 }
 
@@ -311,6 +323,8 @@ class Ray implements Fx {
   private beam: THREE.Mesh;
   private inner: THREE.Mesh;
   private hit = false;
+  private gp: GamePieces | null = null;
+  private axis = new THREE.Vector3(0, 0, 1);
   private static geo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2);
   constructor(private scene: THREE.Object3D, private src: Anchor, private to: Anchor, private look: GameLook, private delay: number,
     private k: number, private onHit: (p: THREE.Vector3) => void) {
@@ -319,6 +333,14 @@ class Ray implements Fx {
     const outer = mk(part?.color ?? look.color, 0.55);
     // Textura del raig del joc: s'enrotlla al cilindre.
     if (part?.tex) { outer.map = gameTex(part.tex); outer.color.set(part.color ?? '#ffffff'); }
+    // Peces del joc (v6.89): les partícules del raig neixen al llarg del segment; el tub texturat no hi va.
+    if (hasPieces(part)) {
+      outer.visible = false;
+      this.gp = new GamePieces(scene, part.peces, k, {
+        at: () => (this.beam.visible ? this.to() : null), dir: () => this.axis,
+        line: () => { const a = this.src(), b = this.to(); return this.beam.visible && a && b ? [a, b] : null; },
+      });
+    }
     this.beam = new THREE.Mesh(Ray.geo, outer);
     this.inner = new THREE.Mesh(Ray.geo, mk(look.core, 0.9));
     this.beam.visible = this.inner.visible = false;
@@ -332,6 +354,7 @@ class Ray implements Fx {
     const a = this.src(), b = this.to();
     if (!a || !b) return false;
     const L = a.distanceTo(b);
+    this.axis.subVectors(b, a).normalize();
     const grow = Math.min(1, u / 0.12);
     const f = u < 0.45 ? 1 : Math.max(0, 1 - (u - 0.45) / 0.3);
     for (const [m, r] of [[this.beam, 0.07], [this.inner, 0.025]] as const) {
@@ -344,10 +367,12 @@ class Ray implements Fx {
       (m.material as THREE.MeshBasicMaterial).opacity = (m === this.beam ? 0.55 : 0.9) * f;
     }
     if (grow >= 1 && !this.hit) { this.hit = true; this.onHit(b.clone()); }
-    return f > 0;
+    const g = this.gp ? this.gp.update(dt) : false;
+    return f > 0 || g;
   }
   dispose(): void {
     for (const m of [this.beam, this.inner]) { m.removeFromParent(); (m.material as THREE.Material).dispose(); }
+    this.gp?.dispose();
   }
 }
 
@@ -447,6 +472,19 @@ class Missile implements Fx {
   }
 }
 
+/** Un efecte que comença al cap de `delay` s (amb el rellotge de l'escena, també a les captures congelades). */
+class Later implements Fx {
+  private fx: Fx | null = null;
+  private t = 0;
+  constructor(private delay: number, private make: () => Fx) {}
+  update(dt: number): boolean {
+    this.t += dt;
+    if (!this.fx && this.t >= this.delay) this.fx = this.make();
+    return this.fx ? this.fx.update(dt) : true;
+  }
+  dispose(): void { this.fx?.dispose(); }
+}
+
 /** Gestor dels efectes d'una escena. `k`: escala de l'escena (1 = humà d'1,8 m a escala 1). */
 export class Vfx {
   private list: Fx[] = [];
@@ -454,16 +492,24 @@ export class Vfx {
 
   get busy(): boolean { return this.list.length > 0; }
 
-  handGlow(at: Anchor, look: GameLook, dur: number, k = 1): void {
-    this.list.push(new HandGlow(this.scene, at, look, dur, k));
+  /** Preparar: a la mà (i als peus les peces del joc que van a l'arrel) fins que es llança, al cap de `dur` s. */
+  handGlow(at: Anchor, look: GameLook, dur: number, k = 1, feet?: Anchor): void {
+    const part = look.game?.preparar;
+    if (hasPieces(part)) this.list.push(new GamePieces(this.scene, part.peces, k, { at, feet, len: dur }));
+    else this.list.push(new HandGlow(this.scene, at, look, dur, k));
   }
   /** Flaix de llançar a la mà, si l'efecte del joc en té (`game.llancar`). */
-  castFlash(at: Anchor, look: GameLook, delay: number, k = 1): void {
+  castFlash(at: Anchor, look: GameLook, delay: number, k = 1, feet?: Anchor): void {
     const part = look.game?.llancar;
-    if (part && !part.capa) this.list.push(new CastFlash(this.scene, at, part, look, k, delay));
+    if (hasPieces(part)) this.list.push(new GamePieces(this.scene, part.peces, k, { at, feet, delay }));
+    else if (part && !part.capa && part.tex) this.list.push(new CastFlash(this.scene, at, part, look, k, delay));
   }
-  burst(at: THREE.Vector3, look: GameLook, k = 1, big = 1): void {
-    this.list.push(new Burst(this.scene, at, look, k, big));
+  /** Esclat de l'impacte, al cap de `delay` s (tocs: quan la mà arriba). */
+  burst(at: THREE.Vector3, look: GameLook, k = 1, big = 1, delay = 0): void {
+    const part = look.game?.impacte;
+    const p = at.clone();
+    if (hasPieces(part)) this.list.push(new GamePieces(this.scene, part.peces, k, { at: () => p, delay }));
+    else this.list.push(new Later(delay, () => new Burst(this.scene, p, look, k, big)));
   }
   /** Projectils (salva de `look.count`), de `src` a `to`, que surten al cap de `delay` s. */
   bolt(src: Anchor, to: Anchor, look: GameLook, delay: number, k = 1): number {
@@ -479,7 +525,9 @@ export class Vfx {
     this.list.push(new Ray(this.scene, src, to, look, delay, k, p => this.burst(p, look, k, 0.7)));
   }
   aura(at: Anchor, look: GameLook, r: number, k = 1): void {
-    this.list.push(new Aura(this.scene, at, look, k, r));
+    const part = look.game?.aura;
+    if (hasPieces(part)) this.list.push(new GamePieces(this.scene, part.peces, k, { at, len: 2.5 }));
+    else this.list.push(new Aura(this.scene, at, look, k, r));
   }
   breath(src: Anchor, to: Anchor, look: GameLook, delay: number, k = 1): void {
     this.list.push(new Breath(this.scene, src, to, look, delay, k));

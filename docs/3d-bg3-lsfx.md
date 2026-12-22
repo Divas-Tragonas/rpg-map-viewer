@@ -176,3 +176,34 @@ Tot **[I]** (és criteri del pipeline, no del joc):
 
 Un efecte de BG3 són molts components alhora (llum, so, fons, espurnes, malla, decal…): una Part n'és el principal,
 no l'efecte sencer.
+
+## 6. Peces: totes les partícules d'una fase (v6.89)
+
+La comparativa amb el joc (`docs/3d/magies-comparativa/`, v6.88) va mostrar que una sola Part per fase no s'assembla
+a res: 45 de 122 parts eren textures de soroll (pintades com un quadrat), 8 graelles de fotogrames sense partir, 20
+rampes de color sense aplicar, i un efecte del joc són de 10 a 40 components. Ara cada fase porta també `peces`:
+
+- `effect_pieces` (build_spells.py) agafa de **tots** els efectes del camp els `ParticleSystem` i `Billboard` amb
+  imatge, fins a 8 per puntuació (`score`). Es salten les capes de pell i ulls (`Overlay`, `EyeFX`), les partícules
+  de malla i les textures que no són imatge (`NO_IMATGE`: `Tileable`, `Noise`, `Caustic`, `Cells`, `Gaussian`,
+  `Anisotropic`, `Distortion`, `_VAT_`…) **[I]**: al joc deformen o retallen una altra textura.
+- Graella: les propietats `Flipbook.Horizontal/Vertical Image Count`, si no el `Texture_Flipbook_UVCount` del
+  material, si no el nom de la textura (`_06x06_`). **[C]** els tres llocs.
+- Corbes: `curve_at` avalua les cúbiques (FrameType 1) així: cada clau tanca un tram que comença a la clau anterior
+  (o a 0); valor = A·dt³ + B·dt² + C·dt + D, amb D el valor a l'inici del tram i dt en unitats de t. **[C]**
+  comprovat amb dades: cada tram acaba exactament al D de la clau següent (p. ex. `Emit Rate` de la bola de foc).
+  Es desen com a 9 mostres `[[t, v]]` (o un número si és constant).
+- Camps de cada peça (tipus `CatalogFxPiece` a `catalog.ts`): `tipus` (`particules`/`billboard`), `tex`, `cols`,
+  `rows`, `fps`, `perVida` (Image Controller), `inicaleatori`, `rampa`, `additiu`, `t0`/`t1` (component), `os`
+  (`mà`/`arrel`, dels ossos del MultiEffectInfo), `mida`/`alfa`/`color` (vida de la partícula), `midaSistema`/
+  `colorSistema` (vida del component), `brillantor`, `vida`, `max`, `inicial`, `ritme` (partícules/s), `vel`,
+  `angle`, `eix`, `forma`, `alineat`, `rot`, `rotVel`, `infinit`, `despl`.
+- `forma` **[I]**: el número d'`Emitter.Type` no està documentat; com que l'editor posa 2,0 per defecte a totes les
+  formes, es tria la que té valors propis (con si n'hi ha cap camp, després esfera, cilindre, caixa; si no, punt).
+  El número del joc es desa a `forma.joc` per poder-ho comprovar.
+- L'app (`src/lib/three/gameFx.ts`) simula les partícules a la CPU i les pinta amb un sol `InstancedBufferGeometry`
+  per peça (quadrats de cara a la càmera o alineats amb la velocitat). Amb `rampa`, el color surt de la rampa
+  indexada per la intensitat de la textura i l'alfa és aquesta intensitat **[I]** (GradientMap).
+- `vfx.ts`: si la fase té `peces`, es pinten elles en lloc de la Part sola (preparar a la mà i als peus, flaix de
+  llançar, estela del projectil, partícules al llarg del raig, esclat de l'impacte, aura).
+- Pendent: malles dels rajos i cons (`Model`), `Ribbon`, `Decal`, forces (gravetat, turbulència) i capes de pell.

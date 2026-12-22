@@ -2,7 +2,7 @@
 /**
  * /dev/models3d — banc de proves: carrega un model del catàleg amb el seu rig, reixeta d'1 m,
  * cilindre de referència d'1,8 m i llums. Paràmetres d'URL:
- *   ?model=<id>&slot=<slot>&t=<0..1>&view=front|34|side|face&q=hi|lo
+ *   ?model=<id>&slot=<slot>&t=<0..1>&view=front|34|side|face|magia&q=hi|lo
  *   &arma=<espasa|arc|…> (v6.45: l'arma a la mà, `attackFx.WEAPON_KINDS`)
  *   &magia=<fireball|ray_of_frost|…> (v6.45: llança la màgia cap a un punt 3 m davant, cada 2,5 s)
  * Amb `t`, la posa queda congelada en aquell moment del clip (per a captures). Sense, en bucle.
@@ -77,7 +77,12 @@ export function Models3DDev() {
     const dist = Math.max(3.5, h * 2.6);
     // back / back34: esquena (revisar capes, pelatge i roba del darrere)
     const ang = ({ front: 0, side: Math.PI / 2, back: Math.PI, back34: Math.PI * 0.75 } as Record<string, number>)[view] ?? Math.PI / 4;
-    if (view === 'face') {
+    if (view === 'magia') {
+      // de costat i lluny: es veu qui llança i el destí de les màgies (3,2 m davant), v6.89
+      const k = h / 1.8;
+      camera.position.set(5 * k, 2.2 * k, 2.4 * k);
+      camera.lookAt(0, 0.9 * k, 1.6 * k);
+    } else if (view === 'face') {
       // primer pla del cap (fase 9: revisar cara, cabells i barba)
       camera.position.set(h * 0.15, h * 0.95, h * 0.5);
       camera.lookAt(0, h * 0.92, 0);
@@ -148,13 +153,16 @@ export function Models3DDev() {
       const hand = () => tok.handWorld('dreta');
       const target = new THREE.Vector3(0, 1 * k, 3.2 * k).applyAxisAngle(new THREE.Vector3(0, 1, 0), tok.heading);
       const to = () => target;
-      if (look.shape === 'aura') { vfx.handGlow(hand, look, d, k); vfx.aura(() => tok.root.getWorldPosition(new THREE.Vector3()), look, 0.8, k); }
+      const feet = () => tok.root.getWorldPosition(new THREE.Vector3());
+      // Com Scene3D.attackFx: flaix de llançar, preparar a la mà i la forma de la màgia.
+      vfx.castFlash(hand, look, d, k, feet);
+      if (look.shape === 'aura') { vfx.handGlow(hand, look, d, k, feet); vfx.aura(feet, look, 0.8, k); }
       else if (look.shape === 'breath') vfx.breath(() => tok.mouthWorld(), to, look, d * 0.85, k);
       else {
-        vfx.handGlow(hand, look, d + 0.1, k);
+        vfx.handGlow(hand, look, d + 0.1, k, feet);
         if (look.shape === 'ray') vfx.ray(hand, to, look, d, k);
         else if (look.shape === 'bolt') vfx.bolt(hand, to, look, d, k);
-        else if (look.shape === 'touch') vfx.burst(hand() ?? target, look, k);
+        else if (look.shape === 'touch') vfx.burst(target, look, k, 1, d);
       }
     };
     // ?fx=<s>: congela l'efecte en aquell instant (captures): s'hi arriba a passos de 1/60 s.

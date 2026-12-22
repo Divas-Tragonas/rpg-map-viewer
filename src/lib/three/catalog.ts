@@ -95,6 +95,29 @@ export interface CatalogFxPart {
   malla?: string | null;
   /** Capa sobre el cos del personatge (OverlayMaterial, v6.76): l'app en pren només el color. */
   capa?: boolean;
+  /** Totes les partícules i billboards principals de la fase (v6.89): es pinten juntes (`gameFx.ts`). */
+  peces?: CatalogFxPiece[];
+}
+/** Una peça d'un efecte del joc (v6.89, `build_spells.py` `piece`): un sistema de partícules o un billboard. */
+export interface CatalogFxPiece {
+  tipus: 'particules' | 'billboard';
+  tex: string; cols?: number; rows?: number; fps?: number; perVida?: boolean; inicaleatori?: boolean;
+  rampa?: string; additiu?: boolean;
+  /** Inici i final del component dins de l'efecte (s). */
+  t0?: number; t1?: number;
+  /** On va: la mà, l'arrel (els peus) o el punt de la fase. */
+  os?: 'mà' | 'arrel' | '';
+  /** Corbes al llarg de la vida de la partícula (número = constant; [[t, v]]). */
+  mida?: number | [number, number][]; alfa?: number | [number, number][];
+  color?: [number, string, number][];
+  /** Al llarg de la vida del component. */
+  midaSistema?: number | [number, number][]; colorSistema?: [number, string, number][];
+  brillantor?: number;
+  vida?: number | [number, number]; max?: number; inicial?: number; ritme?: number | [number, number][];
+  vel?: number; angle?: number; eix?: [number, number, number];
+  forma?: { tipus: 'punt' | 'esfera' | 'cilindre' | 'con' | 'caixa'; r?: number; r2?: number; h?: number };
+  alineat?: boolean; rot?: number; rotAleatori?: boolean; rotVel?: number; infinit?: boolean;
+  despl?: [number, number, number];
 }
 /** Fases d'un efecte: `llancar` és el flaix de la mà en llançar (v6.77). */
 export type CatalogFx = Partial<Record<'preparar' | 'llancar' | 'projectil' | 'raig' | 'impacte' | 'aura', CatalogFxPart>>;

@@ -799,6 +799,7 @@ export class Scene3D {
     const type = sp?.type ?? (a.weapon && !isWeaponKind(a.weapon) ? a.weapon : undefined);
     const look: GameLook = { ...spellLook(type, sp?.color), game: type ? catalogNow()?.vfx?.[type] ?? null : null };
     const hand: Anchor = () => tok.handWorld('dreta');
+    const feetA: Anchor = () => tok.root.getWorldPosition(new THREE.Vector3());
     const lead = Math.max(0.25, d);
     tok.root.updateMatrixWorld(true);
     // Destí: la víctima, o el punt on s'ha llançat l'efecte (a l'alçada del pit).
@@ -813,9 +814,9 @@ export class Scene3D {
       if (Math.hypot(v.x - me.x, v.z - me.z) > 1.2 * k) to = () => v;
     }
     // Flaix del joc a la mà quan surt el conjur (el `CastEffect`), sigui quina sigui la forma.
-    this.vfx.castFlash(hand, look, lead, k);
+    this.vfx.castFlash(hand, look, lead, k, feetA);
     if (look.shape === 'aura') {
-      this.vfx.handGlow(hand, look, lead, k);
+      this.vfx.handGlow(hand, look, lead, k, feetA);
       const feet: Anchor = () => tok.root.getWorldPosition(new THREE.Vector3());
       this.vfx.aura(feet, look, Math.max(0.6, (ae.input?.R ?? 30) / this.frame.pxPerMetre) * 1.2, k);
       return d;
@@ -826,7 +827,7 @@ export class Scene3D {
       if (to) this.vfx.breath(mouth, to, look, lead * 0.85, k);
       return to ? Math.max(d, lead * 0.85 + 0.3) : d;
     }
-    this.vfx.handGlow(hand, look, lead + 0.1, k);
+    this.vfx.handGlow(hand, look, lead + 0.1, k, feetA);
     if (!to || look.shape === 'hands') return d;
     if (look.shape === 'touch') {
       const tt = to;

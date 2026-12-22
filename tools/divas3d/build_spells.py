@@ -601,6 +601,229 @@ def effect_part(fx, best, tag, src_label):
     return part
 
 
+# ── Peces (v6.89): totes les partícules i billboards principals d'un efecte, per pintar-les juntes a l'app
+# Textures que el joc fa servir per deformar o retallar una altra (soroll, càustiques, cèl·lules, ones) o dades
+# (VAT de posicions): no són la imatge de la partícula. Pintades soles surten com un quadrat (comparativa v6.88).
+NO_IMATGE = re.compile(r'Tileable|Noise|Caustic|Cells|Gaussian|Wave_Warp|Anisotropic|Distortion|_VAT_|Gradient_Angle',
+                       re.I)
+MAX_PECES = 8
+SAMPLES = 9
+
+
+def curve_at(v, t, default=None):
+    """valor d'una propietat a t (0..1): escalar, rang (mitjana), corba lineal (ft 0) o cúbica (ft 1).
+    Cúbica: cada clau tanca un tram que comença a la clau anterior (o a 0); valor = A·dt³+B·dt²+C·dt+D, amb D el
+    valor a l'inici del tram i dt en unitats de t (comprovat: el tram acaba al D de la clau següent)."""
+    if isinstance(v, bool):
+        return default
+    if isinstance(v, (int, float)):
+        return float(v)
+    if not isinstance(v, dict):
+        return default
+    if 'min' in v:
+        try:
+            return (float(v['min']) + float(v['max'])) / 2
+        except (TypeError, ValueError):
+            return default
+    k = v.get('k') or []
+    if not k:
+        return default
+    if v.get('ft') == 1:
+        prev = 0.0
+        for f in k:
+            T = float(f.get('Time', 0))
+            if t <= T or f is k[-1]:
+                dt = max(0.0, min(t, T) - prev)
+                A, B, C, D = (float(f.get(x, 0) or 0) for x in 'ABCD')
+                return A * dt ** 3 + B * dt ** 2 + C * dt + D
+            prev = T
+    pts = [(float(f.get('Time', 0)), float(f.get('Value', 0) or 0)) for f in k if f.get('Value') is not None]
+    if not pts:
+        return default
+    if t <= pts[0][0]:
+        return pts[0][1]
+    for (t0, v0), (t1, v1) in zip(pts, pts[1:]):
+        if t <= t1:
+            return v0 + (v1 - v0) * ((t - t0) / (t1 - t0) if t1 > t0 else 0)
+    return pts[-1][1]
+
+
+def curve_samples(v, default=1.0, nd=3):
+    """corba → [[t, v]] a SAMPLES punts (o un sol valor si és constant)."""
+    vals = [curve_at(v, i / (SAMPLES - 1), default) for i in range(SAMPLES)]
+    vals = [default if x is None else x for x in vals]
+    if max(vals) - min(vals) < 1e-4:
+        return round(vals[0], nd)
+    return [[round(i / (SAMPLES - 1), 3), round(x, nd)] for i, x in enumerate(vals)]
+
+
+def gradient(v):
+    """gradient de color (tipus 3) → [[t, '#rrggbb', alfa]] (o None)."""
+    if not isinstance(v, dict) or not v.get('k'):
+        return None
+    out = []
+    for f in v['k']:
+        c = [float(x) for x in str(f.get('Color', '1 1 1 1')).split()] + [1, 1, 1, 1]
+        out.append([round(float(f.get('Time', 0)), 3),
+                    '#' + ''.join(f'{max(0, min(255, round(x * 255))):02x}' for x in c[:3]), round(c[3], 3)])
+    return out
+
+
+def emitter_shape(p):
+    """forma de l'emissor. El número de `Emitter.Type` no està documentat: es tria la forma que té valors propis
+    (els valors per defecte de l'editor són 2,0 a totes); sense cap, un punt. [I]"""
+    g = lambda k, d=None: curve_at(p.get(k), 0.5, d)
+    sph, cyr, cyh = g('Emitter.Sphere.Radius', 2.0), g('Emitter.Cylinder.Radius', 2.0), g('Emitter.Cylinder.Height', 2.0)
+    crb, crt, ch = g('Emitter.Cone.Radius Bottom'), g('Emitter.Cone.Radius Top'), g('Emitter.Cone.Height')
+    box = g('Emitter.Box.Box Dimensions', 2.0)
+    t = p.get('Emitter.Type')
+    if crb is not None or crt is not None or ch is not None:
+        return {'tipus': 'con', 'r': round(crb or 0, 3), 'r2': round(crt or crb or 0, 3), 'h': round(ch or 0, 3), 'joc': t}
+    if abs(sph - 2.0) > 1e-3:
+        return {'tipus': 'esfera', 'r': round(sph, 3), 'joc': t}
+    if abs(cyr - 2.0) > 1e-3 or abs(cyh - 2.0) > 1e-3:
+        return {'tipus': 'cilindre', 'r': round(cyr, 3), 'h': round(cyh, 3), 'joc': t}
+    if abs(box - 2.0) > 1e-3:
+        return {'tipus': 'caixa', 'r': round(box / 2, 3), 'joc': t}
+    return {'tipus': 'punt', 'joc': t}
+
+
+def piece(fx, c, mat, col, tag, os_):
+    """un component (ParticleSystem o Billboard) → peça per a l'app (vegeu docs/3d-bg3-lsfx.md §6)."""
+    p = c['props']
+    ps = c['Type'] == 'ParticleSystem'
+    cols = p.get('Particle.Appearance.Render Options - Flipbook.Horizontal Image Count') or 1
+    rows = p.get('Particle.Appearance.Render Options - Flipbook.Vertical Image Count') or 1
+    if (cols, rows) == (1, 1) and mat.get('uvcount'):
+        u = [int(float(x)) for x in str(mat['uvcount']).split()]
+        cols, rows = u[0], u[1]
+    if (cols, rows) == (1, 1):   # la graella també surt al nom de la textura: VFX_BC4_06x06_MSK_Fire_Burst_02
+        m = re.search(r'_(\d\d)x(\d\d)_', os.path.basename(mat['tex'][1]))
+        if m:
+            cols, rows = int(m.group(1)), int(m.group(2))
+    texpath, _ = tex_to_webp(mat['tex'][1], tag)
+    life_v = p.get('Emitter.Behavior.Lifespan')
+    vida = curve_at(life_v, 0.5, None)
+    if isinstance(life_v, dict) and 'min' in life_v:
+        vida = [round(float(life_v['min']), 3), round(float(life_v['max']), 3)]
+    elif vida is not None:
+        vida = round(vida, 3)
+    pc = {
+        'tipus': 'particules' if ps else 'billboard',
+        'tex': texpath, 'cols': int(cols), 'rows': int(rows), 'additiu': bool(mat['additiu']),
+        't0': round(float(c['Start'] or 0), 3), 't1': round(float(c['End'] or 0), 3), 'os': os_,
+    }
+    fr = p.get('Particle.Appearance.Render Options - Flipbook.Frame Rate')
+    if cols * rows > 1:
+        pc['fps'] = float(fr if fr is not None else (mat.get('framerate') or 24))
+        if p.get('Particle.Appearance.Render Options - Flipbook.Use Image Controller'):
+            pc['perVida'] = True   # el fotograma va amb la vida de la partícula (0 → 1)
+        if p.get('Particle.Appearance.Render Options - Flipbook.Use Random Start Frame'):
+            pc['inicaleatori'] = True
+    if mat.get('ramp'):
+        pc['rampa'], _ = tex_to_webp(mat['ramp'][1], tag + '_ramp', 'ramp')
+    if ps:
+        pc['color'] = gradient(p.get('Particle.Appearance.Color')) or [[0, col or '#ffffff', 1]]
+        sysc = gradient(p.get('System.Appearance.Color'))
+        if sysc and any(x[1] != '#ffffff' or x[2] != 1 for x in sysc):
+            pc['colorSistema'] = sysc   # multiplica, al llarg de la vida del component
+        pc['mida'] = curve_samples(p.get('Particle.Appearance.Uniform Scale'), 1.0)
+        su = p.get('System.Appearance.Uniform Scale')
+        if su is not None:
+            pc['midaSistema'] = curve_samples(su, 1.0)
+        a = p.get('Particle.Appearance.Alpha')
+        if a is not None:
+            pc['alfa'] = curve_samples(a, 1.0)
+        br = curve_at(p.get('Particle.Appearance.Brightness'), 0.5, None)
+        if br is not None and abs(br - 1) > 1e-3:
+            pc['brillantor'] = round(br, 3)
+        pc['vida'] = vida if vida is not None else 1.0
+        pc['max'] = int(curve_at(p.get('Emitter.Behavior.Maximum Particle Count'), 0.5, 50) or 50)
+        ini = p.get('Emitter.Behavior.Initial Particle Count')
+        if ini is not None:
+            pc['inicial'] = int(round(curve_at(ini, 0.5, 0) or 0))
+        rate = p.get('Emitter.Behavior.Emit Rate')
+        if rate is not None:
+            pc['ritme'] = curve_samples(rate, 0.0, 2)
+        v = p.get('Emitter.Behavior.Initial Velocity')
+        if v is not None:
+            pc['vel'] = round(curve_at(v, 0.5, 0) or 0, 3)
+        ang = p.get('Emitter.Behavior.Emit Velocity Angles')
+        if ang is not None:
+            pc['angle'] = round(curve_at(ang, 0.5, 0) or 0, 2)
+        ax = str(p.get('Emitter.Behavior.Emit Velocity Axis') or '0 1 0').split()
+        pc['eix'] = [float(x) for x in ax[:3]]
+        pc['forma'] = emitter_shape(p)
+        if p.get('Particle.Appearance.Render Options - Axis Aligned.Align To Velocity'):
+            pc['alineat'] = True
+        r0 = p.get('Particle.Appearance.Initial Rotation')
+        if r0 is not None:
+            pc['rot'] = round(curve_at(r0, 0.5, 0) or 0, 2)
+            if isinstance(r0, dict) and 'min' in r0:
+                pc['rotAleatori'] = True
+        rv = p.get('Particle.Appearance.Initial Rotation Speed') or p.get('Particle.Appearance.Rotation Speed')
+        if rv is not None:
+            pc['rotVel'] = round(curve_at(rv, 0.5, 0) or 0, 3)
+        if p.get('Emitter.Behavior.Infinite Lifespan'):
+            pc['infinit'] = True
+    else:
+        pc['color'] = gradient(p.get('Appearance.Color')) or [[0, col or '#ffffff', 1]]
+        sz = p.get('Appearance.Size')
+        us = curve_at(p.get('Appearance.Uniform Scale'), 0.5, 1.0) or 1.0
+        pc['mida'] = curve_samples(sz, 1.0) if sz is not None else 1.0
+        if us != 1.0:
+            pc['midaSistema'] = round(us, 3)
+        a = p.get('Appearance.Alpha')
+        if a is not None:
+            pc['alfa'] = curve_samples(a, 1.0)
+        br = curve_at(p.get('Appearance.Brightness'), 0.5, None)
+        if br is not None and abs(br - 1) > 1e-3:
+            pc['brillantor'] = round(br, 3)
+        off = p.get('Offset')
+        if isinstance(off, str) and off.strip() not in ('0 0 0', ''):
+            pc['despl'] = [float(x) for x in off.split()[:3]]
+    pc['font'] = f"{c['Type']} «{c['Name']}» · {mat['name']} · {os.path.basename(mat['tex'][1])}"
+    return pc
+
+
+def bone_role(bones):
+    b = ' '.join(bones or [])
+    return 'mà' if re.search(r'Hand', b, re.I) else 'arrel' if re.search(r'Root|Ground', b, re.I) else ''
+
+
+def effect_pieces(fx, cands, tag):
+    """Fins a MAX_PECES components visuals (partícules i billboards amb imatge de debò) de tots els efectes del camp,
+    per puntuació. Es salten les capes de pell i ulls, les partícules de malla i les textures que no són imatge."""
+    found = []
+    for eid, bones in cands:
+        e = fx['idx'].get(eid)
+        if not e or e['bank'] != 'EffectBank' or not e.get('SourceFile'):
+            continue
+        if re.search(r'Overlay|EyeFX', e['SourceFile']):
+            continue
+        try:
+            L = lsfx(e['SourceFile'])
+        except Exception:   # noqa
+            continue
+        for c in L['components']:
+            if c['Type'] not in ('ParticleSystem', 'Billboard'):
+                continue
+            mat, mesh, col = comp_info(fx, c)
+            if mesh or not mat or not mat.get('tex') or NO_IMATGE.search(os.path.basename(mat['tex'][1])):
+                continue
+            sc = score(c, mat, mesh, col)
+            if sc > 0:
+                found.append((sc, c, mat, col, bone_role(bones)))
+    found.sort(key=lambda x: -x[0])
+    out = []
+    for i, (sc, c, mat, col, os_) in enumerate(found[:MAX_PECES]):
+        try:
+            out.append(piece(fx, c, mat, col, f'{tag}_{i}', os_))
+        except Exception as ex:   # noqa
+            print('  peça no exportada:', tag, i, str(ex)[:80])
+    return out
+
+
 def effect_ids(fx, val, meis):
     """valor d'un camp d'efecte → [(id EffectBank, ossos)]."""
     out = []
@@ -703,8 +926,11 @@ def spell_vfx(fx, E, entry, typ, meis, tm, S):
     for role, (ids, label) in roles.items():
         tag = f'{typ}_{ {"preparar": "prep", "projectil": "proj", "raig": "beam", "impacte": "hit", "aura": "aura", "llancar": "cast"}[role] }'
         pt = best_part(fx, ids, tag, label)
-        if pt:
-            out[role] = pt
+        pcs = effect_pieces(fx, ids, tag)
+        if pt or pcs:
+            out[role] = pt or {}
+            if pcs:
+                out[role]['peces'] = pcs
     return out
 
 

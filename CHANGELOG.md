@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.89 — App 3D: les màgies amb totes les partícules del joc
+- El pipeline treu de cada fase d'un efecte fins a 8 peces del joc (partícules i billboards) amb la graella de fotogrames, la rampa de color, les corbes de mida, color i opacitat, i com i on neixen
+- L'app les pinta totes juntes amb un motor de partícules nou; les textures de soroll ja no es pinten com a quadrats
+- No canvia res fins que el PC torni a exportar els efectes (`build_spells.py` + `pipeline.py catalog`)
+- Pàgina de proves: `view=magia` (de costat, es veu el destí) i el mateix flaix de llançar que l'app
+
 ### v6.88 — Documentació: comparativa de les màgies 3D amb el joc
 - `docs/3d/magies-comparativa/`: per a cada un dels 36 tipus de màgia amb efectes del joc, una tira de 6 fotogrames de l'app (`app/`), tots els components visuals dels efectes del joc per fase amb la Part que passa el catàleg marcada (`components/`) i una làmina amb les textures principals tenyides (`textures/`). Format a `_llegenda.json`
 - Només documentació: no canvia cap model, efecte ni el catàleg
