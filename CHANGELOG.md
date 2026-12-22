@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.86 — App 3D: el polze del goblin tanca sobre el puny
+- Als clips de guàrdia, atac i moviment amb la cimitarra, el polze dels goblins ja no penja per sota de l'empunyadura. És un retoc propi (`retoc_ossos` al full del rig): al joc el clip ja el porta així. Traient la clau i refent el rig torna al del joc
+
 ### v6.85 — App 3D: en Dror torna a tenir el cabell gris i la corda beix
 - Cabell gris com a la captura del joc de l'usuari (el negre de la v6.84 no era el que volia) i la corda de la cintura i del pit beix en lloc de salmó
 - L'os penjat a la cintura no és a cap banc del joc indexat

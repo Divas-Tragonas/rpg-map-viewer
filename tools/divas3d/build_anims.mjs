@@ -102,6 +102,19 @@ for (const c of spec.clips) {
         for (let i = 0; i < outArr.length; i += 3) { outArr[i] = t[0]; outArr[i + 1] = t[1]; outArr[i + 2] = t[2]; }
       }
     }
+    // Retoc a mà (retoc_ossos del full del rig): rotació local q → q·corr per als ossos indicats
+    const corr = c.retoc && path === 'rotation' ? c.retoc[target.getName()] : null;
+    if (corr) {
+      const [bx, by, bz, bw] = corr;
+      for (let i = 0; i < outArr.length; i += 4) {
+        const ax = outArr[i], ay = outArr[i + 1], az = outArr[i + 2], aw = outArr[i + 3];
+        outArr[i] = aw * bx + ax * bw + ay * bz - az * by;
+        outArr[i + 1] = aw * by - ax * bz + ay * bw + az * bx;
+        outArr[i + 2] = aw * bz + ax * by - ay * bx + az * bw;
+        outArr[i + 3] = aw * bw - ax * bx - ay * by - az * bz;
+      }
+      (got.retocats ??= []).push(target.getName());
+    }
     tMax = Math.max(tMax, inp[inp.length - 1] - inp[0]);
     if (path === 'translation' && inp.length > 1) {
       const n = inp.length, l = (n - 1) * 3;
@@ -164,7 +177,7 @@ for (const c of spec.clips) {
     out.addChannel(base.createAnimationChannel().setTargetNode(e.target).setTargetPath(e.path).setSampler(ns));
   }
   summary.push({ clip: c.clip, dur: +tMax.toFixed(3), rootBone: best?.node ?? null,
-    disp: best ? +best.d.toFixed(3) : 0, foot: +stride.toFixed(3), cycles, speed: +speed.toFixed(3), inPlace: !!c.inPlace, missing,
+    disp: best ? +best.d.toFixed(3) : 0, foot: +stride.toFixed(3), cycles, speed: +speed.toFixed(3), inPlace: !!c.inPlace, missing, ...(got.retocats ? { retoc: got.retocats } : {}),
     curves: got.curves, ...(loop ? { loop } : {}) });
 }
 await io.write(spec.out, base);

@@ -4,7 +4,7 @@ clip amb Divine (conform a l'esquelet base), en llegeix les corbes de Granny amb
 la llibreria amb build_anims.mjs (claus = la corba mostrejada a 60 Hz, vegeu grannyCurve.mjs) i escriu el resum
 a WORK/sheets/anims_<RIG>.json (durada, velocitat nativa, os d'arrel). Afegeix també a la llibreria
 tots els altres clips de cos sencer de l'esquelet («Més animacions») si es passa --all."""
-import re, hashlib, json, os, shutil, subprocess, sys
+import fnmatch, re, hashlib, json, os, shutil, subprocess, sys
 import bg3x
 from divas3d_config import BUILD, ASSETS, SHEETS, TOOLS
 
@@ -202,6 +202,13 @@ def build(rig, all_clips=False):
         # de combat del GOB_M): build_anims.mjs hi posa les llargades d'os d'aquest esquelet i escala l'arrel
         if spec.get('escala_estrangers') and not any(os.path.basename(p).lower().startswith(spec['prefix'].lower()) for p in ps):
             c['estranger'], c['escala'] = True, spec['escala_estrangers']
+        # Retoc a mà d'ossos (spec 'retoc_ossos': {"slots": [patrons fnmatch del slot; els subconjunts són «Bow:idle»…],
+        # "ossos": {os: [x,y,z,w]}}): build_anims.mjs multiplica la rotació d'aquests ossos per la correcció (en l'espai
+        # local de l'os). Per al polze del goblin_melee, que al clip del joc penja per sota de l'empunyadura. Traient la
+        # clau del full i refent el rig torna al del joc.
+        ro = spec.get('retoc_ossos')
+        if ro and any(fnmatch.fnmatch(slot, pat) for pat in ro.get('slots', [])):
+            c['retoc'] = ro['ossos']
         # Corbes de Granny de cada tros (mateix ordre que glb) i, per als bucles, la durada de BG3
         info = gr2info(ps, work)
         if len(info) == len(ps):
