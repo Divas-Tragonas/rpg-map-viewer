@@ -16,6 +16,7 @@ import type { LibEnemy } from '@/types';
 import { ForgeSection } from '@/components/dm/ForgePanel';
 import { useJsonStore } from '@/lib/localStore';
 import { forgeStore, forgedTemplate } from '@/lib/forge-store';
+import { loadCatalog } from '@/lib/three/catalog';
 
 /**
  * Arrossegar una criatura de la Biblioteca al mapa (v5.84): el botó diu què s'arrossega amb aquest
@@ -104,14 +105,22 @@ export function EnemyLibraryPanel({ libEnemies, onAddEnemy, onAddDbEnemy, pixel 
       .finally(() => setDbLoading(false));
   }, []);
 
+  // Criatures que només eren a l'App Píxel però que ja tenen model 3D al catàleg (minotaure, mòmia…):
+  // fora del píxel també surten, perquè el DM les pugui posar al mapa 3D.
+  const [with3d, setWith3d] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    loadCatalog().then(c => setWith3d(new Set(Object.keys(c?.bestiari ?? {}))));
+  }, []);
+
   const forged = useJsonStore(forgeStore);
   const countOf = (templateId: string) => libEnemies.filter(e => e.templateId === templateId).length;
   const entries = useMemo<Entry[]>(() => [
     ...forged.map(f => ({ t: forgedTemplate(f), group: FORGE })),
     ...ENEMY_TEMPLATES.map(t => ({ t, group: t.group })),
-    ...(pixel ? extraCreatures(creatureNames()).map(creatureTemplate).map(t => ({ t, group: t.group })) : []),
+    ...extraCreatures(creatureNames()).filter(n => pixel || with3d.has(`oryx_${n}`))
+      .map(creatureTemplate).map(t => ({ t, group: t.group })),
     ...dbEnemies.map(dbEntry),
-  ], [pixel, dbEnemies, forged]);
+  ], [pixel, dbEnemies, forged, with3d]);
   const q = beastQ.trim().toLowerCase().replace(/_/g, ' ');
   const shown = entries.filter(({ t, group }) => !q
     || `${t.name} ${t.detail ?? ''} ${t.sprite ?? ''} ${group}`.toLowerCase().replace(/_/g, ' ').includes(q));

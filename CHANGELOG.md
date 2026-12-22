@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.80 — Biblioteca: les criatures amb model 3D surten també fora del píxel
+- Les criatures del bestiari que ja tenen model 3D (minotaure, mòmia…) només sortien a la Biblioteca de l'App Píxel. Ara també surten fora del píxel, per poder-les posar al mapa 3D
+
 ### v6.79 — Tot el projecte a una sola carpeta (D:\DIVAS)
 - El repositori i la carpeta de treball 3D viuen junts a `D:\DIVAS` (`rpg-map-viewer` i `DIVASRPG3D`); la carpeta ja no porta «&»
 - El pipeline (`tools/divas3d`) agafa `D:\DIVAS\DIVASRPG3D` per defecte (`DIVAS_WORK` el continua podent canviar)
