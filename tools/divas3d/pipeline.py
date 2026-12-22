@@ -160,6 +160,24 @@ def cmd_catalog(a):
             # 'mostres': claus = corba de Granny mostrejada (build_anims.mjs + grannyCurve.mjs). Sense, llibreria
             # d'abans (punts de control de LSLib): loader.ts avisa que cal refer-la.
             **({'corbes': summ['corbes']} if summ.get('corbes') else {})})
+        # Subconjunts per arma (build_rig.py + animsets.py; docs/3d-bg3-motor.md §6): subconjunt (WeaponType de la mà
+        # principal [+ la de l'esquerra], com WeaponAnimationSetData.lsx) → slot → clip de la mateixa llibreria. Els
+        # clips porten durada, període (bucles, clau = nom del clip) i impacte (l'event «Cast» del joc).
+        subs = {k: v for k, v in (summ.get('subconjunts') or {}).items() if v}
+        if subs:
+            rr = cat['rigs'][-1]
+            rr['subconjunts'] = subs
+            byc = {c['clip']: c for c in summ['clips'] if not c.get('error')}
+            for row in subs.values():
+                for clip in row.values():
+                    c = byc.get(clip)
+                    if not c:
+                        continue
+                    rr['durades'][clip] = c['dur']
+                    if (c.get('loop') or {}).get('periodSource') == 'bg3':
+                        rr['periodes'][clip] = c['loop']['period']
+                    if isinstance(c.get('impacte_bg3'), (int, float)):
+                        rr['impacte'][clip] = c['impacte_bg3']
         # Esprint (opcional): el clip extra_sprint, si el rig en té, com a tercera marxa.
         sp = next((c for c in summ['clips'] if c['clip'] == 'extra_sprint' and not c.get('missing')), None)
         if sp and isinstance(sp.get('speed'), (int, float)) and sp['speed'] > 0:
@@ -189,12 +207,31 @@ def cmd_catalog(a):
         w = json.load(open(wp, encoding='utf-8'))
         ok_w = {k: r for k, r in w.get('armes', {}).items() if r.get('glb_hi') and not r.get('error')
                 and os.path.exists(os.path.join(ASSETS, r['glb_hi']))}
-        entry = lambda r: {'id': r['id'], 'hi': r['glb_hi'], 'lo': r.get('glb_lo') or r['glb_hi'], 'tipus': r.get('kind'),
-                           'os': r.get('os'), 'osEsquerra': r.get('os_ma_esquerra'), 'osEnfundada': r.get('os_enfundada'),
-                           'duesMans': bool(r.get('dues_mans'))}
+        def entry(r):
+            e = {'id': r['id'], 'hi': r['glb_hi'], 'lo': r.get('glb_lo') or r['glb_hi'], 'tipus': r.get('kind'),
+                 'os': r.get('os'), 'osEsquerra': r.get('os_ma_esquerra'), 'osEnfundada': r.get('os_enfundada'),
+                 'duesMans': bool(r.get('dues_mans'))}
+            # subconjunt d'animació (rigs[].subconjunts) i, si és versàtil, el de portar-la a dues mans
+            if r.get('subconjunt'):
+                e['subconjunt'] = r['subconjunt']
+            if r.get('subconjunt_dues_mans'):
+                e['subconjuntDuesMans'] = r['subconjunt_dues_mans']
+            # enfundada / a dues mans: os del personatge + matriu de l'arma respecte a l'os (column-major), com el
+            # joc amb SourceBoneSheathed / SourceBoneVersatileUnsheathed (build_weapons.attach)
+            if r.get('enfundada'):
+                e['enfundada'] = {'os': r['enfundada']['os'], 'matriu': r['enfundada']['matriu']}
+            if r.get('versatil'):
+                e['versatil'] = {'os': r['versatil']['os'], 'matriu': r['versatil']['matriu']}
+            return e
         cat['armes'] = {kind: entry(ok_w[wid]) for kind, wid in w.get('tipus', {}).items() if wid in ok_w}
-        cat['armesModel'] = {mid: entry(ok_w[x['armes'][0]]) for mid, x in w.get('models', {}).items()
-                             if mid in have and x.get('armes') and x['armes'][0] in ok_w}
+        cat['armesModel'] = {}
+        for mid, x in w.get('models', {}).items():
+            if mid in have and x.get('armes') and x['armes'][0] in ok_w:
+                e = entry(ok_w[x['armes'][0]])
+                for k in ('distancia', 'escut'):   # la resta del conjunt d'equip del joc (opcional)
+                    if x.get(k) in ok_w:
+                        e[k] = entry(ok_w[x[k]])
+                cat['armesModel'][mid] = e
         print('armes', len(cat['armes']), 'tipus,', len(cat['armesModel']), 'models amb arma pròpia')
     json.dump(cat, open(os.path.join(ASSETS, 'catalog.json'), 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
     print('personatges', len(cat['personatges']))

@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.74 — App 3D: animacions segons l'arma i armes del joc per a tothom (pipeline)
+- Les llibreries d'animacions dels humanoides porten els clips de cada arma tal com els tria el joc (`WeaponAnimationSetData`: el tipus d'arma de cada mà → subconjunt): espasa a dues mans, destral gran, llança, bastó, arc, ballesta, escut… El catàleg en diu `rigs[].subconjunts` i cada arma el seu `subconjunt`
+- L'impacte dels clips nous surt de l'event «Cast» de l'animació del joc
+- Totes les armes de l'app tenen model del joc (també la fona) i 33 criatures i personatges porten la seva (bugbear amb el seu estel del matí, ogre i minotaure amb la maça gran, arquer goblin, esquelet…)
+- Cada arma diu on es penja enfundada i, les versàtils, com s'agafen a dues mans, calculat com el joc (os de la funda + node `Dummy_Sheath` de l'arma)
+- Recerca: quan guarda l'arma el joc (entrar i sortir de combat, conjurs, morts) i la mida de les armes (la del joc, sense escala), a `docs/3d-bg3-motor.md` §6
+
 ### v6.73 — `Obrir Divas.bat` ja engega l'app
 - El servidor no arrencava: el «&» de la carpeta `d&d` trencava `npm run dev` a cmd. Ara el script crida Next directament amb node
 

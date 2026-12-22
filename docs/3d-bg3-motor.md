@@ -170,7 +170,60 @@ proper abans de comparar.
   espases curtes: `Dummy_R_Hand` (desenfundada), `Dummy_Sheath_Upper_R` (enfundada), `SourceBoneSheathed`
   `Dummy_Sheath`; `Public/Shared/EquipmentTypes/EquipmentTypes.lsx`, 40 tipus. Els hobgoblins no tenen `Equipment`
   a la plantilla (les armes són dels personatges col·locats als nivells): cal triar-ne una de la seva llista
-  `EquipmentTypes`. Ho fa `build_weapons.py`.
+  `EquipmentTypes`. Ho fa `build_weapons.py` (vegeu «Armes de cada criatura» més avall).
+- **Subconjunts per arma (v6.74, `animsets.py`)**. El subconjunt (MapKey dels `AnimationSubSets`) és un GUID.
+  Qui el tria és `Public/Shared/WeaponAnimationSetData/WeaponAnimationSetData.lsx` **[C]**: 42 entrades
+  `{MainHand, OffHand, AnimationSetUUID}` amb el `WeaponType` de cada mà (`Slashing1H`, `Piercing1H`, `Small1H`,
+  `Sword2H`, `Generic2H`, `Polearm2H`, `Spear2H`, `Javelin1H`, `Staff2H`, `Bow2H`, `Crossbow1H/2H`, `Sling1H`,
+  `Shield1H`, instruments…). El `WeaponType` de l'arma surt del seu `EquipmentType` (`EquipmentTypes.lsx`):
+  `WeaponType_OneHanded`, o `WeaponType_TwoHanded` si l'arma és `Twohanded` (o `Versatile` portada a dues mans)
+  **[C els camps; I la regla del versàtil]**. Exemples: espasa llarga `Slashing1H` (versàtil → `Sword2H`), espasa a
+  dues mans `Sword2H`, destral gran `Generic2H`, bastó `Slashing1H` (versàtil → `Staff2H`), arc `Bow2H`, daga
+  `Small1H`, escut a l'esquerra `Slashing1H+Shield1H`. Sense arma, el subconjunt per defecte (MapKey `''`).
+  Cada subconjunt té un `FallBackSubSet` (p. ex. `Piercing1H` → `Slashing1H`, `Spear2H` → `Polearm2H`).
+  Els noms dels clips confirmen el mapa: `Sword2H` → `2HS_*`, `Generic2H` → `2H_*`, `Polearm2H` → `POLE_*`,
+  `Staff2H` → `ST_*`, `Bow2H` → `BOW_*`, `Crossbow2H` → `XB_*`, `Slashing1H+Shield1H` → `1HSSH_*`.
+- **Tipus d'animació**: els `MapKey` d'`Animation[]` són GUIDs sense nom. Per saber quin és el «atac 1» es busca el
+  tipus que apunta al clip del slot per defecte (si n'hi ha diversos, el que surt a més subconjunts) i després el
+  clip d'aquest tipus a cada subconjunt **[I]**. L'ordre de cerca que fa servir el pipeline és primer el subconjunt
+  a tota la cascada, després el seu fallback (l'arma abans que l'esquelet: un goblin amb espasa a dues mans fa
+  servir el `2HS` d'HUM_M conformat) **[I]**; els conjunts sense cap subconjunt d'arma (zombi, gul) no en tenen.
+- **Instant de l'impacte**: cada recurs d'animació porta `Events` (text keys). El de `TextKeyType` 8 (`Cast`) és
+  quan el joc aplica el cop o llança el conjur (`HUM_M_Rig_1HS_CMBT_Melee_RHand_01_Attack`: 0,086 s, amb
+  `VFX_Slash_Hit_01` al mateix instant) **[C l'event; I el sentit]**. `animsets.impact_time` hi suma els trossos
+  d'abans (Antic) i el catàleg el dona a `rigs[].impacte[<clip>]` per als clips dels subconjunts.
+- **Quan es guarda l'arma** (text keys de 8.522 animacions d'HUM_M, `animsets.anim_res(...)['Events']`) **[C]**:
+  - `Unsheathed_R` / `_L` (l'arma passa a la mà en aquell instant): `<SUB>_CMBT_Draw_01`, `<SUB>_CMBT_Initiative_01_End`
+    (entrar en combat) i `<SUB>_SPL_Weapon_01_Cast` (conjurs d'arma).
+  - `Sheathed_R` / `_L` (torna a la funda): `<SUB>_CMBT_Stow_01` i `<SUB>_CMBT_Victory_01_End` (acabar el combat).
+  - `SheathedOverride` (guardada només mentre dura el clip): 312 conjurs del bard amb instrument i els
+    `*_Bard_Stow`. `UnsheathedOverride`: `1HS_SPL_Weapon_01_Cast`.
+  - Els conjurs genèrics (`DFLT_SPL_*`) **no** porten cap d'aquests events i només són al subconjunt per defecte,
+    que val per a totes les armes: **es llancen amb l'arma a la mà** (si ja hi era). Si el joc la guardés, els
+    conjurs portarien `SheathedOverride` com els del bard. **[I, deduït de les dades]**
+  - Caminar en combat: els `LOCO_*_Combat` són de cada subconjunt (amb l'arma). Fora de combat el subconjunt es
+    manté (postures `2HS_IDLE_Still_Peace`), però l'arma és a la funda des del `Victory_End` / `Stow`.
+  - Caure i morir (`DIE_*`, `STAT_Fallen_*`, `STAT_KO_*`): cap event d'arma, el joc no la mou **[C]**; el que passa
+    després és el ragdoll (no l'imitem: l'app l'amaga de la mà).
+  - Al catàleg: els subconjunts porten també `cast_short` / `cast_long` (el clip de sempre) perquè l'app no guardi
+    l'arma en llançar.
+- **On va l'arma enfundada** **[C]**: l'`EquipmentType` diu l'os del personatge (`BoneMainSheathed`, p. ex.
+  `Dummy_Sheath_Upper_R`) i el node de l'arma que s'hi posa (`SourceBoneSheathed`, `Dummy_Sheath`). L'arma es penja
+  de manera que el seu node `Dummy_Sheath` coincideixi amb l'os: transformació de l'arma respecte a l'os = inversa
+  de la del node dins del GR2 de l'arma (`build_weapons.attach`). A dues mans, les versàtils fan el mateix amb
+  `SourceBoneVersatileUnsheathed` (`Dummy_Attachment_Versatile` de la llança, 0,53 m cap a la punta des de l'arrel). Desenfundada
+  no hi ha `SourceBone`: l'arrel de l'arma (el puny) va a `BoneMainUnsheathed` (`Dummy_R_Hand`; arcs i escuts,
+  `Dummy_L_Hand`).
+- **Mida de les armes** **[C]**: el GR2 de l'arma ja és en metres i la plantilla d'objecte no porta escala
+  (`WPN_HUM_Longsword_A_0` → `BASE_WEAPON_Longswords` → `BASE_WEAPON` → `BASE_LOOT`, cap `Transform.Scale`). L'espasa
+  llarga fa 1,52 m de punta a pom (`Dummy_FX_01` a la punta, −1,02 m; pom a +0,36 m), l'espasa a dues mans 1,93 m,
+  la daga 0,52 m. L'esquelet HUM_M té la pelvis a 1,06 m: les proporcions són les del joc (les armes de BG3 són
+  grans). No es corregeix.
+- **Armes de cada criatura** (`build_weapons.py`, `MODEL_EQP`): primer el camp `Equipment` de la plantilla; si no en
+  té (els personatges dels nivells porten l'equip a la instància, no a la plantilla), un conjunt de
+  `Equipment.txt` de la mateixa criatura o classe (`EQP_Bugbear_MorningStar`, `EQP_Ogre_Greatclub`,
+  `EQP_Goblin_Shortbow`, `EQP_CC_<Classe>` = equip inicial de la creació de personatge…). Només s'agafen armes i
+  escuts (els conjunts també porten armadura, torxes i llanternes).
 - **Mort de criatures grans**: el joc acaba amb ragdoll (`RagdollResourceID`). Un desplaçament d'arrel al final
   no s'arregla amb una constant: es mesura (comprovació «terra»).
 

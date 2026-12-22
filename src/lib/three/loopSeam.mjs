@@ -20,9 +20,11 @@
 
 /** Slots que es reprodueixen en bucle a l'app (`Token3D`: LoopRepeat). */
 export const LOOP_SLOTS = ['idle', 'idle_combat', 'walk', 'run', 'sprint', 'prone_loop', 'stunned_loop'];
-/** Clips de la llibreria que són bucles: els dels slots i l'esprint (`extra_sprint`). */
+/** Clips de la llibreria que són bucles: els dels slots i l'esprint (`extra_sprint`), també els d'un
+ * subconjunt d'arma (`Sword2H:idle`, catàleg `rigs[].subconjunts`). Els extres (`x:…`) no. */
 export function isLoopClip(name) {
-  return LOOP_SLOTS.includes(name) || name === 'extra_sprint';
+  const base = name.includes(':') && !name.startsWith('x:') ? name.slice(name.lastIndexOf(':') + 1) : name;
+  return LOOP_SLOTS.includes(base) || base === 'extra_sprint';
 }
 
 const EPS_T = 1e-4;

@@ -33,6 +33,9 @@ describe('loopSeam: bucles nets', () => {
   it('sap quins clips són bucles', () => {
     for (const c of ['idle', 'idle_combat', 'walk', 'run', 'sprint', 'extra_sprint', 'prone_loop', 'stunned_loop']) expect(isLoopClip(c)).toBe(true);
     for (const c of ['death', 'hit', 'attack_melee_1', 'x:Idle_Fidget_01']) expect(isLoopClip(c)).toBe(false);
+    // clips d'un subconjunt d'arma (catàleg rigs[].subconjunts)
+    for (const c of ['Sword2H:idle', 'Bow2H:walk', 'Slashing1H+Shield1H:run']) expect(isLoopClip(c)).toBe(true);
+    for (const c of ['Sword2H:attack_melee_1', 'x:idle']) expect(isLoopClip(c)).toBe(false);
   });
 
   it('detecta el salt de l\'idle tal com surt de LSLib', () => {

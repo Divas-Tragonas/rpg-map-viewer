@@ -50,5 +50,27 @@ class Stats(unittest.TestCase):
         self.assertTrue(set(bw.BASE) <= set(bw.KIND.values()))
 
 
+
+class SheathMatrix(unittest.TestCase):
+    """L'arma enfundada: el node Dummy_Sheath de l'arma ha de caure sobre l'os (matriu = inversa de la del node)."""
+    def test_inversa(self):
+        m = bw._quat_mat([0.1, -0.2, 0.3], [0.2, 0.3, -0.1, 0.927362], [1, 1, 1])
+        inv = bw._inv_rigid(m)
+        ident = bw._mul(m, inv)
+        for r in range(4):
+            for c in range(4):
+                self.assertAlmostEqual(ident[r][c], 1.0 if r == c else 0.0, places=5)
+
+    def test_node_glb(self):
+        import json, struct, tempfile
+        js = json.dumps({'nodes': [{'name': 'Root', 'children': [1]}, {'name': 'Dummy_Sheath', 'translation': [0, 0.015, -0.1]}]}).encode()
+        js += b' ' * (-len(js) % 4)
+        f = tempfile.NamedTemporaryFile(suffix='.glb', delete=False)
+        f.write(struct.pack('<III', 0x46546C67, 2, 20 + len(js)) + struct.pack('<II', len(js), 0x4E4F534A) + js)
+        f.close()
+        e = bw.attach(f.name, 'Dummy_Sheath_Upper_R', 'Dummy_Sheath')
+        self.assertEqual(e['os'], 'Dummy_Sheath_Upper_R')
+        self.assertEqual(e['matriu'][12:15], [0, -0.015, 0.1])
+
 if __name__ == '__main__':
     unittest.main()

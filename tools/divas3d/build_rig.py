@@ -113,6 +113,16 @@ def build(rig, all_clips=False):
     if not os.path.exists(skel):
         bg3x.run(['-a', 'convert-model', '-s', bg3x.local(spec['skeleton_gr2']), '-d', skel])
     jobs = [(slot, short) for slot, short in spec['slots'].items() if short != 'cap']
+    # Subconjunts per arma (animsets.subset_slots, docs/3d-bg3-motor.md §6): «<Subconjunt>:<slot>» quan el joc
+    # dona un altre clip per a aquella arma. Un mateix clip de diversos subconjunts es construeix un sol cop.
+    import animsets
+    subsets, by_clip = {}, {s: k for k, s in jobs}
+    for sub, row in ({} if spec.get('sense_subconjunts') else animsets.subset_slots(rig, spec['slots'])).items():
+        for slot, short in row.items():
+            if short not in by_clip:
+                by_clip[short] = f'{sub}:{slot}'
+                jobs.append((by_clip[short], short))
+            subsets.setdefault(sub, {})[slot] = by_clip[short]
     if all_clips:
         used = {s for _, s in jobs}
         for r in bg3x.find('name LIKE ? AND path LIKE ?', (spec['prefix'].lower() + '%', f"%{spec['anim_dir']}%")):
@@ -168,12 +178,13 @@ def build(rig, all_clips=False):
             outs.append(out)
         if not outs:
             continue
-        c = {'clip': slot, 'glb': outs if len(outs) > 1 else outs[0], 'inPlace': slot in IN_PLACE, 'src': '+'.join(ps)}
+        base = slot.split(':')[-1] if not slot.startswith('x:') else slot   # «Sword2H:walk» → walk
+        c = {'clip': slot, 'glb': outs if len(outs) > 1 else outs[0], 'inPlace': base in IN_PLACE, 'src': '+'.join(ps)}
         # Corbes de Granny de cada tros (mateix ordre que glb) i, per als bucles, la durada de BG3
         info = gr2info(ps, work)
         if len(info) == len(ps):
             c['gr2info'] = [info[p] for p in ps] if len(ps) > 1 else info[ps[0]]
-            if slot in LOOP and len(ps) == 1:
+            if base in LOOP and len(ps) == 1:
                 c['period'] = json.load(open(info[ps[0]], encoding='utf-8')).get('duration')
         else:
             errors.append((slot, 'sense gr2info: claus de LSLib tal qual (polígon de control)'))
@@ -204,14 +215,21 @@ def build(rig, all_clips=False):
     src_of = {c['clip']: c['src'] for c in clips}
     for s in summary:
         s['src'] = src_of.get(s['clip'])
+        # instant de l'impacte segons el joc (event de text «Cast» del recurs d'animació), per als atacs i conjurs
+        if s['src'] and s['clip'].split(':')[-1].startswith(('attack_', 'cast_')):
+            t = animsets.impact_time([os.path.basename(x)[:-4] for x in s['src'].split('+')])
+            if t is not None:
+                s['impacte_bg3'] = t
     # corbes: 'mostres' = les claus són la corba de Granny mostrejada (build_anims.mjs + grannyCurve.mjs), no
     # els punts de control de LSLib. El catàleg el passa a l'app (loader.ts avisa si una llibreria no el porta).
     res = {'rig': rig, 'hi': dst, 'lo': dst, 'corbes': 'mostres', 'clips': summary, 'errors': errors,
-           'slots': {k: (k if v != 'cap' and k in paths else 'cap') for k, v in spec['slots'].items()}}
+           'slots': {k: (k if v != 'cap' and k in paths else 'cap') for k, v in spec['slots'].items()},
+           # subconjunt de l'arma → slot → clip de la llibreria (només els que s'han pogut construir)
+           'subconjunts': {sub: {sl: c for sl, c in row.items() if c in paths} for sub, row in subsets.items()}}
     json.dump(res, open(os.path.join(SHEETS, f'anims_{rig}.json'), 'w', encoding='utf-8'), indent=1)
     print(json.dumps({k: res[k] for k in ('rig', 'hi', 'errors')}), len(summary), 'clips')
     for s in summary:
-        if not s['clip'].startswith('x:'):
+        if not s['clip'].startswith('x:') and ':' not in s['clip']:
             print(' ', s)
     return res
 
