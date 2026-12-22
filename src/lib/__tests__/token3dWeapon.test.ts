@@ -73,6 +73,17 @@ describe('Token3D: l\'arma com BG3 (v6.68)', () => {
     expect(tok.weaponState()).toMatchObject({ drawn: false, where: 'funda', clip: 'SPL:fire_bolt' });
   });
 
+  it('un atac que el subconjunt no té (clip de sempre) es fa amb l\'arma a la mà', async () => {
+    const tok = await setup();
+    delete tok.inst!.rig!.subconjunts!['1HS'].attack_melee_1;
+    tok.attack('melee', 'espasa');
+    await flush();
+    for (let i = 0; i < 3; i++) tok.update(0.016);
+    expect(tok.weaponState()).toMatchObject({ where: 'mà', clip: 'attack_melee_1' });
+    for (let i = 0; i < 40; i++) tok.update(0.016);
+    expect(tok.weaponState()).toMatchObject({ where: 'mà', clip: 'attack_melee_1' });
+  });
+
   it('després de llançar fa el clip de recuperar del conjur i torna a la postura', async () => {
     const tok = await setup();
     tok.inst!.rig!.conjurs!.fire_bolt.recuperar = 'SPL:fire_bolt_rec';

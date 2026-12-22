@@ -494,7 +494,10 @@ export class Token3D {
     const sub = this.subsetMap();
     // Conjurs: al joc els genèrics es llancen amb l'arma a la mà si el subconjunt els té (no la guarden).
     if (sub && (c.slot === 'cast_short' || c.slot === 'cast_long') && sub[c.slot]) return true;
-    if (sub) return Object.values(sub).includes(c.clip);
+    if (sub && Object.values(sub).includes(c.clip)) return true;
+    // Un slot que el subconjunt no té fa servir el clip de sempre (com el `FallBackSubSet` del joc): l'arma es
+    // queda on diu la llista de postures d'arma, no a la funda (v6.83: el goblin guardava la cimitarra a mig atac).
+    if (sub && sub[c.slot]) return false;
     return WEAPON_POSES.has(c.slot);
   }
 

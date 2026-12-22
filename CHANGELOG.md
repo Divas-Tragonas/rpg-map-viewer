@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.83 — App 3D: l'arma no torna a l'esquena a mig atac
+- Quan l'animació de l'arma no té un atac propi i fa servir el de sempre (goblin amb cimitarra), l'arma es queda a la mà durant tot l'atac; abans tornava a la funda
+
 ### v6.82 — Biblioteca: goblin arquer, diablet, gul i gòlem de carn
 - Plantilles noves per a les criatures que tenen model 3D però no figureta Oryx pròpia: Goblin arquer, Diablet, Gul i Gòlem de carn. Fins ara no sortien mai a la Biblioteca
 
