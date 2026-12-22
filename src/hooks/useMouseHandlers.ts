@@ -200,23 +200,19 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
 
   // Comença a arrossegar el mapa. Amb la vista privada (MAJ) activa mou només la vista del
   // DM; si no, la compartida (com sempre ha fet el botó central). `onClick` s'executa en
-  // deixar anar si al final no s'ha arrossegat (veure `panDragRef`).
-  const startPan = useCallback((e: React.MouseEvent, onClick?: () => void) => {
+  // deixar anar si al final no s'ha arrossegat (veure `panDragRef`). `orbit`: en 3D, el botó
+  // esquerre en buit gira la càmera en lloc de moure el mapa (v6.63).
+  const startPan = useCallback((e: React.MouseEvent, onClick?: () => void, orbit = false) => {
     if (R.rShiftPanToggle.current) {
-      R.panDragRef.current = { startX: e.clientX, startY: e.clientY, startPanX: R.dmLocalPan.current.x, startPanY: R.dmLocalPan.current.y, private: true, onClick };
+      R.panDragRef.current = { startX: e.clientX, startY: e.clientY, startPanX: R.dmLocalPan.current.x, startPanY: R.dmLocalPan.current.y, private: true, onClick, orbit };
     } else {
-      R.panDragRef.current = { startX: e.clientX, startY: e.clientY, startPanX: R.rPanOffset.current.x, startPanY: R.rPanOffset.current.y, onClick };
+      R.panDragRef.current = { startX: e.clientX, startY: e.clientY, startPanX: R.rPanOffset.current.x, startPanY: R.rPanOffset.current.y, onClick, orbit };
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onMouseDown = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
-    // App 3D: el botó central gira la càmera (Espai + clic continua arrossegant el mapa).
-    if (e.button === 1 && drawing3D()) {
-      e.preventDefault();
-      rotate3DStart(e.clientX, e.clientY);
-      return;
-    }
-    // Botó central, o Espai + clic amb qualsevol eina: arrossegar el mapa.
+    // Botó central, o Espai + clic amb qualsevol eina: arrossegar el mapa (també en 3D: el botó
+    // central desplaça la càmera; el gir és el botó esquerre en buit, v6.63).
     if (e.button === 1 || (e.button === 0 && R.rSpaceHeld.current)) {
       e.preventDefault();
       startPan(e);
@@ -549,7 +545,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
       S.setSelectedToken(null); R.rSelectedToken.current = null;
       R.rMultiSelected.current = new Set(); R.groupDragRef.current = null;
     };
-    startPan(e, clickAction);
+    startPan(e, clickAction, !!drawing3D());
     e.preventDefault();
   }, [mc, _broadcastState, startPan]);
 
@@ -567,6 +563,9 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
       if (!pd.moved) {
         if (Math.hypot(e.clientX - startX, e.clientY - startY) < 4) return;
         pd.moved = true; S.setPanning(true);
+        // 3D, botó esquerre en buit: gira la càmera des d'on s'ha clicat. Els moviments següents
+        // els porta `rotate3DMove` (a dalt) fins que es deixa anar el botó.
+        if (pd.orbit) { rotate3DStart(startX, startY); rotate3DMove(e.clientX, e.clientY); return; }
       }
       // En 3D, el desplaçament de pantalla es gira amb la càmera (`panDelta3D`).
       const dd = drawing3D() ? panDelta3D(e.clientX - startX, e.clientY - startY, effectiveCam()) : { x: e.clientX - startX, y: e.clientY - startY };
@@ -847,6 +846,9 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
     setGridOriginY: (v: number) => void,
     setGridCalibrating: (v: boolean) => void,
   ) => {
+    // El gir de la càmera 3D s'acaba sempre en deixar anar el botó (abans només en sortir del
+    // canvas, i la càmera continuava girant amb el ratolí després de deixar el botó del mig).
+    rotate3DEnd();
     const pan = R.panDragRef.current;
     R.panDragRef.current = null; R.isDrawingRef.current = false; R.lastDrawRef.current = null;
     if (pan) {

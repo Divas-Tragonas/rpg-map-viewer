@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.65 — App 3D: controls de càmera nous i el ratolí sense desfasament
+- Botó del mig + arrossegar: desplaça la càmera. Botó esquerre + arrossegar en buit: la fa girar. En deixar anar el botó, la càmera s'atura (abans el gir del botó del mig continuava seguint el ratolí)
+- Ctrl, Alt i Maj ja no fan res amb la càmera en 3D (fora els controls d'Alt + botons de la v6.40, i el toc de Ctrl o Maj no commuta la vista)
+- Amb un escenari 3D, el token arrossegat i la fletxa d'un atac anaven molt lluny del ratolí: el ratolí tocava la teulada o el pis de dalt, que no es veuen pel tall de sostre. Ara només compta el que es veu
+
 ### v6.64 — App 3D: comprovar si Blender canvia l'esquelet o perd dades
 - Dues comprovacions noves a la verificació: «esquelet» (cada os del model té el mateix repòs que a les animacions del joc) i «bind» (el repòs de les animacions encaixa amb la pell del model). Si Blender gira l'eix d'un os, el clip el mou malament: un dit mal orientat, una faldilla estirada, una posa sota terra
 - `verify/blender_loss.mjs`: compara malla a malla i os a os el que dona LSLib amb el que surt de Blender (vèrtexs, normals, UV, colors de vèrtex, dades de LSLib)

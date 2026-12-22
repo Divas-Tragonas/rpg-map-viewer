@@ -136,7 +136,7 @@ export function useDMRefs() {
   // Pan en curs (botó central, Espai+arrossegar o arrossegar en buit amb l'eina de selecció).
   // `onClick` és el que faria el clic si al final no s'arrossega (p. ex. revelar una sala):
   // així començar un pan damunt d'una sala fosca no la revela sense voler.
-  const panDragRef      = useRef<{ startX: number; startY: number; startPanX: number; startPanY: number; private?: boolean; moved?: boolean; onClick?: () => void } | null>(null);
+  const panDragRef      = useRef<{ startX: number; startY: number; startPanX: number; startPanY: number; private?: boolean; moved?: boolean; onClick?: () => void; orbit?: boolean } | null>(null);
   // Espai premut: qualsevol eina passa a arrossegar el mapa (convenció de Photoshop/Figma).
   const rSpaceHeld      = useRef(false);
   const rPanOffset      = useRef<Point>({ x: 0, y: 0 });

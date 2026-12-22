@@ -80,6 +80,9 @@ export function useKeyboardHandlers(R: DMRefs, opts: KBOpts) {
       if (!p || e.key !== p.key) return;
       pending = null;
       if (performance.now() - p.t > TAP_MS) return;
+      // En 3D (Jugar) Ctrl i Maj no toquen la càmera ni la vista (v6.63): els botons «Compartida»
+      // i «Privada» continuen fent-ho.
+      if (R.rAppStyle.current === '3d' && !view3d.dmPrep) return;
       if (p.key === 'Control') toggleCtrlPan(); else toggleShiftPan();
     };
     const cancel = () => { pending = null; };

@@ -306,10 +306,15 @@ export class Scene3D {
       return { mx: p.x, my: p.y, sc: this.scaleAt(p), key: best.e.input.key };
     }
     // Escenari 3D: el primer terra que toca el raig (una cara que mira amunt: ni parets ni sostres).
+    // El raig no sap res del tall de sostre (és un pla de retall del shader) ni de les malles
+    // amagades: sense filtrar-les, tocava la teulada o el pis de dalt, que no es veuen, i el token
+    // i la fletxa de l'atac anaven a parar molt lluny del ratolí (més com més inclinada la càmera).
     if (this.mapRoot) {
+      const cutY = this.cutPlane.constant + 1e-3;
       for (const it of ray.intersectObject(this.mapRoot, true)) {
         const n = it.face?.normal;
         if (!n) continue;
+        if (it.point.y > cutY || !visibleChain(it.object)) continue;
         const ny = n.clone().transformDirection(it.object.matrixWorld).y;
         if (ny > 0.5) {
           const m = worldToMap(this.frame, { x: it.point.x, z: it.point.z });
@@ -857,4 +862,10 @@ function makeBillboard(image: string | null, color: string): THREE.Sprite {
     _bbCache.set(key, tex);
   }
   return new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+}
+
+/** L'objecte i tots els seus pares són visibles (el raycaster de three.js no ho mira). */
+function visibleChain(o: THREE.Object3D | null): boolean {
+  for (; o; o = o.parent) if (!o.visible) return false;
+  return true;
 }

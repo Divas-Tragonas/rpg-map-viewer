@@ -853,7 +853,7 @@ export function DMView() {
 
   // ── Wheel zoom ────────────────────────────────────────────────────────────
   useWheelZoom(R, setZoom, setDmPrivateActive, _broadcastState);
-  // App 3D: càmera amb els controls d'Autodesk Maya (Alt + botons, F per enquadrar).
+  // App 3D: F per enquadrar la selecció (la càmera es mou amb el ratolí a useMouseHandlers, sense modificadors).
   useMayaNav3D(R, setZoom, setDmPrivateActive, () => _broadcastState({}));
 
   // ── Mouse handlers ────────────────────────────────────────────────────────

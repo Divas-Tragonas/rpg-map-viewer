@@ -53,8 +53,12 @@ export function setCam3D(c: Partial<Cam3D>): void {
   wake();
 }
 
-/** Gir amb el botó del mig: començar, seguir (true si n'hi ha un en curs) i acabar. */
-export function rotate3DStart(x: number, y: number): void { view3d.rot = { x, y, yaw: view3d.cam.yaw, pitch: view3d.cam.pitch }; }
+/** Gir de la càmera (botó esquerre en buit): començar, seguir (true si n'hi ha un en curs) i acabar. */
+export function rotate3DStart(x: number, y: number): void {
+  // Des de la vista cenital: el gir en surt amb la mateixa inclinació.
+  if (view3d.topDown) { view3d.cam = effectiveCam(); view3d.topDown = false; }
+  view3d.rot = { x, y, yaw: view3d.cam.yaw, pitch: view3d.cam.pitch };
+}
 export function rotate3DMove(x: number, y: number): boolean {
   const r0 = view3d.rot; if (!r0) return false;
   setCam3D({ yaw: r0.yaw + (x - r0.x) * 0.008, pitch: r0.pitch + (y - r0.y) * 0.005 });
