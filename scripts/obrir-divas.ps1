@@ -91,7 +91,9 @@ if (Test-Port) {
         Write-Ok "L'app ja estava engegada."
     }
 } else {
-    Start-Process -FilePath 'cmd.exe' -ArgumentList '/k title Divas - servidor & npm run dev' -WorkingDirectory $repo
+    # No es fa servir 'npm run dev': el "&" de la carpeta (d&d) trenca els llançadors de
+    # node_modules\.bin a cmd. Es crida Next directament amb node i una ruta relativa.
+    Start-Process -FilePath 'cmd.exe' -ArgumentList '/k title Divas - servidor & node node_modules\next\dist\bin\next dev -p 3001' -WorkingDirectory $repo
     Write-Host "  Esperant que l'app estigui a punt" -NoNewline
     $t = 0
     while (-not (Test-Port) -and $t -lt 120) { Start-Sleep -Seconds 1; $t++; Write-Host "." -NoNewline }

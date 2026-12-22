@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.73 — `Obrir Divas.bat` ja engega l'app
+- El servidor no arrencava: el «&» de la carpeta `d&d` trencava `npm run dev` a cmd. Ara el script crida Next directament amb node
+
 ### v6.72 — App 3D: el hobgoblin és en Dror Ragzlin, vermell com al joc
 - La pell del hobgoblin es calcula amb la fórmula del shader del joc (màscares de pigment, no color): surt vermella ataronjada amb les ratlles fosques, i no verda
 - Els colors del personatge manen sobre els del material a la roba del hobgoblin: corda beix i cuir marró fosc
