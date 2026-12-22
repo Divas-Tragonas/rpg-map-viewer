@@ -178,11 +178,30 @@ node --test verify/verify_model.test.mjs    # proves amb models sintètics (no c
 | pesos | pesos que no sumen 1; vèrtexs lligats a ossos que cap clip mou (avís) |
 | estirament | l'1 % de les arestes d'una malla s'allarga més de ×3, o alguna ×20 (avís a partir de ×2: obrir la boca ja dona ×1,5–2) |
 | terra | un clip travessa el terra, o un clip d'estirar-se acaba flotant |
+| esquelet | el repòs local d'un os del model no és el mateix que a la llibreria d'animacions (> 1° o > 5 mm) |
+| bind | repòs de les animacions × IBM no dona la mateixa matriu per a tots els ossos (no la identitat: la quantització hi plega la desquantització) |
 | animacions | el catàleg diu una llibreria d'animacions que no existeix |
 | bucles | `check_loops.mjs` (salt de la volta per os) |
 
 Els GLB d'`assets3d` estan quantitzats (meshopt): el verificador desfà la quantització abans de mesurar
 (v6.48; abans sortien alçades de milions de metres).
+
+### Què hi canvia Blender (mesurat al PC el 2026-12-22, `verify/blender_loss.mjs`)
+
+`node verify/blender_loss.mjs WORK/build/models/<id>` compara les peces de Divine (GLB) amb el `.hi.raw.glb`
+que surt de Blender. Resultat amb goblin, hobgoblin i Liriandor **[C]**:
+
+- **Esquelet: Blender no el canvia.** 0 ossos amb un altre repòs (goblin 257, hobgoblin 267 ossos), i esquelet i
+  bind coincideixen amb la llibreria d'animacions de Divine. Excepció buscada: les peces d'un altre cos (Liriandor
+  porta peces HUM_M sobre ELF_M) es reposen a l'esquelet propi (6 ossos twist, 1–2°), com `NeedsSkeletonRemap`.
+  Per tant, dits girats o posses enfonsades **no** vénen de Blender: vénen del clip o de la malla.
+- Es conserven NORMAL, TEXCOORD_0/1, COLOR_0 (màscares i simulació), JOINTS/WEIGHTS i el nombre de vèrtexs de
+  totes les peces d'equip.
+- Es perd TANGENT (three.js la calcula per derivades; diferència petita al relleu) i `EXT_lslib_profile`
+  (les dades de LSLib per malla; el pipeline les llegeix de les peces de Divine, no del GLB final).
+- El cap i les orelles surten amb un vèrtex per cantonada (3.566 → 20.032): pes de més, no error visual.
+- Les malles de simulació (`*_Cloth`), Tearline, Eyelashes, Eyeshadow i Scalp no surten, a propòsit.
+- Les peces que van pel camí DAE (ós-mussol) encara no es poden comparar.
 
 `pipeline.py verify <id> ok` no deixa marcar un model com a verificat si l'última verificació automàtica
 té errors (`--force` per saltar-ho, deixant-ne el motiu a la nota).

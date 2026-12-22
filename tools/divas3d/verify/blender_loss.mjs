@@ -35,7 +35,8 @@ async function meshes(file) {
   for (const node of doc.getRoot().listNodes()) {
     const mesh = node.getMesh();
     if (!mesh) continue;
-    const name = node.getName().replace(/\.\d{3}$/, '');
+    // Divine no posa nom als nodes de malla (només a la malla)
+    const name = (node.getName() || mesh.getName()).replace(/\.\d{3}$/, '');
     const jm = json.meshes?.[doc.getRoot().listMeshes().indexOf(mesh)] ?? {};
     let verts = 0, attrs = new Set(), normals = [];
     for (const p of mesh.listPrimitives()) {

@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.66 — App 3D: Blender no canvia l'esquelet (mesurat)
+- Mesurat al PC amb goblin, hobgoblin i Liriandor: Blender deixa igual el repòs de tots els ossos i el bind, i conserva normals, UV, colors de vèrtex i pesos. Els dits girats o les posses enfonsades no vénen d'aquí
+- La comprovació «bind» ja no dona un fals error als models quantitzats (comparava amb la identitat i la quantització hi plega una matriu)
+- `blender_loss.mjs` reconeix les peces de Divine, que no posen nom als nodes de malla
+
 ### v6.65 — App 3D: controls de càmera nous i el ratolí sense desfasament
 - Botó del mig + arrossegar: desplaça la càmera. Botó esquerre + arrossegar en buit: la fa girar. En deixar anar el botó, la càmera s'atura (abans el gir del botó del mig continuava seguint el ratolí)
 - Ctrl, Alt i Maj ja no fan res amb la càmera en 3D (fora els controls d'Alt + botons de la v6.40, i el toc de Ctrl o Maj no commuta la vista)

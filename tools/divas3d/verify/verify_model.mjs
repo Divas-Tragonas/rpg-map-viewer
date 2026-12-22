@@ -103,6 +103,29 @@ export function continuity(doc, world, restPos) {
   return out;
 }
 
+// Inversa d'una matriu 4×4 (columnes, com glTF).
+function invert(m) {
+  const a = Array.from(m), inv = new Float64Array(16);
+  inv[0] = a[5]*a[10]*a[15]-a[5]*a[11]*a[14]-a[9]*a[6]*a[15]+a[9]*a[7]*a[14]+a[13]*a[6]*a[11]-a[13]*a[7]*a[10];
+  inv[4] = -a[4]*a[10]*a[15]+a[4]*a[11]*a[14]+a[8]*a[6]*a[15]-a[8]*a[7]*a[14]-a[12]*a[6]*a[11]+a[12]*a[7]*a[10];
+  inv[8] = a[4]*a[9]*a[15]-a[4]*a[11]*a[13]-a[8]*a[5]*a[15]+a[8]*a[7]*a[13]+a[12]*a[5]*a[11]-a[12]*a[7]*a[9];
+  inv[12] = -a[4]*a[9]*a[14]+a[4]*a[10]*a[13]+a[8]*a[5]*a[14]-a[8]*a[6]*a[13]-a[12]*a[5]*a[10]+a[12]*a[6]*a[9];
+  inv[1] = -a[1]*a[10]*a[15]+a[1]*a[11]*a[14]+a[9]*a[2]*a[15]-a[9]*a[3]*a[14]-a[13]*a[2]*a[11]+a[13]*a[3]*a[10];
+  inv[5] = a[0]*a[10]*a[15]-a[0]*a[11]*a[14]-a[8]*a[2]*a[15]+a[8]*a[3]*a[14]+a[12]*a[2]*a[11]-a[12]*a[3]*a[10];
+  inv[9] = -a[0]*a[9]*a[15]+a[0]*a[11]*a[13]+a[8]*a[1]*a[15]-a[8]*a[3]*a[13]-a[12]*a[1]*a[11]+a[12]*a[3]*a[9];
+  inv[13] = a[0]*a[9]*a[14]-a[0]*a[10]*a[13]-a[8]*a[1]*a[14]+a[8]*a[2]*a[13]+a[12]*a[1]*a[10]-a[12]*a[2]*a[9];
+  inv[2] = a[1]*a[6]*a[15]-a[1]*a[7]*a[14]-a[5]*a[2]*a[15]+a[5]*a[3]*a[14]+a[13]*a[2]*a[7]-a[13]*a[3]*a[6];
+  inv[6] = -a[0]*a[6]*a[15]+a[0]*a[7]*a[14]+a[4]*a[2]*a[15]-a[4]*a[3]*a[14]-a[12]*a[2]*a[7]+a[12]*a[3]*a[6];
+  inv[10] = a[0]*a[5]*a[15]-a[0]*a[7]*a[13]-a[4]*a[1]*a[15]+a[4]*a[3]*a[13]+a[12]*a[1]*a[7]-a[12]*a[3]*a[5];
+  inv[14] = -a[0]*a[5]*a[14]+a[0]*a[6]*a[13]+a[4]*a[1]*a[14]-a[4]*a[2]*a[13]-a[12]*a[1]*a[6]+a[12]*a[2]*a[5];
+  inv[3] = -a[1]*a[6]*a[11]+a[1]*a[7]*a[10]+a[5]*a[2]*a[11]-a[5]*a[3]*a[10]-a[9]*a[2]*a[7]+a[9]*a[3]*a[6];
+  inv[7] = a[0]*a[6]*a[11]-a[0]*a[7]*a[10]-a[4]*a[2]*a[11]+a[4]*a[3]*a[10]+a[8]*a[2]*a[7]-a[8]*a[3]*a[6];
+  inv[11] = -a[0]*a[5]*a[11]+a[0]*a[7]*a[9]+a[4]*a[1]*a[11]-a[4]*a[3]*a[9]-a[8]*a[1]*a[7]+a[8]*a[3]*a[5];
+  inv[15] = a[0]*a[5]*a[10]-a[0]*a[6]*a[9]-a[4]*a[1]*a[10]+a[4]*a[2]*a[9]+a[8]*a[1]*a[6]-a[8]*a[2]*a[5];
+  const det = a[0]*inv[0]+a[1]*inv[4]+a[2]*inv[8]+a[3]*inv[12];
+  return inv.map(v => v / det);
+}
+
 export async function verifyModel(file, { plan, anims } = {}) {
   await MeshoptDecoder.ready;
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
@@ -294,6 +317,7 @@ export async function verifyModel(file, { plan, anims } = {}) {
       const ang = (q1, q2) => { const d = Math.abs(q1[0] * q2[0] + q1[1] * q2[1] + q1[2] * q2[2] + q1[3] * q2[3]); return 2 * Math.acos(Math.min(1, d)) * 180 / Math.PI; };
       const rows = [];
       const bind = [];
+      const bindM = [];
       const seen = new Set();
       for (const p of prims) {
         if (!p.skin) continue;
@@ -308,14 +332,25 @@ export async function verifyModel(file, { plan, anims } = {}) {
             const t1 = j.getTranslation(), t2 = a.getTranslation();
             const dt = Math.hypot(t1[0] - t2[0], t1[1] - t2[1], t1[2] - t2[2]);
             if (dr > 1 || dt > 0.005) rows.push({ os: name, graus: +dr.toFixed(1), m: +dt.toFixed(3) });
-            if (ibm) {   // el model posat al repòs de les animacions: ha de quedar igual que el bind
-              const m = mul(aWorld.get(a), Float64Array.from(ibm.slice(k * 16, k * 16 + 16)));
-              const off = Math.hypot(m[12], m[13], m[14]);
-              const rot = Math.acos(Math.max(-1, Math.min(1, (m[0] + m[5] + m[10] - 1) / 2))) * 180 / Math.PI;
-              if (rot > 1 || off > 0.01) bind.push({ os: name, graus: +rot.toFixed(1), m: +off.toFixed(3) });
-            }
+            if (ibm) bindM.push({ os: name, m: mul(aWorld.get(a), Float64Array.from(ibm.slice(k * 16, k * 16 + 16))) });
           }
         });
+      }
+      // El model posat al repòs de les animacions ha de quedar igual que el bind: repòs × IBM ha de ser la
+      // mateixa matriu per a tots els ossos. No ha de ser la identitat: KHR_mesh_quantization hi plega la
+      // matriu de desquantització (igual per a tots). Es compara cada os amb la matriu que comparteixen més ossos.
+      if (bindM.length) {
+        const key = m => Array.from(m, v => v.toFixed(3)).join(',');
+        const counts = new Map();
+        for (const b of bindM) { const k = key(b.m); counts.set(k, (counts.get(k) || 0) + 1); }
+        const refKey = [...counts].sort((x, y) => y[1] - x[1])[0][0];
+        const inv = invert(bindM.find(b => key(b.m) === refKey).m);
+        for (const b of bindM) {
+          const r = mul(inv, b.m);
+          const off = Math.hypot(r[12], r[13], r[14]);
+          const rot = Math.acos(Math.max(-1, Math.min(1, (r[0] + r[5] + r[10] - 1) / 2))) * 180 / Math.PI;
+          if (rot > 1 || off > 0.01) bind.push({ os: b.os, graus: +rot.toFixed(1), m: +off.toFixed(3) });
+        }
       }
       rows.sort((x, y) => y.graus - x.graus); bind.sort((x, y) => y.graus - x.graus || y.m - x.m);
       add('esquelet', rows.length ? 'ERROR' : 'OK', rows.length

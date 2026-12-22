@@ -114,6 +114,7 @@ test('un GLB optimitzat (meshopt + quantitzat, com els de assets3d) dona les mat
   const r = await verifyModel(q, { anims: afile });
   assert.ok(Math.abs(r.height - 1.8) < 0.01, `alçada ${r.height}`);
   assert.deepEqual(level(r, 'pesos'), ['OK']);
+  assert.deepEqual(level(r, 'bind'), ['OK']);   // la desquantització va plegada a les IBM: no és un error
 });
 
 test('un os amb un altre eix de repòs que a les animacions (com si Blender l\'hagués girat) és un error', async () => {
