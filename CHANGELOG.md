@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.77 — App 3D: recuperar després dels conjurs i flaix de la mà
+- Després de llançar una màgia, el personatge fa el clip de recuperar del joc abans de tornar a la postura
+- El flaix de la mà del joc (`vfx.llancar`) surt quan el conjur es llança
+
 ### v6.76 — App 3D: conjurs i efectes del joc (pipeline)
 - Cada màgia de l'app té el seu encanteri del joc: les llibreries d'animacions porten els clips de preparar, llançar i recuperar (9 humanoides i 5 criatures), amb l'instant de l'impacte del joc. Al catàleg: `rigs[].conjurs`
 - Efectes de 35 màgies extrets dels `.lsfx` del joc (textures, rampes de color i malles) a `assets3d/vfx`. Al catàleg: `vfx`

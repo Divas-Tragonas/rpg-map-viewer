@@ -45,7 +45,7 @@ export interface CatalogRig {
   /** Clips segons l'arma (subconjunts del joc: 1HS, 2H, BOW…): subconjunt → slot → clip (v6.68). */
   subconjunts?: Record<string, Partial<Record<Slot, string>>>;
   /** Clips dels conjurs del joc: tipus de màgia de l'app → clips de preparar i llançar (v6.68). */
-  conjurs?: Record<string, { preparar?: string | null; llancar: string; impacte_t?: number | null }>;
+  conjurs?: Record<string, { preparar?: string | null; llancar: string; recuperar?: string | null; impacte_t?: number | null }>;
 }
 export interface CatalogMap {
   id: string; nom: string;
@@ -89,9 +89,13 @@ export interface CatalogWeapon {
 export interface CatalogFxPart {
   tex?: string | null; cols?: number; rows?: number; fps?: number;
   color?: string | null; additiu?: boolean; mida?: number | null; durada?: number | null; particules?: number | null;
+  /** GLB d'una malla d'efecte (v6.76): l'app encara no la fa servir, en mostra la textura. */
   malla?: string | null;
+  /** Capa sobre el cos del personatge (OverlayMaterial, v6.76): l'app en pren només el color. */
+  capa?: boolean;
 }
-export type CatalogFx = Partial<Record<'preparar' | 'projectil' | 'raig' | 'impacte' | 'aura', CatalogFxPart>>;
+/** Fases d'un efecte: `llancar` és el flaix de la mà en llançar (v6.77). */
+export type CatalogFx = Partial<Record<'preparar' | 'llancar' | 'projectil' | 'raig' | 'impacte' | 'aura', CatalogFxPart>>;
 export interface Catalog {
   version: string;
   models: CatalogModel[];

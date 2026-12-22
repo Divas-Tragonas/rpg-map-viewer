@@ -776,6 +776,8 @@ export class Scene3D {
       const me = tok.root.getWorldPosition(new THREE.Vector3());
       if (Math.hypot(v.x - me.x, v.z - me.z) > 1.2 * k) to = () => v;
     }
+    // Flaix del joc a la mà quan surt el conjur (el `CastEffect`), sigui quina sigui la forma.
+    this.vfx.castFlash(hand, look, lead, k);
     if (look.shape === 'aura') {
       this.vfx.handGlow(hand, look, lead, k);
       const feet: Anchor = () => tok.root.getWorldPosition(new THREE.Vector3());

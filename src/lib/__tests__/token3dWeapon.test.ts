@@ -14,7 +14,7 @@ function fakeModel(): ModelInstance {
   const back = new THREE.Bone(); back.name = 'Dummy_Sheath_Upper_R'; back.position.set(0, 1.4, -0.2);
   hip.add(hand, back);
   inner.add(hip);
-  const names = ['idle', 'idle_combat', 'walk', 'attack_melee_1', 'cast_short', 'hit', 'death', '1HS:idle_combat', '1HS:attack_melee_1', 'SPL:fire_bolt'];
+  const names = ['idle', 'idle_combat', 'walk', 'attack_melee_1', 'cast_short', 'hit', 'death', '1HS:idle_combat', '1HS:attack_melee_1', 'SPL:fire_bolt', 'SPL:fire_bolt_rec'];
   const clips = new Map(names.map(n => [n, new THREE.AnimationClip(n, 1, [new THREE.NumberKeyframeTrack('Root_M.position[x]', [0, 1], [0, 0])])]));
   const rig: CatalogRig = {
     id: 'HUM', hi: '', lo: '', velocitats: { walk: 1.4 }, impacte: { attack_melee_1: 0.4 }, durades: {}, extres: [],
@@ -71,6 +71,18 @@ describe('Token3D: l\'arma com BG3 (v6.68)', () => {
     tok.update(0.016);
     expect(d).toBeCloseTo(0.3);
     expect(tok.weaponState()).toMatchObject({ drawn: false, where: 'funda', clip: 'SPL:fire_bolt' });
+  });
+
+  it('després de llançar fa el clip de recuperar del conjur i torna a la postura', async () => {
+    const tok = await setup();
+    tok.inst!.rig!.conjurs!.fire_bolt.recuperar = 'SPL:fire_bolt_rec';
+    tok.attack('cast', null, 'fire_bolt');
+    tok.update(0.016);
+    expect(tok.weaponState().clip).toBe('SPL:fire_bolt');
+    for (let i = 0; i < 70; i++) tok.update(0.016);
+    expect(tok.weaponState().clip).toBe('SPL:fire_bolt_rec');
+    for (let i = 0; i < 70; i++) tok.update(0.016);
+    expect(tok.weaponState().clip).not.toMatch(/^SPL:/);
   });
 
   it('si el subconjunt de l\'arma té el conjur (com al joc), es llança amb l\'arma a la mà', async () => {

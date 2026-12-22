@@ -228,6 +228,33 @@ class Burst implements Fx {
   }
 }
 
+/** Flaix de la mà en llançar (v6.77): la part `llancar` de l'efecte del joc (el seu `CastEffect`), al cap de `delay` s. */
+class CastFlash implements Fx {
+  private t: number;
+  private flash: THREE.Sprite;
+  private life: number;
+  constructor(scene: THREE.Object3D, private at: Anchor, private part: CatalogFxPart, private look: GameLook, private k: number, delay: number) {
+    this.t = -delay;
+    this.flash = new THREE.Sprite(coreMat(part, look.core, 1));
+    this.flash.visible = false;
+    this.life = part.durada && part.durada > 0 ? Math.min(part.durada, 1.2) : 0.3;
+    scene.add(this.flash);
+  }
+  update(dt: number): boolean {
+    this.t += dt;
+    if (this.t < 0) return true;
+    const p = this.at();
+    if (p) this.flash.position.copy(p);
+    this.flash.visible = !!p;
+    const f = Math.max(0, 1 - this.t / this.life);
+    tickFlip(this.flash.material as THREE.SpriteMaterial, this.t);
+    this.flash.scale.setScalar(partSize(this.part, 0.45 * this.look.size) * this.k * Math.min(1, 0.5 + this.t / this.life));
+    (this.flash.material as THREE.SpriteMaterial).opacity = f;
+    return f > 0;
+  }
+  dispose(): void { this.flash.removeFromParent(); disposeMat(this.flash.material as THREE.Material); }
+}
+
 /** Projectil màgic: vola de la mà al destí amb una mica de corba i una cua d'espurnes. */
 class Bolt implements Fx {
   private t = 0;
@@ -429,6 +456,11 @@ export class Vfx {
 
   handGlow(at: Anchor, look: GameLook, dur: number, k = 1): void {
     this.list.push(new HandGlow(this.scene, at, look, dur, k));
+  }
+  /** Flaix de llançar a la mà, si l'efecte del joc en té (`game.llancar`). */
+  castFlash(at: Anchor, look: GameLook, delay: number, k = 1): void {
+    const part = look.game?.llancar;
+    if (part && !part.capa) this.list.push(new CastFlash(this.scene, at, part, look, k, delay));
   }
   burst(at: THREE.Vector3, look: GameLook, k = 1, big = 1): void {
     this.list.push(new Burst(this.scene, at, look, k, big));

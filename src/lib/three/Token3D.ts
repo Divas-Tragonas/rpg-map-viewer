@@ -210,6 +210,32 @@ export class Token3D {
     return true;
   }
 
+  /**
+   * Clip de recuperar d'un conjur del joc (v6.77): quan acaba el de llançar, el joc torna a la postura amb la fase
+   * `recuperar` de la SpellAnimation. Només si no hi ha res a la cua i no camina.
+   */
+  private recoverClip(cur: NonNullable<Token3D['current']>): string | null {
+    if (!this.castType || (cur.slot !== 'cast_short' && cur.slot !== 'cast_long')) return null;
+    const c = this.inst?.rig?.conjurs?.[this.castType];
+    if (!c?.recuperar || cur.clip !== c.llancar || this.queue.length || this.speed > 0.05) return null;
+    return this.inst?.clips.get(c.recuperar) ? c.recuperar : null;
+  }
+
+  /** Reprodueix un clip concret un cop, sota el nom d'un slot (fases dels conjurs). */
+  private playClip(name: string, slot: Slot): void {
+    const clip = this.inst?.clips.get(name);
+    if (!clip || !this.mixer) return;
+    let a = this.actions.get(name);
+    if (!a) { a = this.mixer.clipAction(clip); this.actions.set(name, a); }
+    a.reset(); a.enabled = true; a.setEffectiveWeight(1); a.setEffectiveTimeScale(1);
+    a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true;
+    if (this.current) a.crossFadeFrom(this.current.action, FADE, false);
+    a.play();
+    this.current = { slot, clip: name, action: a, oneShot: true, hold: false };
+    this.curAt = this.clock;
+    this.placeWeapon();
+  }
+
   private playBase(instant = false): void {
     if (!this.snap) this.snap = { hp: null, hpMax: null, defeated: false, conditions: [], combat: false };
     const s = baseSlot(this.snap, this.speed, this.gait);
@@ -590,7 +616,9 @@ export class Token3D {
     if (this.talking && (base === 'idle' || base === 'idle_combat') && this.has('talk')) base = 'talk';
     if (cur && cur.oneShot) {
       const done = !cur.action.isRunning();
-      if (done && !cur.hold) this.playBase();
+      const rec = done && !cur.hold ? this.recoverClip(cur) : null;
+      if (rec) this.playClip(rec, cur.slot);
+      else if (done && !cur.hold) this.playBase();
       else if (done && cur.hold && cur.slot === 'knockdown' && base === 'prone_loop') this.crossTo('prone_loop', { oneShot: false });
       else if (cur.hold && base !== 'death' && base !== 'prone_loop' && this.queue.length === 0) this.playBase();
     } else if (cur) {
