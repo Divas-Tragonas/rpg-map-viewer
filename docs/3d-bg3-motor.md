@@ -135,6 +135,16 @@ proper abans de comparar.
 - **Sobreescriptures**: valors del material → preset (`MaterialPresetBank`) → `MaterialOverrides` del
   CharacterVisual. **[I]**
 
+- **Pell de criatura `CHAR_Skin_Head_Creature`** (passada `_ST_DEF_DX11`, 2n bloc DXBC). Registres: `.lsj` del
+  material, `Texture2DParameters[].StaticDeferred[0].DxPsIndex` = `tN` i `.StaticDeferred` dels paràmetres = byte
+  dins de `cb1`. Entrades: t6 HMVY, t4 CancelMSK, t3 CLEA, t9 BaseColor_NonSkin; tot lineal.
+  `inv = 1−HMVY.g; a = sat(inv/MDT); b = sat((inv−MDT)/(1−MDT)); m = (b·(MDM−a·MDT)+a·MDT+MelaninAmount)·(1−Cancel.g);
+  mel = 1−e^(−m²); hb = 1−e^(−sat(HMVY.r·HemoglobinAmount)²); c = Melanin^mel · lerp(Hemoglobin^hb, Vein,
+  sat(HMVY.b·VeinAmount)); c = lerp(c, c·Yellowing, HMVY.a·YellowingAmount); t = c·(0,952, 0,744, 0,595);
+  c = lum(t) + (1−hb·mel)·(t−lum(t)); c = lerp(c, Body_Hair_Color·CLEA.r, CLEA.g); c = lerp(c, NonSkinColor·NonSkin,
+  Cancel.r)`. Maquillatge, tatuatges, brutícia i sang: 0 per defecte. Hobgoblin: vermell ataronjat com al joc;
+  goblin: color pell clar (el verd del joc ve d'una altra banda, pendent). **[V]** per al hobgoblin.
+
 ## 6. Animacions
 
 - Els GR2 de BG3 van a **60 fps** (`TimeStep` 1/60). El recurs d'animació té `Duration` i `Looping`. **[C]**

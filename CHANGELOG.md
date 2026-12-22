@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.72 — App 3D: el hobgoblin és en Dror Ragzlin, vermell com al joc
+- La pell del hobgoblin es calcula amb la fórmula del shader del joc (màscares de pigment, no color): surt vermella ataronjada amb les ratlles fosques, i no verda
+- Els colors del personatge manen sobre els del material a la roba del hobgoblin: corda beix i cuir marró fosc
+- El hobgoblin passa a ser en Dror Ragzlin (el de la captura): cap propi, pentinat recollit i cabell gris
+- Els goblins i la resta de criatures no canvien (textures idèntiques)
+
 ### v6.71 — App 3D: la falda del hobgoblin ja no s'estira
 - `resolve.py` llegeix la roba simulada de cada peça del joc (`ClothParams` i `ClothProxyMapping`: malla de simulació, malles visibles i vèrtexs propers) i la desa al pla
 - `assemble.py` té un pas «roba»: a les malles amb roba, els vèrtexs simulats de la franja del mig on s'uneixen les meitats esquerra i dreta reparteixen el pes entre les dues cames i en donen una part a l'arrel. Abans cada meitat anava al seu genoll i, en obrir les cames, la falda s'obria com una cortina

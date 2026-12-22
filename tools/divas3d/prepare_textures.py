@@ -233,6 +233,47 @@ def hair_albedo(mska, rgb):
     return np.concatenate([out, alpha], -1)
 
 
+# Models que ja fan servir la pell del shader i els colors del CharacterVisual a la roba (v6.72, hobgoblin).
+# La fórmula no dona el verd dels goblins: no s'estén a totes les criatures fins que es resolgui
+SHADER_SKIN_MODELS = {'hobgoblin'}
+CV_TINT_MODELS = {'hobgoblin'}
+
+
+def creature_skin_shader(hm, cancel, clea, vectors, scalars, nonskin=None):
+    """Pell de CHAR_Skin_Head_Creature com el joc: passada G-buffer (_ST_DEF_DX11, desassemblada), sense
+    maquillatge, tatuatges, brutícia ni sang. hm = HMVY, cancel = CancelMSK, clea = CLEA (H,W,4 en 0..1).
+    Colors lineals; retorna l'albedo en sRGB. Fórmula a docs/3d-bg3-motor.md §5."""
+    def col(n, d):
+        x = vec3(vectors.get(n))
+        return x if x is not None else np.array(d, np.float32)
+    def amt(n, d):
+        try:
+            return float(scalars.get(n, d))
+        except (TypeError, ValueError):
+            return d
+    mdt, mdm = amt('MelaninDarkThreshold', 0.9), amt('MelaninDarkMultiplier', 2.0)
+    inv = 1 - hm[..., 1]
+    a = np.clip(inv / mdt, 0, 1)
+    b = np.clip((inv - mdt) / max(1 - mdt, 1e-4), 0, 1)
+    m = (b * (mdm - a * mdt) + a * mdt + amt('MelaninAmount', 0.6)) * (1 - cancel[..., 1])
+    mel = 1 - np.exp(-np.maximum(m, 1e-4) ** 2)
+    h = np.clip(hm[..., 0] * amt('HemoglobinAmount', 1.0), 0, 1)
+    hb = 1 - np.exp(-np.maximum(h, 1e-4) ** 2)
+    c = np.abs(col('MelaninColor', [.0077, .0039, .0019]))[None, None] ** mel[..., None]
+    hc = np.maximum(np.abs(col('HemoglobinColor', [.331, .0366, .0366])), 1e-4)[None, None] ** hb[..., None]
+    vein = np.clip(hm[..., 2] * amt('VeinAmount', 0.7), 0, 1)[..., None]
+    c = c * (hc + (col('VeinColor', [0, .421, .73]) - hc) * vein)
+    c = c + (c * col('YellowingColor', [1, .789, .184]) - c) * (hm[..., 3] * amt('YellowingAmount', 0.3))[..., None]
+    t = c * np.array([0.95222, 0.744098, 0.595243], np.float32)
+    lum = (t * np.array([0.2126, 0.7152, 0.0722], np.float32)).sum(-1, keepdims=True)
+    c = lum + (1 - hb * mel)[..., None] * (t - lum)
+    if clea is not None:
+        c = c + (col('Body_Hair_Color', [.107, .055, .0165]) * clea[..., 0:1] - c) * clea[..., 1:2]
+    ns = col('NonSkinColor', [.1686, .1373, .1137]) * (nonskin[..., :3] if nonskin is not None else 1)
+    c = c + (ns - c) * cancel[..., 0:1]
+    return lin_to_srgb(np.clip(c, 0, 1))
+
+
 def creature_skin(hmvy):
     """Pell de criatura (CHAR_Skin_Head_Creature, p. ex. goblins): la HMVY ja porta el color de l'espècie
     (verd, llavis, orelles). Es fa servir com a albedo, una mica dessaturat i enfosquit perquè el verd
@@ -442,11 +483,17 @@ def prepare(plan_path):
                 clea = tex_png(cl, work) if cl and cl.get('dds') and 'creature' not in shader else None
                 brow = (plan.get('compose') or {}).get('hair_color')
                 rgb = creature_skin(a) if 'creature' in shader else skin_albedo(a, m.get('vectors', {}), sc, clea, brow)
+                if 'creature' in shader and plan['id'] in SHADER_SKIN_MODELS:
+                    cm, cl2 = tex.get('CancelMSK'), tex.get('CLEA')
+                    cancel = tex_png(cm, work) if cm and cm.get('dds') else np.zeros_like(a)
+                    rgb = creature_skin_shader(a, cancel, tex_png(cl2, work) if cl2 and cl2.get('dds') else None,
+                                               m.get('vectors', {}), sc)
+                    out['tint_skin'] = 'shader (CHAR_Skin_Head_Creature)'
                 st = (plan.get('compose') or {}).get('skin_tint')
                 if st and 'creature' not in shader:   # p. ex. drows: pell gris fosca (multiplica l'sRGB)
                     rgb = np.clip(rgb * np.array(st, np.float32), 0, 1)
                 out['bm'] = save(np.concatenate([rgb, np.ones(rgb.shape[:2] + (1,), np.float32)], -1), os.path.join(work, f'{name}_bm.png'))
-                out['tint'] = 'aprox (pell de la HMVY)'
+                out['tint'] = out.pop('tint_skin', None) or 'aprox (pell de la HMVY)'
             ms = tex.get('ID_Depth_Root_Alpha_MSKA')
             if 'bm' not in out and shader.endswith('char_hair.lsf') and ms and ms.get('dds'):
                 a = tex_png(ms, work)
@@ -456,6 +503,10 @@ def prepare(plan_path):
             if out.get('bm') and mk and mk.get('dds'):
                 used, src = [], 'material'
                 vecs = m.get('vectors', {})
+                if plan['id'] in CV_TINT_MODELS:
+                    # el CharacterVisual mana sobre els valors del material (MaterialOverrides)
+                    vecs = dict(vecs, **{k: x for k, x in cv_vecs.items() if k in MSK_TONES})
+                    src = 'material + CharacterVisual'
                 if not any(k in MSK_TONES for k in vecs) and outfit:
                     vecs, src = outfit, f'preset {outfit_name}'
                 tints = (plan.get('compose') or {}).get('tints')
