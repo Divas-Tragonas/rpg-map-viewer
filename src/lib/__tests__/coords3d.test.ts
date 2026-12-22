@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   frameForGrid, mapToWorld, panDelta3D, worldToMap, modelScaleFor, cameraFromRect, clampPitch,
-  PITCH_MIN, PITCH_MAX, DEFAULT_CAM3D, sizeFromRadius,
+  PITCH_MIN, PITCH_MAX, DEFAULT_CAM3D, sizeFromRadius, rayHitsToken,
 } from '../three/coords';
 import { enemySize3d, playerSize3d } from '../three/size';
 import { radiusFromFeet } from '@/constants';
@@ -94,5 +94,42 @@ describe('coords 3D', () => {
     expect(b.x).toBeCloseTo(0); expect(b.y).toBeCloseTo(-10);
     const c = panDelta3D(0, 10, { yaw: 0, pitch: Math.PI / 6 });
     expect(c.y).toBeCloseTo(20);
+  });
+
+  describe('clic sobre un token (rayHitsToken)', () => {
+    // càmera a 10 m, inclinada 45°, mirant el punt (0, 0, 0) des de z = +7
+    const cam: [number, number, number] = [0, 7.07, 7.07];
+    const toward = (x: number, y: number, z: number): [number, number, number] => {
+      const v = [x - cam[0], y - cam[1], z - cam[2]]; const l = Math.hypot(v[0], v[1], v[2]);
+      return [v[0] / l, v[1] / l, v[2] / l];
+    };
+    const tok = { x: 0, z: 0 }, h = 1.95, r = 0.47; // humà a la mida real, token de 22 px
+
+    it('toca el cos (peus, cintura, cap) i dona la distància', () => {
+      for (const y of [0.05, 1, 1.9]) expect(rayHitsToken(cam, toward(0, y, 0), tok, h, r)).not.toBeNull();
+      const d = rayHitsToken(cam, toward(0, 1, 0), tok, h, r)!;
+      expect(d).toBeGreaterThan(8); expect(d).toBeLessThan(10.5);
+    });
+
+    it('el terra a 1 m del token (al costat o al davant) ja no és el token', () => {
+      // amb l'esfera d'abans (radi ~1 m a 0,9 m d'alçada) aquests punts eren el token
+      expect(rayHitsToken(cam, toward(1, 0, 0), tok, h, r)).toBeNull();
+      expect(rayHitsToken(cam, toward(-0.8, 0, 0.3), tok, h, r)).toBeNull();
+      expect(rayHitsToken(cam, toward(0, 0, 1), tok, h, r)).toBeNull();
+    });
+
+    it('darrere, només el que el cos tapa de debò', () => {
+      expect(rayHitsToken(cam, toward(0, 0, -1), tok, h, r)).not.toBeNull(); // el raig hi passa a 0,9 m d'alçada
+      expect(rayHitsToken(cam, toward(0, 0, -5), tok, h, r)).toBeNull(); // passa per sobre del cap
+    });
+
+    it('per sobre del cap, no', () => {
+      expect(rayHitsToken(cam, toward(0, 2.6, 0), tok, h, r)).toBeNull();
+    });
+
+    it('raig vertical (vista zenital): dins del radi sí, fora no', () => {
+      expect(rayHitsToken([0.3, 20, 0], [0, -1, 0], tok, h, r)).not.toBeNull();
+      expect(rayHitsToken([0.6, 20, 0], [0, -1, 0], tok, h, r)).toBeNull();
+    });
   });
 });

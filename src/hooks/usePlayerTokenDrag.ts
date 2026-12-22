@@ -11,7 +11,7 @@ import { movementLimit } from '@/lib/rules/conditions';
 import type { PosMap, Player, TokenSizeMap, TurnState, Wall, Door, Point, ConditionsMap } from '@/types';
 import type { SyncSocket } from '@/lib/ws';
 import { mapSizeFor } from '@/lib/camera';
-import { pick3D } from '@/lib/three/bridge';
+import { pick3D, grabY3D, dragPick3D } from '@/lib/three/bridge';
 import { clearTokenSpread, insideTokenSpread, openTokenSpreadNow, spreadOffset, stackAt, tokenSpreadOpen, type TokenRefs } from '@/lib/render/token-geom';
 
 /** Pulsació llarga (ms) que obre el ventall dels tokens apilats, i el moviment (px) que la cancel·la. */
@@ -44,6 +44,8 @@ interface DragState {
   id: string;
   ox: number;
   oy: number;
+  /** En 3D: alçada del punt del model per on s'ha agafat (`grabY3D`); null → el terra. */
+  gy: number | null;
   R: number;
   /** null → sense límit de moviment (grid invàlid) */
   range: MoveRange | null;
@@ -68,10 +70,12 @@ function toMapCoords(
   pan: { x: number; y: number },
   bgSize?: BgSize,
   groundOnly = false,
+  gy: number | null = null,
 ): { mx: number; my: number } {
   const r = canvas.getBoundingClientRect();
-  // Mode 3D: raycast contra els models i el terra (`lib/three/bridge.ts`); arrossegant, només el terra.
-  const p3 = pick3D(clientX, clientY, r, groundOnly);
+  // Mode 3D: raycast contra els models i el terra (`lib/three/bridge.ts`); arrossegant, només el terra
+  // o el pla de l'alçada per on s'ha agafat el model (v6.67).
+  const p3 = groundOnly ? dragPick3D(clientX, clientY, r, gy) : pick3D(clientX, clientY, r);
   if (p3) return { mx: p3.mx, my: p3.my };
   const { mw, mh } = getMediaDimensions(media, bgSize);
   const sc = Math.min(r.width / mw, r.height / mh) * zoom;
@@ -262,11 +266,14 @@ export function usePlayerTokenDrag(
       range.reach = computeReachableCells(walls, range.startCol, range.startRow, range.maxCells, { gs, gox, goy }, blocked,
         terrainCost(rDifficult?.current, gs, gox, goy));
     }
-    // En 3D, l'offset es pren del terra sota el cursor (el drag el segueix), no del model tocat.
-    const g = toMapCoords(clientX, clientY, canvas, mediaRef.current, rZoom.current, rPanOffset.current, rBgSize?.current, true);
+    // En 3D, l'offset es pren del terra (el drag el segueix), no del model tocat: el terra sota el
+    // pla de l'alçada del punt tocat (`grabY3D`, v6.67), perquè el model quedi agafat per aquell
+    // punt i no vagi metres per davant del dit amb la càmera baixa.
+    const gy = grabY3D(clientX, clientY, canvas.getBoundingClientRect(), { x: hit.startX + hit.R, y: hit.startY + hit.R });
+    const g = toMapCoords(clientX, clientY, canvas, mediaRef.current, rZoom.current, rPanOffset.current, rBgSize?.current, true, gy);
     const { mx: mx0, my: my0 } = toMapCoords(clientX, clientY, canvas, mediaRef.current, rZoom.current, rPanOffset.current, rBgSize?.current);
     dragRef.current = {
-      id: hit.id, ox: hit.ox + g.mx - mx0, oy: hit.oy + g.my - my0, R: hit.R, range,
+      id: hit.id, ox: hit.ox + g.mx - mx0, oy: hit.oy + g.my - my0, gy, R: hit.R, range,
       last: { x: hit.startX + hit.R, y: hit.startY + hit.R },
       walls, blocked,
     };
@@ -285,7 +292,7 @@ export function usePlayerTokenDrag(
     if (!dragRef.current || e.pointerId !== pointerIdRef.current) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const { mx, my } = toMapCoords(e.clientX, e.clientY, canvas, mediaRef.current, rZoom.current, rPanOffset.current, rBgSize?.current, true);
+    const { mx, my } = toMapCoords(e.clientX, e.clientY, canvas, mediaRef.current, rZoom.current, rPanOffset.current, rBgSize?.current, true, dragRef.current.gy);
     const { id, ox, oy, R, range } = dragRef.current;
     let cx = mx - ox + R, cy = my - oy + R;
     if (range) {

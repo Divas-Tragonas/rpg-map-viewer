@@ -303,6 +303,27 @@ export function pick3D(clientX: number, clientY: number, r: DOMRect, groundOnly 
   return p ? { mx: p.mx, my: p.my, sc: p.sc } : null;
 }
 
+/**
+ * Agafar un token en 3D (v6.67): alçada (y del món) del punt del model clicat, o null si el clic no
+ * és sobre el cos. Mentre s'arrossega, el cursor es projecta a aquesta alçada (`dragPick3D`) i el
+ * model queda agafat pel punt clicat. Abans es feia servir el terra sota el cursor: amb els models a
+ * la mida real (v6.50) i la càmera baixa, agafar-lo pel cap donava un terra metres enrere i el token
+ * anava molt lluny del ratolí.
+ */
+export function grabY3D(clientX: number, clientY: number, r: DOMRect, p: { x: number; y: number }): number | null {
+  return drawing ? drawing.grabY(clientX - r.left, clientY - r.top, p) : null;
+}
+
+/** Arrossegant en 3D: el terra sota el cursor o, si s'ha agafat el model per un punt (`grabY3D`), el pla d'aquella alçada. */
+export function dragPick3D(clientX: number, clientY: number, r: DOMRect, gy: number | null | undefined): { mx: number; my: number; sc: number } | null {
+  if (!drawing) return null;
+  if (gy != null) {
+    const p = drawing.pickAtY(clientX - r.left, clientY - r.top, gy);
+    if (p) return p;
+  }
+  return pick3D(clientX, clientY, r, true);
+}
+
 /** Map → pantalla en 3D (diàlegs, globus). Null si no és en 3D. */
 export function project3D(p: { x: number; y: number }): { x: number; y: number } | null {
   return drawing ? drawing.project(p) : null;

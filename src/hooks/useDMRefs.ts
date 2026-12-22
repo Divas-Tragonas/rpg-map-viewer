@@ -126,7 +126,7 @@ export function useDMRefs() {
   const rDMPreviewPan    = useRef<Point>({ x: 0, y: 0 });
 
   // Interaction refs
-  const dragRef         = useRef<{ id: number | string; ox: number; oy: number } | null>(null);
+  const dragRef         = useRef<{ id: number | string; ox: number; oy: number; gy?: number | null } | null>(null);
   const rafRef          = useRef<number>(0);
   const drawCanvasRef   = useRef<HTMLCanvasElement | null>(null);
   const isDrawingRef    = useRef(false);

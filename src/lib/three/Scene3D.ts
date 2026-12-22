@@ -21,7 +21,7 @@
  */
 import * as THREE from 'three';
 import { wake } from '@/lib/render/wake';
-import { cameraFromRect, frameForGrid, mapToWorld, worldToMap, modelScaleFor, screenScaleAt, type Cam3D, type MapFrame } from './coords';
+import { cameraFromRect, frameForGrid, mapToWorld, worldToMap, modelScaleFor, screenScaleAt, rayHitsToken, rayAxis, type Cam3D, type MapFrame } from './coords';
 import { assetUrl, catalogNow, mapById, modelById, type Catalog, type CatalogMap, type Slot } from './catalog';
 import { gameWeaponsFor, instantiateModel, loadGLB, type Quality } from './loader';
 import { applyModelEnv, modelEnvMap } from './env';
@@ -291,15 +291,16 @@ export class Scene3D {
     ray.setFromCamera(new THREE.Vector2(cx / W * 2 - 1, -(cy / H) * 2 + 1), this.camera);
     let best: { d: number; e: Entry } | null = null;
     const hit = new THREE.Vector3();
+    // El cos de cada model: càpsula vertical del radi del token (rayHitsToken). Una esfera de mig model
+    // agafava el terra de fins a 1,3 m al voltant (models a la mida real) i el ratolí saltava al token.
+    const ro = ray.ray.origin, rd = ray.ray.direction;
     for (const e of groundOnly ? [] : this.entries.values()) {
       if (!e.input || e.input.alpha < 0.05 || !e.tok.root.visible) continue;
       const rM = e.input.R / this.frame.pxPerMetre;
       const h = Math.max(rM * 1.2, e.heightM * e.scale);
-      const s = new THREE.Sphere(new THREE.Vector3(e.tok.root.position.x, e.tok.root.position.y + h * 0.45, e.tok.root.position.z), Math.max(rM, h * 0.5));
-      if (ray.ray.intersectSphere(s, hit)) {
-        const d = hit.distanceTo(ray.ray.origin);
-        if (!best || d < best.d) best = { d, e };
-      }
+      const p = e.tok.root.position;
+      const d = rayHitsToken([ro.x, ro.y - p.y, ro.z], [rd.x, rd.y, rd.z], { x: p.x, z: p.z }, h, rM);
+      if (d !== null && (!best || d < best.d)) best = { d, e };
     }
     if (best?.e.input) {
       const p = { x: best.e.input.x, y: best.e.input.y };
@@ -326,6 +327,42 @@ export class Scene3D {
     if (!ray.ray.intersectPlane(g, hit)) return null;
     const m = worldToMap(this.frame, { x: hit.x, z: hit.z });
     return { mx: m.x, my: m.y, sc: this.scaleAt(m), key: null };
+  }
+
+  /**
+   * Agafar un token (v6.67): alçada del món (y, metres) del punt del cos que hi ha sota el cursor, o
+   * null si el cursor no és sobre el model (llavors el drag segueix el terra, com sempre).
+   */
+  grabY(cx: number, cy: number, p: { x: number; y: number }): number | null {
+    // El token més proper a `p` (alguns gestors donen el centre i d'altres la cantonada: fins a 1,5 R).
+    let e: Entry | null = null, best = Infinity;
+    for (const q of this.entries.values()) {
+      if (!q.input) continue;
+      const d = Math.hypot(q.input.x - p.x, q.input.y - p.y);
+      if (d <= q.input.R * 1.5 && d < best) { best = d; e = q; }
+    }
+    if (!e?.input) return null;
+    const W = this.canvas.clientWidth || 1, H = this.canvas.clientHeight || 1;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(cx / W * 2 - 1, -(cy / H) * 2 + 1), this.camera);
+    const rM = e.input.R / this.frame.pxPerMetre;
+    const h = Math.max(rM * 1.2, e.heightM * e.scale);
+    const b = e.tok.root.position, o = ray.ray.origin, d = ray.ray.direction;
+    const c = rayAxis([o.x, o.y - b.y, o.z], [d.x, d.y, d.z], { x: b.x, z: b.z }, h);
+    return c.dist <= rM * 1.5 && c.u > 0.05 ? b.y + c.u : null;
+  }
+
+  /** Punt de mapa on el raig del cursor talla el pla horitzontal y (metres). */
+  pickAtY(cx: number, cy: number, y: number): { mx: number; my: number; sc: number } | null {
+    const W = this.canvas.clientWidth || 1, H = this.canvas.clientHeight || 1;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(cx / W * 2 - 1, -(cy / H) * 2 + 1), this.camera);
+    const hit = new THREE.Vector3();
+    if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), hit)) return null;
+    // Raig gairebé paral·lel al pla (cursor per sobre de l'horitzó): massa lluny, no serveix.
+    if (hit.distanceTo(ray.ray.origin) > this.camDist * 20) return null;
+    const m = worldToMap(this.frame, { x: hit.x, z: hit.z });
+    return { mx: m.x, my: m.y, sc: this.scaleAt(m) };
   }
 
   /** Algun token fent una cosa que cal veure a ritme ple (caminar, atacar, caure…). */

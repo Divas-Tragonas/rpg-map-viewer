@@ -9,7 +9,7 @@ import { gridOf, snapTokenCenter } from '@/lib/rules/cells';
 import { cellAt, cellKey, paintCell } from '@/lib/rules/terrain';
 import { tokenMenuFor } from '@/lib/token-menu';
 import { tokenAt, tokenBounds, updateTokenSpread, clearTokenSpread } from '@/lib/render/token-geom';
-import { pick3D, drawing3D, effectiveCam, rotate3DStart, rotate3DMove, rotate3DEnd } from '@/lib/three/bridge';
+import { pick3D, grabY3D, dragPick3D, drawing3D, effectiveCam, rotate3DStart, rotate3DMove, rotate3DEnd } from '@/lib/three/bridge';
 import { panDelta3D } from '@/lib/three/coords';
 
 const AREA_TYPES = PERSISTENT_SPELLS;
@@ -111,11 +111,12 @@ export function getTokenPos(R: DMRefs, id: number | string): { x: number; y: num
   return null;
 }
 
-function mapCoords(e: React.MouseEvent | MouseEvent, r: DOMRect, media: HTMLImageElement | HTMLVideoElement | null, rZoom: { current: number }, rPanOffset: { current: { x: number; y: number } }, dmLocalPan: { current: { x: number; y: number } }, dmLocalZoom: { current: number }, groundOnly = false) {
+function mapCoords(e: React.MouseEvent | MouseEvent, r: DOMRect, media: HTMLImageElement | HTMLVideoElement | null, rZoom: { current: number }, rPanOffset: { current: { x: number; y: number } }, dmLocalPan: { current: { x: number; y: number } }, dmLocalZoom: { current: number }, drag: { gy?: number | null } | null = null) {
   // Mode 3D: el clic es converteix en coordenades de mapa amb un raycast (tokens i terra).
   // Arrossegant un token, només el terra (v6.38: el raig tocava el model arrossegat i el token
-  // anava a salts quan el cursor en sortia, i el model esprintava i s'aturava a cada salt).
-  const p3 = pick3D(e.clientX, e.clientY, r, groundOnly);
+  // anava a salts quan el cursor en sortia, i el model esprintava i s'aturava a cada salt), i sota
+  // l'alçada del punt del model per on s'ha agafat (`grabY3D`, v6.67).
+  const p3 = drag ? dragPick3D(e.clientX, e.clientY, r, drag.gy) : pick3D(e.clientX, e.clientY, r);
   if (p3) return p3;
   const W = r.width, H = r.height;
   let mw = 1920, mh = 1080;
@@ -146,16 +147,20 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
 
   /**
    * Desplaçament cursor → token en començar a arrossegar. En 3D el clic toca el model (dona el
-   * centre del token) però el drag segueix el terra sota el cursor: l'offset es pren del terra,
-   * o el token saltava ~0,6 m al primer moviment.
+   * centre del token) però el drag segueix el pla horitzontal de l'alçada del punt clicat
+   * (`grabY3D`; el terra si el clic no és sobre el cos): el model queda agafat per aquell punt i no
+   * salta ni va metres per davant del ratolí amb la càmera baixa (v6.67). Els altres tokens d'un
+   * grup fan servir el mateix pla que el token agafat (`lead`).
    */
-  const dragOffset = useCallback((e: React.MouseEvent | MouseEvent, mx: number, my: number, p: { x: number; y: number }) => {
-    const g = pick3D(e.clientX, e.clientY, getCanvasRect(), true);
-    return { ox: (g?.mx ?? mx) - p.x, oy: (g?.my ?? my) - p.y };
+  const dragOffset = useCallback((e: React.MouseEvent | MouseEvent, mx: number, my: number, p: { x: number; y: number }, lead?: { gy?: number | null } | null) => {
+    const r = getCanvasRect();
+    const gy = lead ? lead.gy ?? null : grabY3D(e.clientX, e.clientY, r, p);
+    const g = dragPick3D(e.clientX, e.clientY, r, gy);
+    return { ox: (g?.mx ?? mx) - p.x, oy: (g?.my ?? my) - p.y, gy };
   }, [getCanvasRect]);
 
   const mc = useCallback((e: React.MouseEvent | MouseEvent) => {
-    return mapCoords(e, getCanvasRect(), R.mediaRef.current, R.rZoom, R.rPanOffset, R.dmLocalPan, R.dmLocalZoom, !!R.dragRef.current);
+    return mapCoords(e, getCanvasRect(), R.mediaRef.current, R.rZoom, R.rPanOffset, R.dmLocalPan, R.dmLocalZoom, R.dragRef.current);
   }, [getCanvasRect]);
 
   // Punt de paret amb imant: 1) s'enganxa a un vèrtex de paret existent (tancament),
@@ -506,7 +511,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
         for (const sid of sel) {
           if (sid === id) continue;
           const p = getTokenPos(R, sid);
-          if (p) offsets.set(sid, dragOffset(e, mx, my, p));
+          if (p) offsets.set(sid, dragOffset(e, mx, my, p, R.dragRef.current));
         }
         R.groupDragRef.current = offsets;
       } else {

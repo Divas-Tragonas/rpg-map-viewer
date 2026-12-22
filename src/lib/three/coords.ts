@@ -123,6 +123,39 @@ export function panDelta3D(dx: number, dy: number, cam: Cam3D): { x: number; y: 
 }
 
 /**
+ * Clic sobre un token en 3D (v6.67): el raig toca el cos del model, una càpsula vertical de radi `r`
+ * (el del token, en metres) des de terra fins a l'alçada `h`. Abans era una esfera de radi mig model: amb
+ * els models a la mida real (v6.50) feia ~1 m i el terra fins a 1,3 m darrere d'un token es convertia en
+ * el centre del token (el token arrossegat i la fletxa d'atac quedaven lluny del ratolí).
+ * Retorna la distància al llarg del raig (per triar el més proper) o null si no el toca.
+ * `o`/`d`: origen i direcció (unitària) del raig; `base`: peus del token (x, z) a terra (y = 0).
+ */
+export function rayHitsToken(
+  o: [number, number, number], d: [number, number, number], base: { x: number; z: number }, h: number, r: number,
+): number | null {
+  const c = rayAxis(o, d, base, h);
+  return c.dist <= r ? c.s : null;
+}
+
+/**
+ * Punts més propers entre el raig o + s·d (s ≥ 0) i l'eix vertical del token (x, u, z), u ∈ [0, h]:
+ * `u` és l'alçada del cos que hi ha sota el cursor (per agafar el model per aquell punt, v6.67).
+ */
+export function rayAxis(
+  o: [number, number, number], d: [number, number, number], base: { x: number; z: number }, h: number,
+): { u: number; s: number; dist: number } {
+  const w = [o[0] - base.x, o[1], o[2] - base.z];
+  const b = d[1], dd = d[0] * w[0] + d[1] * w[1] + d[2] * w[2], e = w[1];
+  const den = 1 - b * b;
+  let u = den > 1e-9 ? (e - b * dd) / den : e;
+  u = Math.min(Math.max(u, 0), h);
+  // amb u fix, el punt del raig més proper
+  const s = Math.max(0, d[0] * (base.x - o[0]) + d[1] * (u - o[1]) + d[2] * (base.z - o[2]));
+  const px = o[0] + s * d[0] - base.x, py = o[1] + s * d[1] - u, pz = o[2] + s * d[2] - base.z;
+  return { u, s, dist: Math.hypot(px, py, pz) };
+}
+
+/**
  * Escala equivalent (px de pantalla per px de mapa) a una distància de la càmera: la fan servir
  * els gestors del DM com a `sc` (marges de clic en px de pantalla) quan el clic ve d'un raycast.
  */

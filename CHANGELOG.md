@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.67 — App 3D: el token arrossegat es queda sota el ratolí
+- En agafar un model 3D, queda agafat pel punt on s'ha clicat (el cap, el pit…) i el segueix exactament. Abans, amb la càmera baixa, agafar-lo pel cap el deixava molt lluny del ratolí (76 px a 20° d'inclinació; ara 0). També a la pantalla de jugador
+- La zona de clic d'un token és el seu cos i no una esfera d'un metre: a prop d'un token, el clic i la fletxa d'atac ja no salten al seu centre
+
 ### v6.66 — App 3D: Blender no canvia l'esquelet (mesurat)
 - Mesurat al PC amb goblin, hobgoblin i Liriandor: Blender deixa igual el repòs de tots els ossos i el bind, i conserva normals, UV, colors de vèrtex i pesos. Els dits girats o les posses enfonsades no vénen d'aquí
 - La comprovació «bind» ja no dona un fals error als models quantitzats (comparava amb la identitat i la quantització hi plega una matriu)
