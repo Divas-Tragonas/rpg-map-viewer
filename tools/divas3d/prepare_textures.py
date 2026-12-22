@@ -472,11 +472,18 @@ def prepare(plan_path):
             # Ulls: les màscares venen amb Enabled = false (són les del shader per defecte, que el joc mostreja
             # igual); filtrant-les, tots els ulls sortien d'un color pla (el Gota)
             if 'char_eye' in shader and tex_all.get('RegionMask', {}).get('dds') and tex_all.get('ColorsMask', {}).get('dds'):
+                # Color dels ulls triat per al personatge (compose «ulls»: {"iris": [r,g,b], "iris2": [r,g,b]} lineals):
+                # mana sobre el del material (el Gota i en Dror, castanys en lloc de taronja/groc)
+                ev = dict(m.get('vectors', {}))
+                ulls = (plan.get('compose') or {}).get('ulls') or {}
+                for k, n in (('iris', 'Eyes_IrisColour'), ('iris2', 'Eyes_IrisSecondaryColour')):
+                    if ulls.get(k):
+                        ev[n] = ' '.join(str(x) for x in ulls[k])
                 rgb = eye_albedo(tex_png(tex_all['RegionMask'], work), tex_png(tex_all['ColorsMask'], work),
-                                 m.get('vectors', {}), m.get('scalars', {}))
+                                 ev, m.get('scalars', {}))
                 out['bm'] = save(np.concatenate([rgb, np.ones(rgb.shape[:2] + (1,), np.float32)], -1),
                                  os.path.join(work, f'{name}_bm.png'))
-                out['tint'] = 'aprox (ull de les màscares)'
+                out['tint'] = 'aprox (ull de les màscares' + (', personatge)' if ulls else ')')
             hm = tex.get('HMVY')
             if 'bm' not in out and hm and hm.get('dds'):
                 a = tex_png(hm, work)

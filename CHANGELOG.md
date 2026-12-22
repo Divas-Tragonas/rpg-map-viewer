@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.87 — App 3D: ulls castanys per al Gota i en Dror
+- Ulls castanys i menys saturats (abans taronja i groc), amb la clau de compose `ulls`; la resta de models no canvia
+
 ### v6.86 — App 3D: el polze del goblin tanca sobre el puny
 - Als clips de guàrdia, atac i moviment amb la cimitarra, el polze dels goblins ja no penja per sota de l'empunyadura. És un retoc propi (`retoc_ossos` al full del rig): al joc el clip ja el porta així. Traient la clau i refent el rig torna al del joc
 
