@@ -1,11 +1,14 @@
 // gr2info: corbes d'animació d'un GR2 de BG3, llegides amb LSLib, per al pipeline (build_rig.py).
 //   gr2info.exe <in.GR2> <out.json>
 //   gr2info.exe --batch <llista.txt>      (una línia per fitxer: "<in.GR2>\t<out.json>")
+//   gr2info.exe --strip <in.GR2> <out.GR2> <regex d'ossos>
+//     Treu les TransformTracks dels ossos que coincideixen amb la regex i desa el GR2 amb el mateix
+//     VersionTag que l'original (build_rig.py: clips amb pistes d'ossos que l'esquelet base no té).
 // Escriu, de la primera animació: duration (Animation.Duration), timeStep, oversampling, i per os
 // (nom de la pista) i camí (rotation / translation / scale): format de la corba, grau, knots i controls
 // (quaternions x,y,z,w; vectors x,y,z; aplanats). L'export a glTF de LSLib escriu aquests controls com
 // si fossin claus: build_anims.mjs els torna a convertir en la corba (src/lib/three/grannyCurve.mjs).
-using System; using System.Collections.Generic; using System.IO; using System.Linq; using System.Text.Json;
+using System; using System.Collections.Generic; using System.IO; using System.Linq; using System.Text.Json; using System.Text.RegularExpressions;
 using LSLib.Granny; using LSLib.Granny.Model; using LSLib.Granny.Model.CurveData;
 
 static class P {
@@ -38,12 +41,34 @@ static class P {
       oversampling = a.Oversampling, defaultLoopCount = a.DefaultLoopCount, flags = a.Flags, tracks }));
   }
 
+  static int Strip(string src, string dst, string pattern) {
+    var root = GR2Utils.LoadModel(src);
+    var rx = new Regex(pattern);
+    var groups = new HashSet<TrackGroup>(root.TrackGroups ?? new List<TrackGroup>());
+    foreach (var a in root.Animations ?? new List<Animation>()) foreach (var tg in a.TrackGroups) groups.Add(tg);
+    var gone = new List<string>();
+    foreach (var tg in groups) {
+      gone.AddRange(tg.TransformTracks.Where(t => rx.IsMatch(t.Name)).Select(t => t.Name));
+      tg.TransformTracks.RemoveAll(t => rx.IsMatch(t.Name));
+    }
+    // mateix format que l'original: BG3 (64 bits, signatura alternativa) i la versió que portava el fitxer
+    var opt = new ExporterOptions { InputPath = src, OutputPath = dst, OutputFormat = ExportFormat.GR2 };
+    opt.LoadGameSettings(LSLib.LS.Enums.Game.BaldursGate3);
+    if (root.GR2Tag != 0) opt.VersionTag = root.GR2Tag;
+    GR2Utils.SaveModel(root, dst, new Exporter { Options = opt });
+    Console.WriteLine($"gr2info --strip: {gone.Count} pistes tretes ({string.Join(", ", gone.Distinct())})");
+    return gone.Count > 0 ? 0 : 3;
+  }
+
   static int Main(string[] args) {
+    if (args.Length == 4 && args[0] == "--strip") {
+      try { return Strip(args[1], args[2], args[3]); } catch (Exception e) { Console.Error.WriteLine($"{args[1]}: {e.Message}"); return 1; }
+    }
     var jobs = new List<(string, string)>();
     if (args.Length == 2 && args[0] == "--batch")
       foreach (var l in File.ReadAllLines(args[1])) { var p = l.Split('\t'); if (p.Length == 2) jobs.Add((p[0], p[1])); }
     else if (args.Length == 2) jobs.Add((args[0], args[1]));
-    else { Console.Error.WriteLine("ús: gr2info <in.GR2> <out.json> | --batch <llista>"); return 2; }
+    else { Console.Error.WriteLine("ús: gr2info <in.GR2> <out.json> | --batch <llista> | --strip <in.GR2> <out.GR2> <regex>"); return 2; }
     int bad = 0;
     foreach (var (s, d) in jobs) {
       try { One(s, d); } catch (Exception e) { bad++; Console.Error.WriteLine($"{s}: {e.Message}"); }

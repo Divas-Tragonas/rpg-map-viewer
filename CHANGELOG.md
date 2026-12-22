@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.70 — App 3D: la humana torna a caminar i córrer amb els clips del joc
+- Els walk/run 1HS de la humana porten la pista d'un os d'efectes (Dummy_HornFX) que el seu esquelet no té, i no es podien adaptar. Ara `gr2info --strip` treu aquella pista d'una còpia del clip i l'adaptació es fa sobre la còpia; la resta de corbes queden idèntiques
+- Treta la conversió sense adaptar de la v6.63, que no funcionava
+
 ### v6.69 — App 3D: els cercles tornen a dir els estats, el color del grup i el ressaltat
 - Els cercles dels models 3D són els mateixos que els del 2D: l'anell de colors dels estats (Tombat, Agafat, Enverinat…), el color de cada jugador del grup i de cada enemic, el resplendor del torn i el blau de la selecció. Abans eren d'un sol color per bàndol (blau, vermell o verd)
 - «Ressaltar enemics» torna a funcionar en 3D: els cercles dels enemics resplendeixen

@@ -29,17 +29,51 @@ def find_clip(spec, short):
 GR2INFO = os.path.join(os.path.dirname(bg3x.DIVINE), 'gr2info.exe')
 
 
+def gr2info_build():
+    """Compila gr2info (gr2info/, C#) si no hi és o si el codi és més nou que l'executable (p. ex. el mode --strip)."""
+    src = os.path.join(HERE, 'gr2info', 'Program.cs')
+    if os.path.exists(GR2INFO) and os.path.getmtime(GR2INFO) >= os.path.getmtime(src):
+        return
+    dotnet = os.path.join(TOOLS, 'dotnet', 'dotnet.exe')
+    r = subprocess.run([dotnet if os.path.exists(dotnet) else 'dotnet', 'build', os.path.join(HERE, 'gr2info'), '-c', 'Release',
+                        f'-p:LSLIB_DIR={os.path.dirname(bg3x.DIVINE)}'], capture_output=True, text=True)
+    if r.returncode or not os.path.exists(GR2INFO):
+        raise RuntimeError('no s\'ha pogut compilar gr2info: ' + r.stdout[-800:])
+
+
+def strip_conform(src, out, skel, first_err, work):
+    """Conform d'un clip que porta pistes d'ossos d'efectes o Dummy que l'esquelet base no té (els walk/run 1HS de
+    HUM_F porten Dummy_HornFX): `gr2info --strip` en treu les pistes a una còpia (<rig>/_strip/) i el conform es
+    fa sobre la còpia; si en surt un altre os d'aquesta mena, també es treu (fins a 8). Retorna la llista d'ossos
+    tretos, o None si l'error no és d'aquesta mena o el conform continua fallant."""
+    gr2info_build()
+    bones, err = [], first_err
+    tmp = os.path.join(work, '_strip', os.path.basename(src))
+    os.makedirs(os.path.dirname(tmp), exist_ok=True)
+    for _ in range(8):
+        bad = re.search(r"bone '([^']+)' that cannot be found", err)
+        if not bad or not re.search(r'^Dummy_|FX', bad.group(1)) or bad.group(1) in bones:
+            return None
+        bones.append(bad.group(1))
+        rx = '^(' + '|'.join(re.escape(b) for b in bones) + ')$'
+        r = subprocess.run([GR2INFO, '--strip', src, tmp, rx], capture_output=True, text=True, encoding='utf-8', errors='replace')
+        if r.returncode:
+            print('  gr2info --strip:', (r.stderr or r.stdout)[-400:])
+            return None
+        try:
+            bg3x.run(['-a', 'convert-model', '-s', tmp, '-d', out, '-e', 'conform', '--conform-path', skel])
+            return bones
+        except RuntimeError as e:
+            err = str(e)
+    return None
+
+
 def gr2info(gr2s, work):
     """Corbes de cada GR2 llegides amb LSLib (gr2info/, C#): `Animation.Duration` i, per os, grau, knots i
     controls. L'export a glTF de LSLib escriu els punts de control de la B-spline com si fossin claus i no
     porta la durada; build_anims.mjs en refà la corba (grannyCurve.mjs). Retorna {gr2: json}. Es desa a
     <nom>.gr2info.json de la carpeta del rig."""
-    if not os.path.exists(GR2INFO):
-        dotnet = os.path.join(TOOLS, 'dotnet', 'dotnet.exe')
-        r = subprocess.run([dotnet if os.path.exists(dotnet) else 'dotnet', 'build', os.path.join(HERE, 'gr2info'), '-c', 'Release',
-                            f'-p:LSLIB_DIR={os.path.dirname(bg3x.DIVINE)}'], capture_output=True, text=True)
-        if r.returncode or not os.path.exists(GR2INFO):
-            raise RuntimeError('no s\'ha pogut compilar gr2info: ' + r.stdout[-800:])
+    gr2info_build()
     out = {g: os.path.join(work, os.path.basename(g)[:-4] + '.gr2info.json') for g in gr2s}
     todo = [g for g in gr2s if not os.path.exists(out[g])]
     if todo:
@@ -119,17 +153,14 @@ def build(rig, all_clips=False):
                             break
                         except RuntimeError:
                             continue
-                    # Tercer intent: si l'únic que falla és un os d'efectes o un Dummy (els walk/run 1HS de HUM_F porten
-                    # Dummy_HornFX), es converteix sense conform; build_anims.mjs lliga les pistes pel nom de l'os i
-                    # descarta les dels ossos que l'esquelet no té (v6.63; abans la humana perdia caminar i córrer)
-                    bad = re.search(r"bone '([^']+)' that cannot be found", str(e))
-                    if not ok and bad and re.search(r'^Dummy_|FX', bad.group(1)):
-                        try:
-                            bg3x.run(['-a', 'convert-model', '-s', bg3x.local(p), '-d', out])
-                            errors.append((slot, f'sense conform (os {bad.group(1)} descartat)'))
+                    # Tercer intent: si el que falla és un os d'efectes o un Dummy (els walk/run 1HS de HUM_F porten
+                    # Dummy_HornFX), se'n treu la pista amb `gr2info --strip` a una còpia i el conform es fa sobre la
+                    # còpia (convertir sense conform no funciona: Divine no exporta animacions sense esquelet).
+                    if not ok:
+                        tret = strip_conform(bg3x.local(p), out, bg3x.local(spec['skeleton_gr2']), str(e), work)
+                        if tret:
+                            errors.append((slot, f"conform sense les pistes de {', '.join(tret)}"))
                             ok = True
-                        except RuntimeError:
-                            pass
                     if not ok:
                         errors.append((slot, str(e).splitlines()[1][:160] if len(str(e).splitlines()) > 1 else str(e)[:160]))
                         outs = None
