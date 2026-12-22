@@ -13,7 +13,7 @@ const model = args[0];
 if (!model) { console.error('ús: node capture_models.mjs <modelId>'); process.exit(2); }
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const base = opt('--base', 'http://localhost:3001');
-const outRoot = opt('--out', path.join(process.env.DIVAS_WORK ?? 'D:/GAMES/DIVASRPG3D', 'evidence', 'models'));
+const outRoot = opt('--out', path.join(process.env.DIVAS_WORK ?? 'D:/DIVAS/DIVASRPG3D', 'evidence', 'models'));
 const headless = args.includes('--headless');
 const out = path.join(outRoot, model);
 fs.mkdirSync(path.join(out, 'slots'), { recursive: true });
@@ -49,7 +49,7 @@ await shot('slot=idle&t=0&view=front&ui=0', path.join(out, 'front.png'));
 await shot('slot=idle&t=0&view=34&ui=0', path.join(out, '34.png'));
 await shot('slot=idle&t=0&view=face&ui=0', path.join(out, 'face.png'));
 await shot('slot=idle&t=0&view=34&ui=0', path.join(out, 'thumb_src.png'));
-const assetsDir = process.env.DIVAS_ASSETS_DIR ?? path.join(process.env.DIVAS_WORK ?? 'D:/GAMES/DIVASRPG3D', 'assets3d');
+const assetsDir = process.env.DIVAS_ASSETS_DIR ?? path.join(process.env.DIVAS_WORK ?? 'D:/DIVAS/DIVASRPG3D', 'assets3d');
 fs.mkdirSync(path.join(assetsDir, 'thumbs'), { recursive: true });
 await sharp(path.join(out, 'thumb_src.png')).resize(256, 256).webp({ quality: 82 }).toFile(path.join(assetsDir, 'thumbs', model + '.webp'));
 say('thumb: thumbs/' + model + '.webp');

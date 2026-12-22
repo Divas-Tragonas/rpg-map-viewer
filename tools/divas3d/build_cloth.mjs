@@ -21,7 +21,7 @@ import { MeshoptDecoder } from 'meshoptimizer';
 import crypto from 'node:crypto';
 import { poseAt, worldMatrices, skinnedPrims, skinPositions, floats, mul } from './verify/skin.mjs';
 
-const WORK = process.env.DIVAS_WORK ?? 'D:/GAMES/DIVASRPG3D';
+const WORK = process.env.DIVAS_WORK ?? 'D:/DIVAS/DIVASRPG3D';
 const ASSETS = path.join(WORK, 'assets3d');
 
 const r4 = (x) => Math.round(x * 1e4) / 1e4;

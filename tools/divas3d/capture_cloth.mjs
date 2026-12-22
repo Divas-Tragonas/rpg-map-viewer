@@ -15,7 +15,7 @@ const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] :
 const base = opt('--base', 'http://localhost:3001');
 const slot = opt('--slot', 'walk'), view = opt('--view', 'side');
 const n = Number(opt('--n', 10)), every = Number(opt('--every', 100));
-const out = opt('--out', path.join(process.env.DIVAS_WORK ?? 'D:/GAMES/DIVASRPG3D', 'evidence', 'roba'));
+const out = opt('--out', path.join(process.env.DIVAS_WORK ?? 'D:/DIVAS/DIVASRPG3D', 'evidence', 'roba'));
 const crop = opt('--crop', '150,260,340,300').split(',').map(Number);
 fs.mkdirSync(out, { recursive: true });
 

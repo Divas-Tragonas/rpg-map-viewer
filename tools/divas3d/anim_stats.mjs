@@ -43,7 +43,7 @@ console.log(JSON.stringify(out, null, 0).replace(/\},\{/g, '},\n{'));
 const wi = process.argv.indexOf('--write-sheet');
 if (wi > 0) {
   const rig = process.argv[wi + 1];
-  const sheet = path.join(process.env.DIVAS_WORK ?? 'D:/GAMES/DIVASRPG3D', 'sheets', 'animations.json');
+  const sheet = path.join(process.env.DIVAS_WORK ?? 'D:/DIVAS/DIVASRPG3D', 'sheets', 'animations.json');
   const raw = JSON.parse(fs.readFileSync(sheet, 'utf8').replace(/^\uFEFF/, ''));
   const rows = raw.rows ?? raw;
   const by = new Map(out.map(o => [o.clip, o]));

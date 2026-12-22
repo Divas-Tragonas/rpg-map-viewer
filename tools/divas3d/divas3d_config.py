@@ -2,7 +2,7 @@
 Res d'aquí apunta dins del repo: els assets del joc viuen fora (WORK)."""
 import os
 
-WORK = os.environ.get('DIVAS_WORK', r'D:\GAMES\DIVASRPG3D')
+WORK = os.environ.get('DIVAS_WORK', r'D:\DIVAS\DIVASRPG3D')
 BG3_DATA = os.environ.get('BG3_DATA', r'E:\SteamLibrary\steamapps\common\Baldurs Gate 3\Data')
 TOOLS = os.path.join(WORK, 'tools')
 DIVINE = os.path.join(TOOLS, 'lslib', 'Packed', 'Tools', 'Divine.exe')

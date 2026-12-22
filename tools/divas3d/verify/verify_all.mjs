@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { verifyModel, toMarkdown } from './verify_model.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const WORK = process.env.DIVAS_WORK ?? 'D:/GAMES/DIVASRPG3D';
+const WORK = process.env.DIVAS_WORK ?? 'D:/DIVAS/DIVASRPG3D';
 const ASSETS = process.env.DIVAS_ASSETS_DIR ?? path.join(WORK, 'assets3d');
 const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''));
 const args = process.argv.slice(2);

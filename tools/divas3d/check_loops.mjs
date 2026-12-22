@@ -26,7 +26,7 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 let jobs;
 if (files.length) jobs = files.map(f => ({ rig: path.basename(f).split('.')[0], file: f, periodes: {} }));
 else {
-  const assets = process.env.DIVAS_ASSETS_DIR ?? path.join(process.env.DIVAS_WORK ?? 'D:/GAMES/DIVASRPG3D', 'assets3d');
+  const assets = process.env.DIVAS_ASSETS_DIR ?? path.join(process.env.DIVAS_WORK ?? 'D:/DIVAS/DIVASRPG3D', 'assets3d');
   const cat = JSON.parse(fs.readFileSync(path.join(assets, 'catalog.json'), 'utf8').replace(/^\uFEFF/, ''));
   jobs = (cat.rigs ?? []).map(r => ({ rig: r.id, file: path.join(assets, r.hi), periodes: r.periodes ?? {} }));
 }

@@ -20,7 +20,7 @@ const seconds = Number(opt('--seconds', 20));
 const walkers = Number(opt('--walkers', 4));
 const n = Number(opt('--n', 10));
 const qs = opt('--qs', '') ? '&' + opt('--qs', '') : '';
-const out = path.join(process.env.DIVAS_WORK ?? 'D:/GAMES/DIVASRPG3D', 'evidence', 'perf', label);
+const out = path.join(process.env.DIVAS_WORK ?? 'D:/DIVAS/DIVASRPG3D', 'evidence', 'perf', label);
 fs.mkdirSync(out, { recursive: true });
 
 function findChrome() {

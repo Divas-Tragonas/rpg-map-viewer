@@ -16,7 +16,7 @@ const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] :
 const base = opt('--base', 'http://localhost:3001');
 const old = args.includes('--old');
 const label = opt('--label', old ? 'abans' : 'despres');
-const work = process.env.DIVAS_WORK ?? 'D:/GAMES/DIVASRPG3D';
+const work = process.env.DIVAS_WORK ?? 'D:/DIVAS/DIVASRPG3D';
 const out = path.join(opt('--out', path.join(work, 'evidence', 'proporcions')), label);
 fs.mkdirSync(out, { recursive: true });
 const cat = JSON.parse(fs.readFileSync(path.join(work, 'assets3d', 'catalog.json'), 'utf8'));
