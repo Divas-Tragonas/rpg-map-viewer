@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.63 — App 3D: clips amb ossos d'efectes que l'esquelet no té
+- `build_rig.py`: si un clip només falla per un os d'efectes o un Dummy que l'esquelet no té (els walk/run de la humana porten `Dummy_HornFX`), es converteix sense conform i aquella pista es descarta. Abans la humana es quedava sense caminar ni córrer
+- Al PC s'han refet amb la tria de clips del joc l'elf (ja no s'enfonsa 0,93 m en morir), l'os mussol i el hobgoblin. Abans se'n va fer còpia
+
 ### v6.62 — Obrir l'app d'un clic
 - `Obrir Divas.bat` (doble clic): comprova que la carpeta té l'última versió de GitHub, actualitza si pot, engega l'app en local i obre el navegador a `http://localhost:3001`
 - Mai descarta canvis locals: si n'hi ha que impedeixen actualitzar, ho avisa i obre l'app igualment

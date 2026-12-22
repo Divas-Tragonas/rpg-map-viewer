@@ -4,7 +4,7 @@ clip amb Divine (conform a l'esquelet base), en llegeix les corbes de Granny amb
 la llibreria amb build_anims.mjs (claus = la corba mostrejada a 60 Hz, vegeu grannyCurve.mjs) i escriu el resum
 a WORK/sheets/anims_<RIG>.json (durada, velocitat nativa, os d'arrel). Afegeix també a la llibreria
 tots els altres clips de cos sencer de l'esquelet («Més animacions») si es passa --all."""
-import hashlib, json, os, shutil, subprocess, sys
+import re, hashlib, json, os, shutil, subprocess, sys
 import bg3x
 from divas3d_config import BUILD, ASSETS, SHEETS, TOOLS
 
@@ -119,6 +119,17 @@ def build(rig, all_clips=False):
                             break
                         except RuntimeError:
                             continue
+                    # Tercer intent: si l'únic que falla és un os d'efectes o un Dummy (els walk/run 1HS de HUM_F porten
+                    # Dummy_HornFX), es converteix sense conform; build_anims.mjs lliga les pistes pel nom de l'os i
+                    # descarta les dels ossos que l'esquelet no té (v6.63; abans la humana perdia caminar i córrer)
+                    bad = re.search(r"bone '([^']+)' that cannot be found", str(e))
+                    if not ok and bad and re.search(r'^Dummy_|FX', bad.group(1)):
+                        try:
+                            bg3x.run(['-a', 'convert-model', '-s', bg3x.local(p), '-d', out])
+                            errors.append((slot, f'sense conform (os {bad.group(1)} descartat)'))
+                            ok = True
+                        except RuntimeError:
+                            pass
                     if not ok:
                         errors.append((slot, str(e).splitlines()[1][:160] if len(str(e).splitlines()) > 1 else str(e)[:160]))
                         outs = None
