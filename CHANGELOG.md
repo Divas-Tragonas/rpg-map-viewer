@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.85 — App 3D: en Dror torna a tenir el cabell gris i la corda beix
+- Cabell gris com a la captura del joc de l'usuari (el negre de la v6.84 no era el que volia) i la corda de la cintura i del pit beix en lloc de salmó
+- L'os penjat a la cintura no és a cap banc del joc indexat
+
 ### v6.84 — App 3D: el Gota és un goblin nen del joc; ulls i cabell d'en Dror
 - El Gota (aliat) és ara un goblin nen de BG3: cap amb orelles grans, roba dels nens de les gàbies dels llops, boina d'en Volo més petita i pell verd oliva. Els atacs i cops són els del goblin adult adaptats a les proporcions del nen (`escala_estrangers` al full del rig)
 - Els ulls de tots els models que es refacin surten amb iris, pupil·la i escleròtica (abans, d'un color pla)
