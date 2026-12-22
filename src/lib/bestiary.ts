@@ -247,6 +247,17 @@ const CASTLE: EnemyTemplate[] = [
   T('fum_vyerith',  'Vyerith',            '#8a4aa0', 52, 35, 1.00, 'drow_wizard', 700, 'Castell de la Fumarola', 'Doppelganger disfressat de drow, emissari dels Germans (zona 14) · VD 3 · jefe', undefined, 'doppelganger'),
 ];
 
+/**
+ * Criatures amb model 3D al catàleg però sense figureta Oryx pròpia (v6.81): sense elles no sortien mai a la
+ * Biblioteca. La figureta és la més semblant del paquet (no entren a `GENERIC`, o l'amagarien del Bestiari Oryx).
+ */
+const MODELS_3D: EnemyTemplate[] = [
+  T('goblin_archer', 'Goblin arquer', '#3a8a3a', 7,  25, 0.70, 'goblin', 50, 'Bestiari', undefined, undefined, 'goblin'),
+  T('imp',           'Diablet',       '#a03a2a', 10, 14, 0.40, 'demon_red', 200, 'Bestiari', 'Imp · VD 1'),
+  T('ghoul',         'Gul',           '#6a7a5a', 22, 33, 0.95, 'zombie_b', 200, 'Bestiari', 'Ghoul · VD 1'),
+  T('flesh_golem',   'Gòlem de carn', '#8a6a5a', 93, 35, 1.00, 'golem_mud', 1800, 'Bestiari', undefined, undefined, 'flesh_golem'),
+];
+
 /** Aliats i NPCs de la campanya (XP 0). */
 const ALLIES: EnemyTemplate[] = [
   T('npc_sildar', 'Sildar Flocdeneu',  '#5a8ac0', 27, 35, 1.00, 'knight', 0, 'Bestiari', 'Sildar Hallwinter, guerrer de l\'Aliança dels Lords (LMoP) · VD 1', true, 'sildar'),
@@ -264,7 +275,7 @@ const sized = (t: EnemyTemplate): EnemyTemplate => {
 };
 
 /** Totes les plantilles amb nom propi (la Biblioteca i la mida automàtica les fan servir). */
-export const ENEMY_TEMPLATES: readonly EnemyTemplate[] = [...GENERIC, ...CASTLE, ...ALLIES].map(sized);
+export const ENEMY_TEMPLATES: readonly EnemyTemplate[] = [...GENERIC, ...CASTLE, ...MODELS_3D, ...ALLIES].map(sized);
 
 /** Criatura del paquet Oryx com a plantilla (id `oryx_<nom>`, igual que els tokens d'un `.tmx`). */
 export function creatureTemplate(name: string): EnemyTemplate {

@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.82 — Biblioteca: goblin arquer, diablet, gul i gòlem de carn
+- Plantilles noves per a les criatures que tenen model 3D però no figureta Oryx pròpia: Goblin arquer, Diablet, Gul i Gòlem de carn. Fins ara no sortien mai a la Biblioteca
+
 ### v6.81 — App 3D: la càmera gira al voltant del punt clicat
 - Botó esquerre + arrossegar en buit: la càmera gira al voltant del punt del terra on s'ha clicat, que no es mou de la pantalla (com als programes 3D). Abans girava al voltant del centre de la vista
 - El gir esquerra-dreta va al revés que abans: arrossegar cap a la dreta gira l'escena cap a la dreta
