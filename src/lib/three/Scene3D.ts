@@ -28,6 +28,9 @@ import { applyModelEnv, modelEnvMap } from './env';
 import { decodeHeightmap, heightAt, type HeightMap } from './heightmap';
 import { Token3D } from './Token3D';
 import { Vfx, type Anchor, type GameLook } from './vfx';
+import { preloadGameSpell } from './bg3fx/spell';
+import { FxHdr } from './bg3fx/material';
+import { fxPostProcess } from './bg3fx/player';
 import { isWeaponKind, NO_WEAPON, spellLook, RANGED_WEAPONS, THROWN_WEAPONS, type WeaponKind } from './attackFx';
 import { makeProjectile } from './weapons';
 import { frameCues, locoStep, newLoco, type CueFrame, type Loco, type TokenSnap } from './events';
@@ -161,6 +164,13 @@ export class Scene3D {
   private target = new THREE.Vector3();
   /** Efectes dels atacs i de les màgies (v6.45). */
   private vfx = new Vfx(this.scene);
+  private readonly _bg3fxCam = (this.scene.userData.bg3fxCamera = this.camera);   // cintes dels efectes del joc (bg3fx)
+  /**
+   * Efectes del joc en HDR (v6.95 ronda 2): només quan n'hi ha de visibles, l'escena es pinta en un target HalfFloat
+   * amb profunditat, els efectes en un altre (color premultiplicat + transmitància) i es componen amb un sol
+   * tonemapping (bg3fx/materials/hdr.ts). Sense efectes, pintat directe com sempre.
+   */
+  private fxHdr = new FxHdr();
   quality: Quality = 'hi';
   k = 1;
 
@@ -179,6 +189,7 @@ export class Scene3D {
     this.renderer.shadowMap.enabled = knobs.shadow;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.localClippingEnabled = true;
+    this.fxHdr.samples = knobs.aa ? 4 : 0;
     this.scene.background = new THREE.Color(0x05070a);
 
     this.scene.add(new THREE.HemisphereLight(0xe8eeff, 0x40382c, 1.25));
@@ -674,6 +685,8 @@ export class Scene3D {
       })),
       spells: (f.spells ?? []).map(s => ({ id: s.id, x: s.x / ppm, z: s.y / ppm, long: s.long })),
     };
+    // efectes del joc (bg3fx): es carreguen en veure la màgia; fins que no són a punt, la forma antiga
+    for (const sp of f.spells ?? []) if (sp.type) void preloadGameSpell(sp.type);
     const cues = frameCues(this.prevCue, cueNow);
     this.prevCue = cueNow;
     const pos = new Map(f.tokens.map(t => [t.key, t]));
@@ -739,12 +752,14 @@ export class Scene3D {
     for (const [k, e] of this.entries) {
       if (!seen.has(k)) { e.tok.dispose(); e.halo.dispose(); e.fx.dispose(); this.entries.delete(k); }
     }
-    if (!pc) { this.renderer.render(this.scene, this.camera); return; }
+    // postprocés dels efectes del joc (Darken Environment, Radial Blur, Color Grading…), a la composició HDR
+    this.fxHdr.post = fxPostProcess(this.scene);
+    if (!pc) { this.fxHdr.renderScene(this.renderer, this.scene, this.camera); return; }
     pc.dt = dt;
     const tR = performance.now();
     pc.scene = tR - tScene;
     const qq = knobs.gpuTimer ? this.gpuBegin() : null;
-    this.renderer.render(this.scene, this.camera);
+    this.fxHdr.renderScene(this.renderer, this.scene, this.camera);
     if (qq) {
       const gl = this.renderer.getContext() as WebGL2RenderingContext;
       gl.endQuery(this.gpuQ!.ext!.TIME_ELAPSED_EXT);
@@ -813,6 +828,17 @@ export class Scene3D {
       const me = tok.root.getWorldPosition(new THREE.Vector3());
       if (Math.hypot(v.x - me.x, v.z - me.z) > 1.2 * k) to = () => v;
     }
+    // Màgies amb els efectes del joc sencers (bg3fx, v6.95): preparar, llançar, raig/projectil, impacte i capes.
+    if (type) {
+      void preloadGameSpell(type);
+      const facing = () => new THREE.Vector3(Math.sin(tok.heading), 0, Math.cos(tok.heading));
+      const arrive = this.vfx.gameSpell(type, {
+        hand, handL: () => tok.handWorld('esquerra'), feet: feetA, mouth: () => tok.mouthWorld(),
+        to: look.shape === 'aura' ? null : to, facing,
+        casterObj: () => tok.root, targetObj: () => victim?.tok.root ?? null, rig: tok.inst?.rig?.id,
+      }, lead, k, look.count);
+      if (arrive !== null) return Math.max(d, arrive + 0.1);
+    }
     // Flaix del joc a la mà quan surt el conjur (el `CastEffect`), sigui quina sigui la forma.
     this.vfx.castFlash(hand, look, lead, k, feetA);
     if (look.shape === 'aura') {
@@ -841,6 +867,7 @@ export class Scene3D {
 
   dispose(): void {
     this.vfx.dispose();
+    this.fxHdr.dispose();
     this.clearMap();
     for (const e of this.entries.values()) e.tok.dispose();
     this.entries.clear();

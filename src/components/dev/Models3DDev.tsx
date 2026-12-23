@@ -4,7 +4,11 @@
  * cilindre de referència d'1,8 m i llums. Paràmetres d'URL:
  *   ?model=<id>&slot=<slot>&t=<0..1>&view=front|34|side|face|magia&q=hi|lo
  *   &arma=<espasa|arc|…> (v6.45: l'arma a la mà, `attackFx.WEAPON_KINDS`)
- *   &magia=<fireball|ray_of_frost|…> (v6.45: llança la màgia cap a un punt 3 m davant, cada 2,5 s)
+ *   &magia=<fireball|ray_of_frost|…> (v6.45: llança la màgia cap a un punt davant, cada 2,5 s)
+ *   &dist=<m> distància del destí (per defecte 8 m, com als vídeos del joc; view=magiaprop: 3,2 m i la càmera d'abans)
+ *   &prep=<s> segons de preparar abans de llançar (per defecte 1; el personatge s'atura a l'inici del gest)
+ * Imatge (v6.95 ronda 2): renderitzador HDR (outputBufferType HalfFloat, MSAA), efectes del joc en una passada HDR
+ * pròpia amb la profunditat de l'escena (bg3fx/materials/hdr.ts) i un sol tonemapping ACES + sRGB al final.
  * Amb `t`, la posa queda congelada en aquell moment del clip (per a captures). Sense, en bucle.
  * Errors (textures, ossos, clips) a la consola amb el prefix [3D].
  */
@@ -15,6 +19,9 @@ import { instantiateModel, auditModel, gameWeaponsFor, type Quality } from '@/li
 import { applyModelEnv, modelEnvMap, MODEL_ENV_INTENSITY } from '@/lib/three/env';
 import { Token3D } from '@/lib/three/Token3D';
 import { Vfx, type GameLook } from '@/lib/three/vfx';
+import { preloadGameSpell } from '@/lib/three/bg3fx/spell';
+import { fxPostProcess } from '@/lib/three/bg3fx/player';
+import { FX_CURVE, setFxExposure, FxHdr } from '@/lib/three/bg3fx/material';
 import { isWeaponKind, spellLook } from '@/lib/three/attackFx';
 
 export function Models3DDev() {
@@ -38,7 +45,9 @@ export function Models3DDev() {
     const host = hostRef.current;
     if (!host || !cat || !modelId) return;
     let disposed = false;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true });
+    // HDR: three pinta l'escena en un target HalfFloat amb MSAA i fa el tonemapping + sRGB un sol cop al final
+    // (WebGLOutput de three 0.187); els efectes s'hi afegeixen en lineal (FxHdr) abans del tonemapping, com al joc
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true, outputBufferType: THREE.HalfFloatType });
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     renderer.setSize(host.clientWidth, host.clientHeight);
     renderer.shadowMap.enabled = true;
@@ -51,6 +60,7 @@ export function Models3DDev() {
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x2a2d33);
+    const fxHdr = new FxHdr();
     scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a3020, 1.2));
     const sun = new THREE.DirectionalLight(0xffffff, 2.2);
     sun.position.set(3, 6, 4);
@@ -60,28 +70,72 @@ export function Models3DDev() {
     scene.add(sun);
     const grid = new THREE.GridHelper(10, 10, 0x8899aa, 0x556070);
     scene.add(grid);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.ShadowMaterial({ opacity: 0.35 }));
+    const floor = new THREE.Mesh<THREE.PlaneGeometry, THREE.Material>(new THREE.PlaneGeometry(10, 10), new THREE.ShadowMaterial({ opacity: 0.35 }));
+    // màgies (view=magia*): terra gris il·luminat de 60 m i fons de cel apagat, com els exteriors dels vídeos del joc
+    const fxView = view.startsWith('magia');
+    if (fxView) {
+      floor.geometry = new THREE.PlaneGeometry(60, 60);
+      floor.material = new THREE.MeshStandardMaterial({ color: 0x8a8984, roughness: 0.95, metalness: 0 });
+      sun.shadow.camera.left = -12; sun.shadow.camera.right = 12; sun.shadow.camera.top = 12; sun.shadow.camera.bottom = -12;
+      sun.shadow.camera.far = 60; sun.position.set(6, 12, 3);
+      sun.shadow.camera.updateProjectionMatrix();
+    }
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
     const ref = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.8, 16), new THREE.MeshStandardMaterial({ color: 0xd04040 }));
     ref.position.set(-1.5, 0.9, 0);
     scene.add(ref);
-    if (!showUi) { grid.visible = false; ref.visible = false; scene.background = null; }
+    if (!showUi) { grid.visible = false; ref.visible = false; scene.background = fxView ? new THREE.Color(0x7d8a99) : null; }
     const bg = params.get('bg');   // p. ex. bg=8a8f99: fons clar per veure cabells foscos
     if (bg && /^[0-9a-f]{6}$/i.test(bg)) scene.background = new THREE.Color('#' + bg);
 
-    const camera = new THREE.PerspectiveCamera(35, host.clientWidth / host.clientHeight, 0.05, 100);
+    const camera = new THREE.PerspectiveCamera(35, host.clientWidth / host.clientHeight, 0.05, 200);
+    const fxEffect = fxHdr.outputEffect(scene, camera);
+    renderer.setEffects([fxEffect]);
+    // els efectes (capa FX_LAYER) només a la seva passada; sense efectes visibles, la passada no es fa
+    const render = () => { fxHdr.tag(scene); fxHdr.post = fxPostProcess(scene); fxEffect.enabled = fxHdr.needed(); renderer.render(scene, camera); };
+    // calibratge de l'exposició dels efectes (docs/3d-bg3-lsfx.md §7.1): luminància de l'escena (sense efectes) al buffer
+    // HDR abans del tonemapping, mitjana aritmètica i logarítmica (la del PPExposure del joc és d'histograma en log2)
+    (window as unknown as { __m3dLum?: () => { mean: number; logMean: number } }).__m3dLum = () => {
+      fxHdr.tag(scene);
+      const rt = new THREE.WebGLRenderTarget(160, 90, { type: THREE.FloatType });
+      renderer.setRenderTarget(rt);
+      renderer.render(scene, camera);
+      const px = new Float32Array(160 * 90 * 4);
+      renderer.readRenderTargetPixels(rt, 0, 0, 160, 90, px);
+      renderer.setRenderTarget(null);
+      rt.dispose();
+      let m = 0, lg = 0;
+      for (let i = 0; i < px.length; i += 4) { const l = 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; m += l; lg += Math.log2(Math.max(l, 1e-4)); }
+      const n = px.length / 4;
+      return { mean: m / n, logMean: 2 ** (lg / n) };
+    };
+    scene.userData.bg3fxCamera = camera;   // cintes dels efectes del joc (bg3fx)
     const m = modelById(cat, modelId);
     const h = m?.alcada ?? 1.8;
     const dist = Math.max(3.5, h * 2.6);
     // back / back34: esquena (revisar capes, pelatge i roba del darrere)
     const ang = ({ front: 0, side: Math.PI / 2, back: Math.PI, back34: Math.PI * 0.75 } as Record<string, number>)[view] ?? Math.PI / 4;
+    // distància del destí de les màgies: 8 m (els vídeos del joc: 6-12 m) o la d'abans (3,2 m) a view=magiaprop
+    const DIST = Number(params.get('dist')) || (view === 'magiaprop' ? 3.2 : 8);
     if (view === 'magia') {
-      // de costat i lluny: es veu qui llança i el destí de les màgies (3,2 m davant), v6.89
+      // com els vídeos del joc: des de dalt i de biaix, qui llança a l'esquerra i el destí a la dreta
+      const k = h / 1.8;
+      camera.fov = 40;
+      camera.position.set(-DIST * 0.95 * k, DIST * 0.62 * k, DIST * 0.05 * k);
+      camera.lookAt(0, 0.6 * k, DIST * 0.5 * k);
+      camera.updateProjectionMatrix();
+    } else if (view === 'magiaprop') {
+      // de costat i a prop: es veu qui llança i el destí de les màgies (3,2 m davant), v6.89
       const k = h / 1.8;
       camera.position.set(5 * k, 2.2 * k, 2.4 * k);
       camera.lookAt(0, 0.9 * k, 1.6 * k);
+    } else if (view === 'magiadalt') {
+      // des de dalt (decals i formes a terra de les màgies)
+      const k = h / 1.8;
+      camera.position.set(0.01, 14 * k, 1.6 * k);
+      camera.lookAt(0, 0, 1.6 * k);
     } else if (view === 'face') {
       // primer pla del cap (fase 9: revisar cara, cabells i barba)
       camera.position.set(h * 0.15, h * 0.95, h * 0.5);
@@ -139,21 +193,58 @@ export function Models3DDev() {
         tok.play(slot as Slot, true);
         tok.forceBase = slot as Slot;   // que no torni a idle (no hi ha estat de joc)
       }
-      (window as unknown as { __m3dReady?: boolean }).__m3dReady = true;
+      const mg = new URLSearchParams(window.location.search).get('magia');
+      const only = new URLSearchParams(window.location.search).get('fxonly');
+      if (only) (globalThis as { __bg3fxOnly?: string }).__bg3fxOnly = only;
+      // exposició dels efectes abans del tonemapping (proves de calibratge): ?fxexp=0.3
+      const fxexp = Number(new URLSearchParams(window.location.search).get('fxexp'));
+      if (fxexp > 0) setFxExposure(fxexp);
+      const fxcurve = new URLSearchParams(window.location.search).get('fxcurve');
+      if (fxcurve !== null) FX_CURVE.value = Number(fxcurve);
+      // els efectes del joc (bg3fx) es carreguen abans de donar la pàgina per a punt (captures)
+      void (mg ? preloadGameSpell(mg) : Promise.resolve(false)).then(() => { (window as unknown as { __m3dReady?: boolean }).__m3dReady = true; });
     }).catch(err => { console.error('[3D] error carregant', modelId, err); setInfo('ERROR: ' + String(err)); });
 
+    // ?diana=<model>: un segon personatge al destí de les màgies (3,2 m davant), per a impactes i capes sobre el cos
+    const dianaId = params.get('diana');
+    let diana: Token3D | null = null;
+    if (dianaId) {
+      const dt0 = new Token3D(dianaId);
+      diana = dt0;
+      scene.add(dt0.root);
+      instantiateModel(cat, dianaId, q).then(inst => {
+        if (disposed) return;
+        applyModelEnv(inst.inner, envI > 0 ? modelEnvMap(renderer) : null, envI);
+        dt0.attach(inst);
+        const k0 = (modelById(cat, modelId)?.alcada ?? 1.8) / 1.8;
+        dt0.root.position.set(0, 0, DIST * k0);
+        dt0.heading = Math.PI; dt0.root.rotation.y = Math.PI;
+        dt0.play('idle' as Slot, true);
+        dt0.forceBase = 'idle' as Slot;
+      }).catch(err => console.error('[3D] diana', err));
+    }
     const vfx = new Vfx(scene);
     const magia = params.get('magia');
     let nextCast = 0.6, tt = 0;
+    const PREP = params.get('prep') !== null ? Math.max(0, Number(params.get('prep')) || 0) : 1;
+    let prepLeft = 0;
+    const prepTick = (dt: number) => { if (prepLeft > 0 && (prepLeft -= dt) <= 0) tok.frozen = false; };
     const castOnce = () => {
       if (!magia || !tok.inst) return;
       const look: GameLook = { ...spellLook(magia), game: cat?.vfx?.[magia] ?? null };
+      // preparar: el gest de llançar s'atura PREP s al principi (el joc hi fa la fase de preparar) i després continua
+      // (spell.ts: la preparació va de 0 a `prep` i el clip de llançar comença llavors; la clau Cast cau a prep + d)
       const d = Math.max(0.3, tok.attack(magia.startsWith('breath') ? 'cast_long' : 'cast', null, magia));
+      if (PREP > 0) { tok.frozen = true; prepLeft = PREP; }
+      (window as unknown as { __m3dD?: number }).__m3dD = d + PREP;
       const k = (tok.inst.model.alcada || 1.8) / 1.8;
       const hand = () => tok.handWorld('dreta');
-      const target = new THREE.Vector3(0, 1 * k, 3.2 * k).applyAxisAngle(new THREE.Vector3(0, 1, 0), tok.heading);
-      const to = () => target;
+      const target = new THREE.Vector3(0, 1 * k, DIST * k).applyAxisAngle(new THREE.Vector3(0, 1, 0), tok.heading);
+      const to = () => (diana?.inst ? diana.chestWorld(new THREE.Vector3()) : target);
       const feet = () => tok.root.getWorldPosition(new THREE.Vector3());
+      // Màgies amb els efectes del joc sencers (bg3fx).
+      const facing = () => new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), tok.heading);
+      if (vfx.gameSpell(magia, { hand, handL: () => tok.handWorld('esquerra'), feet, mouth: () => tok.mouthWorld(), to: look.shape === 'aura' ? null : to, facing, casterObj: () => tok.root, targetObj: () => (diana?.inst ? diana.root : null), prep: PREP, rig: tok.inst.rig?.id }, d, k, look.count) !== null) return;
       // Com Scene3D.attackFx: flaix de llançar, preparar a la mà i la forma de la màgia.
       vfx.castFlash(hand, look, d, k, feet);
       if (look.shape === 'aura') { vfx.handGlow(hand, look, d, k, feet); vfx.aura(feet, look, 0.8, k); }
@@ -167,29 +258,46 @@ export function Models3DDev() {
     };
     // ?fx=<s>: congela l'efecte en aquell instant (captures): s'hi arriba a passos de 1/60 s.
     const fxAt = params.get('fx');
+    const recMode = params.get('rec') !== null;
     const clock = new THREE.Clock();
     let raf = 0;
     let frozenFx = false;
     const loop = () => {
       raf = requestAnimationFrame(loop);
       let dt = clock.getDelta();
-      if (magia && tok.inst && tParam === null) {
-        if (fxAt !== null) {
+      if (magia && tok.inst && tParam === null && (window as unknown as { __m3dReady?: boolean }).__m3dReady) {
+        if (recMode) {
+          // ?rec=1: gravació de vídeo, el rellotge només avança amb window.__m3dStep(s) (passos de 1/60 s)
+          if (!frozenFx) {
+            frozenFx = true;
+            castOnce();
+            const w = window as unknown as { __m3dStep?: (s: number) => void; __m3dRec?: boolean };
+            w.__m3dStep = (sec: number) => {
+              for (let t = 0; t < sec - 1e-6; t += 1 / 60) { prepTick(1 / 60); tok.update(1 / 60); diana?.update(1 / 60); vfx.update(1 / 60); }
+              render();
+            };
+            w.__m3dRec = true;
+          }
+          dt = 0;
+        } else if (fxAt !== null) {
           if (!frozenFx) {
             castOnce();
-            for (let t = 0; t < Number(fxAt); t += 1 / 60) { tok.update(1 / 60); vfx.update(1 / 60); }
+            for (let t = 0; t < Number(fxAt); t += 1 / 60) { prepTick(1 / 60); tok.update(1 / 60); vfx.update(1 / 60); }
             frozenFx = true;
             (window as unknown as { __m3dFx?: boolean }).__m3dFx = true;
           }
           dt = 0;
         } else {
           tt += dt;
-          if (tt > nextCast) { nextCast = tt + 2.5; castOnce(); }
+          // ?cada=<s>: interval entre llançaments (per mesurar fps amb diverses màgies alhora)
+          if (tt > nextCast) { nextCast = tt + (Number(params.get('cada')) || 2.5); castOnce(); }
         }
       }
+      prepTick(dt);
       tok.update(dt);
+      diana?.update(dt);
       vfx.update(dt);
-      renderer.render(scene, camera);
+      render();
     };
     loop();
     const onResize = () => {
@@ -203,7 +311,9 @@ export function Models3DDev() {
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
       tok.dispose();
+      diana?.dispose();
       vfx.dispose();
+      fxHdr.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     };

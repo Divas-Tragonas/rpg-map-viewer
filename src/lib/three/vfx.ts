@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import type { SpellLook } from './attackFx';
 import { assetUrl, type CatalogFx, type CatalogFxPart } from './catalog';
 import { GamePieces, hasPieces } from './gameFx';
+import { playGameSpell, gameSpellReady, type SpellAnchors } from './bg3fx/spell';
 
 /** Una màgia amb les parts del joc (`catalog.vfx`, v6.68): on n'hi ha, mana la textura i el color del joc. */
 export type GameLook = SpellLook & { game?: CatalogFx | null };
@@ -494,6 +495,15 @@ export class Vfx {
   constructor(private scene: THREE.Object3D) {}
 
   get busy(): boolean { return this.list.length > 0; }
+
+  /**
+   * Màgia amb els efectes del joc sencers (bg3fx, v6.95), si està a punt: torna els segons fins que arriba al destí
+   * (o null → el que la crida fa servir les formes d'aquí).
+   */
+  gameSpell(type: string | undefined | null, a: SpellAnchors, lead: number, k = 1, count = 1): number | null {
+    if (!type || !gameSpellReady(type)) return null;
+    return playGameSpell(this.scene, type, a, lead, k, this.list, count);
+  }
 
   /** Preparar: a la mà (i als peus les peces del joc que van a l'arrel) fins que es llança, al cap de `dur` s. */
   handGlow(at: Anchor, look: GameLook, dur: number, k = 1, feet?: Anchor): void {

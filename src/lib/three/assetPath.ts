@@ -20,6 +20,10 @@ const TYPES: Record<string, string> = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', json: 'application/json', bin: 'application/octet-stream',
   // Universal VTT dels escenaris 3D (cenital + graella + parets + portes + llums).
   dd2vtt: 'application/json',
+  // Rampes de color dels efectes del joc (BC6H → Radiance HDR, v6.95).
+  hdr: 'application/octet-stream',
+  // Textures d'animació de vèrtexs (VAT) en float16 (v6.95).
+  f16: 'application/octet-stream',
 };
 
 export function assetContentType(rel: string): string | null {

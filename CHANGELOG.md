@@ -3,6 +3,14 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.95 — App 3D: les màgies amb els efectes, materials i shaders del joc
+- Motor d'efectes nou (`src/lib/three/bg3fx/`): reprodueix els efectes del joc sencers (partícules, billboards, malles, rajos, projectils, cintes, decals, capes sobre el personatge, llums, forces, postprocés i superfícies com el greix o el núvol pudent) en lloc de les imitacions de la v6.89
+- Cada peça surt quan i on la posa el joc: claus de text de l'animació, ossos `Dummy_*` reals, condicions (etiquetes, esquelet) i orientació de l'EffectInfo
+- Unes 100 famílies de shader del joc traduïdes a GLSL des del codi compilat; els efectes es pinten en una passada HDR única (profunditat de l'escena, partícules toves, una sola exposició, ACES + sRGB). El que és suposició està marcat a `docs/3d-bg3-lsfx.md` §7
+- Exportador `tools/divas3d/export_fx.py` (+ `dae_glb.py`, `tex_index.py`): efectes, materials, textures de tots els bancs del joc, malles i superfícies de les 36 màgies a `WORK/assets3d/fx/`
+- Estat honest: cap màgia encara «com al joc». De les 15 amb vídeo del joc, 7 s'hi acosten i 8 encara no; de les altres 21, 3 fallen i 18 estan per revisar. Es continua millorant
+- La màgia s'activa sola si el WORK té `fx/`; si no, es fa servir l'efecte d'abans. Pàgina de proves: `/dev/models3d?view=magia&magia=<tipus>&diana=<model>`
+
 ### v6.94 — Verificació 3D: «terra» sense falsos «acaba flotant»
 - «Acaba flotant» torna a comptar la roba i el pèl (estirat, el que toca el terra és la roba) i un model fet només de pèl o plomes ja no surt «flotant a 1.000.000.000 m»
 

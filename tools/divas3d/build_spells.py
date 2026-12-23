@@ -231,7 +231,8 @@ def rig_clips(rig, sa):
     return out
 
 
-# ── índex d'efectes (EffectBank, MaterialBank, TextureBank, VisualBank de Content/Assets/Effects)
+# ── índex d'efectes (EffectBank, MaterialBank, TextureBank, VisualBank, MeshProxyBank de Content/Assets/Effects)
+# MeshProxyBank: malles d'emissor («Emitter.Mesh.Mesh Proxy GUID», [PAK]_Proxy) [V _merged.lsf]
 def fx_index():
     def build():
         rows = bg3x.find("path LIKE '%Content/Assets/Effects/%'")
@@ -242,19 +243,19 @@ def fx_index():
         idx, byname = {}, {}
         for p, j in zip(ps, lsj):
             for bank, v in jload(j)['save']['regions'].items():
-                if bank not in ('EffectBank', 'MaterialBank', 'TextureBank', 'VisualBank'):
+                if bank not in ('EffectBank', 'MaterialBank', 'TextureBank', 'VisualBank', 'MeshProxyBank'):
                     continue
                 for res in v.get('Resource', []):
                     e = comp(res)
                     e.pop('Dependencies', None)
                     e['bank'] = bank
-                    if bank == 'VisualBank':
+                    if bank in ('VisualBank', 'MeshProxyBank'):
                         e = {k: e.get(k) for k in ('ID', 'Name', 'SourceFile', 'Template', 'bank', 'Objects')}
                     idx[e['ID']] = e
                     if bank == 'EffectBank':
                         byname[e.get('EffectName') or e.get('Name')] = e['ID']
         return {'idx': idx, 'byname': byname}
-    return jcache('fx_index.json', build)
+    return jcache('fx_index2.json', build)
 
 
 def mei_paths():
@@ -267,18 +268,77 @@ def mei_paths():
     return out
 
 
+# camps d'un EffectInfo (ResourceEffectInfo de bg3se, ExtIdeHelpers.lua) [V: les 369 EffectInfo extretes]
+MEI_LISTS = ('SourceBone', 'TargetBone', 'SourceSkeletonSlot', 'TargetSkeletonSlot', 'SourceTag', 'SourceIgnoreTag',
+             'TargetTag', 'TargetIgnoreTag', 'SourceSurface', 'TargetSurface')
+MEI_FLAGS = ('MainHand', 'OffHand', 'KeepRotation', 'KeepScale', 'DetachSource', 'DetachTarget', 'UseDistance',
+             'UseOrientDirection', 'UseScaleOverride', 'SourceCheckEquipmentTagConditions',
+             'TargetCheckEquipmentTagConditions')
+
+
+def mei_info(e):
+    """EffectInfo (LSJ pla) → tots els camps. Les llistes perden els buits i els espais (« Dummy_L_HandFX» a
+    Thaumaturgy_CastEffect); `Enabled` absent val true."""
+    out = {'effect': e.get('EffectResourceGuid'), 'enabled': e.get('Enabled', True) is not False}
+    for k in MEI_LISTS:
+        vals = [str(b.get('Value') or '').strip() for b in e.get(k, []) or []]
+        out[k] = [v for v in vals if v]
+        if k.endswith('SkeletonSlot') and e.get(k):
+            out[k + '_raw'] = vals   # «» o «1»: el valor tal qual (també els buits)
+    for k in MEI_FLAGS:
+        out[k] = bool(e.get(k, k == 'KeepScale'))
+    for k in ('StartTextKey', 'EndTextKey', 'BindSourceTo', 'BindTargetTo', 'Pivot', 'MinDistance', 'MaxDistance',
+              'DamageType', 'VerbalIntent'):
+        if e.get(k) not in (None, ''):
+            out[k] = e.get(k)
+    # compatibilitat (build_spells.spell_vfx): els ossos de destí i després els d'origen
+    out['bones'] = out['TargetBone'] + out['SourceBone']
+    out['pivot'] = e.get('Pivot')
+    return out
+
+
 def mei(guid, paths):
     p = paths.get(guid.lower())
     if not p:
         return None
     bg3x.extract([p])
     d = comp(jload(bg3x.to_lsj(p))['save']['regions']['MultiEffectInfos'])
-    infos = []
-    for e in d.get('EffectInfo', []) or []:
-        bones = [b.get('Value') for b in e.get('TargetBone', []) or []] + [b.get('Value') for b in e.get('SourceBone', []) or []]
-        infos.append({'effect': e.get('EffectResourceGuid'), 'bones': [b for b in bones if b],
-                      'enabled': e.get('Enabled', True), 'pivot': e.get('Pivot')})
-    return {'name': d.get('Name'), 'infos': infos}
+    return {'name': d.get('Name'), 'uuid': d.get('UUID'), 'infos': [mei_info(e) for e in d.get('EffectInfo', []) or []]}
+
+
+def clip_keys(j, t0=0.0):
+    """esdeveniments de text d'un clip (Events del recurs d'animació) → {ID: temps + t0}; el primer de cada ID."""
+    out = {}
+    for ev in j.get('Events', []) or []:
+        k, t = s(ev.get('ID')), s(ev.get('Time'))
+        if k and t is not None and k not in out:
+            out[k] = round(float(t) + t0, 4)
+    return out
+
+
+def rig_keys(rig, sa):
+    """claus de text dels clips d'un conjur per a un esquelet (com rig_clips): preparar = clip de preparar (des del
+    seu inici); llancar = antic + cast seguits (com el clip `llancar` de l'app: impacte_t = la clau Cast d'aquí)."""
+    got = {}
+    for k, g in slots(sa).items():
+        name, j = resolve_type(rig, g)
+        if name:
+            got[k] = (name, j)
+    if 'cast' not in got:
+        return None
+    out = {}
+    if 'prepare' in got:
+        out['preparar'] = clip_keys(got['prepare'][1])
+        out['preparar_durada'] = round(float(s(got['prepare'][1].get('Duration')) or 0), 4)
+    t0, ll = 0.0, {}
+    if 'antic' in got:
+        ll.update(clip_keys(got['antic'][1]))
+        t0 = float(s(got['antic'][1].get('Duration')) or 0)
+    for k, v in clip_keys(got['cast'][1], t0).items():
+        ll.setdefault(k, v)
+    out['llancar'] = ll
+    out['llancar_durada'] = round(t0 + float(s(got['cast'][1].get('Duration')) or 0), 4)
+    return out
 
 
 def projectile_templates():

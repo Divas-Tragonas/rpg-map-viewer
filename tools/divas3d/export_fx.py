@@ -1,0 +1,759 @@
+"""Efectes de màgia sencers del joc per a l'app (v6.95): python export_fx.py [tipus ...]
+
+A diferència de build_spells.py (que en treu una Part i fins a 8 peces per fase), aquí s'exporta cada efecte .lsfx
+SENCER: tots els components (partícules, billboards, malles, decals, capes, llums, cintes, forces) amb totes les
+propietats i corbes, i cada material amb TOTS els paràmetres (els `Enabled = false` amb el valor per defecte del
+material font, com fa el joc), totes les seves textures i les malles GR2 → GLB. L'app els reprodueix amb
+`src/lib/three/bg3fx/` (shaders traduïts dels del joc, docs/3d-bg3-lsfx.md §7).
+
+Escriu a WORK/assets3d/fx/:
+  spells.json                  { tipus: { bg3, nota?, fases: { fase: { camp, efectes: [{ nom, ossos, actiu }] } }, projectil? } }
+  effects/<EffectName>.json    { nom, durada, fases, comps: [{ tipus, nom, t0, t1, pista, props, mat?, malla? }] }
+  materials.json               { <material>: { font, kind?, scalars, vectors, tex: { param: { f, srgb } | null } } }
+  tex/<fitxer>.png | .hdr      textures del joc descomprimides (BC4 → R; BC6H → .hdr lineal)
+  mesh/<fitxer>.glb            malles d'efecte (Divine convert-model)
+No escriu a WORK/extract: el que no hi ha s'extreu a WORK/build/fx/raw. Només llegeix el joc.
+"""
+import json, os, re, struct, subprocess, sys
+import bg3x
+import build_spells as bs
+import vfx_shader
+import dae_glb
+import tex_index
+from divas3d_config import ASSETS, BUILD, BG3_DATA, EXTRACT, TEXCONV, SHEETS
+
+FX = os.path.join(ASSETS, 'fx')
+RAW = os.path.join(BUILD, 'fx', 'raw')
+CACHE = os.path.join(BUILD, 'fx')
+
+
+# ── mai escriure a WORK/extract: capa a build/fx/raw
+def _local(path):
+    o = os.path.join(EXTRACT, path.replace('/', os.sep))
+    return o if os.path.exists(o) else os.path.join(RAW, path.replace('/', os.sep))
+
+
+def _extract(paths):
+    out = []
+    for p in paths:
+        dst = _local(p)
+        out.append(dst)
+        if os.path.exists(dst):
+            continue
+        pk = bg3x.pak_of(p)
+        if not pk:
+            raise FileNotFoundError(p)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        bg3x.run(['-a', 'extract-single-file', '-s', os.path.join(BG3_DATA, pk.replace('/', os.sep)), '-d', dst, '-f', p])
+    return out
+
+
+def _to_lsj(path):
+    src = _local(path) if not os.path.isabs(path) else path
+    dst = os.path.splitext(src)[0] + '.lsj'
+    if os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src):
+        return dst
+    if os.path.abspath(dst).startswith(os.path.abspath(EXTRACT)):
+        dst = os.path.join(RAW, 'lsj', os.path.relpath(dst, EXTRACT))
+        if os.path.exists(dst):
+            return dst
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    bg3x.run(['-a', 'convert-resource', '-s', src, '-d', dst])
+    return dst
+
+
+bg3x.local, bg3x.extract, bg3x.to_lsj = _local, _extract, _to_lsj
+vfx_shader.get = lambda p: _extract([p])[0]
+
+
+def lsfx_full(src):
+    _extract([src])
+    d = bs.jload(_to_lsj(src))['save']['regions']['Effect']
+    out = {'durada': bs.s(d.get('Duration')), 'fases': [], 'comps': []}
+    for P in d.get('Phases', []) or []:
+        for ph in P.get('Phase', []) or []:
+            out['fases'].append({'d': bs.s(ph.get('Duration')), 'n': bs.s(ph.get('PlayCount'))})
+    for ec in d.get('EffectComponents', []) or []:
+        for c in ec.get('EffectComponent', []) or []:
+            props, ins = {}, {}
+            for PP in c.get('Properties', []) or []:
+                for pr in PP.get('Property', []) or []:
+                    v = prop(pr)
+                    if v is not None:
+                        props[bs.s(pr['FullName'])] = v
+                    # propietat lligada a una entrada del motor («Distance To Target», «Target Visual», «Bone Rest Position»)
+                    if bs.s(pr.get('Input')):
+                        ins[bs.s(pr['FullName'])] = bs.s(pr['Input'])
+            mods = []
+            for MM in c.get('Modules', []) or []:
+                for m in MM.get('Module', []) or []:
+                    mods.append({k: bs.s(v) for k, v in m.items() if isinstance(v, dict)})
+            e = {'tipus': bs.s(c.get('Type')), 'nom': bs.s(c.get('Name')), 't0': r3(bs.s(c.get('StartTime'))),
+                 't1': r3(bs.s(c.get('EndTime'))), 'pista': bs.s(c.get('Track')), 'props': props}
+            if bs.s(c.get('ID')):
+                e['id'] = bs.s(c.get('ID'))
+            if bs.s(c.get('ParentComponent')):
+                e['pare'] = bs.s(c.get('ParentComponent'))
+            if mods:
+                e['moduls'] = mods
+            if ins:
+                e['entrades'] = ins
+            out['comps'].append(e)
+    return out
+
+
+def r3(x):
+    # 7 xifres significatives: les corbes cúbiques tenen trams de 1e-4 i coeficients de 1e7 (arrodonir t a 4 decimals
+    # les trencava)
+    return float(f'{x:.7g}') if isinstance(x, float) else x
+
+
+def _col(c):
+    return [r3(float(x)) for x in str(c).split()]
+
+
+def prop(p):
+    """propietat del .lsfx → valor compacte. Corbes: {'k': [[t, v]]} (FrameType 0, lineal) o {'c': [[t, A, B, C, D]]}
+    (FrameType 1, cúbica); gradients {'g': [[t, r, g, b, a]]}; rangs {'r': [min, max]}."""
+    if 'Value' in p:
+        v = bs.s(p['Value'])
+        if isinstance(v, str) and re.fullmatch(r'-?[\d.e+-]+( -?[\d.e+-]+){1,3}', v.strip()):
+            return _col(v)
+        return r3(v)
+    if 'Min' in p:
+        return {'r': [r3(bs.s(p['Min'])), r3(bs.s(p['Max']))]}
+    curves = []
+    for F in p.get('Frames', []) or []:
+        ft = bs.s(F.get('FrameType'))
+        ks = [{k: bs.s(v) for k, v in f.items()} for f in F.get('Frame', []) or []]
+        if ks and 'Color' in ks[0]:
+            curves.append({'g': [[r3(f.get('Time', 0))] + _col(f['Color']) for f in ks]})
+        elif ft == 1:
+            curves.append({'c': [[r3(f.get('Time', 0)), r3(f.get('A', 0)), r3(f.get('B', 0)), r3(f.get('C', 0)), r3(f.get('D', 0))] for f in ks]})
+        else:
+            curves.append({'k': [[r3(f.get('Time', 0)), r3(f.get('Value', 0))] for f in ks]})
+    if not curves:
+        return None
+    # tres corbes = X, Y, Z (Axis Scale, Local Origin, Emit Velocity Axis Rotation) [V motor_lsfx.md §1.6]
+    # quatre corbes = X, Y, Z, W (Dynamic Value → paràmetre dinàmic del material, un canal per corba) [V .lsfx]
+    if len(curves) == 4 and all('g' not in c for c in curves):
+        return {'xyzw': curves}
+    if len(curves) == 3 and all('g' not in c for c in curves):
+        return {'xyz': curves}
+    # dues corbes = mínim i màxim (un aleatori per partícula); si la segona és tota 0 s'ignora [V motor_lsfx.md §2]
+    if len(curves) >= 2 and 'g' not in curves[1]:
+        vals = [x for row in next(iter(curves[1].values())) for x in row[1:]]
+        if any(abs(v) > 1e-9 for v in vals):
+            return {'mm': curves[:2]}
+    return curves[0]
+    return None
+
+
+# ── materials, textures, malles
+_src_params = {}
+
+
+def source_params(src):
+    if src not in _src_params:
+        try:
+            _src_params[src] = vfx_shader.params(src)
+        except Exception as ex:   # noqa
+            print('  material font il·legible', src, ex)
+            _src_params[src] = {}
+    return _src_params[src]
+
+
+def dds_channels(src):
+    """canals que dona la GPU per al format del DDS: BC4 → (R, 0, 0, 1), BC5 → (R, G, 0, 1); altres → None"""
+    with open(src, 'rb') as f:
+        b = f.read(132)
+    cc = b[84:88]
+    if cc == b'DX10':
+        fmt = int.from_bytes(b[128:132], 'little')
+        return 1 if fmt in (79, 80, 81) else 2 if fmt in (82, 83, 84) else None
+    return 1 if cc in (b'BC4U', b'BC4S', b'ATI1') else 2 if cc in (b'BC5U', b'BC5S', b'ATI2') else None
+
+
+def bc4_rg_fix(src, png):
+    """texconv escampa el canal R d'un BC4 a RGB (com a gris); a la GPU G i B valen 0 [V format BC4/BC5]"""
+    n = dds_channels(src)
+    if not n:
+        return
+    from PIL import Image
+    im = Image.open(png).convert('RGBA')
+    r, g, b, a = im.split()
+    z = Image.new('L', im.size, 0)
+    Image.merge('RGBA', (r, g if n == 2 else z, z, Image.new('L', im.size, 255))).save(png)
+
+
+def vat_f16(src, out):
+    """DDS → DDS R16G16B16A16_FLOAT (texconv) → .f16 (vegeu tex_file); la GPU llegeix BC5 com (R,G,0,1) [V format]"""
+    import numpy as np
+    tmp = os.path.join(CACHE, 'vat')
+    os.makedirs(tmp, exist_ok=True)
+    subprocess.run([TEXCONV, '-nologo', '-y', '-o', tmp, '-ft', 'dds', '-f', 'R16G16B16A16_FLOAT', '-m', '1', src],
+                   capture_output=True, text=True)
+    hit = [f for f in os.listdir(tmp) if f.lower() == os.path.basename(src).lower()]
+    if not hit:
+        return False
+    b = open(os.path.join(tmp, hit[0]), 'rb').read()
+    h, w = struct.unpack_from('<II', b, 12)
+    off = 128 + (20 if b[84:88] == b'DX10' else 0)
+    a = np.frombuffer(b, dtype=np.float16, count=w * h * 4, offset=off).reshape(h, w, 4).copy()
+    ch = dds_channels(src)
+    if ch == 1:
+        a[..., 1:3] = 0; a[..., 3] = 1
+    elif ch == 2:
+        a[..., 2] = 0; a[..., 3] = 1
+    with open(out, 'wb') as f:
+        f.write(b'FX16' + struct.pack('<II', w, h) + a.tobytes())
+    return True
+
+
+_TEX = None
+TEX_MISS = set()
+
+
+def tex_res(fx, tid):
+    """recurs TextureBank: primer l'índex d'efectes; si no hi és, el de tots els bancs (tex_index.py, ronda 2 A8)"""
+    global _TEX
+    t = fx['idx'].get(tid)
+    if t and t.get('bank') == 'TextureBank':
+        return t
+    if _TEX is None:
+        _TEX = tex_index.load()
+    return _TEX.get(tid)
+
+
+def tex_file(fx, tid):
+    t = tex_res(fx, tid)
+    if not t or t.get('bank') != 'TextureBank' or not t.get('SourceFile'):
+        return None
+    dds = t['SourceFile']
+    base = os.path.splitext(os.path.basename(dds))[0]
+    # BC6H (HDR) → .hdr; textures VAT (posicions de 10 bits o més: amb 8 bits la malla tremola) → .f16 (mitja precisió
+    # en coma flotant, sense pèrdua per a 10 bits): «FX16» + amplada, alçada (uint32) + RGBA float16 per files de dalt a baix
+    vat = '_VAT_' in base.upper()
+    hdr = not vat and ('_BC6H_' in base.upper() or base.upper().startswith('VFX_BC6H'))
+    ext = 'f16' if vat else 'hdr' if hdr else 'png'
+    out = os.path.join(FX, 'tex', base + '.' + ext)
+    if not os.path.exists(out):
+        src = _extract([dds])[0]
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        if vat:
+            if not vat_f16(src, out):
+                print('  textura VAT no convertida', dds)
+                return None
+        else:
+            args = [TEXCONV, '-nologo', '-y', '-o', os.path.dirname(out)]
+            args += ['-ft', 'hdr'] if hdr else ['-ft', 'png', '-f', 'R8G8B8A8_UNORM']
+            r = subprocess.run(args + [src], capture_output=True, text=True)
+            made = os.path.join(os.path.dirname(out), base + '.' + ext)
+            hit = [f for f in os.listdir(os.path.dirname(out)) if f.lower() == (base + '.' + ext).lower()]
+            if not hit:
+                print('  textura no convertida', dds, r.stdout[-200:])
+                return None
+            if hit[0] != os.path.basename(out):
+                os.replace(os.path.join(os.path.dirname(out), hit[0]), made)
+            if not hdr:
+                bc4_rg_fix(src, made)
+    return {'f': f'fx/tex/{os.path.basename(out)}', 'srgb': bool(t.get('SRGB')) and not hdr and not vat,
+            'mida': [t.get('Width'), t.get('Height')]}
+
+
+def mesh_file(fx, vid):
+    v = fx['idx'].get(vid) or {}
+    gr2 = v.get('SourceFile')
+    if not gr2:
+        return None, None
+    base = os.path.splitext(os.path.basename(gr2))[0]
+    out = os.path.join(FX, 'mesh', base + '.glb')
+    # es refà si el convertidor és més nou que el GLB
+    if not os.path.exists(out) or os.path.getmtime(out) < os.path.getmtime(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dae_glb.py')):
+        src = _extract([gr2])[0]
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        # sempre via DAE (dae_glb.py): Divine no escriu el GLB d'algunes malles d'efecte
+        dae = os.path.join(CACHE, 'dae', base + '.dae')
+        try:
+            if not os.path.exists(dae):
+                os.makedirs(os.path.dirname(dae), exist_ok=True)
+                bg3x.run(['-a', 'convert-model', '-s', os.path.abspath(src), '-d', os.path.abspath(dae)])
+            dae_glb.convert(dae, out)
+        except Exception as ex:   # noqa
+            print('  malla no convertida', gr2, str(ex)[:160])
+            return None, None
+    mat = next((o.get('MaterialID') for o in v.get('Objects', []) or [] if o.get('MaterialID')), None)
+    return f'fx/mesh/{base}.glb', mat
+
+
+MATS = {}
+_MAT_DONE = set()
+
+
+def material(fx, mid):
+    m = fx['idx'].get(mid)
+    if not m or m.get('bank') != 'MaterialBank':
+        return None
+    name = m.get('Name') or mid
+    # es refà un cop per execució (els de materials.json d'abans poden tenir textures que ara sí que es troben)
+    if name in MATS and name in _MAT_DONE:
+        return name
+    _MAT_DONE.add(name)
+    src = m.get('SourceFile') or ''
+    sp = source_params(src) if src else {}
+    scal, vec, tex = {}, {}, {}
+    # valors per defecte del material font
+    for e in sp.get('ScalarParameters', []):
+        scal[e['ParameterName']] = e.get('Value', e.get('BaseValue'))
+    for k in ('Vector2Parameters', 'Vector3Parameters', 'VectorParameters'):
+        for e in sp.get(k, []):
+            vec[e['ParameterName']] = _col(e.get('Value') or e.get('BaseValue') or '')
+    src_tex = {}
+    for e in sp.get('Texture2DParameters', []):
+        key = e['ParameterName'] or e.get('reg') or 't?'
+        src_tex[key] = e.get('ID')
+    # valors del material de l'efecte (només els Enabled; els altres ja són els del font)
+    for e in m.get('ScalarParameters', []) or []:
+        if e.get('Enabled') or e['ParameterName'] not in scal:
+            scal[e['ParameterName']] = e.get('Value') if e.get('Enabled') else e.get('BaseValue', e.get('Value'))
+    for k in ('Vector2Parameters', 'Vector3Parameters', 'VectorParameters'):
+        for e in m.get(k, []) or []:
+            if e.get('Enabled') or e['ParameterName'] not in vec:
+                vec[e['ParameterName']] = _col(e.get('Value') if e.get('Enabled') else (e.get('BaseValue') or e.get('Value')))
+    inst_tex = {}
+    for e in m.get('Texture2DParameters', []) or []:
+        key = e.get('ParameterName') or 't?'
+        inst_tex[key] = (e.get('ID'), bool(e.get('Enabled')))
+    regs = {e['ParameterName'] or e.get('reg'): e.get('reg') for e in sp.get('Texture2DParameters', [])}
+    for key in dict.fromkeys(list(src_tex) + list(inst_tex)):
+        iid, en = inst_tex.get(key, (None, False))
+        tid = iid if en and iid else (src_tex.get(key) or iid)
+        tf = tex_file(fx, tid) if tid else None
+        if not tf:
+            TEX_MISS.add((name, key, tid or '', en))
+        if tf:
+            tf['actiu'] = en
+            if regs.get(key):
+                tf['reg'] = regs[key]
+        tex[key] = tf
+    MATS[name] = {'font': os.path.basename(src)[:-4] if src else None, 'scalars': scal, 'vectors': vec, 'tex': tex}
+    return name
+
+
+MESH_KEYS = ('Particle.Appearance.Mesh GUID', 'Model Appearance.Mesh GUID', 'Appearance.Mesh GUID')
+MAT_KEYS = ('Particle.Appearance.Material GUID', 'Appearance.Material GUID', 'Material GUID', 'Model Appearance.Material GUID')
+SKIP_TYPES = ('Sound', 'BoundingSphere', 'CameraShake')
+
+
+def effect(fx, eid, done):
+    e = fx['idx'].get(eid)
+    if not e or e.get('bank') != 'EffectBank' or not e.get('SourceFile'):
+        return None
+    name = e.get('EffectName') or e.get('Name')
+    if name in done:
+        return name
+    L = lsfx_full(e['SourceFile'])
+    comps = []
+    for c in L['comps']:
+        if c['tipus'] in SKIP_TYPES:
+            continue
+        p = c['props']
+        mesh = next((p[k] for k in MESH_KEYS if bs.UUID.match(str(p.get(k) or ''))), None)
+        mid = next((p[k] for k in MAT_KEYS if bs.UUID.match(str(p.get(k) or ''))), None)
+        if c['tipus'] == 'OverlayMaterial':
+            mesh = None   # «Debug Mesh» només és de l'editor
+        if mesh:
+            c['malla'], vmat = mesh_file(fx, mesh)
+            mid = mid or vmat
+        if mid:
+            c['mat'] = material(fx, mid)
+        # malla de l'emissor (Emitter.Type 7): GLB d'on surten les partícules (no es pinta)
+        em = p.get('Emitter.Mesh.Mesh Proxy GUID')
+        if isinstance(em, str) and bs.UUID.match(em):
+            c['emissor'] = mesh_file(fx, em)[0]
+        # efecte enganxat a cada partícula: s'exporta també (s'hi refereix pel nom)
+        at = p.get('Particle.Appearance.Attached Fx')
+        if isinstance(at, str) and at in fx['byname']:
+            c['adjunt'] = effect(fx, fx['byname'][at], done)
+        elif isinstance(at, str) and at and at != '<click to select effect>':
+            print('  efecte adjunt no trobat', at)
+        for k in list(p):
+            if k in MESH_KEYS or k in MAT_KEYS or p[k] in ('', '<click to select effect>'):
+                p.pop(k)
+        sfx = p.get('Particle.Behavior.Particle Death.Spawn Fx')
+        if isinstance(sfx, str) and sfx in fx['byname']:
+            c['mort'] = effect(fx, fx['byname'][sfx], done)
+        comps.append(c)
+    out = {'nom': name, 'lsfx': e['SourceFile'], 'durada': L['durada'], 'bucle': bool(e.get('Looping')),
+           'fases': L['fases'], 'comps': comps}
+    os.makedirs(os.path.join(FX, 'effects'), exist_ok=True)
+    json.dump(out, open(os.path.join(FX, 'effects', name + '.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    done.add(name)
+    return name
+
+
+# ── etiquetes, condicions i MultiEffectInfo sencers (ronda 2: A1, A3, A4)
+# qui llança i qui rep, a l'app: un humà normal (sense classe, sense torxa ni equip especial) [I: el joc les mira a
+# l'entitat i, amb *CheckEquipmentTagConditions, també a l'equip que porta]
+ENT_TAGS = {'HUMAN', 'HUMANOID'}
+_tags = {}
+
+
+def tag_name(g):
+    if g not in _tags:
+        name = g
+        rows = bg3x.find("path LIKE ? AND path LIKE '%/Tags/%'", ('%' + g + '%',))
+        if rows:
+            try:
+                _extract([rows[0][1]])
+                d = bs.comp(bs.jload(_to_lsj(rows[0][1]))['save']['regions'])
+                name = (d.get('Tags') or {}).get('Name') or g
+            except Exception:   # noqa
+                pass
+        _tags[g] = name
+    return _tags[g]
+
+
+def conditions(info):
+    """motius pels quals el joc NO pintaria aquest EffectInfo per a un humà normal que llança sobre un humà."""
+    why = []
+    if not info['enabled']:
+        why.append('Enabled=false')
+    for side in ('Source', 'Target'):
+        need = [tag_name(g) for g in info[side + 'Tag']]
+        ign = [tag_name(g) for g in info[side + 'IgnoreTag']]
+        if need and not set(need) & ENT_TAGS:
+            why.append(f'{side}Tag {"|".join(need)}')
+        if set(ign) & ENT_TAGS:
+            why.append(f'{side}IgnoreTag {"|".join(set(ign) & ENT_TAGS)}')
+        if info[side + 'Surface']:
+            why.append(f'{side}Surface (cal ser damunt d\'una superfície)')
+    return why
+
+
+def effect_entry(fx, info, done):
+    """EffectInfo → entrada de spells.json amb TOTS els camps (A1). `ossos` = TargetBone, `font` = SourceBone: un sol
+    efecte va de l'os d'origen (qui llança) a l'os de destí; només es repeteix per a cada os d'un MATEIX camp (A4)."""
+    eid = info['effect']
+    n = effect(fx, eid, done) if eid else None
+    if not n:
+        return None
+    why = conditions(info)
+    e = {'nom': n, 'actiu': not why, 'ossos': info['TargetBone'], 'font': info['SourceBone']}
+    if why:
+        e['motiu'] = why
+    for k, o in (('StartTextKey', 'clau'), ('EndTextKey', 'clau_fi'), ('Pivot', 'pivot'),
+                 ('BindSourceTo', 'lligar_font'), ('BindTargetTo', 'lligar_diana')):
+        if info.get(k) not in (None, ''):
+            e[o] = info[k]
+    e['marques'] = [k for k in bs.MEI_FLAGS if info[k]]
+    for k in ('MinDistance', 'MaxDistance', 'DamageType', 'VerbalIntent'):
+        if info.get(k):
+            e[k] = info[k]
+    tags = {k: [tag_name(g) for g in info[k]] for k in ('SourceTag', 'SourceIgnoreTag', 'TargetTag', 'TargetIgnoreTag') if info[k]}
+    if tags:
+        e['etiquetes'] = tags
+    for k in ('SourceSkeletonSlot', 'TargetSkeletonSlot'):
+        if info.get(k + '_raw') is not None:
+            e.setdefault('slots', {})[k] = info[k + '_raw']
+    for k in ('SourceSurface', 'TargetSurface'):
+        if info[k]:
+            e.setdefault('superficies', {})[k] = info[k]
+    eff = json.load(open(os.path.join(FX, 'effects', n + '.json'), encoding='utf-8'))
+    if not any(c['tipus'] not in ('Sound',) for c in eff['comps']):
+        e['so'] = True   # només so (els VFX_Sound_*): no pinta res
+    return e
+
+
+def field_effects(fx, val, meis, done):
+    """valor d'un camp d'efecte (GUIDs de MultiEffectInfo i/o noms d'efecte) → (entrades, noms dels MEI)."""
+    out, names = [], []
+    for tok in re.split(r'[;,]', val or ''):
+        tok = tok.strip()
+        if not tok:
+            continue
+        if bs.UUID.match(tok):
+            m = bs.mei(tok, meis)
+            if m:
+                names.append(m['name'])
+                for info in m['infos']:
+                    e = effect_entry(fx, info, done)
+                    if e:
+                        out.append(e)
+                continue
+            if tok in fx['idx']:
+                n = effect(fx, tok, done)
+                if n:
+                    out.append({'nom': n, 'actiu': True, 'ossos': [], 'font': []})
+        elif tok in fx['byname']:
+            n = effect(fx, fx['byname'][tok], done)
+            if n:
+                out.append({'nom': n, 'actiu': True, 'ossos': [], 'font': []})
+    return out, names
+
+
+# camp de l'Stats → fase (una fase per camp: el lloc i el moment els decideix spell.ts amb el camp)
+FIELD_ROLE = (('PrepareEffect', 'preparar'), ('CastEffect', 'llancar'), ('BeamEffect', 'raig'), ('HitEffect', 'cop'),
+              ('TargetEffect', 'diana'), ('PositionEffect', 'posicio'), ('TargetGroundEffect', 'terra'),
+              ('ImpactEffect', 'impacte_camp'), ('TargetHitEffect', 'cop_diana'))
+STATS = ('SpellType', 'CastTextEvent', 'CastEffectTextEvent', 'HitDelay', 'CastTargetHitDelay', 'AreaRadius', 'Range',
+         'TargetRadius', 'Shape', 'SurfaceType', 'SpellProperties', 'SpellSuccess', 'VerbalIntent', 'HitAnimationType',
+         'SpellAnimationIntentType', 'ProjectileCount', 'ProjectileDelay', 'Angle', 'Base', 'ExplodeRadius')
+
+
+def roles(fx, E, entry, meis, tm, S, done):
+    f = lambda k: bs.field(E, entry, k)
+    out, proj = {}, None
+    for k, role in FIELD_ROLE:
+        effs, names = field_effects(fx, f(k), meis, done)
+        if effs:
+            out[role] = {'camp': k, 'mei': names, 'efectes': effs}
+    for t in [t.strip() for t in re.split(r'[;,]', f('Trajectories') or '') if t.strip()]:
+        tr = {k: bs.tget(tm, t, k) for k in ('TrailFX', 'BeamFX', 'ImpactFX', 'CastBone', 'InitialSpeed', 'Acceleration',
+                                              'ProjectileDefaultBehaviour', 'MovingObject', 'ShiftB1_Bezier4', 'ShiftB2_Bezier4',
+                                              'ShiftT1_Bezier4', 'ShiftT2_Bezier4', 'Rotate', 'RotateMode', 'PathShift',
+                                              'PathRadius', 'PathMinArcDist', 'PathMaxArcDist', 'PathRepeat', 'DetachBeam',
+                                              'VelocityMode', 'LifeTime')}
+        proj = proj or {'plantilla': t, **{k: v for k, v in tr.items() if v not in (None, '')}}
+        for key, role in (('TrailFX', 'projectil'), ('BeamFX', 'raig'), ('ImpactFX', 'impacte')):
+            if role == 'raig' and 'raig' in out and out['raig']['camp'] == 'BeamEffect':
+                role = 'raig_plantilla'
+            if tr[key] and fx['byname'].get(tr[key]) and role not in out:
+                n = effect(fx, fx['byname'][tr[key]], done)
+                if n:
+                    out[role] = {'camp': f'Trajectories {t} {key}={tr[key]}',
+                                 'efectes': [{'nom': n, 'actiu': True, 'ossos': [], 'font': []}]}
+    st, se = bs.spell_status(E, S, entry)
+    ip = f('InterruptPrototype')
+    qui = 'llancador' if entry.startswith('Shout_') else 'diana'   # crits: l'estat el porta qui llança
+    if ip and fx['byname'].get(f'VFX_Status_Passive_{ip}_01'):
+        # reaccions (Shield): l'efecte visible és el de l'estat passiu de la interrupció
+        n = effect(fx, fx['byname'][f'VFX_Status_Passive_{ip}_01'], done)
+        out['estat'] = {'camp': f'InterruptPrototype {ip}', 'qui': 'llancador',
+                        'efectes': [{'nom': n, 'actiu': True, 'ossos': [], 'font': []}]}
+    elif se:
+        effs, names = field_effects(fx, se, meis, done)
+        if effs:
+            out['estat'] = {'camp': f"StatusEffect de l'estat {st}", 'mei': names, 'qui': qui, 'efectes': effs}
+    return out, proj
+
+
+# ── superfícies (CreateSurface de SpellProperties → plantilla `surface` de RootTemplates)
+_surf = None
+DISC = 'fx/mesh/SURFACE_Disc_01.glb'
+
+
+def surface_templates():
+    global _surf
+    if _surf is None:
+        _surf = {}
+        for r in bg3x.find("path LIKE '%RootTemplates/_merged.lsf'"):
+            if '/Honour/' in r[1]:
+                continue
+            _extract([r[1]])
+            for o in bs.jload(_to_lsj(r[1]))['save']['regions']['Templates']['GameObjects']:
+                if bs.s(o.get('Type')) == 'surface':
+                    c = bs.comp(o)
+                    _surf[c.get('Name')] = c
+    return _surf
+
+
+def disc_glb(out, n=48, rings=8, rim=0.12):
+    """disc d'1 m de radi al pla XZ (y = 0) per a la malla de la superfície: UV0 planar (u = x/2 + 0,5, v = 0,5 − z/2,
+    com la caixa d'un decal), UV1 = UV0, COLOR_0 = blanc amb alfa 1 a dins que baixa a 0 a la vora (darrer `rim` del
+    radi) [I: el joc genera la malla de cel·les de la superfície amb la vora fosa (EoCSurfaceMeshGenerate.bshd)]."""
+    import math
+    import numpy as np
+    P, C, idx = [[0.0, 0.0, 0.0]], [[1, 1, 1, 1]], []
+    for r in range(1, rings + 1):
+        rr = r / rings
+        a = 1.0 if rr <= 1 - rim else max(0.0, (1 - rr) / rim)
+        for i in range(n):
+            t = 2 * math.pi * i / n
+            P.append([rr * math.cos(t), 0.0, rr * math.sin(t)])
+            C.append([1, 1, 1, a])
+    for i in range(n):
+        idx += [0, 1 + (i + 1) % n, 1 + i]
+    for r in range(1, rings):
+        b0, b1 = 1 + (r - 1) * n, 1 + r * n
+        for i in range(n):
+            j = (i + 1) % n
+            idx += [b0 + i, b0 + j, b1 + i, b0 + j, b1 + j, b1 + i]
+    pos = np.array(P, np.float32)
+    nor = np.tile(np.array([[0, 1, 0]], np.float32), (len(P), 1))
+    uv = np.stack([pos[:, 0] * 0.5 + 0.5, 0.5 - pos[:, 2] * 0.5], 1).astype(np.float32)
+    col = np.array(C, np.float32)
+    ind = np.array(idx, np.uint32)
+    bin_, views, accs, attrs = bytearray(), [], [], {}
+    for name, a, typ in (('POSITION', pos, 'VEC3'), ('NORMAL', nor, 'VEC3'), ('TEXCOORD_0', uv, 'VEC2'),
+                         ('TEXCOORD_1', uv, 'VEC2'), ('COLOR_0', col, 'VEC4')):
+        off = len(bin_)
+        bin_ += a.tobytes()
+        views.append({'buffer': 0, 'byteOffset': off, 'byteLength': a.nbytes, 'target': 34962})
+        acc = {'bufferView': len(views) - 1, 'componentType': 5126, 'count': len(a), 'type': typ}
+        if name == 'POSITION':
+            acc['min'], acc['max'] = pos.min(0).tolist(), pos.max(0).tolist()
+        accs.append(acc)
+        attrs[name] = len(accs) - 1
+    off = len(bin_)
+    bin_ += ind.tobytes()
+    views.append({'buffer': 0, 'byteOffset': off, 'byteLength': ind.nbytes, 'target': 34963})
+    accs.append({'bufferView': len(views) - 1, 'componentType': 5125, 'count': len(ind), 'type': 'SCALAR'})
+    gl = {'asset': {'version': '2.0', 'generator': 'divas3d export_fx.py disc_glb'}, 'scene': 0, 'scenes': [{'nodes': [0]}],
+          'nodes': [{'mesh': 0}], 'meshes': [{'primitives': [{'attributes': attrs, 'indices': len(accs) - 1}]}],
+          'accessors': accs, 'bufferViews': views, 'buffers': [{'byteLength': len(bin_)}]}
+    js = json.dumps(gl, separators=(',', ':')).encode()
+    while len(js) % 4:
+        js += b' '
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with open(out, 'wb') as fo:
+        fo.write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(bin_)))
+        fo.write(struct.pack('<II', len(js), 0x4E4F534A) + js)
+        fo.write(struct.pack('<II', len(bin_), 0x004E4942) + bytes(bin_))
+
+
+def _v2(v, d=(0.0, 0.0)):
+    try:
+        a = [float(x) for x in str(v).split()]
+        return a if len(a) == 2 else list(d)
+    except ValueError:
+        return list(d)
+
+
+def surface(fx, stype, radius, turns, done):
+    """superfície del joc → efecte sintètic `SURFACE_<plantilla>` (mateix format que effects/*.json, perquè el
+    reproductor el pinti): la malla de la superfície (disc del radi de CreateSurface) amb el DecalMaterial de la
+    plantilla, i les InstanceVisual/FX/IntroFX repartides en una graella (GridSize, Height, Scale, Rotation,
+    RandomPlacement, SpawnCell) [V camps de SurfaceTemplate (bg3se) i de RootTemplates; I la graella i el 75 % = %]."""
+    import random
+    T = surface_templates()
+    t = T.get('Surface' + stype)
+    if not t:
+        return None, f'plantilla Surface{stype} no trobada'
+    name = 'SURFACE_' + t['Name']
+    dur = round(6.0 * float(turns), 3) if float(turns) > 0 else 6.0   # torns de 6 s; 0 = la del joc (DefaultLifeTime)
+    if not os.path.exists(os.path.join(FX, DISC[3:])):
+        disc_glb(os.path.join(FX, DISC[3:]))
+    comps, notes = [], []
+    dm = t.get('DecalMaterial')
+    mname = material(fx, dm) if dm else None
+    if mname:
+        comps.append({'tipus': 'Model', 'nom': 'DecalMaterial', 't0': 0.0, 't1': dur, 'pista': 0, 'malla': DISC, 'mat': mname,
+                      'props': {'Offset': [0.0, 0.02, 0.0], 'Scale And Rotation.Uniform Scale': float(radius)},
+                      'superficie': 'decal'})
+    elif dm:
+        notes.append(f'DecalMaterial {dm} fora de l\'índex')
+    rnd = random.Random(t['Name'])
+    for grp in ('IntroFX', 'FX', 'InstanceVisual'):
+        for G in t.get(grp) or []:
+            for vd in (G or {}).get(grp) or []:
+                vis = vd.get('Visual')
+                res = fx['idx'].get(vis) or {}
+                if res.get('bank') == 'EffectBank' or vis in fx['byname']:
+                    notes.append(f'{grp}: efecte {vis} (no repartit)')
+                    continue
+                if res.get('bank') != 'VisualBank':
+                    notes.append(f'{grp}: visual {vis} fora de l\'índex')
+                    continue
+                malla, vmat = mesh_file(fx, vis)
+                vm = material(fx, vmat) if vmat else None
+                g = float(vd.get('GridSize') or 1.0)
+                h, sc, ro = _v2(vd.get('Height')), _v2(vd.get('Scale'), (1, 1)), _v2(vd.get('Rotation'))
+                rp, cell = float(vd.get('RandomPlacement') or 0), float(vd.get('SpawnCell') or 100)
+                m = int(radius // g) + 1
+                for ix in range(-m, m + 1):
+                    for iz in range(-m, m + 1):
+                        x, z = ix * g, iz * g
+                        if x * x + z * z > radius * radius or rnd.random() * 100 > cell:
+                            continue
+                        j = rp / 100.0 * g
+                        comps.append({'tipus': 'Model', 'nom': f'{grp}_{ix}_{iz}', 't0': 0.0, 't1': dur, 'pista': 1,
+                                      'malla': malla, 'mat': vm, 'superficie': grp,
+                                      'props': {'Offset': [round(x + rnd.uniform(-j, j), 3), round(rnd.uniform(*h), 3),
+                                                           round(z + rnd.uniform(-j, j), 3)],
+                                                'Scale And Rotation.Uniform Scale': round(rnd.uniform(*sc), 3),
+                                                'Scale And Rotation.Initial Rotation': round(rnd.uniform(*ro), 1)}})
+    out = {'nom': name, 'lsfx': f'RootTemplates surface {t.get("MapKey")}', 'durada': dur, 'bucle': False,
+           'fases': [{'d': dur, 'n': 1}], 'comps': comps,
+           'superficie': {k: t.get(k) for k in ('Name', 'MapKey', 'SurfaceType', 'MaterialType', 'SurfaceCategory',
+                                                'DecalMaterial', 'FadeInSpeed', 'FadeOutSpeed', 'DefaultLifeTime',
+                                                'Summon', 'ObscuredStateOverride') if t.get(k) not in (None, '')}}
+    out['superficie'].update({'radi': float(radius), 'torns': float(turns)})
+    if notes:
+        out['superficie']['notes'] = notes
+    os.makedirs(os.path.join(FX, 'effects'), exist_ok=True)
+    json.dump(out, open(os.path.join(FX, 'effects', name + '.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    done.add(name)
+    return name, notes
+
+
+def surfaces_of(E, entry):
+    """CreateSurface(radi, torns, tipus[, …]) de SpellProperties/SpellSuccess → [(tipus, radi, torns)]."""
+    out = []
+    for k in ('SpellProperties', 'SpellSuccess'):
+        for m in re.finditer(r'CreateSurface\(\s*([\d.]+)\s*,\s*([\d.-]+)\s*,\s*(\w+)', bs.field(E, entry, k) or ''):
+            out.append((m.group(3), float(m.group(1)), float(m.group(2))))
+    return out
+
+
+def keys_by_rig(E, sm, typ):
+    """claus de text (VFX_Prepare_*, VFX_Somatic_*, Cast…) dels clips que fa cada esquelet per a aquesta màgia (A2)."""
+    out = {}
+    for rig, rm in (sm.get('rigs') or {}).items():
+        got = rm.get(typ)
+        if not got:
+            continue
+        ent = got.get('bg3') or sm['conjurs'][typ]['bg3']
+        k = bs.rig_keys(rig, bs.field(E, ent, 'SpellAnimation'))
+        if k:
+            out[rig] = k
+    return out
+
+
+def main(argv):
+    want = [a for a in argv if not a.startswith('--')]
+    sm = bs.jload(os.path.join(SHEETS, 'spells-map.json'))
+    E = bs.spells()
+    fx = bs.fx_index()
+    meis = bs.mei_paths()
+    tm = bs.projectile_templates()
+    S = bs.statuses()
+    os.makedirs(FX, exist_ok=True)
+    sp_path = os.path.join(FX, 'spells.json')
+    spells = bs.jload(sp_path) if os.path.exists(sp_path) else {}
+    mp = os.path.join(FX, 'materials.json')
+    # amb una llista de tipus es conserven els materials de les altres màgies; sense, es refan tots
+    if want and os.path.exists(mp):
+        MATS.update(bs.jload(mp))
+    done = set()
+    for typ in [t for t in bs.TYPES if not want or t in want]:
+        entry = (sm['conjurs'].get(typ) or {}).get('bg3')
+        if not entry or entry not in E:
+            continue
+        fases, proj = roles(fx, E, entry, meis, tm, S, done)
+        for stype, radius, turns in surfaces_of(E, entry):
+            n, notes = surface(fx, stype, radius, turns, done)
+            if n:
+                fases['superficie'] = {'camp': f'CreateSurface({radius:g},{turns:g},{stype})', 'qui': 'posicio',
+                                       'efectes': [{'nom': n, 'actiu': True, 'ossos': [], 'font': []}]}
+            else:
+                fases['superficie_absent'] = {'camp': f'CreateSurface {stype}', 'efectes': [], 'nota': notes}
+        sp = {'bg3': entry, 'fases': fases,
+              'stats': {k: bs.field(E, entry, k) for k in STATS if bs.field(E, entry, k) not in (None, '')},
+              'claus': keys_by_rig(E, sm, typ)}
+        if proj:
+            sp['projectil'] = proj
+        if bs.TYPES[typ].get('nota'):
+            sp['nota'] = bs.TYPES[typ]['nota']
+        spells[typ] = sp
+        print(f'{typ:18} {entry:32}', {k: f'{sum(e["actiu"] for e in v["efectes"])}/{len(v["efectes"])}' for k, v in fases.items()})
+        json.dump(MATS, open(mp, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+        json.dump(spells, open(sp_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    if TEX_MISS:
+        json.dump(sorted(TEX_MISS), open(os.path.join(FX, 'tex_absents.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
+        print('textures absents', len(TEX_MISS), '→ fx/tex_absents.json')
+    print('efectes', len(done), '· materials', len(MATS))
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

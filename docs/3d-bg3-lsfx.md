@@ -212,3 +212,125 @@ rampes de color sense aplicar, i un efecte del joc són de 10 a 40 components. A
   (els aguanta l'escena, la càmera i el bloom), aquí sí. Els rajos de textura, com a molt 15 cm d'amplada.
 - Pendent: malles dels rajos i cons (`Model`), `Ribbon`, `Decal`, forces (gravetat, turbulència) i capes de pell;
   treure les resplendors de fons (`…PrepareBackground`) de les peces al pipeline.
+
+## 7. Motor d'efectes del joc a l'app (`src/lib/three/bg3fx/`, v6.95)
+
+Les peces de la §6 eren imitacions (una textura per peça, simulació pròpia). La v6.95 reprodueix els efectes **tal
+com els guarda el joc**: tots els components dels `.lsfx`, amb els materials del joc i els seus shaders traduïts a
+GLSL. Llegenda: **[V]** llegit al shader compilat (`.bshd` → asm DX11) o a les dades; **[I]** suposició nostra.
+
+- **Exportador** `tools/divas3d/export_fx.py` (WORK de proves; no toca el catàleg real): per a cada màgia, els rols
+  (`preparar`, `llancar`, `projectil`, `raig`, `impacte`, `aura`) com `roles()` a la §5, amb tots els efectes i
+  components → `fx/spells.json`, `fx/effects/<efecte>.json`, `fx/materials.json` (paràmetres del material de l'efecte
+  sobre els del material font; els no `Enabled` prenen el valor del font **[V]**), `fx/tex/` i `fx/mesh/` (GR2 → DAE →
+  GLB amb `dae_glb.py`, UV 0-3 i color de vèrtex). Les reaccions (Shield) fan servir `VFX_Status_Passive_<prototip
+  d'interrupció>_01` **[V nom]**.
+  - Textures: BC4 es llegeix com (R,0,0,1) i BC5 com (R,G,0,1) a la GPU **[V format]**; texconv les escampava a gris,
+    `bc4_rg_fix` ho desfà. Les VAT (`_VAT_`, posicions de 10 bits) es desen com a `.hdr` en coma flotant.
+  - Corbes: 2 corbes = mín/màx per partícula, 3 = xyz, 4 = xyzw (Dynamic Value → `vDyn`) **[V]**; cúbiques com a la §6.
+- **Reproductor** `player.ts`: emissors (Box 0, Sphere 1, Cylinder 2, Point 3, línies 4-5, cercle 6, malla 7, con 8
+  **[V estadística de 11.412 efectes, `docs/3d/bg3fx/motor_lsfx.md`]**), forces només de la mateixa pista **[V]**, espai
+  local amb `Coordinate Space 1` **[V]**, rajos cap a −Z local amb la distància real **[V]**, malles amb l'eix de
+  referència −Z **[V]**, Render Style 0/1/2/3 (càmera, eix, vertical, pla) **[I fort]**, flipbook calculat a la CPU
+  **[V]**, capes sobre el personatge (`OverlayMaterial`: es torna a pintar la malla amb skinning) **[V]**, cintes
+  (`Ribbon 2.0`: un punt cada `Emit Distance` m, vida per punt, ample, color al llarg de la vida) **[V]**, decals
+  (es pinten al terra) **[I]**.
+- **Materials** `material.ts` + `materials/*.ts`: unes 90 famílies de shader del joc traduïdes (partícules, malles, VAT,
+  capes, decals, cintes); informes amb les línies de l'asm a `docs/3d/bg3fx/*.md`. `pow` com fxc:
+  `exp2(log2(max(|x|,1e-4))·e)` **[V asm]**. Una família sense traduir cau a un material genèric (es nota).
+  Omès o aproximat **[I]**: il·luminació PBR del motor (llum fixa), boira, refracció i color d'escena, profunditat
+  (les partícules toves només contra el terra), tonemapping (ACES per fragment, sense passada HDR), bloom.
+  L'additiu no suma alfa al framebuffer (amb el llenç transparent faria quadres negres).
+- **Màgia sencera** `spell.ts` (`playGameSpell`, cridat des de `vfx.gameSpell` i `Scene3D.attackFx`): projectils
+  amb `InitialSpeed`/`Acceleration` de la plantilla **[V]**, salves (Magic Missile) amb desplaçament lateral **[I]**,
+  impacte quan arriba, cada efecte al seu os (`Dummy_*`) **[V MultiEffectInfo]**.
+- **Proves**: `/dev/models3d?magia=<tipus>&view=magia&diana=<model>` (diana per als impactes) i `rec=1` (rellotge pas
+  a pas per gravar vídeos). Vídeos i estat de cada màgia: `D:\DIVAS\magies-out\export\` (fora del repositori).
+
+### 7.1 Correccions del motor (v6.95, ronda de comparació amb els vídeos del joc)
+
+- **Tonemapping sobre el color × alfa.** El joc barreja els efectes en HDR i comprimeix la imatge sencera. L'app
+  comprimia cada fragment *abans* de barrejar-lo: un cian ×88 (raig de Ray of Frost, cúpules, flames) quedava blanc i
+  les vores toves, blanc × alfa = gris. Ara `tone()` (material.ts) comprimeix `rgb × alfa` i la mescla és
+  (One, 1−SrcAlpha) per a AlphaBlend i (One, One) per a l'additiu. Resultat: raig cian saturat amb el nucli blanc,
+  flames taronges en lloc de «parets blanques», esclats de Magic Missile vermells. [I fort]. La mescla de cada família
+  coincideix amb el `BlendStateID` del material font (0 = AlphaBlend en 64 de 64, 1 = additiu en 3 de 3) [V .lsf]; el
+  shader del joc no premultiplica el color [V asm `..._TwoSided_Default_01` PS], així que AlphaBlend **no** és
+  premultiplicat.
+- **Cada fase al seu lloc (spell.ts).** Les fases amb camp `TargetEffect`, `StatusEffect` i `HitEffect` van als ossos
+  del **destí** (Root/peus = posició del personatge destí, cap/ulls = +1,6 m, la resta = el pit) i les `PositionEffect`
+  al **terra** del punt de destí. Abans l'estat (p. ex. `VFX_Status_HoldPerson_01`, cercle i cadenes) sortia sota qui
+  llança, i els núvols/greix a l'alçada del pit. L'estat del destí comença quan hi arriba la màgia. [V camp; I posició
+  dels ossos del destí]. El núvol persistent de Stinking Cloud i el toll de Grease no són als camps d'efecte de la
+  màgia: són la **superfície** que crea (`SurfaceType`), que encara no s'exporta.
+- **Decals plans a terra.** El decal es projecta per `Appearance.Axis` (0 −1 0 en 2.730 de 2.881 decals del joc
+  [V]): del marc de l'efecte només se'n pren el gir horitzontal. Abans heretava la inclinació mà → destí i el decal de
+  20 m de Fireball (`Base_Burning`) quedava mig sota terra: el terra el tallava amb una vora recta (la «taca cremada
+  quadrada»). Ara és el cercle de la màscara del shader (`MaskRadius` × √3 ≈ 5 m de radi). Vista de proves des de dalt:
+  `/dev/models3d?...&view=magiadalt`.
+- **Capes que substitueixen** (`Overlay Type` 1). Els 245 casos del joc són desaparicions (Invisible, Disintegrate,
+  Death_Chasm, Wardrobe, TurnIntoBat, ShadowWalk): la capa **substitueix** el material del personatge; 0 (2.890) = capa a
+  sobre, 2 (28) = armes i objectes [I fort, pels noms]. `Overlay` posa el material de l'efecte a la malla mateixa i
+  torna l'original en acabar. Vanish: el personatge queda translúcid amb el contorn de Fresnel, com al joc. Pendent: la
+  part baixa de la túnica (malla de roba) surt massa opaca.
+- **Exposició: el conveni del joc.** El buffer HDR del joc està **pre-exposat**: `PPExposure` (histograma en EV =
+  log2(lum)+3) desa E = 1/(1,2·2^EV) a un buffer estructurat. Els PS il·luminats (`..._Lit_AlphaErosion`,
+  `..._DefaultLit_Luminance`) i el cel (`PPEmissiveSkydome`) multipliquen la llum per E (`t26[0]`); `PPReExpose`
+  i `PPCalculateEV` ho confirmen. L'**emissiu s'escriu sense E** (cap PS Unlit/Emissive llegeix `t26` per al color)
+  [V asm]. Llums de l'atmosfera en unitats físiques (sol 90.000, cel 8.000) [V `[PAK]_Atmospheres`]. Tonemapper:
+  ACES RRT+ODT (`PPComputeDisplayLUT_ACESv1`, LUT en log2 de 2^-9,72 a 2^7,8; compressió de gamma ACES 1.3 a
+  `PPToneMap_ApplyLUT_v21`), més una LUT de gradació (Oklab, paràmetres desconeguts) [V]. A l'app: `tone()` fa servir
+  l'ajust de Hill de l'ACES i **codifica a sRGB** (abans s'escrivia el valor lineal al framebuffer sRGB). L'escala
+  de l'emissiu és `FX_TONE` = 0,1 [I, calibrat amb els vídeos: a 1, que seria el valor «literal», els impactes es
+  queden blancs]. La llum dels materials il·luminats (`materials/light.ts`, `FX_LIGHT`, compartida per capes2,
+  particules, malles, malles2, malles3 i capes) es divideix per `FX_TONE`, perquè el que surt il·luminat no en
+  depengui, com passa al joc. Proves: `?fxexp=<k>&fxcurve=0|1|2` (0 Narkowicz ×k lineal, 1 Hill lineal, 2 Hill + sRGB).
+  Pendent: el blanc que queda és la suma de moltes capes, cadascuna comprimida per separat (caldria una passada HDR),
+  i un resplendor de 6-9 m amb brillantor 100 (`Glow_Circle_Thorn_02`, `SunDog_`) a l'impacte de Ray of Frost.
+- **Ronda 2 A — dades, temps, lloc i superfícies** (export_fx.py, build_spells.mei/rig_keys, tex_index.py, spell.ts).
+  `spells.json` porta cada EffectInfo sencer (`ossos` = TargetBone, `font` = SourceBone, `clau` = StartTextKey, pivot,
+  marques, etiquetes, slots), una fase per camp de l'Stats (preparar, llancar, raig, projectil, impacte, cop, diana,
+  posicio, estat, superficie), `stats` (CastTextEvent, CastTargetHitDelay…) i `claus` (claus de text dels clips de cada
+  esquelet: VFX_Prepare_01, VFX_Somatic_01/02/03, Cast). Condicions per a un humà normal [V dades, I la regla]:
+  cauen les torxes de BURNING (TargetTag TORCH*), l'Automaton d'eye_ray (CONSTRUCT), el Bladesinger de grease
+  (WIZARD_BLADESINGING); els 8 VFX_Status_MageArmor són Enabled=false i van per classe (WIZARD, SORCERER… WARLOCK).
+  spell.ts: cada efecte a la seva clau, a l'os Dummy_* real (els GLB els porten animats), −Z local = endavant de
+  l'entitat (o de l'os amb KeepRotation, o origen→destí amb UseOrientDirection) [V Thunderwave/BurningHands a z −3],
+  un sol raig de l'os d'origen al de destí (charm_person, eye_ray), TargetEffect mai sense diana, «Distance To Target»
+  només amb destí. Textures: tex_index.py indexa tots els TextureBank (Engine_Black, Engine_Default_White, roques,
+  lianes): 0 textures nul·les a les 36. Superfícies (CreateSurface → plantilla `surface` de RootTemplates): efecte
+  sintètic `SURFACE_<nom>` amb un disc del radi amb el DecalMaterial i les InstanceVisual en graella [I la graella].
+  Ampliació: cada component porta `emissor` (GLB de `Emitter.Mesh.Mesh Proxy GUID`, del MeshProxyBank de [PAK]_Proxy;
+  la de Ray of Frost, `VFX_Proxy_Line_01`, no té triangles i Divine no la converteix → null) i `adjunt` (efecte de
+  `Particle.Appearance.Attached Fx`, exportat també: runa de Fireball, SubEmit de Fire Bolt, bola de Grease, Guiding
+  Bolt, Acid Splash). Magic Missile: corba de la plantilla, desviació fins a `PathRadius` m amb el màxim a la fracció
+  `PathShift` del camí, dards en ventall al voltant de l'eix i orientats per la tangent [I la lectura dels camps].
+- **Motor (player.ts, ronda 2 B).** Forces amb els noms reals de les dades i de bg3se: Vortex (`Rotation Axis`, `Spin
+  Velocity` voltes/s, gira la posició), Spin (`Spin Axis`, gira la velocitat), Drag (`Damping` X/Y/Z, exp(−d·dt) per
+  eix), Radial amb `Lock Distance Applied` (òrbita) i `Influence Radius Applied`; Deflector amb el `Physical Material`.
+  Malles: `Axis Scale`, `Initial Rotation`, `Rotation` i `Rotation / Life` amb les tres corbes (abans només la X,
+  aplicada a Y); `Keyframed Offset` (l'ona de Thunderwave avança de +2,5 a −3,25 m arran de terra); `Snap To Ground`.
+  Emissors: `Use Normals`/`Flip Normals`, `Cone.Fill` (closca), `Spawn Direction` 2, `Box Dimensions` X/Y/Z, `Emit
+  Velocity Axis Rotation`, `Inherit Velocity`, `Emit Stutter` [I], malla d'emissor (`c.emissor`, cal a l'exportador).
+  `Scale By Particle/Effect Distance` = distància a la càmera [I fort]; `Local Origin` X/Z (i XYZ de les malles);
+  `Pivot Rotation`; billboards `Facing` 1; efectes enganxats (`c.adjunt`) i de mort (`c.mort`). Llums: fons de 8,
+  intensitat = Intensity × 1000 (plantilla) × 2/90.000 (sol app / sol joc) [I unitats] — de dia gairebé no es veuen,
+  com al joc; `?fxlight=<k>` per provar. PostProcess: `fxPostProcess(scene)` → {darken, radialBlur, grading,
+  chromatic} per al renderitzador. `orient` (quaternió de l'os) mana sobre `forward`. Test B8:
+  `src/lib/__tests__/bg3fxProps.test.ts` (propietats no per defecte llegides o justificades).
+- **Passada HDR única i superfícies (agent C, ronda 2).** `materials/hdr.ts` (`FxHdr`): els materials d'efecte (capa 29)
+  es pinten en lineal HDR a un objectiu propi (rgb premultiplicat, alfa = transmitància) amb la profunditat de l'escena
+  (personatges inclosos): prova de profunditat i partícules toves al shader amb la `DepthDifferenceBlendDistance`/`EXP`
+  de cada material (asm Billboard_TwoSided PS l.92-97 [V]); composició escena × T + fx, postprocés dels components
+  (`fxPostProcess`: darken, radial blur, grading, cromàtica) i un sol ACES + sRGB. Demo: `outputBufferType` HalfFloat +
+  `setEffects`; Scene3D: objectiu propi només si hi ha efectes. Exposició única `FX_TONE` = 1,4, calibrada així: mitjana
+  logarítmica de l'escena de prova (`__m3dLum`, 0,23) contra la del joc pre-exposat (1/(1,2·2^EV100), ≈ 0,104) i
+  escombrat 0,4–2,2 de la signatura de la taula E (`firma.py`, % de píxels cremats) als 6 vídeos: 1,4 deixa fireball,
+  hold i burning_hands a ±30 %; ray_of_frost/lightning/cure cremen més a qualsevol exposició (altres causes). El Fresnel
+  de les capes (lightning/hold) és fidel a l'asm (exponent = Fresnel_Power × Dyn.x, pow(·,0) = 1 → cos sencer): el blanc
+  venia del tonemapping per fragment. Famílies noves: Vine_01, Splash_01 (`malles4.ts`) i les superfícies
+  (`surfaces.ts`: Grease, Stinking Cloud Dual_Flowmap, lianes Base_GM, àcid Fluid_Bubbles, partícules VAT FakeParticles
+  encarades a la càmera, fulles i arrels de les lianes) amb la màscara = COLOR_0.a del disc [I]; les superfícies no fan
+  partícules toves (`noSoft`). «Apply Lighting» de les malles no s'usa: 18 dels 21 són Procedural_Sparks Unlit (l'asm no
+  llegeix llum) i els 3 DefaultLit ja s'il·luminen. Demo: terra gris il·luminat, càmera com als vídeos, 1 s de
+  preparació (`?prep=`).
