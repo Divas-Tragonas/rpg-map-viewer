@@ -309,6 +309,8 @@ export function playGameSpell(scene: THREE.Object3D, type: string, a: SpellAncho
   }
   // TargetEffect: als ossos de la diana, a la seva clau del clip de qui llança; MAI a qui llança si no hi ha diana (A7)
   if (hasTarget) play('diana', 'target', arrive);
+  // crits (Shout_*): la diana és sempre qui llança [V: SpellType Shout no té diana aliena]; sense diana, la fase va a ell
+  else if (sp.bg3.startsWith('Shout_') || sp.stats?.SpellType === 'Shout') play('diana', 'caster', arrive);
   // PositionEffect / TargetGroundEffect: al terra del punt de destí (sense destí, als peus de qui llança)
   for (const ph of ['posicio', 'terra']) play(ph, 'target', arrive, { at: ground() });
   // estat: el porta la diana (o qui llança: crits, o sense diana) des que hi arriba la màgia; dura el que duri l'efecte
