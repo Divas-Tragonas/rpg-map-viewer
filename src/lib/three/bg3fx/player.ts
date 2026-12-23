@@ -1111,7 +1111,9 @@ class Ribbon {
     if (this.pts.length > maxPts) this.pts.splice(0, this.pts.length - maxPts);
     const chain = this.pts.map(q => ({ ...q }));
     if (on && bool(p['Connect To Emitter'], true)) chain.push({ p: head, b: T, r: 0 });
-    if (chain.length < 2 || !cam) { if (this.mesh) this.mesh.visible = false; return on || this.pts.length > 0; }
+    // cinta sense material (GUID que no és a cap banc, p. ex. les de la preparació d'Eldritch Blast: `mat_absent`): al joc
+    // no es pinta, com els altres components sense material [I fort, petició d'agent 4: abans sortia negra]
+    if (chain.length < 2 || !cam || !c.mat) { if (this.mesh) this.mesh.visible = false; return on || this.pts.length > 0; }
     this.build(chain, T, life, cam, F);
     return true;
   }

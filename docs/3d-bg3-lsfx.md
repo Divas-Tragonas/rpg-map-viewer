@@ -368,3 +368,6 @@ GLSL. Llegenda: **[V]** llegit al shader compilat (`.bshd` → asm DX11) o a les
   cada volta del bucle (T torna enrere). En un bucle de 0,1 s (projectils: Magic Missile, preparacions) les partícules
   envellien i naixien un terç menys. Ara el pas és el del rellotge (i en deixar anar el bucle, el salt de T no fa un
   pas llarg) [V codi].
+- v6.96 (agent 2) **Cinta sense material no es pinta** (`player.ts Ribbon`): mateixa regla que la resta de components
+  (les dues Ribbon 2.0 de la preparació d'Eldritch Blast tenen un Material GUID que no és a cap banc → `mat_absent`;
+  abans sortien negres amb el material genèric). Captura magies-cache/a2/mb_ribbon.png.
