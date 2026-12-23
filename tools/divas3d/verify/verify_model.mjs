@@ -416,11 +416,14 @@ export async function verifyModel(file, { plan, anims } = {}) {
       for (let s = 0; s <= 10; s++) {
         const t = D * s / 10;
         const w = worldMatrices(doc, poseAt(doc, a, t));
-        let frameMin = 1e9;
+        let frameMin = 1e9, frameAll = 1e9;
         prims.forEach((p, k) => {
           const P = skinPositions(p, w);
           // terra: el pèl, les plomes i la roba simulada que freguen el terra no compten (tall d'alfa o R del COLOR_0)
-          if (solid[k]) for (let i = 1, v = 0; i < P.length; i += 3, v++) if (!solid[k].sim || !solid[k].sim(v)) frameMin = Math.min(frameMin, P[i]);
+          for (let i = 1, v = 0; i < P.length; i += 3, v++) {
+            frameAll = Math.min(frameAll, P[i]);
+            if (solid[k] && (!solid[k].sim || !solid[k].sim(v))) frameMin = Math.min(frameMin, P[i]);
+          }
           const E = edgeSets[k], L = restLen[k];
           const ratios = [];
           for (let e = 0; e < E.length; e++) {
@@ -435,8 +438,10 @@ export async function verifyModel(file, { plan, anims } = {}) {
           if (!ratios.length) return;
           if (!prev || p99 > prev.p99) worst.set(p.node.getName(), { p99, max, t: +t.toFixed(2) });
         });
-        minY = Math.min(minY, frameMin);
-        if (s === 10) endMinY = frameMin;
+        // travessar: només el que és sòlid (si no n'hi ha cap, tot); acabar flotant: tot, roba i pèl inclosos (estirat,
+        // el que toca el terra sovint és la roba, i comptant només el cos sortien 0,2–0,4 m «flotant»)
+        minY = Math.min(minY, frameMin < 1e8 ? frameMin : frameAll);
+        if (s === 10) endMinY = frameAll;
       }
       // obrir la boca o doblegar un colze allarga arestes de debò (×1,5–2): només és error quan una peça s'esquinça
       for (const [mesh, v] of worst) if (v.p99 > 2 || v.max > 8) stretch.push({ clip: name, mesh, ...v, p99: +v.p99.toFixed(2), max: +v.max.toFixed(2), greu: v.p99 > 3 || v.max > 20 });

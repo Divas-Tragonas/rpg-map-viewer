@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.94 — Verificació 3D: «terra» sense falsos «acaba flotant»
+- «Acaba flotant» torna a comptar la roba i el pèl (estirat, el que toca el terra és la roba) i un model fet només de pèl o plomes ja no surt «flotant a 1.000.000.000 m»
+
 ### v6.93 — Verificació 3D: «terra» no compta el pèl ni la roba que frega el terra
 - El pèl, les plomes i la roba simulada que freguen el terra en ajupir-se ja no compten com a «travessa el terra». Els altres casos (espectador que es llança avall, cua de l'ós-mussol, peces del gòlem de carn) són com al joc
 
