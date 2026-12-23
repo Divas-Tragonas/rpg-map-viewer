@@ -206,4 +206,9 @@ rampes de color sense aplicar, i un efecte del joc són de 10 a 40 components. A
   indexada per la intensitat de la textura i l'alfa és aquesta intensitat **[I]** (GradientMap).
 - `vfx.ts`: si la fase té `peces`, es pinten elles en lloc de la Part sola (preparar a la mà i als peus, flaix de
   llançar, estela del projectil, partícules al llarg del raig, esclat de l'impacte, aura).
-- Pendent: malles dels rajos i cons (`Model`), `Ribbon`, `Decal`, forces (gravetat, turbulència) i capes de pell.
+- v6.91, després de les captures amb les peces (`docs/3d/magies-comparativa/app2/`): les textures sense alfa (BC5
+  `…_MSK_…`) es pinten amb el vermell com a opacitat (`markOpaque` + `uMask`) **[I]**; les partícules de més de
+  `BIG_M` (1,5 m) s'apaguen en proporció i els billboards es limiten a 3 m **[I]**: al joc no tapen la pantalla
+  (els aguanta l'escena, la càmera i el bloom), aquí sí. Els rajos de textura, com a molt 15 cm d'amplada.
+- Pendent: malles dels rajos i cons (`Model`), `Ribbon`, `Decal`, forces (gravetat, turbulència) i capes de pell;
+  treure les resplendors de fons (`…PrepareBackground`) de les peces al pipeline.

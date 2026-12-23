@@ -58,10 +58,29 @@ export function gradAt(g: Grad, t: number, out: THREE.Color): number {
 }
 
 const texCache = new Map<string, THREE.Texture>();
+/**
+ * Textures sense alfa (BC5 de dos canals, `…_MSK_…`): el joc en fa servir el vermell com a opacitat. Pintades amb
+ * l'alfa opac surten com un quadrat fosc (captures v6.90). Es mira un cop, en carregar, amb un canvas de 16 px. [I]
+ */
+function markOpaque(t: THREE.Texture): void {
+  const img = t.image as CanvasImageSource & { width: number; height: number } | undefined;
+  if (!img || typeof document === 'undefined') return;
+  try {
+    const c = document.createElement('canvas');
+    c.width = c.height = 16;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (!g) return;
+    g.drawImage(img, 0, 0, 16, 16);
+    const d = g.getImageData(0, 0, 16, 16).data;
+    let min = 255;
+    for (let i = 3; i < d.length; i += 4) min = Math.min(min, d[i]);
+    t.userData.opac = min > 250;
+  } catch { /* sense accés als píxels: es deixa com està */ }
+}
 function tex(rel: string, ramp = false): THREE.Texture {
   let t = texCache.get(rel);
   if (!t) {
-    t = new THREE.TextureLoader().load(assetUrl(rel));
+    t = new THREE.TextureLoader().load(assetUrl(rel), ramp ? undefined : tt => markOpaque(tt));
     t.colorSpace = ramp ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     if (ramp) { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; }
     texCache.set(rel, t);
@@ -102,6 +121,7 @@ const FRAG = /* glsl */`
 uniform sampler2D uTex;
 uniform sampler2D uRamp;
 uniform float uHasRamp;
+uniform float uMask;
 uniform vec2 uGrid;
 varying vec2 vUv;
 varying vec4 vCol;
@@ -115,6 +135,8 @@ void main() {
   float lum = t.a * max(t.r, max(t.g, t.b));
   vec3 rgb = t.rgb;
   float a = t.a;
+  // Sense alfa (MSK de dos canals): el vermell és l'opacitat i el color el posa la partícula.
+  if (uMask > 0.5) { lum = t.r; a = t.r; rgb = vec3(1.0); }
   if (uHasRamp > 0.5) { rgb = texture2D(uRamp, vec2(clamp(lum, 0.01, 0.99), 0.5)).rgb; a = lum; }
   gl_FragColor = vec4(rgb * vCol.rgb, a * vCol.a);
   if (gl_FragColor.a < 0.003) discard;
@@ -130,6 +152,8 @@ const tmpC2 = new THREE.Color();
 const tmpV = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
+/** A partir d'aquesta mida (m) una partícula s'apaga en proporció (vegeu `Piece.update`). */
+const BIG_M = 1.5;
 
 /** Una peça (sistema de partícules o billboard) en marxa. */
 class Piece {
@@ -171,6 +195,7 @@ class Piece {
       blending: p.additiu ? THREE.AdditiveBlending : THREE.NormalBlending,
       uniforms: {
         uTex: { value: tex(p.tex) }, uRamp: { value: p.rampa ? tex(p.rampa, true) : null }, uHasRamp: { value: p.rampa ? 1 : 0 },
+        uMask: { value: 0 },
         uGrid: { value: new THREE.Vector2(Math.max(1, p.cols ?? 1), Math.max(1, p.rows ?? 1)) }, uAlign: { value: p.alineat ? 1 : 0 },
       },
     });
@@ -237,6 +262,8 @@ class Piece {
       while (this.acc >= 1) { this.acc -= 1; if (this.ps.length < this.cap) this.spawn(at!, axis, line); }
     }
     // Simula i omple els atributs.
+    const u = (this.mesh.material as THREE.ShaderMaterial).uniforms;
+    u.uMask.value = (u.uTex.value as THREE.Texture).userData.opac ? 1 : 0;
     const sysSize = curveAt(p.midaSistema, ct, 1);
     let sysA = 1;
     if (p.colorSistema) { sysA = gradAt(p.colorSistema, ct, tmpC2); } else tmpC2.setRGB(1, 1, 1);
@@ -253,11 +280,16 @@ class Piece {
       const lt = Math.min(1, q.age / q.life);
       const a = gradAt(p.color, lt, tmpC) * curveAt(p.alfa, lt, 1) * sysA;
       tmpC.multiply(tmpC2).multiplyScalar(br);
-      const size = Math.max(0, curveAt(p.mida, lt, 1)) * sysSize * this.k;
+      let size = Math.max(0, curveAt(p.mida, lt, 1)) * sysSize * this.k;
+      // Resplendors grans (billboards de 6–15 m, partícules de més de 1,5 m): al joc les aguanta la càmera, la
+      // llum de l'escena i el bloom; aquí, sobre un fons fosc, tapaven tot (captures v6.90). Es limiten. [I]
+      const big = BIG_M * this.k;
+      if (p.tipus === 'billboard' && size > 2 * big) size = 2 * big;
+      const dim = size > big ? big / size : 1;
       const frame = p.perVida ? Math.min(this.nFrames - 1, Math.floor(lt * this.nFrames))
         : (q.f0 + Math.floor(q.age * (p.fps ?? 24))) % this.nFrames;
       this.aPos.setXYZ(n, q.x, q.y, q.z);
-      this.aCol.setXYZW(n, tmpC.r, tmpC.g, tmpC.b, Math.max(0, Math.min(1, a)));
+      this.aCol.setXYZW(n, tmpC.r, tmpC.g, tmpC.b, Math.max(0, Math.min(1, a * dim)));
       this.aData.setXYZW(n, size, q.rot, frame, 1.6);
       this.aVel.setXYZ(n, q.vx, q.vy, q.vz);
       n++;

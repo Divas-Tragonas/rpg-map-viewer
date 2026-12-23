@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.91 — App 3D: màgies sense quadrats foscos ni resplendors que ho tapen tot
+- Les textures del joc sense transparència (fum i flames de dos canals) fan servir el vermell com a opacitat: ja no surten com a quadrats foscos
+- Les resplendors molt grans (de més d'1,5 m) s'apaguen en proporció i els billboards no passen de 3 m: abans tapaven tota la pantalla
+- Els rajos de textura no passen de 15 cm d'amplada i prenen el color de la màgia (abans eren tubs blancs gruixuts)
+
 ### v6.90 — Documentació: captures de les màgies amb les peces del joc
 - `docs/3d/magies-comparativa/app2/`: les 36 màgies a l'app amb el codi de la v6.89 (totes les peces dels efectes del joc), vista `magia` (de costat, es veu el destí), 6 fotogrames de 0,05 s a l'impacte + 0,6 s. Fetes amb un catàleg refet en un WORK de proves (640 peces); el WORK real no canvia
 - Només documentació

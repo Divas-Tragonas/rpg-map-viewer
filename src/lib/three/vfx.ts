@@ -332,7 +332,7 @@ class Ray implements Fx {
     const mk = (c: string, o: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide });
     const outer = mk(part?.color ?? look.color, 0.55);
     // Textura del raig del joc: s'enrotlla al cilindre.
-    if (part?.tex) { outer.map = gameTex(part.tex); outer.color.set(part.color ?? '#ffffff'); }
+    if (part?.tex) { outer.map = gameTex(part.tex); outer.color.set(part.color && part.color.toLowerCase() !== '#ffffff' ? part.color : look.color); }
     // Peces del joc (v6.89): les partícules del raig neixen al llarg del segment; el tub texturat no hi va.
     if (hasPieces(part)) {
       outer.visible = false;
@@ -361,7 +361,10 @@ class Ray implements Fx {
       m.visible = f > 0;
       m.position.copy(a);
       m.lookAt(b);
-      const gm = this.look.game?.raig?.mida;
+      // La «mida» del joc d'un raig de textura (Tileable_Beams…) és l'escala de la textura, no l'amplada: un raig
+      // d'1 m era un tub blanc (captures v6.90). Com a molt 0,15 m.
+      const gm0 = this.look.game?.raig?.mida;
+      const gm = gm0 ? Math.min(gm0, 0.15) : gm0;
       const w = (gm ? gm * (r / 0.07) : r * this.look.size) * this.k * (1 + 0.25 * Math.sin(u * 60));
       m.scale.set(w, w, L * grow);
       (m.material as THREE.MeshBasicMaterial).opacity = (m === this.beam ? 0.55 : 0.9) * f;
