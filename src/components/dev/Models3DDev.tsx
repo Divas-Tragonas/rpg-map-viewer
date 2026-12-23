@@ -24,6 +24,49 @@ import { fxPostProcess } from '@/lib/three/bg3fx/player';
 import { FX_CURVE, setFxExposure, FxHdr } from '@/lib/three/bg3fx/material';
 import { isWeaponKind, spellLook } from '@/lib/three/attackFx';
 
+/**
+ * Escena de proves de les màgies (view=magia, ronda 3 COMÚ a): per a cada clip del joc (bg3.wiki), el color mitjà del
+ * primer fotograma (meitat de dalt → fons, meitat de baix → terra; lineal DESPRÉS del tonemapping, tal com es veu),
+ * l'alçada de qui llança en fracció de l'alçada de la imatge i la distància aproximada al destí. Mesurat amb
+ * magies-cache/escena.mjs (colors) i a ull sobre el primer fotograma (alçada, distància). `_` = la mediana dels clips,
+ * per a les màgies sense clip. Desactivar: &escena=0. Forçar una altra: &escena=<tipus>.
+ */
+type EscenaMagia = { dalt: [number, number, number]; baix: [number, number, number]; alt: number; dist?: number; mira?: number };
+const ESCENES_MAGIA: Record<string, EscenaMagia> = {
+  _: { dalt: [0.0954, 0.1151, 0.1078], baix: [0.127, 0.1226, 0.0972], alt: 0.17 },
+  ray_of_frost: { dalt: [0.1154, 0.1473, 0.1407], baix: [0.1876, 0.1596, 0.1099], alt: 0.19 },
+  fireball: { dalt: [0.1408, 0.1599, 0.1375], baix: [0.164, 0.14, 0.0972], alt: 0.12, dist: 10 },
+  lightning: { dalt: [0.1057, 0.1257, 0.1278], baix: [0.1588, 0.1467, 0.11], alt: 0.11, dist: 10 },
+  magic_missile: { dalt: [0.0937, 0.1124, 0.1023], baix: [0.1794, 0.1551, 0.1145], alt: 0.18, dist: 5 },
+  burning_hands: { dalt: [0.1194, 0.1295, 0.1167], baix: [0.127, 0.1059, 0.0774], alt: 0.18, dist: 3 },
+  detect_magic: { dalt: [0.0411, 0.0554, 0.0626], baix: [0.0726, 0.0712, 0.0741], alt: 0.5, mira: 0 },
+  cure_wounds: { dalt: [0.0149, 0.0163, 0.0221], baix: [0.0114, 0.007, 0.007], alt: 0.36, dist: 1.5 },
+  grease: { dalt: [0.0954, 0.1151, 0.1078], baix: [0.1757, 0.1533, 0.1184], alt: 0.14, dist: 7 },
+  fire_bolt: { dalt: [0.1256, 0.1489, 0.1269], baix: [0.19, 0.163, 0.1117], alt: 0.11, dist: 10 },
+  necrotic_ray: { dalt: [0.0207, 0.0165, 0.0121], baix: [0.013, 0.0108, 0.0069], alt: 0.24, dist: 5 },
+  hold: { dalt: [0.128, 0.1296, 0.1143], baix: [0.0394, 0.0326, 0.0301], alt: 0.28, dist: 4 },
+  cloud: { dalt: [0.0793, 0.0893, 0.0658], baix: [0.0365, 0.0334, 0.0202], alt: 0.08, dist: 8 },
+  vanish: { dalt: [0.1417, 0.2282, 0.2578], baix: [0.1228, 0.1226, 0.0994], alt: 0.33, mira: 0 },
+  thunder: { dalt: [0.0936, 0.1123, 0.1028], baix: [0.1794, 0.1544, 0.1157], alt: 0.17, dist: 4 },
+  acid_arrow: { dalt: [0.0305, 0.038, 0.0366], baix: [0.0193, 0.0157, 0.0086], alt: 0.17, dist: 6 },
+};
+/**
+ * Inversa de l'ACESFilmicToneMapping de three (exposició 1): el color HDR lineal que, després del tonemapping, dona
+ * `out` (lineal, abans de la codificació sRGB). Per pintar el terra i el fons de l'escena de proves amb el color mesurat.
+ */
+function invAces(out: [number, number, number]): THREE.Vector3 {
+  const IN = new THREE.Matrix3().set(0.59719, 0.35458, 0.04823, 0.07600, 0.90834, 0.01566, 0.02840, 0.13383, 0.83777);
+  const OUT = new THREE.Matrix3().set(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602);
+  const v = new THREE.Vector3(...out).applyMatrix3(OUT.clone().invert());
+  const rrtInv = (y: number) => {
+    y = Math.min(Math.max(y, 0), 1.0);
+    const A = y * 0.983729 - 1, B = y * 0.4329510 - 0.0245786, C = y * 0.238081 + 0.000090537;
+    return (-B - Math.sqrt(Math.max(0, B * B - 4 * A * C))) / (2 * A);
+  };
+  v.set(rrtInv(v.x), rrtInv(v.y), rrtInv(v.z)).applyMatrix3(IN.clone().invert()).multiplyScalar(0.6);
+  return v.max(new THREE.Vector3());
+}
+
 export function Models3DDev() {
   const hostRef = useRef<HTMLDivElement>(null);
   const [cat, setCat] = useState<Catalog | null | undefined>(undefined);
@@ -87,6 +130,26 @@ export function Models3DDev() {
     ref.position.set(-1.5, 0.9, 0);
     scene.add(ref);
     if (!showUi) { grid.visible = false; ref.visible = false; scene.background = fxView ? new THREE.Color(0x7d8a99) : null; }
+    // escena de proves per màgia (ESCENES_MAGIA): terra i fons amb el color del clip del joc; el terra és un pla sense
+    // llum amb el color de la meitat de baix a la part de baix de la imatge i el de dalt a la de dalt (la càmera mira
+    // avall i el terra omple el quadre), més un pla d'ombres a sobre
+    const escParam = params.get('escena');
+    const esc = view === 'magia' && escParam !== '0' && params.get('magia')
+      ? ESCENES_MAGIA[escParam && ESCENES_MAGIA[escParam] ? escParam : params.get('magia')!] ?? ESCENES_MAGIA._ : null;
+    const floorRes = { value: new THREE.Vector2(1, 1) };
+    if (esc) {
+      const lo = invAces(esc.baix), hi = invAces(esc.dalt);
+      floor.material = new THREE.ShaderMaterial({
+        uniforms: { uLo: { value: lo }, uHi: { value: hi }, uRes: floorRes },
+        vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform vec3 uLo; uniform vec3 uHi; uniform vec2 uRes;\nvoid main() { gl_FragColor = vec4(mix(uLo, uHi, smoothstep(0.3, 0.7, gl_FragCoord.y / uRes.y)), 1.0); }',
+      });
+      floor.receiveShadow = false;
+      const shadowP = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: 0.45 }));
+      shadowP.rotation.x = -Math.PI / 2; shadowP.position.y = 0.002; shadowP.receiveShadow = true;
+      scene.add(shadowP);
+      scene.background = new THREE.Color().setRGB(hi.x, hi.y, hi.z);
+    }
     const bg = params.get('bg');   // p. ex. bg=8a8f99: fons clar per veure cabells foscos
     if (bg && /^[0-9a-f]{6}$/i.test(bg)) scene.background = new THREE.Color('#' + bg);
 
@@ -94,7 +157,7 @@ export function Models3DDev() {
     const fxEffect = fxHdr.outputEffect(scene, camera);
     renderer.setEffects([fxEffect]);
     // els efectes (capa FX_LAYER) només a la seva passada; sense efectes visibles, la passada no es fa
-    const render = () => { fxHdr.tag(scene); fxHdr.post = fxPostProcess(scene); fxEffect.enabled = fxHdr.needed(); renderer.render(scene, camera); };
+    const render = () => { renderer.getDrawingBufferSize(floorRes.value); fxHdr.tag(scene); fxHdr.post = fxPostProcess(scene); fxEffect.enabled = fxHdr.needed(); renderer.render(scene, camera); };
     // calibratge de l'exposició dels efectes (docs/3d-bg3-lsfx.md §7.1): luminància de l'escena (sense efectes) al buffer
     // HDR abans del tonemapping, mitjana aritmètica i logarítmica (la del PPExposure del joc és d'histograma en log2)
     (window as unknown as { __m3dLum?: () => { mean: number; logMean: number } }).__m3dLum = () => {
@@ -118,8 +181,21 @@ export function Models3DDev() {
     // back / back34: esquena (revisar capes, pelatge i roba del darrere)
     const ang = ({ front: 0, side: Math.PI / 2, back: Math.PI, back34: Math.PI * 0.75 } as Record<string, number>)[view] ?? Math.PI / 4;
     // distància del destí de les màgies: 8 m (els vídeos del joc: 6-12 m) o la d'abans (3,2 m) a view=magiaprop
-    const DIST = Number(params.get('dist')) || (view === 'magiaprop' ? 3.2 : 8);
-    if (view === 'magia') {
+    const DIST = Number(params.get('dist')) || (view === 'magiaprop' ? 3.2 : esc?.dist ?? 8);
+    if (view === 'magia' && esc) {
+      // escena del clip: mateixa alçada de qui llança a la imatge (esc.alt × alçada) i mateix punt de mira; la
+      // direcció de la càmera és la d'abans (de biaix, qui llança a l'esquerra), més inclinada (≈35°, com els clips)
+      const k = h / 1.8;
+      camera.fov = 40;
+      const R = (1.8 * k) / (esc.alt * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+      const look = new THREE.Vector3(0, 0.6 * k, DIST * (esc.mira ?? 0.5) * k);
+      const dir = new THREE.Vector3(-0.95, 0, 0.05).normalize().multiplyScalar(Math.cos(THREE.MathUtils.degToRad(35)));
+      dir.y = Math.sin(THREE.MathUtils.degToRad(35));
+      camera.position.copy(look).addScaledVector(dir, R);
+      camera.lookAt(look);
+      camera.far = Math.max(200, R * 4);
+      camera.updateProjectionMatrix();
+    } else if (view === 'magia') {
       // com els vídeos del joc: des de dalt i de biaix, qui llança a l'esquerra i el destí a la dreta
       const k = h / 1.8;
       camera.fov = 40;

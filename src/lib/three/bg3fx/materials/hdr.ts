@@ -41,6 +41,8 @@ uniform mat4 uInvVP;
 uniform vec4 uDarkC;      // rgb color, a opacitat
 uniform vec3 uDarkP;      // centre (món)
 uniform vec2 uDarkF;      // falloff [ple, s'acaba] (m)
+uniform float uDarkS;     // 1 = «Screen Aligned»: distància al centre en el pla de la pantalla (cilindre de la vista)
+uniform vec3 uCamPos;
 uniform vec4 uRad;        // xy centre a la pantalla, z força (escala × opacitat), w 1 si n'hi ha
 uniform vec3 uRadP;       // centre (món)
 uniform vec2 uRadR;       // abast [mín, màx] (m)
@@ -54,9 +56,18 @@ vec3 worldAt(vec2 uv) {
 vec3 sceneAt(vec2 uv) {
   vec3 sc = texture2D(tScene, uv).rgb;
   vec4 fx = texture2D(tFx, uv);
-  if (uDarkC.a > 0.0 && uHasDepth > 0.5) {
-    // «Darken Environment»: l'entorn (no els efectes) va cap al color, ple fins a falloff.x i res a falloff.y [I fort]
-    float d = distance(worldAt(uv), uDarkP);
+  if (uDarkC.a > 0.0 && (uHasDepth > 0.5 || uDarkS > 0.5)) {
+    // «Darken Environment»: l'entorn (no els efectes) va cap al color, ple fins a falloff.x i res a falloff.y [I fort].
+    // Screen Aligned (ronda 3): la distància es mesura en el pla perpendicular a la vista que passa pel centre, així
+    // que el fons i el cel també s'hi enfosqueixen, suau, sense el disc que feia la distància 3D sobre el terra [I]
+    float d;
+    if (uDarkS > 0.5) {
+      vec4 fp = uInvVP * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
+      vec3 rd = normalize(fp.xyz / fp.w - uCamPos);
+      vec3 oc = uDarkP - uCamPos;
+      float t = dot(oc, oc) / max(dot(rd, oc), 1e-4);
+      d = distance(uCamPos + rd * t, uDarkP);
+    } else d = distance(worldAt(uv), uDarkP);
     float k = uDarkC.a * (1.0 - smoothstep(uDarkF.x, max(uDarkF.y, uDarkF.x + 1e-3), d));
     sc = mix(sc, uDarkC.rgb, k);
   }
@@ -74,9 +85,16 @@ void main() {
     float k = uRad.z;
     if (uHasDepth > 0.5) k *= 1.0 - smoothstep(uRadR.x, max(uRadR.y, uRadR.x + 1e-3), distance(worldAt(uv), uRadP));
     if (k > 0.0) {
-      vec3 acc = c;
-      for (int i = 1; i < 8; i++) acc += sceneAt(mix(uv, uRad.xy, k * float(i) / 8.0));
-      c = acc / 8.0;
+      // ronda 3: 24 mostres amb un desplaçament diferent a cada píxel (soroll de gradient entrellaçat): amb 8 mostres
+      // fixes cada espurna es copiava 8 cops i sortien rengleres de ratlletes. Pes decreixent cap al centre [I].
+      float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      vec3 acc = c; float wsum = 1.0;
+      for (int i = 0; i < 24; i++) {
+        float f = (float(i) + j) / 24.0;
+        float w = 1.0 - 0.5 * f;
+        acc += sceneAt(mix(uv, uRad.xy, k * f)) * w; wsum += w;
+      }
+      c = acc / wsum;
     }
   }
   if (uGrade != vec3(0.0, 1.0, 0.0)) {
@@ -115,7 +133,7 @@ export class FxHdr {
       uniforms: {
         tScene: { value: null }, tFx: { value: this.fxRT.texture }, tDepth: { value: null }, uHasDepth: { value: 0 },
         uInvVP: { value: new THREE.Matrix4() }, uDarkC: { value: new THREE.Vector4() }, uDarkP: { value: new THREE.Vector3() },
-        uDarkF: { value: new THREE.Vector2() }, uRad: { value: new THREE.Vector4() }, uRadP: { value: new THREE.Vector3() },
+        uDarkF: { value: new THREE.Vector2() }, uDarkS: { value: 0 }, uCamPos: { value: new THREE.Vector3() }, uRad: { value: new THREE.Vector4() }, uRadP: { value: new THREE.Vector3() },
         uRadR: { value: new THREE.Vector2() }, uGrade: { value: new THREE.Vector3(0, 1, 0) }, uChroma: { value: 0 },
       },
       vertexShader: COMPOSITE_VS, fragmentShader: COMPOSITE_FS,
@@ -194,6 +212,8 @@ export class FxHdr {
       dc.set(P.darken.color[0], P.darken.color[1], P.darken.color[2], P.darken.opacity);
       (u.uDarkP.value as THREE.Vector3).copy(P.darken.center);
       (u.uDarkF.value as THREE.Vector2).set(P.darken.falloff[0], P.darken.falloff[1]);
+      u.uDarkS.value = P.darken.screenAligned ? 1 : 0;
+      (u.uCamPos.value as THREE.Vector3).setFromMatrixPosition(camera.matrixWorld);
     } else dc.set(0, 0, 0, 0);
     const rd = u.uRad.value as THREE.Vector4;
     if (P?.radialBlur) {

@@ -298,6 +298,13 @@ function softParam(sc: Record<string, number>, re: RegExp): number {
   return 0;
 }
 
+const SOFT_DIST_RX = /^(?:Opacity_)?(?:DepthDifferenceBlendDistance|DDB_Distance|DepthBlendDistance|DepthBlend_Distance|DepthDifference_Distance|DepthDistanceBlend|DepthDifferenceBlend)$/;
+function softDist(sc: Record<string, number>): number {
+  for (const sw of ['_Use_DepthDifferenceBlend', 'USE_Depth']) if (sw in sc && !Number(sc[sw])) return 0;
+  if (Number(sc.InvertDepthBlend) > 0) return 0;
+  return softParam(sc, SOFT_DIST_RX);
+}
+
 export interface FxMat { mat: THREE.ShaderMaterial; spec: FxMatSpec; generic: boolean }
 
 /** Crea el material d'un component. `mesh`: geometria de malla (té color de vèrtex i uv1). */
@@ -318,8 +325,12 @@ export function makeMaterial(name: string, m: FxMaterial | undefined, kind: FxKi
     uOvColor: { value: new THREE.Vector4(1, 1, 1, 1) }, uOvDyn: { value: new THREE.Vector4() }, uOvLife: { value: 0 },
     uTime: { value: 0 }, uCompTime: { value: 0 }, uFlipbook: { value: new THREE.Vector2(1, 1) }, uFxExposure: FX_TONE, uFxCurve: FX_CURVE, uFxSoft: FX_SOFT,
     uFxHdr: FX_HDR, uFxDepth: FX_DEPTH, uFxDepthInfo: FX_DEPTH_INFO, uFxDepthOn: FX_DEPTH_ON,
-    // distància de les partícules toves: el paràmetre «Depth Difference Blend» del material (0 = el material no en fa) [V]
-    uFxSoftDist: { value: softParam(mat0.scalars, /^(?:Opacity_)?(?:DepthDifferenceBlendDistance|DDB_Distance)$/) },
+    // distància de les partícules toves: el paràmetre «Depth Difference Blend» del material (0 = el material no en fa) [V].
+    // Ronda 3: cada família el diu d'una manera (DepthBlendDistance, Opacity_DepthBlendDistance, DepthBlend_Distance,
+    // Opacity_DepthDifference_Distance, DepthDistanceBlend, DepthDifferenceBlend…); abans només se'n llegien dues i les
+    // altres feien la prova de profunditat dura (resplendors tallades en recte a ran de terra) [I fort pel nom].
+    // Interruptor del material (_Use_DepthDifferenceBlend, USE_Depth) a 0 o InvertDepthBlend → sense.
+    uFxSoftDist: { value: softDist(mat0.scalars) },
     uFxSoftExp: { value: softParam(mat0.scalars, /^(?:Opacity_)?DepthDifferenceBlendEXP$/) || 1 },
     // marge de la prova de profunditat: les capes i els decals són damunt mateix de la superfície que tapen
     uFxOccBias: { value: kind === 'overlay' || kind === 'decal' ? 0.06 : 0.01 },
