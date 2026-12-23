@@ -1,0 +1,512 @@
+{
+ "model": "npc_mage",
+ "view": "magia",
+ "report": {
+  "fireball": {
+   "impacte_s": 0.7,
+   "fotogrames_s": [
+    0.05,
+    0.3,
+    0.55,
+    0.8,
+    1.05,
+    1.3
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "ray_of_frost": {
+   "impacte_s": 0.65,
+   "fotogrames_s": [
+    0.05,
+    0.29,
+    0.53,
+    0.77,
+    1.01,
+    1.25
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "magic_missile": {
+   "impacte_s": 0.7,
+   "fotogrames_s": [
+    0.05,
+    0.3,
+    0.55,
+    0.8,
+    1.05,
+    1.3
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "fire_bolt": {
+   "impacte_s": 0.7,
+   "fotogrames_s": [
+    0.05,
+    0.3,
+    0.55,
+    0.8,
+    1.05,
+    1.3
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "cure_wounds": {
+   "impacte_s": 0.7256,
+   "fotogrames_s": [
+    0.05,
+    0.305,
+    0.56,
+    0.815,
+    1.07,
+    1.326
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "burning_hands": {
+   "impacte_s": 0.6864,
+   "fotogrames_s": [
+    0.05,
+    0.297,
+    0.545,
+    0.792,
+    1.039,
+    1.286
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "lightning": {
+   "impacte_s": 0.65,
+   "fotogrames_s": [
+    0.05,
+    0.29,
+    0.53,
+    0.77,
+    1.01,
+    1.25
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "sacred_flame": {
+   "impacte_s": 0.71,
+   "fotogrames_s": [
+    0.05,
+    0.302,
+    0.554,
+    0.806,
+    1.058,
+    1.31
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "shield": {
+   "impacte_s": 1.2858,
+   "fotogrames_s": [
+    0.05,
+    0.417,
+    0.784,
+    1.151,
+    1.519,
+    1.886
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "bless": {
+   "impacte_s": 0.6864,
+   "fotogrames_s": [
+    0.05,
+    0.297,
+    0.545,
+    0.792,
+    1.039,
+    1.286
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "acid_arrow": {
+   "impacte_s": 0.7,
+   "fotogrames_s": [
+    0.05,
+    0.3,
+    0.55,
+    0.8,
+    1.05,
+    1.3
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "breath_acid": {
+   "impacte_s": 1.0739,
+   "fotogrames_s": [
+    0.05,
+    0.375,
+    0.7,
+    1.024,
+    1.349,
+    1.674
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "breath_cold": {
+   "impacte_s": 1.0739,
+   "fotogrames_s": [
+    0.05,
+    0.375,
+    0.7,
+    1.024,
+    1.349,
+    1.674
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "breath_fire": {
+   "impacte_s": 1.0739,
+   "fotogrames_s": [
+    0.05,
+    0.375,
+    0.7,
+    1.024,
+    1.349,
+    1.674
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "breath_poison": {
+   "impacte_s": 1.0739,
+   "fotogrames_s": [
+    0.05,
+    0.375,
+    0.7,
+    1.024,
+    1.349,
+    1.674
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "charm_person": {
+   "impacte_s": 0.6864,
+   "fotogrames_s": [
+    0.05,
+    0.297,
+    0.545,
+    0.792,
+    1.039,
+    1.286
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "cloud": {
+   "impacte_s": 0.6864,
+   "fotogrames_s": [
+    0.05,
+    0.297,
+    0.545,
+    0.792,
+    1.039,
+    1.286
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "detect_magic": {
+   "impacte_s": 0.8504,
+   "fotogrames_s": [
+    0.05,
+    0.33,
+    0.61,
+    0.89,
+    1.17,
+    1.45
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "dread": {
+   "impacte_s": 0.4074,
+   "fotogrames_s": [
+    0.05,
+    0.241,
+    0.433,
+    0.624,
+    0.816,
+    1.007
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "entangle": {
+   "impacte_s": 0.6864,
+   "fotogrames_s": [
+    0.05,
+    0.297,
+    0.545,
+    0.792,
+    1.039,
+    1.286
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+    "THREE.WebGLRenderer: Texture marked for update but no image data found."
+   ]
+  },
+  "eye_ray": {
+   "impacte_s": 0.7,
+   "fotogrames_s": [
+    0.05,
+    0.3,
+    0.55,
+    0.8,
+    1.05,
+    1.3
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "grease": {
+   "impacte_s": 0.6864,
+   "fotogrames_s": [
+    0.05,
+    0.297,
+    0.545,
+    0.792,
+    1.039,
+    1.286
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "hideous_laughter": {
+   "impacte_s": 0.8998,
+   "fotogrames_s": [
+    0.05,
+    0.34,
+    0.63,
+    0.92,
+    1.21,
+    1.5
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "hold": {
+   "impacte_s": 0.878,
+   "fotogrames_s": [
+    0.05,
+    0.336,
+    0.621,
+    0.907,
+    1.192,
+    1.478
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "light": {
+   "impacte_s": 0.5389,
+   "fotogrames_s": [
+    0.05,
+    0.268,
+    0.486,
+    0.703,
+    0.921,
+    1.139
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "mage_armor": {
+   "impacte_s": 0.7,
+   "fotogrames_s": [
+    0.05,
+    0.3,
+    0.55,
+    0.8,
+    1.05,
+    1.3
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "mage_hand": {
+   "impacte_s": 0.3,
+   "fotogrames_s": [
+    0.05,
+    0.22,
+    0.39,
+    0.56,
+    0.73,
+    0.9
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+   ]
+  },
+  "magic_beam": {
+   "impacte_s": 0.65,
+   "fotogrames_s": [
+    0.05,
+    0.29,
+    0.53,
+    0.77,
+    1.01,
+    1.25
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "necrotic_ray": {
+   "impacte_s": 0.65,
+   "fotogrames_s": [
+    0.05,
+    0.29,
+    0.53,
+    0.77,
+    1.01,
+    1.25
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "prestidigitation": {
+   "impacte_s": 0.3,
+   "fotogrames_s": [
+    0.05,
+    0.22,
+    0.39,
+    0.56,
+    0.73,
+    0.9
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "radiant_bolt": {
+   "impacte_s": 0.7,
+   "fotogrames_s": [
+    0.05,
+    0.3,
+    0.55,
+    0.8,
+    1.05,
+    1.3
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "shocking_grasp": {
+   "impacte_s": 0.5447,
+   "fotogrames_s": [
+    0.05,
+    0.269,
+    0.488,
+    0.707,
+    0.926,
+    1.145
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "sleep": {
+   "impacte_s": 0.6864,
+   "fotogrames_s": [
+    0.05,
+    0.297,
+    0.545,
+    0.792,
+    1.039,
+    1.286
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "thaumaturgy": {
+   "impacte_s": 0.6681,
+   "fotogrames_s": [
+    0.05,
+    0.294,
+    0.537,
+    0.781,
+    1.024,
+    1.268
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "thunder": {
+   "impacte_s": 0.7,
+   "fotogrames_s": [
+    0.05,
+    0.3,
+    0.55,
+    0.8,
+    1.05,
+    1.3
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  },
+  "vanish": {
+   "impacte_s": 0.5389,
+   "fotogrames_s": [
+    0.05,
+    0.268,
+    0.486,
+    0.703,
+    0.921,
+    1.139
+   ],
+   "errors": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+   ]
+  }
+ }
+}
