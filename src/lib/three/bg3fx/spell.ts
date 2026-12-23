@@ -324,6 +324,77 @@ export function playGameSpell(scene: THREE.Object3D, type: string, a: SpellAncho
       playOne(L, { at: g, forward: () => zOf('caster')?.negate() ?? null, body: () => null }, arrive, { life: L.eff.durada || 60 });
     }
   }
+  // criatura invocada (Summon de SpellProperties, ronda 3): la seva malla posada, amb el seu material, al terra del punt
+  // de destí quan s'aplica la màgia, i els efectes del seu clip d'aparèixer als seus ossos
+  const inv = sp.fases.invocacio;
+  if (inv) playSummon(scene, inv.efectes, fx, arrive, k, out, ground(), () => {
+    const s = hasTarget ? point('caster', 'Dummy_Root')() : null, t = ground()();
+    if (s && t && Math.hypot(t.x - s.x, t.z - s.z) > 1e-3) return new THREE.Vector3(t.x - s.x, 0, t.z - s.z).normalize();
+    return zOf('caster');
+  }, hasTarget && !!a.targetObj?.());
   out.push({ update: (dt: number) => { clock.t += dt; return clock.t < Math.max(arrive, castEnd ?? 0) + 0.1; }, dispose: () => {} } as unknown as FxInstance);
   return arrive;
+}
+
+const HIDDEN = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+
+/**
+ * Criatura invocada (fase «invocacio» d'export_fx.summon): el component Model de l'efecte SUMMON_* (malla posada amb el
+ * primer fotograma del clip d'estar quiet, material del VisualBank) i els efectes del clip d'aparèixer (UTIL_Spawn:
+ * esdeveniments d'efecte, al seu os de la criatura). Les capes (OverlayMaterial) del clip es pinten sobre una còpia
+ * invisible de la malla al mateix lloc; mentre dura una capa «Overlay Type» 1 (substitueix el material), la criatura no
+ * es pinta amb el seu (és el que fa el joc amb el material del personatge). Lloc: el punt de destí; si hi ha una
+ * criatura, el joc busca el lloc lliure més proper [I]: es fa enrere cap a qui llança el radi de la diana (0,5 m [I]) més
+ * el de la invocació (caixa). Orientació: +Z de la criatura = de qui llança cap al destí [I].
+ */
+function playSummon(scene: THREE.Object3D, efectes: FxSpellEffect[], fx: Map<string, FxLoaded>, t0: number, k: number,
+  out: { push(f: FxInstance): void }, g: () => THREE.Vector3 | null, dirF: () => THREE.Vector3 | null, occupied: boolean): void {
+  const body = efectes.find(e => e.invocacio === 'cos' && e.actiu);
+  const B = body ? fx.get(body.nom) : undefined;
+  const S = B?.eff.invocacio;
+  if (!B || !S) return;
+  const [mn, mx] = S.caixa;
+  const back = occupied ? (0.5 + Math.max(Math.abs(mn[2]), Math.abs(mx[2]), Math.abs(mn[0]), Math.abs(mx[0]))) * k : 0;
+  const dir = () => dirF() ?? new THREE.Vector3(0, 0, 1);
+  const at = () => { const p = g(); return p ? p.clone().addScaledVector(dir(), -back) : null; };
+  const q = new THREE.Quaternion(), m = new THREE.Matrix4(), Yv = new THREE.Vector3(0, 1, 0);
+  const orient = () => {
+    const z = dir().clone().normalize(), x = new THREE.Vector3().crossVectors(Yv, z).normalize();
+    m.makeBasis(x, new THREE.Vector3().crossVectors(z, x), z);
+    return q.setFromRotationMatrix(m);
+  };
+  const bonePt = (bone: string) => () => {
+    const p = at();
+    const b = S.ossos[bone] ?? S.ossos.Dummy_Root ?? [0, 0, 0];
+    return p ? new THREE.Vector3(b[0], b[1], b[2]).multiplyScalar(k).applyQuaternion(orient()).add(p) : null;
+  };
+  // còpia invisible de la malla (cos de les capes)
+  const geo = B.meshes.get(B.eff.comps.find(c => c.invocacio === 'cos')?.malla ?? '') ?? null;
+  const proxy = geo ? new THREE.Mesh(geo, HIDDEN) : null;
+  if (proxy) { proxy.name = 'invocacio:' + S.visual; proxy.visible = false; proxy.frustumCulled = false; scene.add(proxy); }
+  const life = B.eff.durada || 60;
+  let hideUntil = 0;
+  for (const e of efectes) {
+    if (e.invocacio !== 'clip' || !e.actiu) continue;
+    const L = fx.get(e.nom);
+    if (!L) continue;
+    const d = t0 + (e.retard ?? 0);
+    for (const c of L.eff.comps) if (c.tipus === 'OverlayMaterial' && Number(c.props['Overlay Type']) === 1) hideUntil = Math.max(hideUntil, d + c.t1);
+    const bone = e.ossos[0] ?? '';
+    out.push(playLoaded(scene, L, { k, delay: d, at: bonePt(bone), forward: dir, maxLife: 8, body: () => proxy }));
+  }
+  out.push(playLoaded(scene, B, { k, delay: Math.max(t0, hideUntil), at, orient, maxLife: life + t0 }));
+  let t = 0;
+  out.push({
+    update: (dt: number) => {
+      t += dt;
+      if (proxy) {
+        const p = at();
+        proxy.visible = t >= t0 && !!p;
+        if (p) { proxy.position.copy(p); proxy.quaternion.copy(orient()); proxy.scale.setScalar(k); }
+      }
+      return t < t0 + life;
+    },
+    dispose: () => { proxy?.removeFromParent(); },
+  } as unknown as FxInstance);
 }

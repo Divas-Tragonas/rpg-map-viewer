@@ -37,6 +37,10 @@ export interface FxSpellEffect {
   MaxDistance?: number;
   /** només so: no pinta res */
   so?: boolean;
+  /** fase «invocacio» (ronda 3): «cos» = la criatura invocada (efecte SUMMON_*); «clip» = efecte del clip d'aparèixer
+   *  de la criatura, a l'os `ossos[0]` d'ella, `retard` s després que aparegui */
+  invocacio?: 'cos' | 'clip';
+  retard?: number;
 }
 /** claus de text dels clips d'un esquelet (build_spells.rig_keys): s des de l'inici del clip de preparar / de llançar (antic + cast) */
 export interface FxSpellKeys {
@@ -87,11 +91,20 @@ export interface FxComp {
   emissor?: string;
   /** efecte enganxat a cada partícula (`Particle.Appearance.Attached Fx`), exportat a effects/<nom>.json */
   adjunt?: string;
+  /** component de la criatura invocada (export_fx.summon): «cos» = la seva malla posada amb el seu material */
+  invocacio?: string;
 }
 export interface FxEffect {
   nom: string; lsfx: string; durada: number; bucle: boolean; fases: { d: number; n: number }[]; comps: FxComp[];
   /** efecte sintètic d'una superfície del joc (SURFACE_*): dades de la plantilla (export_fx.surface) */
   superficie?: Record<string, unknown>;
+  /** efecte sintètic d'una criatura invocada (SUMMON_*): plantilla, pose, ossos Dummy_* a la pose (m, espai de la
+   *  criatura), caixa [min, max] de la malla posada, torns */
+  invocacio?: FxSummon;
+}
+export interface FxSummon {
+  plantilla: string; nom?: string | null; visual: string; pose?: string | null; aparicio?: string | null;
+  ossos: Record<string, [number, number, number]>; caixa: [[number, number, number], [number, number, number]]; torns?: string;
 }
 export interface FxTex { f: string; srgb: boolean; actiu: boolean; reg?: string; mida?: [number, number] }
 export interface FxMaterial {

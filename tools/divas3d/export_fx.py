@@ -696,6 +696,230 @@ def surfaces_of(E, entry):
     return out
 
 
+# ── invocacions (ronda 3, agent 4): Summon(plantilla, torns, …) de SpellProperties → plantilla de personatge
+# (RootTemplates) → CharacterVisual → VisualBank (GR2 i material) → malla posada amb el primer fotograma del clip
+# d'estar quiet del seu esquelet, i els efectes que porta el clip d'aparèixer (UTIL_Spawn: esdeveniments d'efecte).
+_GLB_CT = {5126: 'f4', 5125: 'u4', 5123: 'u2', 5121: 'u1'}
+_GLB_NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
+
+
+def _glb_read(p):
+    b = open(p, 'rb').read()
+    jl = struct.unpack('<I', b[12:16])[0]
+    j = json.loads(b[20:20 + jl])
+    o = 20 + jl
+    bl = struct.unpack('<I', b[o:o + 4])[0]
+    return j, b[o + 8:o + 8 + bl]
+
+
+def _glb_acc(j, bin_, i):
+    import numpy as np
+    a = j['accessors'][i]
+    v = j['bufferViews'][a['bufferView']]
+    dt = np.dtype('<' + _GLB_CT[a['componentType']])
+    n = _GLB_NC[a['type']]
+    o = v.get('byteOffset', 0) + a.get('byteOffset', 0)
+    st = v.get('byteStride')
+    if st and st != n * dt.itemsize:
+        raw = np.frombuffer(bin_, np.uint8, a['count'] * st, o).reshape(a['count'], st)[:, :n * dt.itemsize]
+        arr = raw.copy().view(dt).reshape(a['count'], n)
+    else:
+        arr = np.frombuffer(bin_, dt, a['count'] * n, o).reshape(a['count'], n)
+    if a.get('normalized'):
+        return arr / np.iinfo(dt).max
+    return arr.astype(np.float64) if dt.kind == 'f' else arr.astype(np.int64)
+
+
+def _trs(n):
+    import numpy as np
+    if 'matrix' in n:
+        return np.array(n['matrix'], float).reshape(4, 4).T
+    x, y, z, w = n.get('rotation', [0, 0, 0, 1])
+    R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                  [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                  [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+    M = np.eye(4)
+    M[:3, :3] = R * np.array(n.get('scale', [1, 1, 1]), float)
+    M[:3, 3] = n.get('translation', [0, 0, 0])
+    return M
+
+
+def _write_glb(out, arrays, idx, gen):
+    """GLB d'una sola malla (mateix format que dae_glb: el que llegeix fxMesh)."""
+    bin_, views, accs, attrs = bytearray(), [], [], {}
+    for name, a, typ in arrays:
+        off = len(bin_)
+        bin_ += a.tobytes()
+        while len(bin_) % 4:
+            bin_ += b'\0'
+        views.append({'buffer': 0, 'byteOffset': off, 'byteLength': a.nbytes, 'target': 34962})
+        acc = {'bufferView': len(views) - 1, 'componentType': 5126, 'count': len(a), 'type': typ}
+        if name == 'POSITION':
+            acc['min'], acc['max'] = a.min(0).tolist(), a.max(0).tolist()
+        accs.append(acc)
+        attrs[name] = len(accs) - 1
+    off = len(bin_)
+    bin_ += idx.tobytes()
+    views.append({'buffer': 0, 'byteOffset': off, 'byteLength': idx.nbytes, 'target': 34963})
+    accs.append({'bufferView': len(views) - 1, 'componentType': 5125, 'count': len(idx), 'type': 'SCALAR'})
+    gl = {'asset': {'version': '2.0', 'generator': gen}, 'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': [{'mesh': 0}],
+          'meshes': [{'primitives': [{'attributes': attrs, 'indices': len(accs) - 1}]}],
+          'accessors': accs, 'bufferViews': views, 'buffers': [{'byteLength': len(bin_)}]}
+    js = json.dumps(gl, separators=(',', ':')).encode()
+    while len(js) % 4:
+        js += b' '
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with open(out, 'wb') as fo:
+        fo.write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(bin_)))
+        fo.write(struct.pack('<II', len(js), 0x4E4F534A) + js)
+        fo.write(struct.pack('<II', len(bin_), 0x004E4942) + bytes(bin_))
+
+
+def posed_mesh(mesh_glb, anim_glb, out):
+    """malla amb pell (GLB de Divine) → malla fixa amb la pose del primer fotograma del clip (GLB de Divine amb conform
+    a l'esquelet base): pell lineal Σ w·(món(os) · inversa del lligam). Només el LOD 0 (malles sense «LOD» al nom).
+    Torna la posició (món del personatge) de cada os del clip a la pose. [I: el primer punt de control de la corba de
+    Granny és el valor a t = 0 (corbes fixades als extrems)]"""
+    import numpy as np
+    mj, mb = _glb_read(mesh_glb)
+    aj, ab = _glb_read(anim_glb)
+    nodes = [dict(n) for n in aj['nodes']]
+    if aj.get('animations'):
+        an = aj['animations'][0]
+        for ch in an['channels']:
+            val = _glb_acc(aj, ab, an['samplers'][ch['sampler']]['output'])[0]
+            nd = nodes[ch['target']['node']]
+            nd.pop('matrix', None)
+            nd[ch['target']['path']] = [float(x) for x in val]
+    par = {c: i for i, n in enumerate(nodes) for c in n.get('children', [])}
+
+    def world(i):
+        M = _trs(nodes[i])
+        while i in par:
+            i = par[i]
+            M = _trs(nodes[i]) @ M
+        return M
+    W = {nodes[i].get('name'): world(i) for i in range(len(nodes)) if nodes[i].get('name')}
+    P, N, U, I, base = [], [], [], [], 0
+    for nd in mj['nodes']:
+        if 'mesh' not in nd or 'skin' not in nd or 'LOD' in (mj['meshes'][nd['mesh']].get('name') or ''):
+            continue
+        sk = mj['skins'][nd['skin']]
+        ibm = _glb_acc(mj, mb, sk['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1)
+        S = np.array([W.get(mj['nodes'][jn].get('name'), np.eye(4)) @ ibm[k] for k, jn in enumerate(sk['joints'])])
+        for pr in mj['meshes'][nd['mesh']]['primitives']:
+            at = pr['attributes']
+            p = _glb_acc(mj, mb, at['POSITION'])
+            nrm = _glb_acc(mj, mb, at['NORMAL']) if 'NORMAL' in at else np.zeros_like(p)
+            uv = _glb_acc(mj, mb, at['TEXCOORD_0']) if 'TEXCOORD_0' in at else np.zeros((len(p), 2))
+            J = _glb_acc(mj, mb, at['JOINTS_0']).astype(int)
+            Wt = _glb_acc(mj, mb, at['WEIGHTS_0'])
+            M = np.einsum('nc,ncij->nij', Wt, S[J])
+            P.append(np.einsum('nij,nj->ni', M[:, :3, :3], p) + M[:, :3, 3])
+            n2 = np.einsum('nij,nj->ni', M[:, :3, :3], nrm)
+            N.append(n2 / np.maximum(np.linalg.norm(n2, axis=1, keepdims=True), 1e-9))
+            U.append(uv)
+            idx = _glb_acc(mj, mb, pr['indices']).reshape(-1) if 'indices' in pr else np.arange(len(p))
+            I.append(idx + base)
+            base += len(p)
+    if not P:
+        raise ValueError('sense malla amb pell: ' + mesh_glb)
+    pos = np.vstack(P).astype(np.float32)
+    uv0 = np.vstack(U).astype(np.float32)
+    _write_glb(out, [('POSITION', pos, 'VEC3'), ('NORMAL', np.vstack(N).astype(np.float32), 'VEC3'),
+                     ('TEXCOORD_0', uv0, 'VEC2'), ('TEXCOORD_1', uv0.copy(), 'VEC2'),
+                     ('COLOR_0', np.ones((len(pos), 4), np.float32), 'VEC4')],
+               np.concatenate(I).astype(np.uint32), 'divas3d export_fx.py posed_mesh')
+    return {k: [round(float(x), 4) for x in M[:3, 3]] for k, M in W.items() if k.startswith('Dummy_')}, \
+        [pos.min(0).round(4).tolist(), pos.max(0).round(4).tolist()]
+
+
+def summons_of(E, entry):
+    """Summon(plantilla, torns, …) de SpellProperties/SpellSuccess → [(plantilla, torns, condició, actiu, motiu)]. Qui
+    llança a l'app no té cap passiva: IF(HasPassive(…)) no s'hi compleix, IF(not HasPassive(…)) sí [I: com conditions()]."""
+    out = []
+    for k in ('SpellProperties', 'SpellSuccess'):
+        for seg in (bs.field(E, entry, k) or '').split(';'):
+            m = re.search(r'Summon\(\s*([0-9a-fA-F-]{36})\s*,\s*([^,)]*)', seg)
+            if not m:
+                continue
+            cond = (re.search(r'IF\((.*)\):\s*Summon', seg) or [None, ''])[1]
+            pos = re.findall(r'(?<!not )HasPassive\(\s*\'?(\w+)', cond)
+            out.append((m.group(1), m.group(2).strip(), cond, not pos, [f'cal la passiva {p}' for p in pos]))
+    return out
+
+
+def summon(fx, tpl, turns, done):
+    """invocació → efecte sintètic `SUMMON_<visual>` (format d'effects/*.json): un component Model amb la malla posada
+    (fx/summon/<visual>.glb) i el material del VisualBank; a `invocacio`, les dades de la plantilla, els ossos Dummy_* a
+    la pose i els efectes del clip d'aparèixer (esdeveniments TextKeyType 2: os, efecte, temps). Torna (nom, entrades
+    dels efectes del clip, notes)."""
+    import resolve
+    notes = []
+    p = resolve.plan(tpl)
+    parts = [x for x in p['parts'] if x.get('gr2')]
+    if not parts or not p['skeleton'].get('gr2'):
+        return None, [], ['plantilla sense malla o esquelet']
+    vis = parts[0]
+    name = 'SUMMON_' + vis['name']
+    skel_id = p['skeleton']['id']
+    anims = resolve.banks.execute("SELECT name, json FROM res WHERE bank='AnimationBank' AND json LIKE ?",
+                                  (f'%{skel_id}%',)).fetchall()
+    pick = lambda *pats: next((a for pat in pats for a in sorted(anims) if re.search(pat, a[0])), None)
+    idle = pick(r'IDLE_Still_Combat', r'IDLE_Still', r'IDLE')
+    spawn = pick(r'UTIL_Spawn')
+    work = os.path.join(CACHE, 'summon')
+    os.makedirs(work, exist_ok=True)
+    gr2 = [x['gr2'] for x in parts] + [p['skeleton']['gr2']]
+    idle_gr2 = bs.s(json.loads(idle[1]).get('SourceFile')) if idle else None
+    src = _extract(gr2 + ([idle_gr2] if idle_gr2 else []))
+    mesh_glb = os.path.join(work, os.path.basename(vis['gr2'])[:-4] + '.glb')
+    if not os.path.exists(mesh_glb):
+        bg3x.run(['-a', 'convert-model', '-s', os.path.abspath(src[0]), '-d', mesh_glb])
+    anim_glb = mesh_glb
+    if idle_gr2:
+        anim_glb = os.path.join(work, os.path.basename(idle_gr2)[:-4] + '.glb')
+        if not os.path.exists(anim_glb):
+            bg3x.run(['-a', 'convert-model', '-s', os.path.abspath(src[-1]), '-d', anim_glb, '-e', 'conform',
+                      '--conform-path', os.path.abspath(src[len(parts)])])
+    else:
+        notes.append('sense clip d\'estar quiet: pose de lligam')
+    rel = f'fx/summon/{vis["name"]}.glb'
+    bones, bounds = posed_mesh(mesh_glb, anim_glb, os.path.join(FX, rel[3:]))
+    mid = next((o['material'] for o in vis['objects'] if o['lod'] == 0 and o['material']), None)
+    mname = material(fx, mid) if mid else None
+    if not mname:
+        notes.append(f'material {mid} fora de l\'índex d\'efectes')
+    dur = 6.0 * float(turns) if re.match(r'^[\d.]+$', turns or '') else 60.0   # «Permanent»: 60 s [I]
+    comps = [{'tipus': 'Model', 'nom': 'cos', 't0': 0.0, 't1': dur, 'pista': 0, 'malla': rel, 'mat': mname,
+              'props': {}, 'invocacio': 'cos'}]
+    ents = []
+    if spawn:
+        for ev in json.loads(spawn[1]).get('Events') or []:
+            if bs.s(ev.get('TextKeyType')) != 2:
+                continue
+            for pr in ev.get('Properties') or []:
+                en, bone = bs.s(pr.get('Effect')), bs.s(pr.get('Bone')) or ''
+                n = effect(fx, fx['byname'][en], done) if en in fx['byname'] else None
+                if not n:
+                    notes.append(f'efecte {en} del clip {spawn[0]} no trobat')
+                    continue
+                ents.append({'nom': n, 'actiu': True, 'ossos': [bone] if bone else [], 'font': [], 'invocacio': 'clip',
+                             'retard': round(float(bs.s(ev.get('Time')) or 0), 4), 'clau': bs.s(ev.get('ID')),
+                             'marques': ['HardAttach'] if bs.s(pr.get('HardAttach')) else []})
+    t = resolve.find_template(tpl)
+    out = {'nom': name, 'lsfx': f'RootTemplates character {tpl}', 'durada': dur, 'bucle': False,
+           'fases': [{'d': dur, 'n': 1}], 'comps': comps,
+           'invocacio': {'plantilla': tpl, 'nom': t[1] if t else None, 'visual': vis['name'], 'gr2': vis['gr2'],
+                         'esquelet': p['skeleton']['gr2'], 'pose': idle[0] if idle else None,
+                         'aparicio': spawn[0] if spawn else None, 'ossos': bones, 'caixa': bounds, 'torns': turns}}
+    if notes:
+        out['invocacio']['notes'] = notes
+    json.dump(out, open(os.path.join(FX, 'effects', name + '.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    done.add(name)
+    return name, ents, notes
+
+
 def keys_by_rig(E, sm, typ):
     """claus de text (VFX_Prepare_*, VFX_Somatic_*, Cast…) dels clips que fa cada esquelet per a aquesta màgia (A2)."""
     out = {}
@@ -738,6 +962,16 @@ def main(argv):
                                        'efectes': [{'nom': n, 'actiu': True, 'ossos': [], 'font': []}]}
             else:
                 fases['superficie_absent'] = {'camp': f'CreateSurface {stype}', 'efectes': [], 'nota': notes}
+        # invocació (fase nova «invocacio»: el codi v6.95 la carrega però no la pinta)
+        for tpl, turns, cond, on, why in summons_of(E, entry):
+            if not on or 'invocacio' in fases:
+                continue
+            n, ents, notes = summon(fx, tpl, turns, done)
+            if n:
+                fases['invocacio'] = {'camp': f'Summon({tpl},{turns})' + (f' IF({cond})' if cond else ''), 'qui': 'posicio',
+                                      'efectes': [{'nom': n, 'actiu': True, 'ossos': [], 'font': [], 'invocacio': 'cos'}] + ents}
+                if notes:
+                    fases['invocacio']['nota'] = notes
         sp = {'bg3': entry, 'fases': fases,
               'stats': {k: bs.field(E, entry, k) for k in STATS if bs.field(E, entry, k) not in (None, '')},
               'claus': keys_by_rig(E, sm, typ)}

@@ -334,3 +334,11 @@ GLSL. Llegenda: **[V]** llegit al shader compilat (`.bshd` → asm DX11) o a les
   partícules toves (`noSoft`). «Apply Lighting» de les malles no s'usa: 18 dels 21 són Procedural_Sparks Unlit (l'asm no
   llegeix llum) i els 3 DefaultLit ja s'il·luminen. Demo: terra gris il·luminat, càmera com als vídeos, 1 s de
   preparació (`?prep=`).
+- v6.96 (agent 4) **Invocacions** (mage_hand): `export_fx.summon` llegeix `Summon(plantilla, torns…)` de SpellProperties
+  (amb la condició IF(HasPassive) com conditions()), resol plantilla → CharacterVisual → VisualBank (resolve.plan), posa
+  la malla amb pell amb el primer fotograma del clip IDLE_Still del seu esquelet (`posed_mesh`: pell lineal, Divine amb
+  conform) → `fx/summon/<visual>.glb`, i fa l'efecte sintètic `SUMMON_<visual>` (Model amb el material del VisualBank;
+  ossos Dummy_* a la pose). Els efectes del clip UTIL_Spawn (esdeveniments TextKeyType 2: capa a Dummy_BodyFX i
+  Spawn_01) van a la fase nova `invocacio` (la v6.95 la carrega i no la pinta). `spell.ts playSummon`: al terra del destí
+  (enrere cap a qui llança si hi ha criatura [I]), capes sobre una còpia invisible de la malla; mentre dura una capa
+  Overlay Type 1 la criatura no es pinta amb el seu material. **[V]** dades; pendent: família del material MageHand.
