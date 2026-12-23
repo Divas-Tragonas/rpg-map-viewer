@@ -352,3 +352,10 @@ GLSL. Llegenda: **[V]** llegit al shader compilat (`.bshd` → asm DX11) o a les
   castEnd) al mateix rellotge que `delay`, però el reproductor el comparava amb el temps des que comença l'efecte. Un
   efecte engegat a la clau VFX_Prepare_01 (0,63 s) es deixava anar 0,63 s tard; els de llançar a Cast, 0,7 s tard. Ara
   `rel = release − delay` [V codi]. Thunderwave: la pols i la runa de preparar paren en acabar la preparació.
+- v6.96 (agent 3) **Fase de la llum d'entorn en unitats de l'app** (`surfaces.ts fxEnvLight`, 7fef5bd): Dual_Flowmap i
+  FakeParticles fan ambient + sol·fase HG; amb sol_app = E_sol/π, E·fase isòtropa = sol_app/4 (abans 1/4π, π vegades
+  massa fosc) [V unitats]. El núvol pudent continua massa fosc: g de la fase i la boira volumètrica del joc desconegudes.
+- v6.96 (agent 3) **Capa `AlphaErosion_ScreenSpaceUV_GradientMap_TargetHeight_Panning_01`** (`capes2.ts`, 13cff5d): era
+  sense traduir i Hold Person queia a la capa genèrica (personatge blanc i opac). Traduïda de ST_FOR_1_ps: textura a UV de
+  pantalla centrada a l'objecte, erosió × rampa d'alçada, contorn de Fresnel, GradientMap^Power × Emissive_Intensity [V];
+  paral·laxi amb la profunditat d'escena i normal map omesos [I].
