@@ -348,3 +348,7 @@ GLSL. Llegenda: **[V]** llegit al shader compilat (`.bshd` → asm DX11) o a les
   mani. Abans les malles només llegien el Yaw: les dues anelles de Cure Wounds (Curve_Trail_Spell_020, eix Z aixafat
   0,2) sortien les dues de cantell al costat de la diana; ara a inclinacions diferents com al vídeo. Mateix camp a les
   roques de Thunderwave, fulles d'Entangle, vidres de Mage Armor i els rajos de Sleep/Hold [I fort].
+- v6.96 (agent 2) **`release` al rellotge de qui crida** (`player.ts effTime`): spell.ts passa `release` (prepEnd,
+  castEnd) al mateix rellotge que `delay`, però el reproductor el comparava amb el temps des que comença l'efecte. Un
+  efecte engegat a la clau VFX_Prepare_01 (0,63 s) es deixava anar 0,63 s tard; els de llançar a Cast, 0,7 s tard. Ara
+  `rel = release − delay` [V codi]. Thunderwave: la pols i la runa de preparar paren en acabar la preparació.

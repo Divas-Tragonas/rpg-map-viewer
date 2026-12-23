@@ -48,7 +48,7 @@ export interface FxPlayOpts extends FxFrame {
   k: number;
   /** comença al cap de `delay` s */
   delay?: number;
-  /** temps (des de l'inici) en què es deixa anar la fase en bucle (PlayCount −1); sense → mai, s'atura a `maxLife` */
+  /** temps en què es deixa anar la fase en bucle (PlayCount −1), al mateix rellotge que `delay`; sense → mai, s'atura a `maxLife` */
   release?: number;
   /** temps màxim de vida (s) */
   maxLife?: number;
@@ -1328,7 +1328,10 @@ export class FxInstance {
     for (let i = 0; i < f.length; i++) {
       const d = Math.max(1e-3, f[i].d);
       if (f[i].n === -1) {
-        const rel = this.o.release ?? Infinity;
+        // `release` és al rellotge de qui crida (el mateix que `delay`, spell.ts: prepEnd, castEnd); `w` compta des
+        // que comença l'efecte. Abans es comparava `w` amb `release` directament: un efecte que començava a la clau
+        // VFX_Prepare_01 (0,63 s) es deixava anar 0,63 s tard (la pols de preparar de Thunderwave fins a llançar) [V codi]
+        const rel = (this.o.release ?? Infinity) - (this.o.delay ?? 0);
         if (w - acc < rel - acc && (this.releasedAt < 0)) {
           if (w >= rel) { this.releasedAt = w; }
           else return acc + ((w - acc) % d);
