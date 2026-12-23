@@ -738,3 +738,108 @@ uniform vec3 pv_WorldExtents;
 vec3 fxPosition(vec3 p) { vRestPos = p; return p + fxShimmer(p, pv_WPO_Strenght, pv_WorldExtents.y); }`,
   font: 'Overlay Fresnel_WPO_InvisibleStatus_01 ST_FOR ps/vs [V]; normalmap → vNormal [I]',
 });
+
+// ═════════════ O5. VFX_OverlayMaterial_AlphaBlend_Unlit_Emissive_AlphaErosion_ScreenSpaceUV_GradientMap_TargetHeight_Panning_01 ═════════════
+// (Hold Person: `..._Control_HoldPerson_01`; abans queia a la capa genèrica i el personatge sortia blanc i opac)
+// ST_FOR_1_ps.asm [V]: textura a UV de pantalla centrada a l'origen de l'objecte (l.81-93), escalada per
+// escala/distància a la càmera (l.94-107) i desplaçada amb el temps (l.114); erosió tex^Texture_01_Power × rampa
+// d'alçada (Ramp_Map a la coordenada d'alçada local / _WorldExtents + oscil·lació, l.53-80, 116-145); contorn de
+// Fresnel (l.214-221, 387-394); opacitat × alfa del personatge × Color.a × esvaïment prop de la càmera (l.296-326);
+// color = GradientMap(x, x)^GradientMap_Power × Emissive_Intensity × Color.rgb (l.395-407).
+// Omès [I]: paral·laxi amb la profunditat d'escena (l.108-113: al personatge mateix és ≈ −0,01 × vista), mapa de
+// normals (Engine_Default_NM pla → normal del vèrtex), textura virtual (UseVT 0).
+const O_TGTH: Defs = {
+  s: {
+    Ramp_Speed: 0.5, Ramp_UseDynamicParameterXToScroll: 0, Ramp_Amplitude: 1, _Use_DepthInsteadHeight: 0,
+    HeightGradient_MultScaleLocalPosition: 1, HeightGradient_InvertGradient: 1, HeightGradient_UseTriangleWaveForGradient: 0,
+    HeightGradient_UseBipolar: 0, Texture_01_ParalaxProjection: 0.05, TextureCycle_RampSpeed: 1, _Use_TextureCycle: 0,
+    Texture01_Affect_Ramp: 0, Ramp_Power: 1, FadeInOutRamp_Power: 1, Ramp_UseFadeInOutRampMap: 0, Texture_01_Power: 1,
+    UseVT: 0, FresnelEmissive_Power: 2, FresnelEmissive_UseFresnelToAddContour: 0, FresnelOpacity_Power: 0.1,
+    FresnelOpacity_RevertFresnel: 0, FresnelOpacity_UseFresnel: 0, Opacity_Mult: 1, Switch_UseDebug: 0,
+    NearCameraFadeFalloffMin: 0.75, NearCameraFadeFalloffMax: 1.5, NearCameraFadeClampMin: 0, NearCameraFadeClampMax: 1,
+    UseNearcameraFade: 1, Use_MultDataBeforeGradientMapWithAlphaFromEffect: 0, GradientMap_Power: 1, Emissive_Intensity: 1,
+  },
+  v: {
+    Ramp_OffsetMiddleGradientPosition: [0, -0.1], Texture01_Ramp_Range: [-1, 1], Texture_01_UV: [1, 1],
+    Texture_01_PanningSpeed: [0, 0.3], FresnelOpacity_SmoothStep: [0, 1], UV_Offset: [0, 0], UV_Tiling_Offset: [1, 1],
+    _WorldExtents: [1, 1, 1], DynamicParameter: [0, 0, 0, 0], Color: [1, 1, 1, 1],
+  },
+  t: ['Texture_01_Map', 'TextureCycle_Ramp', 'Ramp_Map', 'FadeInOutRamp_Map', 'basemap_RGBA', 'basemap_A', 'GradientMap_Map'],
+};
+
+fam('VFX_OverlayMaterial_AlphaBlend_Unlit_Emissive_AlphaErosion_ScreenSpaceUV_GradientMap_TargetHeight_Panning_01', O_TGTH, CHAR_ALPHA + /* glsl */ `
+varying vec3 vOvOrigin;   // origen de l'objecte al món (cb0[3])
+varying vec4 vOvClipO;    // origen de l'objecte en clip
+varying vec2 vOvProj;     // projectionMatrix[0][0], [1][1]
+void main() {
+  vec4 dyn = fxDyn(pv_DynamicParameter);
+  vec4 col4 = mix(pv_Color, vColor, uFxUseCompColor);
+  // oscil·lació de la rampa: fract(t·Ramp_Speed) o Dyn.x → [−1, 1] (l.53-57)
+  float rs = mix(uTime * u_Ramp_Speed, dyn.x, u_Ramp_UseDynamicParameterXToScroll);
+  float osc = fract(rs) * 2.0 - 1.0;
+  // coordenada d'alçada (l.58-80): local y (o z) / extensió, ona triangular opcional, bipolar opcional
+  float h = mix(vRestPos.y, vRestPos.z, u_Use_DepthInsteadHeight);
+  float ext = mix(pv_WorldExtents.y, pv_WorldExtents.z, u_Use_DepthInsteadHeight);
+  float h0 = h / ext, hm = h * u_HeightGradient_MultScaleLocalPosition / ext;
+  float tw = abs(fract(hm + 0.5) * 2.0 - 1.0);
+  float twg = u_HeightGradient_InvertGradient * (1.0 - 2.0 * tw) + tw;
+  float G = mix(hm, twg, u_HeightGradient_UseTriangleWaveForGradient) + osc * u_Ramp_Amplitude;
+  vec2 bp = vec2(vRestPos.x / pv_WorldExtents.x + pv_Ramp_OffsetMiddleGradientPosition.x,
+                 h0 * 2.0 + pv_Ramp_OffsetMiddleGradientPosition.y - 1.0);
+  G = mix(G, length(bp) + osc * u_Ramp_Amplitude, u_HeightGradient_UseBipolar);
+  // UV de pantalla centrada a l'origen, en amplades de pantalla, y avall (l.81-93)
+  vec3 vp = (viewMatrix * vec4(vWorldPos, 1.0)).xyz;
+  vec2 p = vp.xy * vOvProj / max(-vp.z, 1e-4), o = vOvClipO.xy / vOvClipO.w;
+  vec2 suv = vec2((p.x - o.x) * 0.5, -(p.y - o.y) * 0.5 * vOvProj.x / vOvProj.y) + 0.5;
+  // escala: (distància píxel–origen / |posició local|) / distància càmera–origen × Texture_01_UV (l.94-107)
+  float s = length(vWorldPos - vOvOrigin) / max(length(vRestPos), 1e-4);
+  vec2 k = max(s / max(length(cameraPosition - vOvOrigin), 1e-3), 1e-4) * pv_Texture_01_UV;
+  vec2 uv = (suv - 0.5) / k + 0.5 + uTime * pv_Texture_01_PanningSpeed;
+  float tx = fxS(t_Texture_01_Map, uv).r;
+  // cicle de textura opcional (l.116-122)
+  float cyc = u_has_TextureCycle_Ramp > 0.5 ? fxS(t_TextureCycle_Ramp, vec2(tx + fract(uTime * u_TextureCycle_RampSpeed))).r : 1.0;
+  tx = mix(tx, clamp(tx * cyc, 0.0, 1.0), u_Use_TextureCycle);
+  // rampa (l.123-140)
+  float rc = G + u_Texture01_Affect_Ramp * mix(pv_Texture01_Ramp_Range.x, pv_Texture01_Ramp_Range.y, tx);
+  float ramp = min(fxPow(u_has_Ramp_Map > 0.5 ? fxSC(t_Ramp_Map, vec2(rc, 0.0)).r : 1.0, u_Ramp_Power), 1.0);
+  float fio = min(fxPow(u_has_FadeInOutRamp_Map > 0.5 ? fxSC(t_FadeInOutRamp_Map, vec2(osc, 0.0)).r : 1.0, u_FadeInOutRamp_Power), 1.0);
+  ramp = mix(ramp, ramp * fio, u_Ramp_UseFadeInOutRampMap);
+  float er = fxPow(tx, u_Texture_01_Power) * ramp;
+  // contorn de Fresnel (l.214-221) i Fresnel d'opacitat (l.222-245)
+  float ndv = clamp(dot(normalize(vNormal), normalize(vViewDir)), 0.0, 1.0);
+  float fe = fxPow(1.0 - ndv, u_FresnelEmissive_Power) * ramp;
+  float op = u_FresnelEmissive_UseFresnelToAddContour * fe + er;
+  float fo = fxPow(1.0 - ndv, u_FresnelOpacity_Power);
+  fo = u_FresnelOpacity_RevertFresnel * (1.0 - 2.0 * fo) + fo;
+  fo = fxSS(pv_FresnelOpacity_SmoothStep.x, pv_FresnelOpacity_SmoothStep.y, fo);
+  op = mix(op, op * fo, u_FresnelOpacity_UseFresnel) * u_Opacity_Mult;
+  // alfa del personatge (l.296-307), Color.a (l.308-311), esvaïment prop de la càmera (l.312-325)
+  float A = charAlpha();
+  if (A - 0.001 < 0.0) discard;
+  op *= A * col4.a;
+  float nf = clamp((length(cameraPosition - vOvOrigin) - u_NearCameraFadeFalloffMin) / (u_NearCameraFadeFalloffMax - u_NearCameraFadeFalloffMin), u_NearCameraFadeClampMin, u_NearCameraFadeClampMax);
+  if (nf - 0.005 < 0.0) discard;
+  op *= 1.0 + floor(u_UseNearcameraFade) * (nf - 1.0);
+  // color: GradientMap a (x, x), x = sat(erosió + contorn) (× Color.a), ^GradientMap_Power × Emissive_Intensity × Color (l.394-407)
+  float x = clamp(u_FresnelEmissive_UseFresnelToAddContour * fe + er, 0.0, 1.0);
+  x = mix(x, x * col4.a, u_Use_MultDataBeforeGradientMapWithAlphaFromEffect);
+  vec2 gx = (vec2(x) + pv_UV_Offset) * pv_UV_Tiling_Offset;
+  vec3 gm = u_has_GradientMap_Map > 0.5 ? fxS(t_GradientMap_Map, gx).rgb : vec3(x);
+  vec3 col = fxPow3(gm, u_GradientMap_Power) * u_Emissive_Intensity * col4.rgb;
+  gl_FragColor = max(vec4(col, clamp(op, 0.0, 1.0)), 0.0);
+}`, {
+  blend: 'alpha', twoSided: false, extra: { uFxUseCompColor: 1 },
+  vertexChunk: /* glsl */ `
+varying vec3 vRestPos;
+varying vec3 vOvOrigin;
+varying vec4 vOvClipO;
+varying vec2 vOvProj;
+vec3 fxPosition(vec3 p) {
+  vRestPos = p;
+  vOvOrigin = modelMatrix[3].xyz;
+  vOvClipO = projectionMatrix * viewMatrix * vec4(vOvOrigin, 1.0);
+  vOvProj = vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
+  return p;
+}`,
+  font: 'Overlay AlphaErosion_ScreenSpaceUV_GradientMap_TargetHeight_Panning_01 ST_FOR ps [V]; paral·laxi i mapa de normals omesos [I]',
+});
