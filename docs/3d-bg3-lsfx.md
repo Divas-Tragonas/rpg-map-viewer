@@ -342,3 +342,9 @@ GLSL. Llegenda: **[V]** llegit al shader compilat (`.bshd` → asm DX11) o a les
   Spawn_01) van a la fase nova `invocacio` (la v6.95 la carrega i no la pinta). `spell.ts playSummon`: al terra del destí
   (enrere cap a qui llança si hi ha criatura [I]), capes sobre una còpia invisible de la malla; mentre dura una capa
   Overlay Type 1 la criatura no es pinta amb el seu material. **[V]** dades; pendent: família del material MageHand.
+- v6.96 (agent 2) **Use Random Orientation ≠ Use Random Yaw** (`player.ts randQuat`): són dos camps (bg3se
+  `AspkParticleRenderStyle1.Flags`). Yaw = gir a l'atzar al voltant de l'eix (com abans); Orientation = orientació
+  sencera a l'atzar (uniforme, fixa en néixer) a les malles de partícula i als quadres d'estil 1 sense velocitat que
+  mani. Abans les malles només llegien el Yaw: les dues anelles de Cure Wounds (Curve_Trail_Spell_020, eix Z aixafat
+  0,2) sortien les dues de cantell al costat de la diana; ara a inclinacions diferents com al vídeo. Mateix camp a les
+  roques de Thunderwave, fulles d'Entangle, vidres de Mage Armor i els rajos de Sleep/Hold [I fort].

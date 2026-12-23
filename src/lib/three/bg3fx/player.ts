@@ -658,17 +658,25 @@ class Drawn {
           q = yawOnly(F.quat).multiply(new THREE.Quaternion().setFromAxisAngle(Y, num(p['Appearance.Rotation'], u, 0) * DEG));
         }
       } else if (!this.geoMesh && style === 1) {
-        // quadre alineat a un eix, sense mirar la càmera: l'eix Y del quadre = velocitat o Orientation; gir a l'atzar
-        // al voltant de l'eix si «Use Random Orientation» [I, motor_lsfx.md §1.3]
-        const ax = bool(p[AA + 'Align To Velocity']) && vel.lengthSq() > 1e-8 ? vel.clone().normalize()
+        // quadre alineat a un eix, sense mirar la càmera: l'eix Y del quadre = velocitat o Orientation; «Use Random
+        // Yaw» gira a l'atzar al voltant de l'eix; «Use Random Orientation» sense velocitat que mani: tot l'eix a
+        // l'atzar (runes i vidres que cauen) [I fort, v6.96: vegeu randQuat]
+        const byVel = bool(p[AA + 'Align To Velocity']) && vel.lengthSq() > 1e-8;
+        const ax = byVel ? vel.clone().normalize()
           : (o.lengthSq() > 1e-8 ? o.normalize() : Y.clone()).applyQuaternion(F.quat);
-        q = rotTo(Y, ax);
-        if (bool(p[AA + 'Use Random Orientation']) || bool(p[AA + 'Use Random Yaw'])) q.premultiply(new THREE.Quaternion().setFromAxisAngle(ax, R0 * Math.PI * 2));
+        if (!byVel && bool(p[AA + 'Use Random Orientation'])) q = F.quat.clone().multiply(this.randQuat(i));
+        else {
+          q = rotTo(Y, ax);
+          if (bool(p[AA + 'Use Random Orientation']) || bool(p[AA + 'Use Random Yaw'])) q.premultiply(new THREE.Quaternion().setFromAxisAngle(ax, R0 * Math.PI * 2));
+        }
       } else if (bool(p[AA + 'Align To Velocity']) && vel.lengthSq() > 1e-8) {
         q = new THREE.Quaternion().setFromUnitVectors(Z, vel.clone().normalize());
       } else {
         // malles: l'eix de referència és −Z (Orientation 0 0 −1 = la malla tal com és) [I: raig, cúpules i discos de ray_of_frost]
         q = o.lengthSq() > 1e-8 ? rotTo(this.geoMesh ? NZ : Z, o.normalize()) : new THREE.Quaternion();
+        // «Use Random Orientation» (partícules): cada una amb una orientació a l'atzar fixa en néixer (anelles de
+        // Cure Wounds a diferents inclinacions, roques de Thunderwave, fulles d'Entangle) [I fort, v6.96: vegeu randQuat]
+        if (ps && bool(p[AA + 'Use Random Orientation'])) q.premultiply(this.randQuat(i));
         q.premultiply(F.quat);
         if (bool(p[AA + 'Use Random Yaw'])) q.multiply(new THREE.Quaternion().setFromAxisAngle(Z, R0 * Math.PI * 2));
       }
@@ -746,6 +754,17 @@ class Drawn {
     void dt;
   }
   geoMesh = false;
+  /**
+   * Orientació a l'atzar uniforme (Shoemake) de la partícula `i`, fixa en néixer (aleatoris 0–2 de la partícula).
+   * «Use Random Orientation» i «Use Random Yaw» són dos camps diferents (bg3se `AspkParticleRenderStyle1.Flags`): el
+   * gir al voltant de l'eix és el Yaw; l'Orientation, l'eix sencer [I fort: les malles amb només Random Orientation són
+   * runes, roques i vidres (Thunderwave, Mage Armor); les anelles de Cure Wounds surten a inclinacions diferents al vídeo].
+   */
+  private randQuat(i: number): THREE.Quaternion {
+    const u1 = this.rnd[i * 4], u2 = this.rnd[i * 4 + 1] * Math.PI * 2, u3 = this.rnd[i * 4 + 2] * Math.PI * 2;
+    const a = Math.sqrt(1 - u1), b = Math.sqrt(u1);
+    return new THREE.Quaternion(a * Math.sin(u2), a * Math.cos(u2), b * Math.sin(u3), b * Math.cos(u3));
+  }
   private flush() {
     const g = this.mesh!.geometry as THREE.InstancedBufferGeometry;
     for (const k of ['iPos', 'iScale', 'iQuat', 'iColor', 'iMisc', 'iDyn']) (g.attributes[k] as THREE.InstancedBufferAttribute).needsUpdate = true;
