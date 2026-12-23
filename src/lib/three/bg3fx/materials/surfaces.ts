@@ -21,6 +21,8 @@ import { registerFamily, type FxMatSpec } from './contract';
 import { COMMON, uni } from './malles4';
 
 type V = number[];
+/** proves: `?fxdbg=<nom>` pinta variables internes d'un shader (només a la pàgina de proves) */
+const DBG = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('fxdbg') ?? '' : '';
 const SURF = /* glsl */`${COMMON}
 varying vec3 vWorldPos;
 const vec3 UP = vec3(0.0, 1.0, 0.0);
@@ -31,8 +33,12 @@ float fxEdge(float s, float width, float range) {
   float er = clamp(ew + range, 0.3, 1.0) - ew;
   return fxSm((s - ew) / er);
 }
-// llum de l'entorn per als no il·luminats que la barregen (Enviro_Lightning_Mix): SH ambient + sol amb fase isòtropa [I]
-vec3 fxEnvLight() { return uFxAmbient + uFxSunColor * 0.0795775; }
+// llum de l'entorn per als no il·luminats que la barregen (Enviro_Lightning_Mix): SH ambient + sol × fase de
+// Henyey-Greenstein (ps Dual_Flowmap l.182-203, FakeParticles l.181-202: (1 − g²)/(4π·(1 + g² − 2g·cos)^1,5), g = cb6[20].z)
+// [V]. g no es coneix: fase isòtropa [I]. Unitats: la llum de l'app és la d'un blanc difús (blanc = sol·cos, sense 1/π;
+// fxDiffuse), és a dir sol_app = E_sol/π; la radiància dispersada és E_sol·fase = π·sol_app/(4π) = sol_app/4 [V
+// unitats]. Abans s'hi posava 1/(4π) sobre sol_app (π vegades massa fosc).
+vec3 fxEnvLight() { return uFxAmbient + uFxSunColor * 0.25; }
 `;
 
 // ═══════════ 1. Grease ═══════════
@@ -271,6 +277,7 @@ void main() {
   float mk = mix(s.r, max(max(s.r, s.g), s.b), u_Lightmap_MaskHack);
   float op = fxPw((1.0 - cmp.y) * texture2D(t_t3, vec2(cmp.x, 0.0)).r * mk, u_Opacity_Power);
   float a = op * vColor.a;
+  ${DBG === 'vatf' ? 'gl_FragColor = vec4(cmp.x, 1.0 - cmp.y, mk, 1.0); return;' : ''}
   if (a - 0.01 < 0.0) discard;
   // color (l.237-249): gradient Min → Mid → Max pel canal UseChannel_RGBA × llum de l'entorn
   float g = fxSat(dot(s, vec4(u_UseChannel_RGBA)));
