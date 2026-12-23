@@ -359,3 +359,8 @@ GLSL. Llegenda: **[V]** llegit al shader compilat (`.bshd` → asm DX11) o a les
   sense traduir i Hold Person queia a la capa genèrica (personatge blanc i opac). Traduïda de ST_FOR_1_ps: textura a UV de
   pantalla centrada a l'objecte, erosió × rampa d'alçada, contorn de Fresnel, GradientMap^Power × Emissive_Intensity [V];
   paral·laxi amb la profunditat d'escena i normal map omesos [I].
+- v6.96 (agent 2) **Emissor Cylinder de l'origen cap a +Up Axis** (`player.ts spawn`): la posició al llarg de l'eix va
+  de 0 a Height (abans centrada, −h/2..h/2). Als rajos (Height 1 o 0,8 × «Distance To Target», Up 0 0 −1) les
+  espurnes i les boles del llamp i del raig de gebre quedaven mig darrere de qui llança; ara van de la mà al destí,
+  com diu la BoundingBox dels rajos (centre 0 0 −6, mida 10) [I fort]. Mage Armor (columnes a l'arrel) gairebé igual.
+  Captures: magies-cache/a2/rof_cmp.png, light_desp.png.

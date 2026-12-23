@@ -320,7 +320,10 @@ class Drawn {
         const up = new THREE.Vector3(...vec3(p['Emitter.Cylinder.Up Axis'], [0, 1, 0])).normalize();
         _q.setFromUnitVectors(Y, up);
         dirOut.set(Math.cos(a), 0, Math.sin(a)).applyQuaternion(_q);
-        loc.set(Math.cos(a) * r, (R() - 0.5) * h, Math.sin(a) * r).applyQuaternion(_q);
+        // el cilindre surt de l'origen cap a +Up Axis (0..h), no centrat [I fort, v6.96]: als rajos Height × «Distance
+        // To Target» (Height 1, Up 0 0 −1) ha d'anar de la mà al destí, com la BoundingBox dels rajos (centre 0 0 −6,
+        // mida 10); centrat, la meitat de les espurnes i boles del llamp quedaven darrere de qui llança [V captura]
+        loc.set(Math.cos(a) * r, R() * h, Math.sin(a) * r).applyQuaternion(_q);
         break;
       }
       case 'Box': {
