@@ -396,6 +396,10 @@ export async function verifyModel(file, { plan, anims } = {}) {
       const f = floats(c), n = c.getElementSize();
       return i => f[i * n] > 0.1;
     };
+    const solid = prims.map(p => {
+      const m = p.prim.getMaterial();
+      return m && m.getAlphaMode() !== 'OPAQUE' ? null : { sim: simulated(p) };
+    });
     const edgeSets = prims.map(p => {
       if (skipMesh(p)) return [];
       const sim = simulated(p);
@@ -415,7 +419,8 @@ export async function verifyModel(file, { plan, anims } = {}) {
         let frameMin = 1e9;
         prims.forEach((p, k) => {
           const P = skinPositions(p, w);
-          for (let i = 1; i < P.length; i += 3) frameMin = Math.min(frameMin, P[i]);
+          // terra: el pèl, les plomes i la roba simulada que freguen el terra no compten (tall d'alfa o R del COLOR_0)
+          if (solid[k]) for (let i = 1, v = 0; i < P.length; i += 3, v++) if (!solid[k].sim || !solid[k].sim(v)) frameMin = Math.min(frameMin, P[i]);
           const E = edgeSets[k], L = restLen[k];
           const ratios = [];
           for (let e = 0; e < E.length; e++) {
