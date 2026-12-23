@@ -266,7 +266,7 @@ node --test verify/verify_model.test.mjs    # proves amb models sintètics (no c
 | parametres | textures del material del joc que no fa servir cap pas (avís) |
 | mascara | el cos conserva vèrtexs d'una zona que l'equip declara tapada |
 | pesos | pesos que no sumen 1; vèrtexs lligats a ossos que cap clip mou (avís) |
-| estirament | l'1 % de les arestes d'una malla s'allarga més de ×3, o alguna ×20 (avís a partir de ×2: obrir la boca ja dona ×1,5–2) |
+| estirament | l'1 % de les arestes d'una malla s'allarga més de ×3, o alguna de ×20 (avís a partir de ×2). No compten (v6.92): malles amb tall d'alfa (pèl, plomes), llengües, vèrtexs de roba simulada (R del COLOR_0 > 0,1, que l'app simula) ni arestes que s'allarguen menys d'1 cm |
 | terra | un clip travessa el terra, o un clip d'estirar-se acaba flotant |
 | esquelet | el repòs local d'un os del model no és el mateix que a la llibreria d'animacions (> 1° o > 5 mm) |
 | bind | repòs de les animacions × IBM no dona la mateixa matriu per a tots els ossos (no la identitat: la quantització hi plega la desquantització) |

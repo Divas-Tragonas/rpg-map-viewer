@@ -382,7 +382,25 @@ export async function verifyModel(file, { plan, anims } = {}) {
     }
 
     // estirament i terra: 10 mostres per clip
-    const edgeSets = prims.map(p => edges(p.prim));
+    // Calibratge (v6.92; abans marcava 42 models i a l'app no se'n veia cap esquinç): no compten les malles amb tall
+    // d'alfa (pèl, plomes, cabells: les arestes entre fils no es veuen), les llengües que s'allarguen a propòsit
+    // (granota, espectador), les arestes amb un vèrtex de roba simulada (R del COLOR_0 > 0,1: l'app la simula,
+    // v6.78) ni les que s'allarguen menys d'1 cm (arestes de mil·límetres a la boca o l'entrecuix: ×3 no es veu).
+    const skipMesh = p => {
+      const m = p.prim.getMaterial();
+      return (m && m.getAlphaMode() !== 'OPAQUE') || /tongue|llengua/i.test(p.node.getName());
+    };
+    const simulated = p => {
+      const c = p.prim.getAttribute('COLOR_0');
+      if (!c) return null;
+      const f = floats(c), n = c.getElementSize();
+      return i => f[i * n] > 0.1;
+    };
+    const edgeSets = prims.map(p => {
+      if (skipMesh(p)) return [];
+      const sim = simulated(p);
+      return edges(p.prim).filter(([a, b]) => !sim || (!sim(a) && !sim(b)));
+    });
     const restLen = prims.map((p, k) => edgeSets[k].map(([a, b]) => Math.hypot(restPos[k][a * 3] - restPos[k][b * 3], restPos[k][a * 3 + 1] - restPos[k][b * 3 + 1], restPos[k][a * 3 + 2] - restPos[k][b * 3 + 2])));
     const stretch = [], ground = [];
     for (const a of clips) {
@@ -403,11 +421,13 @@ export async function verifyModel(file, { plan, anims } = {}) {
           for (let e = 0; e < E.length; e++) {
             if (L[e] < 1e-4) continue;
             const [u, v] = E[e];
-            ratios.push(Math.hypot(P[u * 3] - P[v * 3], P[u * 3 + 1] - P[v * 3 + 1], P[u * 3 + 2] - P[v * 3 + 2]) / L[e]);
+            const len = Math.hypot(P[u * 3] - P[v * 3], P[u * 3 + 1] - P[v * 3 + 1], P[u * 3 + 2] - P[v * 3 + 2]);
+            ratios.push(len - L[e] < 0.01 ? Math.min(1, len / L[e]) : len / L[e]);
           }
           ratios.sort((x, y) => x - y);
           const p99 = ratios[Math.floor(ratios.length * 0.99)] ?? 1, max = ratios[ratios.length - 1] ?? 1;
           const prev = worst.get(p.node.getName());
+          if (!ratios.length) return;
           if (!prev || p99 > prev.p99) worst.set(p.node.getName(), { p99, max, t: +t.toFixed(2) });
         });
         minY = Math.min(minY, frameMin);

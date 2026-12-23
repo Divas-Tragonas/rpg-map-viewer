@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.92 — Verificació 3D: «estirament» només marca el que es veu
+- Marcava 42 models com a esquinçats i a l'app no se'n veia cap. Ara no compta el pèl i les plomes (tall d'alfa), les llengües que s'allarguen a propòsit, la roba que l'app ja simula ni les arestes que s'allarguen menys d'1 cm
+- Al PC: 28 personatges tornen a tenir el cos sota la roba i l'ós-mussol fa servir el seu atac múltiple (abans un clip de l'ós que li enfonsava la cua)
+
 ### v6.91 — App 3D: màgies sense quadrats foscos ni resplendors que ho tapen tot
 - Les textures del joc sense transparència (fum i flames de dos canals) fan servir el vermell com a opacitat: ja no surten com a quadrats foscos
 - Les resplendors molt grans (de més d'1,5 m) s'apaguen en proporció i els billboards no passen de 3 m: abans tapaven tota la pantalla
