@@ -21,7 +21,7 @@ import { Token3D } from '@/lib/three/Token3D';
 import { Vfx, type GameLook } from '@/lib/three/vfx';
 import { preloadGameSpell } from '@/lib/three/bg3fx/spell';
 import { fxPostProcess } from '@/lib/three/bg3fx/player';
-import { FX_CURVE, setFxExposure, FxHdr } from '@/lib/three/bg3fx/material';
+import { FX_CURVE, setFxExposure, setFxLightScale, FxHdr } from '@/lib/three/bg3fx/material';
 import { isWeaponKind, spellLook } from '@/lib/three/attackFx';
 
 /**
@@ -31,6 +31,8 @@ import { isWeaponKind, spellLook } from '@/lib/three/attackFx';
  * magies-cache/escena.mjs (colors) i a ull sobre el primer fotograma (alçada, distància). `_` = la mediana dels clips,
  * per a les màgies sense clip. Desactivar: &escena=0. Forçar una altra: &escena=<tipus>.
  */
+/** màgies d'aura que són de zona (SpellType Zone a spells.json): la diana és la criatura de dins, no qui llança */
+const AURA_ZONA = new Set(['thunder']);
 type EscenaMagia = { dalt: [number, number, number]; baix: [number, number, number]; alt: number; dist?: number; mira?: number };
 const ESCENES_MAGIA: Record<string, EscenaMagia> = {
   _: { dalt: [0.0954, 0.1151, 0.1078], baix: [0.127, 0.1226, 0.0972], alt: 0.17 },
@@ -47,7 +49,7 @@ const ESCENES_MAGIA: Record<string, EscenaMagia> = {
   hold: { dalt: [0.128, 0.1296, 0.1143], baix: [0.0394, 0.0326, 0.0301], alt: 0.28, dist: 4 },
   cloud: { dalt: [0.0793, 0.0893, 0.0658], baix: [0.0365, 0.0334, 0.0202], alt: 0.08, dist: 8 },
   vanish: { dalt: [0.1417, 0.2282, 0.2578], baix: [0.1228, 0.1226, 0.0994], alt: 0.33, mira: 0 },
-  thunder: { dalt: [0.0936, 0.1123, 0.1028], baix: [0.1794, 0.1544, 0.1157], alt: 0.17, dist: 4 },
+  thunder: { dalt: [0.0936, 0.1123, 0.1028], baix: [0.1794, 0.1544, 0.1157], alt: 0.17, dist: 1.6 },
   acid_arrow: { dalt: [0.0305, 0.038, 0.0366], baix: [0.0193, 0.0157, 0.0086], alt: 0.17, dist: 6 },
 };
 /**
@@ -104,7 +106,8 @@ export function Models3DDev() {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x2a2d33);
     const fxHdr = new FxHdr();
-    scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a3020, 1.2));
+    const hemi = new THREE.HemisphereLight(0xdfe8ff, 0x3a3020, 1.2);
+    scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xffffff, 2.2);
     sun.position.set(3, 6, 4);
     sun.castShadow = true;
@@ -149,6 +152,13 @@ export function Models3DDev() {
       shadowP.rotation.x = -Math.PI / 2; shadowP.position.y = 0.002; shadowP.receiveShadow = true;
       scene.add(shadowP);
       scene.background = new THREE.Color().setRGB(hi.x, hi.y, hi.z);
+      // llum del clip: la que fa que un terra d'albedo 0,25 amb el sol i el cel de FX_LIGHT_BASE (1,14) doni el color
+      // mesurat del terra (interiors ≈ 0,1, exteriors ≈ 0,5); s'aplica a les llums de three i als materials il·luminats
+      // dels efectes [I: l'albedo 0,25 és suposat]. &llum=<x> la força.
+      const lumLo = 0.2126 * lo.x + 0.7152 * lo.y + 0.0722 * lo.z;
+      const ls = Number(params.get('llum')) || Math.min(1.5, Math.max(0.05, lumLo / (0.25 * 1.14)));
+      hemi.intensity *= ls; sun.intensity *= ls;
+      setFxLightScale(ls);
     }
     const bg = params.get('bg');   // p. ex. bg=8a8f99: fons clar per veure cabells foscos
     if (bg && /^[0-9a-f]{6}$/i.test(bg)) scene.background = new THREE.Color('#' + bg);
@@ -320,7 +330,12 @@ export function Models3DDev() {
       const feet = () => tok.root.getWorldPosition(new THREE.Vector3());
       // Màgies amb els efectes del joc sencers (bg3fx).
       const facing = () => new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), tok.heading);
-      if (vfx.gameSpell(magia, { hand, handL: () => tok.handWorld('esquerra'), feet, mouth: () => tok.mouthWorld(), to: look.shape === 'aura' ? null : to, facing, casterObj: () => tok.root, targetObj: () => (diana?.inst ? diana.root : null), prep: PREP, rig: tok.inst.rig?.id }, d, k, look.count) !== null) return;
+      // màgies d'aura (ronda 3, peticions d'agent 2): les de zona (Zone_*, thunder) tenen com a diana qui és dins la
+      // zona (el bandit, a esc.dist); les altres són sobre si mateix (vanish, escut…): la diana és qui llança, perquè
+      // la fase `diana` (TargetEffect) s'engegui com al joc
+      const aura = look.shape === 'aura', zona = aura && AURA_ZONA.has(magia);
+      const selfTo = () => tok.chestWorld(new THREE.Vector3());
+      if (vfx.gameSpell(magia, { hand, handL: () => tok.handWorld('esquerra'), feet, mouth: () => tok.mouthWorld(), to: aura && !zona ? selfTo : to, facing, casterObj: () => tok.root, targetObj: () => (aura && !zona ? tok.root : diana?.inst ? diana.root : null), prep: PREP, rig: tok.inst.rig?.id }, d, k, look.count) !== null) return;
       // Com Scene3D.attackFx: flaix de llançar, preparar a la mà i la forma de la màgia.
       vfx.castFlash(hand, look, d, k, feet);
       if (look.shape === 'aura') { vfx.handGlow(hand, look, d, k, feet); vfx.aura(feet, look, 0.8, k); }
@@ -390,6 +405,7 @@ export function Models3DDev() {
       diana?.dispose();
       vfx.dispose();
       fxHdr.dispose();
+      setFxLightScale(1);
       renderer.dispose();
       renderer.domElement.remove();
     };

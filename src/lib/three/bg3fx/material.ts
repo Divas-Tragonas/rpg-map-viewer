@@ -287,7 +287,7 @@ void main() {
 }`;
 }
 
-export { FX_TONE, FX_CURVE, FX_LIGHT, FX_LIGHT_BASE, setFxExposure } from './materials/light';
+export { FX_TONE, FX_CURVE, FX_LIGHT, FX_LIGHT_BASE, setFxExposure, setFxLightScale } from './materials/light';
 export { FxHdr, FX_LAYER } from './materials/hdr';
 /** terra per a les partícules toves: (alçada del terra, distància de fosa) en unitats de l'escena [I] */
 export const FX_SOFT: THREE.IUniform<THREE.Vector2> = { value: new THREE.Vector2(0, 0.3) };

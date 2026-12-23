@@ -834,8 +834,10 @@ export class Scene3D {
       const facing = () => new THREE.Vector3(Math.sin(tok.heading), 0, Math.cos(tok.heading));
       const arrive = this.vfx.gameSpell(type, {
         hand, handL: () => tok.handWorld('esquerra'), feet: feetA, mouth: () => tok.mouthWorld(),
-        to: look.shape === 'aura' ? null : to, facing,
-        casterObj: () => tok.root, targetObj: () => victim?.tok.root ?? null, rig: tok.inst?.rig?.id,
+        // aura (v6.96): amb víctima (zona, p. ex. ona de tro; o beneir un aliat) la diana és ella; sense, qui llança
+        // (desaparèixer, escut…), perquè la fase `diana` (TargetEffect) s'engegui com al joc
+        to: look.shape === 'aura' ? (vChest ?? (() => tok.chestWorld(new THREE.Vector3()))) : to, facing,
+        casterObj: () => tok.root, targetObj: () => (look.shape === 'aura' && !victim ? tok.root : victim?.tok.root ?? null), rig: tok.inst?.rig?.id,
       }, lead, k, look.count);
       if (arrive !== null) return Math.max(d, arrive + 0.1);
     }
