@@ -379,3 +379,7 @@ GLSL. Llegenda: **[V]** llegit al shader compilat (`.bshd` → asm DX11) o a les
   amb un humà és la mà, al costat del cos (a l'espectador, l'ull, davant), i el radial blur de l'impacte les escampa.
   Dades correctes; la demo ha de fer servir l'espectador (petició a agent 1). **Mòduls** del .lsfx: ara s'exporta quina
   propietat controla el motor (`moduls[].props`). Test B8: camps de les entrades, marques i camps dels components.
+- v6.96 (agent 4) **Estats del Summon**: `Summon(plantilla, torns, …, StackId, ESTAT…)` posa els estats a la criatura
+  invocada; l'exportador els afegeix a la fase `invocacio` (`invocacio: 'estat'`, als ossos de la criatura, tota la vida).
+  `spell_status` ja no llegeix els camps `Tooltip*` (només text del consell): Il·lusió menor posava MINOR_ILLUSION
+  (el vel fosc) al bandit en lloc de al gat il·lusori. **[V]** Spell_Target.txt.
