@@ -343,7 +343,7 @@ const HIDDEN = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: fals
 /**
  * Criatura invocada (fase «invocacio» d'export_fx.summon): el component Model de l'efecte SUMMON_* (malla posada amb el
  * primer fotograma del clip d'estar quiet, material del VisualBank) i els efectes del clip d'aparèixer (UTIL_Spawn:
- * esdeveniments d'efecte, al seu os de la criatura). Les capes (OverlayMaterial) del clip es pinten sobre una còpia
+ * esdeveniments d'efecte, al seu os de la criatura) i els dels estats que li posa el Summon. Les capes (OverlayMaterial) del clip es pinten sobre una còpia
  * invisible de la malla al mateix lloc; mentre dura una capa «Overlay Type» 1 (substitueix el material), la criatura no
  * es pinta amb el seu (és el que fa el joc amb el material del personatge). Lloc: el punt de destí; si hi ha una
  * criatura, el joc busca el lloc lliure més proper [I]: es fa enrere cap a qui llança el radi de la diana (0,5 m [I]) més
@@ -377,13 +377,15 @@ function playSummon(scene: THREE.Object3D, efectes: FxSpellEffect[], fx: Map<str
   const life = B.eff.durada || 60;
   let hideUntil = 0;
   for (const e of efectes) {
-    if (e.invocacio !== 'clip' || !e.actiu) continue;
+    if ((e.invocacio !== 'clip' && e.invocacio !== 'estat') || !e.actiu || e.so) continue;
     const L = fx.get(e.nom);
     if (!L) continue;
     const d = t0 + (e.retard ?? 0);
     for (const c of L.eff.comps) if (c.tipus === 'OverlayMaterial' && Number(c.props['Overlay Type']) === 1) hideUntil = Math.max(hideUntil, d + c.t1);
     const bone = e.ossos[0] ?? '';
-    out.push(playLoaded(scene, L, { k, delay: d, at: bonePt(bone), forward: dir, maxLife: 8, body: () => proxy }));
+    // estat de la criatura (Summon(…, estats)): dura el que dura la invocació
+    const ml = e.invocacio === 'estat' ? d + life : 8;
+    out.push(playLoaded(scene, L, { k, delay: d, at: bonePt(bone), forward: dir, maxLife: ml, body: () => proxy }));
   }
   out.push(playLoaded(scene, B, { k, delay: Math.max(t0, hideUntil), at, orient, maxLife: life + t0 }));
   let t = 0;

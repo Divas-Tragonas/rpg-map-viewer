@@ -927,8 +927,11 @@ def statuses():
 
 
 def spell_status(E, S, entry):
-    """el primer estat que aplica el conjur (ApplyStatus(X,…) a qualsevol camp) i el seu StatusEffect."""
+    """el primer estat que aplica el conjur (ApplyStatus(X,…) a qualsevol camp) i el seu StatusEffect. Els camps
+    Tooltip* només són el text del consell (Minor Illusion hi diu MINOR_ILLUSION, que en realitat va a la invocació)."""
     for k, v in (E.get(entry) or {}).items():
+        if k.startswith('Tooltip'):
+            continue
         for m in re.finditer(r'ApplyStatus\((?:(?:SELF|TARGET|SOURCE|SWAP|OBSERVER_\w+),)?([A-Z][A-Z0-9_]*)', v or ''):
             st = m.group(1)
             se = field(S, st, 'StatusEffect')

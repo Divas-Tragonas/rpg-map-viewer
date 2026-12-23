@@ -846,20 +846,23 @@ def posed_mesh(mesh_glb, anim_glb, out):
 
 def summons_of(E, entry):
     """Summon(plantilla, torns, …) de SpellProperties/SpellSuccess → [(plantilla, torns, condició, actiu, motiu)]. Qui
-    llança a l'app no té cap passiva: IF(HasPassive(…)) no s'hi compleix, IF(not HasPassive(…)) sí [I: com conditions()]."""
+    llança a l'app no té cap passiva: IF(HasPassive(…)) no s'hi compleix, IF(not HasPassive(…)) sí [I: com conditions()].
+    L'últim element són els estats que s'apliquen a la criatura."""
     out = []
     for k in ('SpellProperties', 'SpellSuccess'):
         for seg in (bs.field(E, entry, k) or '').split(';'):
-            m = re.search(r'Summon\(\s*([0-9a-fA-F-]{36})\s*,\s*([^,)]*)', seg)
+            m = re.search(r'Summon\(\s*([0-9a-fA-F-]{36})\s*,\s*([^)]*)\)', seg)
             if not m:
                 continue
+            args = [a.strip().strip("'") for a in m.group(2).split(',')]
             cond = (re.search(r'IF\((.*)\):\s*Summon', seg) or [None, ''])[1]
             pos = re.findall(r'(?<!not )HasPassive\(\s*\'?(\w+)', cond)
-            out.append((m.group(1), m.group(2).strip(), cond, not pos, [f'cal la passiva {p}' for p in pos]))
+            # Summon(plantilla, torns, AIHelper, ?, StackId, estats…): els estats van a la criatura invocada
+            out.append((m.group(1), args[0], cond, not pos, [f'cal la passiva {p}' for p in pos], [a for a in args[4:] if a]))
     return out
 
 
-def summon(fx, tpl, turns, done):
+def summon(fx, tpl, turns, done, statuses=(), S=None, meis=None):
     """invocació → efecte sintètic `SUMMON_<visual>` (format d'effects/*.json): un component Model amb la malla posada
     (fx/summon/<visual>.glb) i el material del VisualBank; a `invocacio`, les dades de la plantilla, els ossos Dummy_* a
     la pose i els efectes del clip d'aparèixer (esdeveniments TextKeyType 2: os, efecte, temps). Torna (nom, entrades
@@ -917,6 +920,15 @@ def summon(fx, tpl, turns, done):
                 ents.append({'nom': n, 'actiu': True, 'ossos': [bone] if bone else [], 'font': [], 'invocacio': 'clip',
                              'retard': round(float(bs.s(ev.get('Time')) or 0), 4), 'clau': bs.s(ev.get('ID')),
                              'marques': ['HardAttach'] if bs.s(pr.get('HardAttach')) else []})
+    # estats de la criatura (Summon(…, estats)): el seu StatusEffect, als seus ossos, des que apareix
+    for st in statuses:
+        se = bs.field(S, st, 'StatusEffect') if S else None
+        if not se:
+            continue
+        effs, _ = field_effects(fx, se, meis, done)
+        for e in effs:
+            e.update({'invocacio': 'estat', 'estat': st, 'retard': 0.0})
+            ents.append(e)
     t = resolve.find_template(tpl)
     out = {'nom': name, 'lsfx': f'RootTemplates character {tpl}', 'durada': dur, 'bucle': False,
            'fases': [{'d': dur, 'n': 1}], 'comps': comps,
@@ -973,10 +985,10 @@ def main(argv):
             else:
                 fases['superficie_absent'] = {'camp': f'CreateSurface {stype}', 'efectes': [], 'nota': notes}
         # invocació (fase nova «invocacio»: el codi v6.95 la carrega però no la pinta)
-        for tpl, turns, cond, on, why in summons_of(E, entry):
+        for tpl, turns, cond, on, why, sts in summons_of(E, entry):
             if not on or 'invocacio' in fases:
                 continue
-            n, ents, notes = summon(fx, tpl, turns, done)
+            n, ents, notes = summon(fx, tpl, turns, done, sts, S, meis)
             if n:
                 fases['invocacio'] = {'camp': f'Summon({tpl},{turns})' + (f' IF({cond})' if cond else ''), 'qui': 'posicio',
                                       'efectes': [{'nom': n, 'actiu': True, 'ossos': [], 'font': [], 'invocacio': 'cos'}] + ents}

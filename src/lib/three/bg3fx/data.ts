@@ -38,8 +38,10 @@ export interface FxSpellEffect {
   /** només so: no pinta res */
   so?: boolean;
   /** fase «invocacio» (ronda 3): «cos» = la criatura invocada (efecte SUMMON_*); «clip» = efecte del clip d'aparèixer
-   *  de la criatura, a l'os `ossos[0]` d'ella, `retard` s després que aparegui */
-  invocacio?: 'cos' | 'clip';
+   *  de la criatura, a l'os `ossos[0]` d'ella, `retard` s després que aparegui; «estat» = StatusEffect d'un estat que el
+   *  Summon posa a la criatura (`estat`) */
+  invocacio?: 'cos' | 'clip' | 'estat';
+  estat?: string;
   retard?: number;
 }
 /** claus de text dels clips d'un esquelet (build_spells.rig_keys): s des de l'inici del clip de preparar / de llançar (antic + cast) */
