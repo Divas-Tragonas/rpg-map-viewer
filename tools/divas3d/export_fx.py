@@ -87,7 +87,13 @@ def lsfx_full(src):
             mods = []
             for MM in c.get('Modules', []) or []:
                 for m in MM.get('Module', []) or []:
-                    mods.append({k: bs.s(v) for k, v in m.items() if isinstance(v, dict)})
+                    md = {k: bs.s(v) for k, v in m.items() if isinstance(v, dict)}
+                    # propietats que el mòdul controla (FullName: «Offset», «Particle.Appearance.Color»…): el motor hi
+                    # posa el valor en temps d'execució [I fort: nom]; camp nou (ronda 3), la v6.95 no el llegeix
+                    fn = [bs.s(o.get('Object')) for o in m.get('FullName') or [] if isinstance(o, dict)]
+                    if fn:
+                        md['props'] = fn
+                    mods.append(md)
             e = {'tipus': bs.s(c.get('Type')), 'nom': bs.s(c.get('Name')), 't0': r3(bs.s(c.get('StartTime'))),
                  't1': r3(bs.s(c.get('EndTime'))), 'pista': bs.s(c.get('Track')), 'props': props}
             if bs.s(c.get('ID')):
@@ -367,6 +373,10 @@ def effect(fx, eid, done):
             mid = mid or vmat
         if mid:
             c['mat'] = material(fx, mid)
+            if not c['mat']:
+                # GUID que no és a cap banc del joc (p. ex. les cintes d'Eldritch Blast): el joc no hi té material
+                c.pop('mat')
+                c['mat_absent'] = mid
         # malla de l'emissor (Emitter.Type 7): GLB d'on surten les partícules (no es pinta)
         em = p.get('Emitter.Mesh.Mesh Proxy GUID')
         if isinstance(em, str) and bs.UUID.match(em):

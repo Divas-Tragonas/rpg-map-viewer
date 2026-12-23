@@ -371,3 +371,11 @@ GLSL. Llegenda: **[V]** llegit al shader compilat (`.bshd` → asm DX11) o a les
 - v6.96 (agent 2) **Cinta sense material no es pinta** (`player.ts Ribbon`): mateixa regla que la resta de components
   (les dues Ribbon 2.0 de la preparació d'Eldritch Blast tenen un Material GUID que no és a cap banc → `mat_absent`;
   abans sortien negres amb el material genèric). Captura magies-cache/a2/mb_ribbon.png.
+- v6.96 (agent 4) **magic_beam, formes negres** (+0,4 s, a la mà): són les dues «Ribbon 2.0» de la preparació d'Eldritch
+  Blast; el seu `Material GUID` (15e3a43a…) no és a cap banc del joc (només a les Dependencies), l'exportador el treia
+  sense dir res i el reproductor les pintava amb el material genèric i Color.Brightness 0 → negre. Ara el component porta
+  `mat_absent`; cal que el reproductor no pinti cintes sense material (petició a agent 2). **[V]** dades.
+  **eye_ray, pla lila**: les dues cúpules Dome_Concave_Control_Aoe (#13, #14) del raig, a l'os d'origen (Dummy_CastFX);
+  amb un humà és la mà, al costat del cos (a l'espectador, l'ull, davant), i el radial blur de l'impacte les escampa.
+  Dades correctes; la demo ha de fer servir l'espectador (petició a agent 1). **Mòduls** del .lsfx: ara s'exporta quina
+  propietat controla el motor (`moduls[].props`). Test B8: camps de les entrades, marques i camps dels components.
