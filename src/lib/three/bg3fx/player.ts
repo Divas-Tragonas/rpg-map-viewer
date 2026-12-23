@@ -1357,7 +1357,10 @@ export class FxInstance {
     if (this.kScale) { this.o.k = this.kScale(); this.frame.k = this.o.k; }
     if (!this.frame.update(dt)) return w < 1;
     const T = this.effTime(w);
-    const tdt = Math.max(0, T - this.T);
+    // pas de simulació: el del rellotge. A la fase en bucle T torna enrere a cada volta (abans el pas hi valia 0: les
+    // partícules d'un bucle de 0,1 s envellien i naixien un terç menys); en deixar anar el bucle T salta endavant
+    // fins al final de la fase (sense fer-ne un pas llarg) [V codi, v6.96]
+    const tdt = T >= this.T ? Math.min(T - this.T, dt) : dt;
     this.T = T;
     if (this.o.maxLife !== undefined && w > this.o.maxLife) this.ending = true;
     let alive = false;

@@ -364,3 +364,7 @@ GLSL. Llegenda: **[V]** llegit al shader compilat (`.bshd` → asm DX11) o a les
   espurnes i les boles del llamp i del raig de gebre quedaven mig darrere de qui llança; ara van de la mà al destí,
   com diu la BoundingBox dels rajos (centre 0 0 −6, mida 10) [I fort]. Mage Armor (columnes a l'arrel) gairebé igual.
   Captures: magies-cache/a2/rof_cmp.png, light_desp.png.
+- v6.96 (agent 2) **Pas de simulació a les fases en bucle** (`player.ts update`): el pas era T − T_anterior, que val 0 a
+  cada volta del bucle (T torna enrere). En un bucle de 0,1 s (projectils: Magic Missile, preparacions) les partícules
+  envellien i naixien un terç menys. Ara el pas és el del rellotge (i en deixar anar el bucle, el salt de T no fa un
+  pas llarg) [V codi].
