@@ -1182,10 +1182,12 @@ const propLike = (P: FxComp['props'], re: RegExp) => P[Object.keys(P).find(k => 
  */
 /**
  * Metres de càmera per unitat de `Shake Strength`. Les dades del joc porten 15–122 (no són metres: amb 1 m per unitat la
- * càmera sortia desenes de metres i els fotogrames quedaven buits). 0,0015 fa que l'impacte de Fireball (122) doni els
- * 0,18 m mesurats al vídeo [I: una sola mesura; Lightning (50) en dona 0,075, al vídeo ≈ 0,03].
+ * càmera sortia desenes de metres i els fotogrames quedaven buits). Font: ajustada amb l'impacte de Fireball (122) perquè
+ * doni els 0,18 m mesurats al vídeo del joc [I: una sola mesura; Lightning (50) en dona 0,075, al vídeo ≈ 0,03].
  */
 const SHAKE_M = 0.0015;
+/** topall del desplaçament de la càmera (m): cap tremolor no pot treure l'escena del quadre [I] */
+const SHAKE_MAX = 0.2;
 class Shake {
   /** tremolor d'aquest fotograma, sense la distància (m) */
   x = 0; y = 0;
@@ -1208,7 +1210,7 @@ class Shake {
     this.phase += dt * Math.max(0, num(propLike(c.props, /frequency/i), u, 30));
     // com a molt un tomb per fotograma: amb la pestanya aturada no s'acumulen
     if (this.phase >= 1) { this.phase %= 1; this.roll(); }
-    const s = num(propLike(c.props, /strength/i), u, 0) * SHAKE_M;
+    const s = Math.max(-SHAKE_MAX, Math.min(SHAKE_MAX, num(propLike(c.props, /strength/i), u, 0) * SHAKE_M));
     this.x = s * (this.a[0] + (this.b[0] - this.a[0]) * this.phase);
     this.y = s * (this.a[1] + (this.b[1] - this.a[1]) * this.phase);
     this.pos.copy(F.pos);

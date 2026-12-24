@@ -650,6 +650,15 @@ def surface_templates():
 
 
 # ── plantilles de llum (`Appearance.Light UUID` dels components Light → RootTemplates, Type «light»)
+# Plantilles de llum que NO s'escriuen a fx/lights.json: sense entrada, l'app hi posa la plantilla normal (com abans de la
+# v6.98). Pendent (docs/3d-bg3-lsfx.md §7.3): no és una correcció, només deixar-ho com estava fins que es mesuri.
+LLUMS_EXCLOSES = {
+    # VFX_LTS_LightCantrip_01 (Intensity 6000, Radius 11, Gain 5): només la fa servir VFX_Status_Light_Cantrip_01 (màgia
+    # Light); amb l'escala de la v6.98 tot el terra sortia blanc
+    'e369b467-79a1-445f-8696-3caa25db9d58',
+}
+
+
 def light_templates():
     """effects/*.json → fx/lights.json: la plantilla de cada llum dels efectes, amb els camps heretats de ParentTemplateId.
     El component multiplica Intensity i Radius de la plantilla i n'hereta la forma de caure (FlatFalloff) i l'exposició
@@ -680,6 +689,9 @@ def light_templates():
 
     out = {}
     for u, effs in sorted(want.items(), key=lambda x: -len(x[1])):
+        if u in LLUMS_EXCLOSES:
+            print('  plantilla de llum exclosa (LLUMS_EXCLOSES)', u, effs[:3])
+            continue
         if u not in T:
             print('  plantilla de llum no trobada', u, len(effs), effs[:3])
             continue

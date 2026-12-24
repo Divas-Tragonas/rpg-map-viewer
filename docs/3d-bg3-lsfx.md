@@ -457,7 +457,8 @@ Proves: `?fxlight=<k>` (força de les llums), `?fxexp=<k>` (FX_TONE), `?fxonly=<
 10. **Sacsejada de càmera** (`CameraShake`) [V]: és a 30 de les 36 i es veu a 14 dels 15 vídeos; l'exportador la llençava. Tota
    la imatge es desplaça amb soroll de 20–35 Hz, fins a 0,18 m a la càmera (Fireball) i menys a la resta (Lightning, 0,03).
    `withFxShake` mou la càmera només mentre es pinta: ni els noms ni el ratolí tremolen. Amb «reduir el moviment», no es fa.
-   Per confirmar al PC: els noms de les propietats (el codi busca `strength`, `frequency` i `falloff`) i que siguin metres [I].
+   Comprovat al PC (v7.03): els noms són `Shake Strength`, `Shake Vibration Frequency` i `Falloff Start-End`, i la força NO és
+   en metres (15–122): `SHAKE_M` = 0,0015 m per unitat (ajustat amb l'impacte de Fireball, 122 → 0,18 m) [I] i topall de 0,2 m.
 11. **Projectils** (`spell.ts`): surten del punt on era la mà en llançar (abans se n'anaven amb ella) i arriben a la diana just quan
    toca, encara que es mogui. Un projectil amb `BeamFX` porta el raig de la mà al cap del projectil mentre vola; amb
    `DetachBeam`, el raig surt del punt de llançament i no segueix la mà [I]. Una màgia `Projectile_*` llançada sobre un token
@@ -482,6 +483,10 @@ Proves: `?fxlight=<k>` (força de les llums), `?fxexp=<k>` (FX_TONE), `?fxonly=<
    queden cap per avall les màscares i els desplaçaments en V, els gradients verticals i els centres polars. `particules.ts` i
    `capes2.ts` ja ho fan bé (`fxUvDX`, `fxS`). Prova: la cúpula de Ray of Frost al joc neix petita a la punta i creix fins a la vora
    (fotogrames 44 → 54); aquí comença sencera per la vora. Per això cúpules, anells i cintes surten massa grossos.
+
+17. **Pendent: la llum de Light** (`VFX_LTS_LightCantrip_01`, Intensity 6000, Radius 11, Gain 5; només la fa servir la
+    màgia Light). Amb l'escala de les llums de la v6.98 tot el terra sortia blanc. `export_fx.LLUMS_EXCLOSES` la treu de
+    `lights.json` i l'app hi posa la plantilla normal, com abans. No és una correcció: cal mesurar-la amb el vídeo del joc.
 
 ### 7.4 Superfícies (v6.98)
 - `superficie` porta la forma, el creixement i les velocitats d'aparèixer i desaparèixer (`FadeInSpeed`, `FadeOutSpeed`); el

@@ -113,14 +113,14 @@ describe('tremolor de càmera (CameraShake)', () => {
   const max = (s: { x: number; y: number }[]) => Math.max(0, ...s.flatMap(p => [Math.abs(p.x), Math.abs(p.y)]));
 
   it('mou la càmera fins a la força de l’efecte mentre dura, i para', () => {
-    const s = corre({ 'Shake.Strength': 0.2, 'Shake.Vibration Frequency': 30 });
+    const s = corre({ 'Shake.Strength': 130, 'Shake.Vibration Frequency': 30 });
     expect(s.length).toBeGreaterThan(25);
     expect(max(s)).toBeGreaterThan(0.08);
     expect(max(s)).toBeLessThanOrEqual(0.2);
     expect(max(corre({ 'Shake.Vibration Frequency': 30 }))).toBe(0);
   });
   it('minva amb la distància segons Falloff Start-End', () => {
-    const p = { 'Shake.Strength': 0.2, 'Shake.Vibration Frequency': 30, 'Falloff.Falloff Start-End': { r: [10, 30] } };
+    const p = { 'Shake.Strength': 130, 'Shake.Vibration Frequency': 30, 'Falloff.Falloff Start-End': { r: [10, 30] } };
     expect(max(corre(p, 5))).toBeGreaterThan(0.08);
     expect(max(corre(p, 28))).toBeLessThanOrEqual(0.02);
     expect(max(corre(p, 40))).toBe(0);
@@ -128,7 +128,7 @@ describe('tremolor de càmera (CameraShake)', () => {
   it('només es mou mentre es pinta: apuntar i posar els noms és amb la càmera quieta', () => {
     const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera();
     cam.position.set(0, 0, 5);
-    const fx = playLoaded(scene, eff({ 'Shake.Strength': 0.2 }), { k: 1, at: () => new THREE.Vector3() });
+    const fx = playLoaded(scene, eff({ 'Shake.Strength': 130 }), { k: 1, at: () => new THREE.Vector3() });
     for (let i = 0; i < 3; i++) fx.update(1 / 60);
     let vist = 0;
     withFxShake(scene, cam, false, () => { vist = Math.hypot(cam.position.x, cam.position.y); });
