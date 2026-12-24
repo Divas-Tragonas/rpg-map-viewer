@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.99 — El mode 3D ja no es queda bloquejat en local
+- Si el primer cop que es demanava la llista de models 3D el servidor local no responia (encara arrencava, s'havia reiniciat o la pestanya era d'abans), l'app deia «Els assets 3D només estan disponibles al PC del DM» i el 3D quedava bloquejat fins a recarregar la pàgina. Ara l'error no es desa: ho torna a provar sol al cap d'un moment i cada cop que es tria el 3D
+- L'avís diu què passa: en local, que es comprovi la finestra «Divas - servidor»; fora del PC, que cal obrir l'app des de DivasRPG
+
 ### v6.98 — App 3D: les màgies amb el color, la llum, els temps i els moviments mesurats al joc
 - **Color i llum**: gairebé tot sortia massa blanc. Els colors dels efectes i l'exposició són els del joc, i les llums de cada màgia il·luminen el terra, el mapa i els personatges. El fum i la pols agafen la llum de l'escena
 - **Moviment**: les espurnes s'obren, es paren i tornen com al joc (abans pujaven rectes) i les flames omplen el cercle en lloc de fer una corona

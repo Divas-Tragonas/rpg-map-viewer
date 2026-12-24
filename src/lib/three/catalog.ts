@@ -153,7 +153,10 @@ export function loadCatalog(force = false): Promise<Catalog | null> {
       current = c && Array.isArray(c.models) ? c : null;
       return current;
     })
-    .catch(() => { current = null; return null; });
+    .catch(() => { current = null; return null; })
+    // Un error no es desa: si el servidor encara arrencava (o s'ha reiniciat), el pròxim intent
+    // ho torna a provar en lloc de deixar el 3D bloquejat fins a recarregar la pàgina.
+    .then(c => { if (!c) cached = null; return c; });
   return cached;
 }
 
