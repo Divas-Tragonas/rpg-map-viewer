@@ -180,10 +180,12 @@ export class Scene3D {
   private shadowMesh: THREE.Mesh;
   private bgTex: THREE.Texture | null = null;
   private bgSrc = '';
-  /** Imatge (i adreça) que s'està esperant que es descodifiqui. */
+  /** Imatge (i adreça) de la qual s'està fent el bitmap. */
   private bgWait: { img: HTMLImageElement; src: string } | null = null;
-  /** Adreça ja descodificada de cada `<img>`: el mateix element es reutilitza amb una altra imatge. */
-  private bgDecoded = new WeakMap<HTMLImageElement, string>();
+  /** Bitmap ja fet de l'adreça `src` (el terra es puja d'aquí, mai del `<img>`). */
+  private bgBitmap: { img: HTMLImageElement; src: string; bmp: ImageBitmap } | null = null;
+  /** Píxels de la imatge per casella amb què es va decidir el filtre (pixel art = sense interpolar). */
+  private bgPixelArt = false;
   private bgEl: HTMLElement | null = null;
   private ovTex: THREE.CanvasTexture;
   private groundSig = '';
@@ -511,7 +513,7 @@ export class Scene3D {
     return { x: s.x, y: s.y, r: e.input.R * this.scaleAt(p), headY: head.y };
   }
 
-  private syncGround(mw: number, mh: number, media: FrameInput['media']): void {
+  private syncGround(mw: number, mh: number, media: FrameInput['media'], gridSize: number): void {
     const ppm = this.frame.pxPerMetre;
     const sig = `${mw}x${mh}@${ppm}`;
     if (sig !== this.groundSig) {
@@ -520,42 +522,40 @@ export class Scene3D {
       for (const m of [this.bgMesh, this.ovMesh, this.shadowMesh]) m.scale.set(sx, 1, sz);
     }
     // El mateix `<img>` es reutilitza en canviar de mapa (o en recuperar la partida): també cal mirar el src.
-    const src = media ? (media as HTMLImageElement).currentSrc || (media as HTMLImageElement).src || '' : '';
-    if (media !== this.bgEl || src !== this.bgSrc) {
-      const mat = this.bgMesh.material as THREE.MeshBasicMaterial;
-      // La textura es crea quan la imatge ja és carregada: una de pujada abans de temps (en
-      // recuperar la partida) quedava negra per sempre, encara que després es marqués `needsUpdate`.
-      const img = media?.tagName === 'IMG' ? media as HTMLImageElement : null;
-      // `complete` no n'hi ha prou: una imatge carregada però encara no descodificada (blob
-      // d'una partida recuperada) es puja negra. S'espera `decode()`.
-      // Es mira per adreça, no per element: en obrir l'app amb la partida desada, el mateix `<img>` primer en té una i
-      // després la del mapa recuperat; mirant només l'element, la segona es pujava sense descodificar i el terra quedava
-      // negre per sempre (v7.06).
-      if (img && (this.bgDecoded.get(img) !== src || !img.complete || !img.naturalWidth)) {
-        if (mat.map) { mat.map = null; mat.color.set(0x222222); mat.needsUpdate = true; }
-        if (this.bgWait?.img !== img || this.bgWait.src !== src) {
-          const w = this.bgWait = { img, src };
-          const done = () => {
-            if (this.bgWait !== w) return;
-            this.bgWait = null;
-            if ((img.currentSrc || img.src) === src && img.naturalWidth > 0) this.bgDecoded.set(img, src);
-            wake();
-          };
-          const onLoad = () => { img.decode().then(done, done); };
-          img.decode().then(done, () => { if (img.complete && img.naturalWidth > 0) done(); else img.addEventListener('load', onLoad, { once: true }); });
-        }
-        return; // es torna a provar al frame següent
+    const img = media?.tagName === 'IMG' ? media as HTMLImageElement : null;
+    const src = img ? img.currentSrc || img.src || '' : '';
+    const mat = this.bgMesh.material as THREE.MeshBasicMaterial;
+    if (img) {
+      // El terra es puja d'un ImageBitmap fet amb `createImageBitmap`, no del `<img>`: el bitmap ja té els
+      // píxels descodificats per força. Pujant el `<img>` (fins a la v7.06, esperant `decode()`), en carregar una
+      // partida el terra a vegades quedava negre per sempre: el navegador pot tenir la imatge «carregada» i
+      // descartar-ne els píxels (està amagada), o l'element canvia d'adreça just quan es puja (v7.08).
+      const bm = this.bgBitmap;
+      if (!bm || bm.img !== img || bm.src !== src) {
+        if (mat.map && (this.bgEl !== img || this.bgSrc !== src)) { mat.map = null; mat.color.set(0x222222); mat.needsUpdate = true; }
+        this.requestBitmap(img, src);
+        return; // es torna a provar quan el bitmap sigui a punt
       }
-      this.bgEl = media;
-      this.bgSrc = src;
+      const pixelArt = this.isPixelArt(bm.bmp.width, mw, gridSize);
+      if (img === this.bgEl && src === this.bgSrc && pixelArt === this.bgPixelArt) return;
+      this.bgEl = img; this.bgSrc = src; this.bgPixelArt = pixelArt;
+      this.bgTex?.dispose();
+      // `imageOrientation: 'flipY'` al bitmap + `flipY = false`: el mateix sentit que la textura del `<img>`.
+      const tex = new THREE.Texture(bm.bmp);
+      tex.flipY = false;
+      this.setGroundFilter(tex, pixelArt);
+      tex.needsUpdate = true;
+      this.bgTex = tex;
+      mat.map = tex; mat.color.set(0xffffff); mat.needsUpdate = true;
+      return;
+    }
+    if (media !== this.bgEl) {
+      this.bgEl = media; this.bgSrc = '';
       this.bgTex?.dispose();
       this.bgTex = null;
       if (media) {
-        const tex = media.tagName === 'VIDEO' ? new THREE.VideoTexture(media as HTMLVideoElement) : new THREE.Texture(media as HTMLImageElement);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-        tex.generateMipmaps = true;
-        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        const tex = new THREE.VideoTexture(media as HTMLVideoElement);
+        this.setGroundFilter(tex, false);
         tex.needsUpdate = true;
         this.bgTex = tex;
         mat.map = tex; mat.color.set(0xffffff);
@@ -564,6 +564,50 @@ export class Scene3D {
       }
       mat.needsUpdate = true;
     }
+  }
+
+  /**
+   * Fa el bitmap de l'`<img>` amb l'adreça `src` (un sol cop per adreça). Si l'element encara no té la imatge, o
+   * `createImageBitmap` falla, s'espera el `load` o es torna a provar al cap d'un moment: mai es dona per bo un
+   * bitmap buit.
+   */
+  private requestBitmap(img: HTMLImageElement, src: string): void {
+    if (this.bgWait?.img === img && this.bgWait.src === src) return;
+    const w = this.bgWait = { img, src };
+    const current = () => this.bgWait === w && (img.currentSrc || img.src) === src;
+    const retry = () => { setTimeout(() => { if (this.bgWait === w) { this.bgWait = null; wake(); } }, 250); };
+    const make = () => {
+      if (!current()) return;
+      if (!img.complete || !img.naturalWidth) { img.addEventListener('load', make, { once: true }); img.addEventListener('error', retry, { once: true }); return; }
+      createImageBitmap(img, { imageOrientation: 'flipY', premultiplyAlpha: 'none' }).then(bmp => {
+        if (!current() || bmp.width < 2) { bmp.close(); if (this.bgWait === w) retry(); return; }
+        this.bgWait = null;
+        const old = this.bgBitmap;
+        this.bgBitmap = { img, src, bmp };
+        // L'anterior es tanca quan la textura nova ja l'ha substituït (al proper fotograma ja no es fa servir).
+        if (old) setTimeout(() => old.bmp.close(), 1000);
+        wake();
+      }, retry);
+    };
+    make();
+  }
+
+  /**
+   * Pixel art (mapa de caselles del DivasRPG, 48 px per casella): de prop, sense interpolar (cada píxel del mapa és
+   * un quadrat net); de lluny, mipmaps com sempre perquè no espurnegi. Un mapa d'imatge normal (≥ 70 px per
+   * casella) continua amb el filtre suau.
+   */
+  private isPixelArt(texW: number, mw: number, gridSize: number): boolean {
+    const perCell = gridSize * texW / Math.max(1, mw);
+    return perCell > 0 && perCell <= 64;
+  }
+
+  private setGroundFilter(tex: THREE.Texture, pixelArt: boolean): void {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = pixelArt ? THREE.NearestFilter : THREE.LinearFilter;
   }
 
   /** Alçada del terra (m) en un punt del món: el mapa d'alçades de l'escenari, o 0. */
@@ -735,7 +779,7 @@ export class Scene3D {
     this.dtAvg = this.dtAvg > 0 ? this.dtAvg + (raw - this.dtAvg) * 0.05 : raw;
     const dt = Math.abs(raw - this.dtAvg) < this.dtAvg * 0.2 ? this.dtAvg : raw;
     this.lastT = now;
-    this.syncGround(f.mw, f.mh, f.media);
+    this.syncGround(f.mw, f.mh, f.media, f.gridSize);
     const cat0 = catalogNow();
     this.syncMap(f.map3d, cat0);
     this.syncAppLights(f.lights);
@@ -1113,6 +1157,8 @@ export class Scene3D {
     for (const e of this.entries.values()) e.tok.dispose();
     this.entries.clear();
     this.bgTex?.dispose();
+    this.bgBitmap?.bmp.close();
+    this.bgBitmap = null;
     this.ovTex.dispose();
     this.renderer.dispose();
     this.canvas.remove();

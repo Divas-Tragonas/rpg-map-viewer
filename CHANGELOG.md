@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.08 — App 3D: el terra ja no falla en carregar una partida i el pixel art es veu net
+- **Fons negre en carregar una partida (a vegades)**: el terra es pujava a la targeta gràfica directament de la imatge del fons, que està amagada, i el navegador la pot tenir «carregada» sense els píxels a punt. Ara se'n fa primer una còpia (`createImageBitmap`), que sempre porta els píxels, i el terra es puja d'aquí. Si la còpia falla, es torna a provar sola
+- **Nitidesa del pixel art**: als mapes de caselles del DivasRPG (48 px per casella) el terra ja no s'interpola de prop: cada píxel és un quadrat net, com al mode Píxel. De lluny continua suau perquè no espurnegi. Els mapes d'imatge normals no canvien
+
 ### v7.07 — App 3D: els tokens de jugador que mou el DM caminen a la pantalla de jugador
 - A la pantalla de jugador, quan el DM movia un token de jugador, el model 3D s'esvaïa i apareixia al destí (el salt de la v6.23, pensat perquè la visió del 2D no destapi les sales del mig). Ara el model hi camina o hi corre; la visió continua anant directa al destí com abans
 
