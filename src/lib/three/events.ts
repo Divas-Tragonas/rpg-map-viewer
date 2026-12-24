@@ -125,7 +125,8 @@ export function resolveSlot(slot: Slot, has: (s: Slot) => boolean): Slot | null 
 
 /** Ajust de velocitat del clip de locomoció perquè els peus no rellisquin. */
 export function locomotionTimeScale(speed: number, native: number | undefined, lo = 0.4, hi = 2.5): number {
-  if (!native || native <= 0) return 1;
+  // Sense velocitat del clip, o una que no és creïble (voladors): el clip al seu ritme.
+  if (!native || native < 0.3) return 1;
   return Math.min(hi, Math.max(lo, speed / native));
 }
 
@@ -202,26 +203,58 @@ export function locoStep(s: Loco, tx: number, tz: number, dt: number, vMax: numb
   if (step >= d && s.vt < 0.05) s.v = 0;
 }
 
-/** Durada d'un torn de 5e (s): la velocitat del token (peus) és el que es mou en aquest temps. */
-export const TURN_S = 6;
-/** Peus per casella (1 casella = 5 ft = `CELL_M` m). */
-const FT_PER_CELL = 5;
+/**
+ * Velocitats de marxa del joc (catàleg `marxes`, `build_speeds.py`): m/s del món, de la plantilla
+ * de BG3 de la criatura. `vola`: es desplaça volant (els peus no diuen res de la velocitat).
+ */
+export interface Marxes { walk?: number; run?: number; sprint?: number; vola?: boolean; font?: string }
 
-/** Acceleració sobre el ritme d'un torn (l'usuari ho trobava massa lent a 6 s): ×1,75. */
-export const SPEED_BOOST = 1.75;
+/** Velocitats de caminar i córrer amb què es mou el model, i si són les del joc. */
+export interface Gaits extends GaitSpeeds { game: boolean }
+
+/** Humà de BG3 (m/s): la referència quan no hi ha dada del joc ni una mesura creïble. */
+export const HUMAN_GAITS = { walk: 2, run: 3.75 };
+/** Per sota d'això la dada (o la mesura dels peus) no és creïble: un ratpenat que vola no mou els peus. */
+const MIN_WALK = 0.8, MIN_RUN = 1.6;
 
 /**
- * Velocitat del model en 3D (m/s) a partir de la velocitat del token en peus: recorre els seus
- * peus en un torn de 6 s, ×`SPEED_BOOST` (30 ft → 6 caselles en ~3,4 s → 2,6 m/s; 60 ft → el
- * doble). Sense velocitat, 30 ft.
+ * Marxes del model: les del joc si n'hi ha; si no, les mesurades als peus del clip si són
+ * creïbles; si no, les d'un humà a la mida del model. Mai cap criatura encallada a pas de formiga.
  */
-export function speedFromFeet(ft: number | null | undefined): number {
-  const f = ft && ft > 0 ? ft : 30;
-  return (f / FT_PER_CELL) * CELL_M / TURN_S * SPEED_BOOST;
+export function gameGaits(m: Marxes | null | undefined, native: GaitSpeeds | null, heightM: number): Gaits {
+  if (m?.walk && m.walk >= MIN_WALK) {
+    const run = m.run && m.run > m.walk ? m.run : m.walk * (HUMAN_GAITS.run / HUMAN_GAITS.walk);
+    return { walk: m.walk, run, sprint: m.sprint && m.sprint > run ? m.sprint : undefined, game: true };
+  }
+  if (native && native.walk >= MIN_WALK) {
+    const run = native.run && native.run >= MIN_RUN && native.run > native.walk ? native.run : native.walk * (HUMAN_GAITS.run / HUMAN_GAITS.walk);
+    return { walk: native.walk, run, sprint: native.sprint && native.sprint > run ? native.sprint : undefined, game: false };
+  }
+  const k = Math.min(1.6, Math.max(0.6, (heightM || 1.8) / 1.8));
+  return { walk: HUMAN_GAITS.walk * k, run: HUMAN_GAITS.run * k, game: false };
+}
+
+/** Caselles a partir de les quals el model corre en lloc de caminar (en combat i fora). */
+export const RUN_FROM_CELLS = { combat: 3, calma: 5 };
+
+/**
+ * Velocitat de creuer per a un desplaçament de `distM` metres: caminant si és curt, corrent si és
+ * llarg (fora de combat camina més sovint).
+ */
+export function cruiseFor(g: GaitSpeeds, distM: number, combat: boolean): number {
+  const cells = distM / CELL_M;
+  return cells < (combat ? RUN_FROM_CELLS.combat : RUN_FROM_CELLS.calma) ? g.walk : (g.run ?? g.walk);
+}
+
+/** Llargada d'un camí (m). */
+export function routeLength(pts: readonly { x: number; z: number }[]): number {
+  let d = 0;
+  for (let k = 1; k < pts.length; k++) d += Math.hypot(pts[k].x - pts[k - 1].x, pts[k].z - pts[k - 1].z);
+  return d;
 }
 
 /** Camí que segueix el model (vorejant parets): punts en m i el següent per on ha de passar. */
-export interface LocoRoute { pts: { x: number; z: number }[]; i: number }
+export interface LocoRoute { pts: { x: number; z: number }[]; i: number; /** Velocitat de creuer triada en començar (`cruiseFor`). */ v?: number }
 
 /**
  * Un pas pel camí: avança `v·dt` per la polilínia (sense retallar cantonades), a `vMax` de

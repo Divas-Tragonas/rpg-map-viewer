@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.01 — App 3D: els models es mouen a la velocitat del joc
+- La velocitat ja no surt dels peus del token (×1,75 quedava entre caminar i córrer): cada criatura camina i corre a la velocitat que li dona Baldur's Gate 3 (un humà, uns 2 m/s caminant i 3,75 corrent). Els peus del token només marquen fins on arriba
+- Camina en desplaçaments curts (menys de 3 caselles en combat, 5 fora) i corre en els llargs. L'animació va al ritme per al qual està feta
+- Cap criatura queda encallada: sense dada del joc es fa servir la velocitat mesurada a l'animació si és creïble, i si no (el ratpenat vola i no mou els peus) la d'un humà a la seva mida
+- Les velocitats del joc arriben al catàleg amb `build_speeds.py` (cal tornar a generar el catàleg al PC)
+
 ### v7.00 — App 3D: els tokens es mouen a la seva velocitat (peus per torn) i la càmera gira com a Houdini
 - En 3D, el model tarda a arribar el que tocaria per la seva velocitat: recorre els seus peus en un torn de 6 s, accelerat ×1,75 (30 ft → 6 caselles en ~3,4 s; 60 ft → el doble de ràpid). Abans anava sempre a la velocitat màxima de l'animació, igual per a tothom
 - Jugadors: la velocitat de la seva fitxa del visor. Enemics: la del seu bloc de 5e (sense dada, 30 ft)

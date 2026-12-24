@@ -11,7 +11,7 @@ import type { ModelInstance } from './loader';
 import { findGrip, handFor, makeWeapon, type Grip, type Hand } from './weapons';
 import { isWeaponKind, type WeaponKind } from './attackFx';
 import type { CatalogWeapon } from './catalog';
-import { ATTACK_MERGE_S, baseSlot, diffEvents, locomotionTimeScale, mergeQueued, pickGait, resolveSlot, type Gait, type GaitSpeeds, type OneShot, type TokenSnap } from './events';
+import { ATTACK_MERGE_S, baseSlot, diffEvents, gameGaits, locomotionTimeScale, mergeQueued, pickGait, resolveSlot, type Gait, type Gaits, type GaitSpeeds, type OneShot, type TokenSnap } from './events';
 
 /** Marges del timeScale de walk/run (fora d'aquí els peus rellisquen massa a la vista). */
 export const TS_MIN = 0.3;
@@ -636,9 +636,10 @@ export class Token3D {
       this.playBase(true);
     }
     // Velocitat del clip de locomoció.
+    // Amb les velocitats del joc, el clip va a ritme 1 a la velocitat del joc d'aquella marxa (els
+    // clips del joc estan fets per a aquesta velocitat); sense, a la mesurada als peus.
     if (this.current && isLoco(this.current.slot)) {
-      const native = this.inst?.rig?.velocitats[this.current.slot];
-      this.current.action.setEffectiveTimeScale(locomotionTimeScale(this.speed, native ? native * this.scale : undefined, TS_MIN, TS_MAX));
+      this.current.action.setEffectiveTimeScale(locomotionTimeScale(this.speed, this.clipSpeed(this.current.slot), TS_MIN, TS_MAX));
     }
     if (!this.frozen) this.mixer.update(dt);
     // roba simulada (v6.78): després de l'animació; congelat (pedra, captures amb t fix) s'assenta i no avança
@@ -681,10 +682,32 @@ export class Token3D {
   }
 
   /** Velocitats natives de walk/run/sprint a l'escala del model (només les que té el rig). */
-  private gaitSpeeds(): GaitSpeeds | null {
+  private nativeGaits(): GaitSpeeds | null {
     const v = this.inst?.rig?.velocitats, k = this.scale;
     if (!v?.walk) return null;
     return { walk: v.walk * k, run: v.run && this.has('run') ? v.run * k : undefined, sprint: v.sprint && this.has('sprint') ? v.sprint * k : undefined };
+  }
+
+  /**
+   * Velocitats de marxa (m/s): les del joc (`marxes` del model o del rig), o si no les mesurades
+   * als peus si són creïbles, o les d'un humà a la seva mida (`gameGaits`). Sense model, null.
+   */
+  gaits(): Gaits | null {
+    const inst = this.inst;
+    if (!inst?.rig) return null;
+    const g = gameGaits(inst.model.marxes ?? inst.rig.marxes, this.nativeGaits(), (inst.model.alcada || 1.8) * this.scale);
+    return { ...g, run: this.has('run') ? g.run : undefined, sprint: this.has('sprint') ? g.sprint : undefined };
+  }
+
+  /** Per triar la marxa: les velocitats de `gaits()`. */
+  private gaitSpeeds(): GaitSpeeds | null { return this.gaits(); }
+
+  /** Velocitat a què el clip d'aquesta marxa va a ritme 1. */
+  private clipSpeed(slot: Slot): number | undefined {
+    const g = this.gaits();
+    if (g?.game) return slot === 'sprint' ? g.sprint ?? g.run : slot === 'run' ? g.run ?? g.walk : g.walk;
+    const native = this.inst?.rig?.velocitats[slot];
+    return native ? native * this.scale : undefined;
   }
 
   setOpacity(o: number): void {

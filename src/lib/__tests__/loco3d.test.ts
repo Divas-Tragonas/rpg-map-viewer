@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { LOCO, locoRoute, locoStep, newLoco, pickGait, baseSlot, speedFromFeet, type Gait } from '../three/events';
+import { LOCO, cruiseFor, gameGaits, locoRoute, locoStep, newLoco, pickGait, baseSlot, type Gait } from '../three/events';
 
 const DT = 1 / 60;
 
@@ -88,25 +88,37 @@ describe('pickGait', () => {
   });
 });
 
-describe('velocitat per peus (un torn = 6 s)', () => {
-  it('30 ft → 1,5 m/s ×1,75; 60 ft el doble; sense velocitat, 30 ft', () => {
-    expect(speedFromFeet(30)).toBeCloseTo(1.5 * 1.75);
-    expect(speedFromFeet(60)).toBeCloseTo(3 * 1.75);
-    expect(speedFromFeet(undefined)).toBeCloseTo(1.5 * 1.75);
+describe('velocitats del joc', () => {
+  it('fa servir les del joc, i completa la de córrer si falta', () => {
+    expect(gameGaits({ walk: 2, run: 3.75 }, { walk: 1.1, run: 3 }, 1.8)).toMatchObject({ walk: 2, run: 3.75, game: true });
+    expect(gameGaits({ walk: 2 }, null, 1.8).run).toBeCloseTo(3.75);
   });
 
-  it('recorre els seus peus en 6 s / 1,75 (~3,4 s) per un camí', () => {
-    for (const ft of [25, 30, 60]) {
-      const v = speedFromFeet(ft), metres = (ft / 5) * 1.5;
-      let t = 0;
-      const s2 = newLoco(0, 0);
-      // camí en L de la mateixa llargada
-      const r = { pts: [{ x: 0, z: 0 }, { x: metres / 2, z: 0 }, { x: metres / 2, z: metres / 2 }], i: 0 };
-      while (!locoRoute(s2, r, DT, v) && t < 20) t += DT;
-      expect(t).toBeGreaterThan(6 / 1.75 - 0.1);
-      expect(t).toBeLessThan(6 / 1.75 + 0.6); // + arrencada i frenada
-      expect(s2.x).toBeCloseTo(metres / 2);
-      expect(s2.z).toBeCloseTo(metres / 2);
-    }
+  it('sense dada del joc: la mesura dels peus si és creïble; si no (voladors), la d\'un humà a la seva mida', () => {
+    expect(gameGaits(undefined, { walk: 1.4, run: 3.2 }, 1.8)).toMatchObject({ walk: 1.4, run: 3.2, game: false });
+    const bat = gameGaits(undefined, { walk: 0.05, run: 0.1 }, 0.5);
+    expect(bat.walk).toBeGreaterThan(1);
+    expect(bat.run).toBeGreaterThan(bat.walk);
+    expect(gameGaits({ walk: 0.1 }, null, 1.8).walk).toBeCloseTo(2);
+  });
+
+  it('camina en desplaçaments curts i corre en els llargs (fora de combat, més tard)', () => {
+    const g = { walk: 2, run: 3.75 };
+    expect(cruiseFor(g, 2 * 1.5, true)).toBe(2);
+    expect(cruiseFor(g, 3 * 1.5, true)).toBe(3.75);
+    expect(cruiseFor(g, 4 * 1.5, false)).toBe(2);
+    expect(cruiseFor(g, 6 * 1.5, false)).toBe(3.75);
+  });
+
+  it('segueix un camí en L sencer a la velocitat triada', () => {
+    const v = 3.75, metres = 9;
+    let t = 0;
+    const s = newLoco(0, 0);
+    const r = { pts: [{ x: 0, z: 0 }, { x: metres / 2, z: 0 }, { x: metres / 2, z: metres / 2 }], i: 0 };
+    while (!locoRoute(s, r, DT, v) && t < 20) t += DT;
+    expect(t).toBeGreaterThan(metres / v - 0.1);
+    expect(t).toBeLessThan(metres / v + 0.6); // + arrencada i frenada
+    expect(s.x).toBeCloseTo(metres / 2);
+    expect(s.z).toBeCloseTo(metres / 2);
   });
 });

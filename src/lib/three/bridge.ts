@@ -17,7 +17,7 @@ import { DEFAULT_CAM3D, clampPitch, type Cam3D } from './coords';
 import { catalogNow, loadCatalog, resolveModelId, type Slot } from './catalog';
 import { isLongSpell } from './events';
 import { enemySize3d, playerSize3d } from './size';
-import { AREA_SPELL_DATA, DEFAULT_SPEED_FT, FORCED_PATH_SPEED, PERSISTENT_SPELLS, SPELL_BY_TYPE } from '@/constants';
+import { AREA_SPELL_DATA, FORCED_PATH_SPEED, PERSISTENT_SPELLS, SPELL_BY_TYPE } from '@/constants';
 import type { HpHit, Spell } from '@/types';
 import { inDarkness } from '@/lib/render/darkrooms';
 import { isTurnToken } from '@/lib/turn';
@@ -267,7 +267,7 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
       invis: cs.includes('invisible') && (fc.isDM || !cs.includes('outlined')),
       showStates: fc.isDM || !cs.includes('invisible'),
       ...hitOf(fc, key, en.hpHit),
-      speedFt: en.block?.speed, path: path3D(fc, key, 0),
+      path: path3D(fc, key, 0),
     });
   }
   for (const pl of fc.rPlayers.current) {
@@ -294,7 +294,7 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
       glow: isTurnToken(turn, key) && !def[key] ? 1 : 0, phase: 0,
       invis: cs.includes('invisible'), showStates: true,
       ...hitOf(fc, key, pl.hpHit),
-      speedFt: pl.speed ?? DEFAULT_SPEED_FT, path: path3D(fc, key, R),
+      path: path3D(fc, key, R),
     });
   }
   return out;

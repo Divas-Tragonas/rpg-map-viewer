@@ -29,12 +29,16 @@ export interface CatalogModel {
   categoria?: string;
   /** Roba simulada (v6.78): dades per a `clothRender.ts` (només per al GLB hi), de `build_cloth.mjs`. */
   roba?: string | null;
+  /** Velocitats del joc d'aquesta criatura, si no són les del seu rig (`build_speeds.py`). */
+  marxes?: import('./events').Marxes;
 }
 export interface CatalogRig {
   id: string; hi: string; lo: string;
   /** slot → nom del clip dins la llibreria d'animacions del rig. */
   slots: Partial<Record<Slot, string>>;
   velocitats: Partial<Record<Slot, number>>;
+  /** Velocitats de caminar, córrer i esprintar del joc (m/s; `build_speeds.py`). Manen sobre `velocitats`. */
+  marxes?: import('./events').Marxes;
   /** Instant d'impacte per slot i (v6.74) per nom de clip dels subconjunts. */
   impacte: Partial<Record<Slot, number>> & Record<string, number | undefined>;
   durades: Partial<Record<Slot, number>>;
