@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.03 — App 3D: els models ja no es teletransporten quan el DM els mou
+- Amb la velocitat del joc el model va més a poc a poc que el ratolí, i quan el DM l'arrossegava lluny quedava més de 16 m enrere i saltava fins al punt. Ara hi camina o hi corre, i si queda més de 4 m enrere l'atrapa una mica més de pressa
+- Només salta si el model ha perdut del tot el token (més de 40 m, com en canviar de mapa) o si el token fa un salt de debò
+
 ### v7.02 — App 3D: velocitats del joc per a tothom, sense refiar-se de les animacions
 - Al joc, gairebé cap criatura porta escrita la velocitat de caminar i córrer: la posa el motor (la d'un humà, 2 i 3,75 m/s). Ara és la que fan servir totes, i on el joc en dona una de pròpia (córrer dels gòlems, el llot) mana la del joc
 - La velocitat mesurada a les animacions ja no la decideix: en Yunkerin i els nans, els elfs i els halflings (en Cigarramic hauria anat lentíssim), el ratpenat, l'imp, l'espectador i la granota sortien amb velocitats impossibles. Només serveix per ajustar el ritme de l'animació quan és creïble

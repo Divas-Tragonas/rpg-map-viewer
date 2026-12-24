@@ -126,3 +126,17 @@ describe('velocitats del joc', () => {
     expect(s.z).toBeCloseTo(metres / 2);
   });
 });
+
+describe('arrossegar de pressa (v7.03)', () => {
+  it('el model que queda enrere no salta: camina fins al punt', () => {
+    const s = newLoco(0, 0);
+    // el DM arrossega 20 m en 1 s (més ràpid que córrer)
+    for (let i = 1; i <= 60; i++) {
+      locoStep(s, (20 * i) / 60, 0, DT, 3.75);
+      expect(s.x).toBeLessThan(3.75 * (i * DT) + 0.01);
+    }
+    let t = 0;
+    while (s.x < 19.99 && t < 10) { locoStep(s, 20, 0, DT, 3.75); t += DT; }
+    expect(s.x).toBeCloseTo(20);
+  });
+});
