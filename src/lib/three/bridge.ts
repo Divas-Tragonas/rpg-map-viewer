@@ -17,7 +17,7 @@ import { DEFAULT_CAM3D, clampPitch, type Cam3D } from './coords';
 import { catalogNow, loadCatalog, resolveModelId, type Slot } from './catalog';
 import { isLongSpell } from './events';
 import { enemySize3d, playerSize3d } from './size';
-import { AREA_SPELL_DATA, FORCED_PATH_SPEED, PERSISTENT_SPELLS, SPELL_BY_TYPE } from '@/constants';
+import { AREA_SPELL_DATA, DEFAULT_SPEED_FT, FORCED_PATH_SPEED, PERSISTENT_SPELLS, SPELL_BY_TYPE } from '@/constants';
 import type { HpHit, Spell } from '@/types';
 import { inDarkness } from '@/lib/render/darkrooms';
 import { isTurnToken } from '@/lib/turn';
@@ -204,8 +204,19 @@ export function begin3D(s: Scene3D, o: {
  */
 function target3D(fc: FrameContext, key: string): { x: number; y: number } | undefined {
   const vp = fc.visualPosRef.current[key] as { x: number; y: number } | undefined;
-  if (vp && fc.rMovePath?.current[key]) return vp;
+  const mp = fc.rMovePath?.current[key];
+  if (vp && mp && (mp.speed === FORCED_PATH_SPEED || !fc.pp[key])) return vp;
   return (fc.pp[key] as { x: number; y: number } | undefined) ?? vp;
+}
+
+/**
+ * Camí del moviment (vorejant parets) per al model 3D, desplaçat `off` px (els jugadors el porten
+ * per la cantonada): l'escena el segueix al pas del token, encara que el 2D l'acabi abans.
+ */
+function path3D(fc: FrameContext, key: string, off: number): { x: number; y: number }[] | null {
+  const mp = fc.rMovePath?.current[key];
+  if (!mp || mp.speed === FORCED_PATH_SPEED || mp.pts.length < 2 || !fc.pp[key]) return null;
+  return mp.pts.map(p => ({ x: p.x + off, y: p.y + off }));
 }
 
 /** Camps del cop del DM i de l'empenta que l'escena 3D fa servir per als esdeveniments. */
@@ -271,6 +282,7 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
       invis: cs.includes('invisible') && (fc.isDM || !cs.includes('outlined')),
       showStates: fc.isDM || !cs.includes('invisible'),
       ...hitOf(fc, key, en.hpHit),
+      speedFt: en.block?.speed, path: path3D(fc, key, 0),
     });
   }
   for (const pl of fc.rPlayers.current) {
@@ -297,6 +309,7 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
       glow: isTurnToken(turn, key) && !def[key] ? 1 : 0, phase: 0,
       invis: cs.includes('invisible'), showStates: true,
       ...hitOf(fc, key, pl.hpHit),
+      speedFt: pl.speed ?? DEFAULT_SPEED_FT, path: path3D(fc, key, R),
     });
   }
   return out;

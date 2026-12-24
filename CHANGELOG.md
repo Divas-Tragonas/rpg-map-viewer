@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.00 — App 3D: els tokens es mouen a la seva velocitat (peus per torn)
+- En 3D, el model tarda a arribar el que tocaria per la seva velocitat: recorre els seus peus en un torn de 6 s (30 ft → 6 caselles en 6 s; 60 ft → el doble de ràpid). Abans anava sempre a la velocitat màxima de l'animació, igual per a tothom
+- Jugadors: la velocitat de la seva fitxa del visor. Enemics: la del seu bloc de 5e (sense dada, 30 ft)
+- Amb parets pel mig, el model segueix el camí sencer al seu pas encara que el token 2D ja hagi arribat (no talla per les parets)
+- Un moviment llarg rebut d'un cop (pantalla de jugador sense parets) ja no fa saltar el model a partir de 8 m: hi camina
+- Les empentes i els salts del DM continuen igual
+
 ### v6.99 — El mode 3D ja no es queda bloquejat en local
 - Si el primer cop que es demanava la llista de models 3D el servidor local no responia (encara arrencava, s'havia reiniciat o la pestanya era d'abans), l'app deia «Els assets 3D només estan disponibles al PC del DM» i el 3D quedava bloquejat fins a recarregar la pàgina. Ara l'error no es desa: ho torna a provar sol al cap d'un moment i cada cop que es tria el 3D
 - L'avís diu què passa: en local, que es comprovi la finestra «Divas - servidor»; fora del PC, que cal obrir l'app des de DivasRPG

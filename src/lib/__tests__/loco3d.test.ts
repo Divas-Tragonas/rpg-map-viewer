@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { LOCO, locoStep, newLoco, pickGait, baseSlot, type Gait } from '../three/events';
+import { LOCO, locoRoute, locoStep, newLoco, pickGait, baseSlot, speedFromFeet, type Gait } from '../three/events';
 
 const DT = 1 / 60;
 
@@ -85,5 +85,28 @@ describe('pickGait', () => {
     expect(baseSlot(S, 0.5, 'sprint')).toBe('sprint');
     expect(baseSlot(S, 5, 'idle')).toBe('idle');
     expect(baseSlot({ ...S, hp: 0 }, 5, 'sprint')).toBe('death');
+  });
+});
+
+describe('velocitat per peus (un torn = 6 s)', () => {
+  it('30 ft → 1,5 m/s; 60 ft → 3 m/s; sense velocitat, 30 ft', () => {
+    expect(speedFromFeet(30)).toBeCloseTo(1.5);
+    expect(speedFromFeet(60)).toBeCloseTo(3);
+    expect(speedFromFeet(undefined)).toBeCloseTo(1.5);
+  });
+
+  it('recorre els seus peus en ~6 s, en recte i per un camí', () => {
+    for (const ft of [25, 30, 60]) {
+      const v = speedFromFeet(ft), metres = (ft / 5) * 1.5;
+      let t = 0;
+      const s2 = newLoco(0, 0);
+      // camí en L de la mateixa llargada
+      const r = { pts: [{ x: 0, z: 0 }, { x: metres / 2, z: 0 }, { x: metres / 2, z: metres / 2 }], i: 0 };
+      while (!locoRoute(s2, r, DT, v) && t < 20) t += DT;
+      expect(t).toBeGreaterThan(5.9);
+      expect(t).toBeLessThan(6.4);
+      expect(s2.x).toBeCloseTo(metres / 2);
+      expect(s2.z).toBeCloseTo(metres / 2);
+    }
   });
 });

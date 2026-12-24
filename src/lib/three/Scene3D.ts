@@ -34,13 +34,15 @@ import { FxHdr } from './bg3fx/material';
 import { fxPostProcess, withFxShake } from './bg3fx/player';
 import { isWeaponKind, NO_WEAPON, spellLook, RANGED_WEAPONS, THROWN_WEAPONS, type WeaponKind } from './attackFx';
 import { makeProjectile } from './weapons';
-import { frameCues, locoStep, newLoco, tokenAtPoint, type CueFrame, type CueToken, type Loco, type TokenSnap } from './events';
+import { frameCues, locoRoute, locoStep, newLoco, speedFromFeet, tokenAtPoint, type CueFrame, type CueToken, type Loco, type LocoRoute, type TokenSnap } from './events';
 import { perf3d, perfOverlayDone, knobs } from './perf';
 import { TokenHalo } from './halo';
 import { StatusFx3D, statusTint, type Anchors } from './statusFx3d';
 import { reducedMotion } from '@/lib/sprites/states';
 
 export const VFOV = 40;
+/** Destí que canvia de cop (m): per sobre del mínim el model hi camina en recte (`locoRoute`); per sobre del màxim, hi salta. */
+const WALK_JUMP_MIN = 2, WALK_JUMP_MAX = 30;
 
 export interface TokenInput {
   key: string;
@@ -72,6 +74,10 @@ export interface TokenInput {
   hitW?: string;
   /** Empès o estirat: llisca seguint el 2D, sense caminar. */
   forced?: boolean;
+  /** Velocitat del token en peus per torn: el model la recorre en 6 s (`speedFromFeet`). Absent → 30. */
+  speedFt?: number | null;
+  /** Camí que voreja parets fins a (x, y), en px de mapa, quan el moviment en porta (`rMovePath`). */
+  path?: readonly { x: number; y: number }[] | null;
 }
 
 export interface FrameInput {
@@ -143,6 +149,8 @@ interface Entry {
   loadingId: string | null;
   /** Locomoció pròpia del model (segueix la posició 2D; `events.ts`, locoStep). */
   loco: Loco | null;
+  /** Camí que segueix ara (vorejant parets), fins que hi arriba o el destí canvia. */
+  route: LocoRoute | null;
   heightM: number;
   scale: number;
   billboardSrc: string | null;
@@ -642,7 +650,7 @@ export class Scene3D {
       tok.root.add(halo.mesh);
       const fx = new StatusFx3D();
       this.scene.add(tok.root, fx.group);
-      e = { tok, halo, fx, modelId: null, loadingId: null, loco: null, heightM: 1.8, scale: 1, billboardSrc: null, input: null, lands: -Infinity };
+      e = { tok, halo, fx, modelId: null, loadingId: null, loco: null, route: null, heightM: 1.8, scale: 1, billboardSrc: null, input: null, lands: -Infinity };
       this.entries.set(t.key, e);
     }
     return e;
@@ -794,8 +802,29 @@ export class Scene3D {
       // El model segueix el punt 2D amb el seu controlador (velocitat que l'animació pot seguir,
       // acceleració i frenada curtes); el primer cop, o després d'un salt, s'hi col·loca.
       // Empès o estirat: llisca amb el 2D, sense caminar (velocitat 0 → espera).
+      // Velocitat: la del token en peus, recorreguts en un torn (30 ft en 6 s), no la del clip.
+      // Amb un camí (parets pel mig), el model el segueix sencer al seu pas, encara que el 2D ja
+      // hagi arribat; si el destí canvia, el deixa.
+      const vMax = speedFromFeet(t.speedFt);
+      if (t.path && t.path.length > 1 && !t.snap && !t.forced) {
+        const end = t.path[t.path.length - 1];
+        const r = e.route, last = r?.pts[r.pts.length - 1], we = mapToWorld(this.frame, end);
+        if (!r || !last || Math.hypot(last.x - we.x, last.z - we.z) > 0.05) {
+          e.route = { pts: t.path.map(p => mapToWorld(this.frame, p)), i: 0 };
+          if (e.loco) e.route.pts[0] = { x: e.loco.x, z: e.loco.z };
+        }
+      }
+      const re = e.route?.pts[e.route.pts.length - 1];
+      if (re && (t.snap || t.forced || Math.hypot(re.x - w.x, re.z - w.z) > 0.05)) e.route = null;
+      // Un destí nou d'un cop sense camí (moviment rebut sense parets): hi camina en recte al seu
+      // pas, en lloc de saltar-hi quan és lluny (el salt de `locoStep` queda per als salts de debò).
+      if (!e.route && e.loco && !t.snap && !t.forced) {
+        const jump = Math.hypot(w.x - e.loco.tx, w.z - e.loco.tz);
+        if (jump > WALK_JUMP_MIN && jump < WALK_JUMP_MAX) e.route = { pts: [{ x: e.loco.x, z: e.loco.z }, w], i: 0 };
+      }
       if (!e.loco || t.snap || t.forced) e.loco = newLoco(w.x, w.z);
-      else locoStep(e.loco, w.x, w.z, dt, e.tok.maxSpeed());
+      else if (e.route) { if (locoRoute(e.loco, e.route, dt, vMax)) e.route = null; }
+      else locoStep(e.loco, w.x, w.z, dt, vMax);
       if (e.loco.v > 0.02) e.tok.faceTowards(e.loco.dx, e.loco.dz);
       e.tok.speed = e.loco.v;
       e.tok.intent = e.loco.intent;

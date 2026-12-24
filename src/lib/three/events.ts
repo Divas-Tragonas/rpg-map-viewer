@@ -17,6 +17,7 @@
  * I entre tokens (`frameCues`, v6.37): atac amb l'atacant del cop del DM (`HpHit`), a distància,
  * conjur, gest de torn, empenta i victòria.
  */
+import { CELL_M } from './coords';
 import type { Slot } from './catalog';
 
 export interface TokenSnap {
@@ -199,6 +200,53 @@ export function locoStep(s: Loco, tx: number, tz: number, dt: number, vMax: numb
   s.x += (ex / d) * step; s.z += (ez / d) * step;
   s.dx = ex; s.dz = ez;
   if (step >= d && s.vt < 0.05) s.v = 0;
+}
+
+/** Durada d'un torn de 5e (s): la velocitat del token (peus) és el que es mou en aquest temps. */
+export const TURN_S = 6;
+/** Peus per casella (1 casella = 5 ft = `CELL_M` m). */
+const FT_PER_CELL = 5;
+
+/**
+ * Velocitat del model en 3D (m/s) a partir de la velocitat del token en peus: recorre els seus
+ * peus en un torn (30 ft → 6 caselles en 6 s → 1,5 m/s; 60 ft → 3 m/s). Sense velocitat, 30 ft.
+ */
+export function speedFromFeet(ft: number | null | undefined): number {
+  const f = ft && ft > 0 ? ft : 30;
+  return (f / FT_PER_CELL) * CELL_M / TURN_S;
+}
+
+/** Camí que segueix el model (vorejant parets): punts en m i el següent per on ha de passar. */
+export interface LocoRoute { pts: { x: number; z: number }[]; i: number }
+
+/**
+ * Un pas pel camí: avança `v·dt` per la polilínia (sense retallar cantonades), a `vMax` de
+ * creuer, i frena per aturar-se just al final. Torna `true` quan hi ha arribat.
+ */
+export function locoRoute(s: Loco, r: LocoRoute, dt: number, vMax: number): boolean {
+  const end = r.pts[r.pts.length - 1];
+  s.tx = end.x; s.tz = end.z; s.vt = 0; s.vf = 0;
+  if (dt <= 0) return false;
+  let rem = Math.hypot(r.pts[r.i].x - s.x, r.pts[r.i].z - s.z);
+  for (let k = r.i + 1; k < r.pts.length; k++) rem += Math.hypot(r.pts[k].x - r.pts[k - 1].x, r.pts[k].z - r.pts[k - 1].z);
+  if (rem < 1e-3) { s.x = end.x; s.z = end.z; s.v = 0; s.intent = 0; return true; }
+  s.intent = vMax;
+  const want = Math.min(vMax, Math.sqrt(2 * LOCO.BRAKE * rem));
+  s.v = want > s.v ? Math.min(want, s.v + LOCO.ACCEL * dt) : Math.max(want, s.v - LOCO.BRAKE * dt);
+  let step = Math.min(rem, Math.max(s.v, 0.05) * dt);
+  while (step > 0) {
+    const to = r.pts[r.i], ex = to.x - s.x, ez = to.z - s.z, d = Math.hypot(ex, ez);
+    if (d > 1e-6) { s.dx = ex; s.dz = ez; }
+    if (d <= step) {
+      s.x = to.x; s.z = to.z; step -= d;
+      if (r.i >= r.pts.length - 1) break;
+      r.i++;
+    } else {
+      s.x += (ex / d) * step; s.z += (ez / d) * step; step = 0;
+    }
+  }
+  if (r.i >= r.pts.length - 1 && Math.hypot(end.x - s.x, end.z - s.z) < 1e-3) { s.v = 0; s.intent = 0; return true; }
+  return false;
 }
 
 /** Velocitats natives dels clips de locomoció (m/s), ja a l'escala del model. */

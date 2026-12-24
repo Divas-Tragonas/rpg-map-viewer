@@ -16,8 +16,6 @@ import { ATTACK_MERGE_S, baseSlot, diffEvents, locomotionTimeScale, mergeQueued,
 /** Marges del timeScale de walk/run (fora d'aquí els peus rellisquen massa a la vista). */
 export const TS_MIN = 0.3;
 export const TS_MAX = 1.7;
-/** Velocitat de creuer: la marxa més ràpida a aquest timeScale (per sota de TS_MAX, marge per atrapar). */
-export const TS_CRUISE = 1.5;
 
 const FADE = 0.2;
 /** L'acer necessita més entorn que la pell o la roba per no quedar negre (els models en fan servir 0,15). */
@@ -687,13 +685,6 @@ export class Token3D {
     const v = this.inst?.rig?.velocitats, k = this.scale;
     if (!v?.walk) return null;
     return { walk: v.walk * k, run: v.run && this.has('run') ? v.run * k : undefined, sprint: v.sprint && this.has('sprint') ? v.sprint * k : undefined };
-  }
-
-  /** Velocitat de creuer (m/s): la marxa més ràpida que té, a TS_CRUISE. Sense model, 4 m/s. */
-  maxSpeed(): number {
-    const g = this.gaitSpeeds();
-    const top = g ? (g.sprint ?? g.run ?? g.walk) : 0;
-    return top ? top * TS_CRUISE : 4;
   }
 
   setOpacity(o: number): void {
