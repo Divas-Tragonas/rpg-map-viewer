@@ -928,7 +928,7 @@ reg(BOLTS, (inp: FxMatInput): FxMatSpec => ({
   float d = texture2D(t_DissolveTexture, vUv * u_DissolveTextureTiling + u_DissolveTexturePanningSpeed).r;
   float vis = d > vColor.a ? 0.0 : 1.0;                                        // 1 − smoothstep(sat((d−C.a)·∞))
   float f = fxSFrac(uTime * u_BoltsSpeed * 0.5);
-  float va = MESH_COLOR.a;
+  float va = MESH_COLOR.r;                                                     // PS v2.x = COLOR.x del VS (o2 = v3) [V asm]; el GLB té alfa = 1
   float on = (f >= va ? 1.0 : 0.0) - (f - u_BoltsDuration >= va ? 1.0 : 0.0);
   if (on * vis < 0.5) discard;
   vec3 e = fxPw3(u_Emissive_Col * u_Emissive_Intensity, u_Emissive_Power);

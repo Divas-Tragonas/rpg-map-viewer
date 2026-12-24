@@ -20,6 +20,7 @@ import { applyModelEnv, modelEnvMap, MODEL_ENV_INTENSITY } from '@/lib/three/env
 import { Token3D } from '@/lib/three/Token3D';
 import { Vfx, type GameLook } from '@/lib/three/vfx';
 import { preloadGameSpell } from '@/lib/three/bg3fx/spell';
+import { loadFxSpells } from '@/lib/three/bg3fx/data';
 import { fxPostProcess } from '@/lib/three/bg3fx/player';
 import { FX_CURVE, setFxExposure, setFxLightScale, FxHdr } from '@/lib/three/bg3fx/material';
 import { isWeaponKind, spellLook } from '@/lib/three/attackFx';
@@ -85,6 +86,23 @@ export function Models3DDev() {
   const tokRef = useRef<Token3D | null>(null);
 
   useEffect(() => { loadCatalog().then(c => { setCat(c); if (c && !modelId && c.models[0]) setModelId(c.models[0].id); }); }, [modelId]);
+  // màgies d'una criatura (ronda 3, petició d'agent 4): si les claus de text de la màgia (spells.json `claus`) no tenen
+  // l'esquelet del model (p. ex. eye_ray només SPEC_A), qui llança passa a ser un model del catàleg amb aquell esquelet
+  // (l'espectador): els ossos Dummy_* i el gest són els seus. &rigmagia=0 ho desactiva.
+  useEffect(() => {
+    const mg = params.get('magia');
+    if (!cat || !modelId || !mg || params.get('rigmagia') === '0') return;
+    let off = false;
+    void loadFxSpells().then(sp => {
+      const claus = sp?.[mg]?.claus;
+      const rig = modelById(cat, modelId)?.rig;
+      if (off || !claus || !rig || claus[rig]) return;
+      const alt = cat.models.find(m => claus[m.rig]);
+      if (alt) { console.info(`[3D] ${mg}: només té claus de ${Object.keys(claus).join(', ')} → qui llança és ${alt.id}`); setModelId(alt.id); }
+    });
+    return () => { off = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cat, modelId]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -120,7 +138,7 @@ export function Models3DDev() {
     // màgies (view=magia*): terra gris il·luminat de 60 m i fons de cel apagat, com els exteriors dels vídeos del joc
     const fxView = view.startsWith('magia');
     if (fxView) {
-      floor.geometry = new THREE.PlaneGeometry(60, 60);
+      floor.geometry = new THREE.PlaneGeometry(400, 400);   // (la càmera de l'escena per clip pot ser a 40 m)
       floor.material = new THREE.MeshStandardMaterial({ color: 0x8a8984, roughness: 0.95, metalness: 0 });
       sun.shadow.camera.left = -12; sun.shadow.camera.right = 12; sun.shadow.camera.top = 12; sun.shadow.camera.bottom = -12;
       sun.shadow.camera.far = 60; sun.position.set(6, 12, 3);
