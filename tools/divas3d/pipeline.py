@@ -191,6 +191,22 @@ def cmd_catalog(a):
             cat['rigs'][-1]['durades']['sprint'] = sp['dur']
             if (sp.get('loop') or {}).get('periodSource') == 'bg3':
                 cat['rigs'][-1]['periodes']['sprint'] = sp['loop']['period']
+    # Velocitats de marxa del joc (build_speeds.py → marxes.json; docs/3d.md «Velocitat nativa»): LocomotionParams de
+    # la plantilla, amb herència. Rig: la marxa més repetida entre els seus models amb plantilla; model: la seva si
+    # és diferent. Sense dada del joc, res (l'app hi posa la seva).
+    mp = os.path.join(sheets.SHEETS, 'marxes.json')
+    if os.path.exists(mp):
+        from build_speeds import marxa
+        mx = json.load(open(mp, encoding='utf-8'))
+        own = {m['id']: marxa(mx.get(m['id'])) for m in cat['models']}
+        for rr in cat['rigs']:
+            opts = [json.dumps(own[m['id']], sort_keys=True) for m in cat['models'] if m['rig'] == rr['id'] and own[m['id']]]
+            if opts:
+                rr['marxes'] = json.loads(max(set(opts), key=opts.count))
+        rig_m = {rr['id']: rr.get('marxes') for rr in cat['rigs']}
+        for m in cat['models']:
+            if own[m['id']] and own[m['id']] != rig_m.get(m['rig']):
+                m['marxes'] = own[m['id']]
     # --maps: també els escenaris «fet» (per verificar-los a l'app abans de marcar-los).
     ok_map = lambda r: ok(r) or ('--maps' in a and r.get('estat') == 'fet')
     for m in sheets.load('maps'):
