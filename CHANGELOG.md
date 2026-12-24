@@ -3,6 +3,24 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.02 — App 3D: velocitats del joc per a tothom, sense refiar-se de les animacions
+- Al joc, gairebé cap criatura porta escrita la velocitat de caminar i córrer: la posa el motor (la d'un humà, 2 i 3,75 m/s). Ara és la que fan servir totes, i on el joc en dona una de pròpia (córrer dels gòlems, el llot) mana la del joc
+- La velocitat mesurada a les animacions ja no la decideix: en Yunkerin i els nans, els elfs i els halflings (en Cigarramic hauria anat lentíssim), el ratpenat, l'imp, l'espectador i la granota sortien amb velocitats impossibles. Només serveix per ajustar el ritme de l'animació quan és creïble
+
+### v7.01 — App 3D: els models es mouen a la velocitat del joc
+- La velocitat ja no surt dels peus del token (×1,75 quedava entre caminar i córrer): cada criatura camina i corre a la velocitat que li dona Baldur's Gate 3 (un humà, uns 2 m/s caminant i 3,75 corrent). Els peus del token només marquen fins on arriba
+- Camina en desplaçaments curts (menys de 3 caselles en combat, 5 fora) i corre en els llargs. L'animació va al ritme per al qual està feta
+- Cap criatura queda encallada: sense dada del joc es fa servir la velocitat mesurada a l'animació si és creïble, i si no (el ratpenat vola i no mou els peus) la d'un humà a la seva mida
+- Les velocitats del joc arriben al catàleg amb `build_speeds.py` (cal tornar a generar el catàleg al PC)
+
+### v7.00 — App 3D: els tokens es mouen a la seva velocitat (peus per torn) i la càmera gira com a Houdini
+- En 3D, el model tarda a arribar el que tocaria per la seva velocitat: recorre els seus peus en un torn de 6 s, accelerat ×1,75 (30 ft → 6 caselles en ~3,4 s; 60 ft → el doble de ràpid). Abans anava sempre a la velocitat màxima de l'animació, igual per a tothom
+- Jugadors: la velocitat de la seva fitxa del visor. Enemics: la del seu bloc de 5e (sense dada, 30 ft)
+- Amb parets pel mig, el model segueix el camí sencer al seu pas encara que el token 2D ja hagi arribat (no talla per les parets)
+- Un moviment llarg rebut d'un cop (pantalla de jugador sense parets) ja no fa saltar el model a partir de 8 m: hi camina
+- Les empentes i els salts del DM continuen igual
+- **Càmera com a Houdini**: el botó esquerre arrossegant en buit torna a girar la càmera al voltant del centre de la vista, sense desplaçar el mapa (des de la v6.81 girava al voltant del punt clicat i semblava que el mapa es desplacés). L'escena segueix el ratolí. Espai + botó esquerre també gira, encara que es comenci damunt d'un token; el desplaçament queda al botó del mig
+
 ### v6.99 — El mode 3D ja no es queda bloquejat en local
 - Si el primer cop que es demanava la llista de models 3D el servidor local no responia (encara arrencava, s'havia reiniciat o la pestanya era d'abans), l'app deia «Els assets 3D només estan disponibles al PC del DM» i el 3D quedava bloquejat fins a recarregar la pàgina. Ara l'error no es desa: ho torna a provar sol al cap d'un moment i cada cop que es tria el 3D
 - L'avís diu què passa: en local, que es comprovi la finestra «Divas - servidor»; fora del PC, que cal obrir l'app des de DivasRPG

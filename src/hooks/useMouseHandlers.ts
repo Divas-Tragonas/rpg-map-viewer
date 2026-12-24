@@ -218,6 +218,12 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
   const onMouseDown = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     // Botó central, o Espai + clic amb qualsevol eina: arrossegar el mapa (també en 3D: el botó
     // central desplaça la càmera; el gir és el botó esquerre en buit, v6.63).
+    // En 3D, Espai + botó esquerre gira la càmera, com a Houdini (també damunt d'un token).
+    if (e.button === 0 && R.rSpaceHeld.current && drawing3D()) {
+      e.preventDefault();
+      startPan(e, undefined, true);
+      return;
+    }
     if (e.button === 1 || (e.button === 0 && R.rSpaceHeld.current)) {
       e.preventDefault();
       startPan(e);
@@ -554,7 +560,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
     e.preventDefault();
   }, [mc, _broadcastState, startPan]);
 
-  // Gir de la càmera 3D en curs: al voltant del punt clicat (el pan es corregeix perquè no es mogui).
+  // Gir de la càmera 3D en curs: al voltant del centre de la vista, com el «tumble» de Houdini.
   const orbitMove = useCallback((e: React.MouseEvent | MouseEvent): boolean => {
     const rot = rotate3DMove(e.clientX, e.clientY);
     if (!rot) return false;
@@ -583,7 +589,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
         pd.moved = true; S.setPanning(true);
         // 3D, botó esquerre en buit: gira la càmera al voltant del punt clicat. Els moviments
         // (aquest també) els porta `rotate3DMove` (a dalt) fins que es deixa anar el botó.
-        if (pd.orbit) { rotate3DStart(startX, startY, getCanvasRect(), { x: startPanX, y: startPanY }); orbitMove(e); return; }
+        if (pd.orbit) { rotate3DStart(startX, startY); orbitMove(e); return; }
       }
       // En 3D, el desplaçament de pantalla es gira amb la càmera (`panDelta3D`).
       const dd = drawing3D() ? panDelta3D(e.clientX - startX, e.clientY - startY, effectiveCam()) : { x: e.clientX - startX, y: e.clientY - startY };

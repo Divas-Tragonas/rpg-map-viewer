@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { LOCO, locoStep, newLoco, pickGait, baseSlot, type Gait } from '../three/events';
+import { LOCO, credibleClipSpeeds, cruiseFor, gameGaits, locoRoute, locoStep, newLoco, pickGait, baseSlot, type Gait } from '../three/events';
 
 const DT = 1 / 60;
 
@@ -85,5 +85,44 @@ describe('pickGait', () => {
     expect(baseSlot(S, 0.5, 'sprint')).toBe('sprint');
     expect(baseSlot(S, 5, 'idle')).toBe('idle');
     expect(baseSlot({ ...S, hp: 0 }, 5, 'sprint')).toBe('death');
+  });
+});
+
+describe('velocitats del joc', () => {
+  it('fa servir les del joc i, on no n\'hi ha, les del motor (humà)', () => {
+    expect(gameGaits(undefined)).toMatchObject({ walk: 2, run: 3.75, vola: false });
+    expect(gameGaits({ sprint: 8 })).toMatchObject({ walk: 2, run: 3.75, sprint: 8 });
+    expect(gameGaits({ run: 2.6, sprint: 10 })).toMatchObject({ walk: 2, run: 2.6, sprint: 10 });
+    expect(gameGaits({ walk: 1, run: 2, sprint: 3.75 })).toMatchObject({ walk: 1, run: 2, sprint: 3.75 });
+    expect(gameGaits({ vola: true })).toMatchObject({ walk: 2, run: 3.75, vola: true });
+  });
+
+  it('el ritme del clip només es refia de mesures creïbles', () => {
+    // nan: córrer més lent que caminar → el clip de córrer va al seu ritme
+    expect(credibleClipSpeeds({ walk: 1.84, run: 1.21, sprint: 1.54 }, false)).toEqual({ walk: 1.84, run: undefined, sprint: undefined });
+    // halfling: caminar 0,83 → no
+    expect(credibleClipSpeeds({ walk: 0.83 }, false).walk).toBeUndefined();
+    expect(credibleClipSpeeds({ walk: 2.08, run: 3.52, sprint: 7.34 }, false)).toEqual({ walk: 2.08, run: 3.52, sprint: 7.34 });
+    expect(credibleClipSpeeds({ walk: 1.5, run: 3 }, true)).toEqual({});
+  });
+
+  it('camina en desplaçaments curts i corre en els llargs (fora de combat, més tard)', () => {
+    const g = { walk: 2, run: 3.75 };
+    expect(cruiseFor(g, 2 * 1.5, true)).toBe(2);
+    expect(cruiseFor(g, 3 * 1.5, true)).toBe(3.75);
+    expect(cruiseFor(g, 4 * 1.5, false)).toBe(2);
+    expect(cruiseFor(g, 6 * 1.5, false)).toBe(3.75);
+  });
+
+  it('segueix un camí en L sencer a la velocitat triada', () => {
+    const v = 3.75, metres = 9;
+    let t = 0;
+    const s = newLoco(0, 0);
+    const r = { pts: [{ x: 0, z: 0 }, { x: metres / 2, z: 0 }, { x: metres / 2, z: metres / 2 }], i: 0 };
+    while (!locoRoute(s, r, DT, v) && t < 20) t += DT;
+    expect(t).toBeGreaterThan(metres / v - 0.1);
+    expect(t).toBeLessThan(metres / v + 0.6); // + arrencada i frenada
+    expect(s.x).toBeCloseTo(metres / 2);
+    expect(s.z).toBeCloseTo(metres / 2);
   });
 });
