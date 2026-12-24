@@ -1091,7 +1091,7 @@ export function DMView() {
     R.rAreaPlacementPending.current = { type: def.anim, origin, mode, power: cast };
     R.rSpellPreview.current = mode === 'area'
       ? { mode: 'area_place', origin, center: origin, spellType: def.anim, aoeFt: def.aoeFt ?? 2.5, rangeFt: def.rangeFt }
-      : { mode: 'line', start: origin, end: origin, rangeFt: def.rangeFt };
+      : { mode: 'line', start: origin, end: origin, spellType: def.anim, rangeFt: def.rangeFt };
   }, [R, onSpellCast, addSpell]);
 
   const mouseSetters = useMemo(() => ({
@@ -1149,7 +1149,7 @@ export function DMView() {
     R.rAreaPlacementPending.current = { type, origin, mode };
     R.rSpellPreview.current = mode === 'area'
       ? { mode: 'area_place', origin, center: origin, spellType: type }
-      : { mode: 'line', start: origin, end: origin, rangeFt: spellRangeFt(type) };
+      : { mode: 'line', start: origin, end: origin, spellType: type, rangeFt: spellRangeFt(type) };
   }, [addSpell, onSpellCast]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Atacs del menú d'un token: el ratolí apunta l'objectiu (abast vora a vora, només avís) ──

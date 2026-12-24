@@ -28,7 +28,7 @@ import { applyModelEnv, modelEnvMap } from './env';
 import { decodeHeightmap, heightAt, type HeightMap } from './heightmap';
 import { Token3D } from './Token3D';
 import { Vfx, type Anchor, type GameLook } from './vfx';
-import { preloadGameSpell } from './bg3fx/spell';
+import { GAME_FX_TYPES, preloadGameSpell } from './bg3fx/spell';
 import { FxHdr } from './bg3fx/material';
 import { fxPostProcess } from './bg3fx/player';
 import { isWeaponKind, NO_WEAPON, spellLook, RANGED_WEAPONS, THROWN_WEAPONS, type WeaponKind } from './attackFx';
@@ -92,6 +92,8 @@ export interface FrameInput {
   lights?: readonly { x: number; y: number; radiusFt: number }[];
   /** Efectes de màgia actius: origen en px de mapa i si són llargs (`cast_long`). */
   spells?: readonly { id: string; x: number; y: number; long: boolean; type?: string; to?: { x: number; y: number }; color?: string }[];
+  /** Màgies que poden sortir d'aquí a no res (la que el DM apunta, la del menú sota el ratolí): es carreguen abans. */
+  soon?: readonly string[];
   /** Token que parla ara mateix (diàleg). */
   talkKey?: string | null;
   /** Gestos demanats des de fora (cinemàtica de boss: `emote_taunt`). */
@@ -685,8 +687,8 @@ export class Scene3D {
       })),
       spells: (f.spells ?? []).map(s => ({ id: s.id, x: s.x / ppm, z: s.y / ppm, long: s.long })),
     };
-    // efectes del joc (bg3fx): es carreguen en veure la màgia; fins que no són a punt, la forma antiga
-    for (const sp of f.spells ?? []) if (sp.type) void preloadGameSpell(sp.type);
+    // efectes del joc (bg3fx): la màgia que s'apunta es carrega abans que surti
+    for (const type of f.soon ?? []) void preloadGameSpell(type);
     const cues = frameCues(this.prevCue, cueNow);
     this.prevCue = cueNow;
     const pos = new Map(f.tokens.map(t => [t.key, t]));
@@ -829,16 +831,33 @@ export class Scene3D {
       if (Math.hypot(v.x - me.x, v.z - me.z) > 1.2 * k) to = () => v;
     }
     // Màgies amb els efectes del joc sencers (bg3fx, v6.95): preparar, llançar, raig/projectil, impacte i capes.
-    if (type) {
-      void preloadGameSpell(type);
+    if (type && GAME_FX_TYPES.has(type)) {
       const facing = () => new THREE.Vector3(Math.sin(tok.heading), 0, Math.cos(tok.heading));
-      const arrive = this.vfx.gameSpell(type, {
+      const cast = (left: number) => this.vfx.gameSpell(type, {
         hand, handL: () => tok.handWorld('esquerra'), feet: feetA, mouth: () => tok.mouthWorld(),
         to: look.shape === 'aura' ? null : to, facing,
         casterObj: () => tok.root, targetObj: () => victim?.tok.root ?? null, rig: tok.inst?.rig?.id,
-      }, lead, k, look.count);
+      }, left, k, look.count);
+      const arrive = cast(lead);
       if (arrive !== null) return Math.max(d, arrive + 0.1);
+      // El primer cop s'ha de carregar (sense apuntar no s'ha pogut fer abans): el gest ja comença i els efectes s'hi afegeixen
+      // quan arriben. Les formes d'abans, només si els fitxers del joc no hi són.
+      const t0 = performance.now();
+      void preloadGameSpell(type).then(ok => {
+        if (this.dead) return;
+        const left = Math.max(0.1, lead - (performance.now() - t0) / 1000);
+        if (!ok || cast(left) === null) this.plainSpell(ae, look, type, hand, feetA, to, left, k, d);
+        wake();
+      });
+      const from = hand(), at = to?.();
+      return Math.max(d, lead + (from && at ? from.distanceTo(at) / 14 : 0));
     }
+    return this.plainSpell(ae, look, type, hand, feetA, to, lead, k, d);
+  }
+
+  /** Una màgia sense els efectes del joc: llum a la mà i una forma (projectil, raig, alè, aura). Torna quan arriba. */
+  private plainSpell(ae: Entry, look: GameLook, type: string | undefined, hand: Anchor, feetA: Anchor, to: Anchor | null, lead: number, k: number, d: number): number {
+    const tok = ae.tok;
     // Flaix del joc a la mà quan surt el conjur (el `CastEffect`), sigui quina sigui la forma.
     this.vfx.castFlash(hand, look, lead, k, feetA);
     if (look.shape === 'aura') {
@@ -865,7 +884,9 @@ export class Scene3D {
     return Math.max(d, arrive);
   }
 
+  private dead = false;
   dispose(): void {
+    this.dead = true;
     this.vfx.dispose();
     this.fxHdr.dispose();
     this.clearMap();

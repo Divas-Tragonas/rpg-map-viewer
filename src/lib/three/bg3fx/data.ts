@@ -125,14 +125,22 @@ export function loadFxEffect(name: string): Promise<FxEffect | null> {
 }
 
 const texCache = new Map<string, THREE.Texture>();
+/** quan la imatge de cada textura ha arribat (o ha fallat) */
+const texReady = new Map<THREE.Texture, Promise<void>>();
 const texLoader = typeof window !== 'undefined' ? new THREE.TextureLoader() : null;
 const hdrLoader = typeof window !== 'undefined' ? new HDRLoader() : null;
+
+/** Espera que la imatge d'una textura hagi arribat; si falla no peta (la peça surt sense aquella textura, com sempre). */
+export function fxTextureLoaded(t: FxTex): Promise<void> {
+  return texReady.get(fxTexture(t)) ?? Promise.resolve();
+}
 
 /** Textura del joc. Les dades (soroll, màscares, rampes) es llegeixen en lineal; el color (srgb) es descodifica. */
 export function fxTexture(t: FxTex): THREE.Texture {
   const key = t.f + (t.srgb ? '|s' : '');
   let tx = texCache.get(key);
   if (tx) return tx;
+  let done: Promise<void>;
   if (t.f.endsWith('.f16')) {
     // textura VAT (export_fx.py): «FX16», amplada, alçada, RGBA float16 de dalt a baix; es llegeix amb texelFetch
     const dt = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -141,26 +149,29 @@ export function fxTexture(t: FxTex): THREE.Texture {
     dt.magFilter = dt.minFilter = THREE.NearestFilter;
     dt.generateMipmaps = false;
     dt.wrapS = dt.wrapT = THREE.ClampToEdgeWrapping;
-    void fetch(assetUrl(t.f)).then(r => r.ok ? r.arrayBuffer() : null).then(b => {
+    done = fetch(assetUrl(t.f)).then(r => r.ok ? r.arrayBuffer() : null).then(b => {
       if (!b || b.byteLength < 12) return;
       const [w, h] = new Uint32Array(b, 4, 2);
       dt.image = { data: new Uint16Array(b, 12, w * h * 4), width: w, height: h };
       dt.needsUpdate = true;
-    }).catch(() => undefined);
+    });
     tx = dt;
   } else if (t.f.endsWith('.hdr')) {
-    tx = hdrLoader!.load(assetUrl(t.f));
+    done = new Promise((ok, no) => { tx = hdrLoader!.load(assetUrl(t.f), () => ok(), undefined, no); });
+    tx = tx!;
     tx.colorSpace = THREE.LinearSRGBColorSpace;
     tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping;
     tx.minFilter = THREE.LinearFilter;
     tx.generateMipmaps = false;
   } else {
-    tx = texLoader!.load(assetUrl(t.f));
+    done = new Promise((ok, no) => { tx = texLoader!.load(assetUrl(t.f), () => ok(), undefined, no); });
+    tx = tx!;
     tx.colorSpace = t.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     tx.wrapS = tx.wrapT = THREE.RepeatWrapping;
     tx.anisotropy = 4;
   }
   texCache.set(key, tx);
+  texReady.set(tx, done.catch(() => undefined));
   return tx;
 }
 

@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.96 — App 3D: les màgies del joc surten des del primer llançament
+- El primer cop que es llançava cada màgia després d'obrir la pàgina encara sortia la versió antiga (el tub del Raig de gel, la bola dibuixada…), perquè els fitxers del joc es començaven a carregar en aquell moment. Ara es carreguen mentre el DM l'apunta, o quan passa el ratolí per damunt al menú del token, també a la pantalla de jugador
+- Si es llança abans que estigui a punt, el personatge ja fa el gest i els efectes s'hi afegeixen quan arriben. La versió antiga només surt si al PC no hi ha els fitxers del joc
+
 ### v6.95 — App 3D: les màgies amb els efectes, materials i shaders del joc
 - Motor d'efectes nou (`src/lib/three/bg3fx/`): reprodueix els efectes del joc sencers (partícules, billboards, malles, rajos, projectils, cintes, decals, capes sobre el personatge, llums, forces, postprocés i superfícies com el greix o el núvol pudent) en lloc de les imitacions de la v6.89
 - Cada peça surt quan i on la posa el joc: claus de text de l'animació, ossos `Dummy_*` reals, condicions (etiquetes, esquelet) i orientació de l'EffectInfo

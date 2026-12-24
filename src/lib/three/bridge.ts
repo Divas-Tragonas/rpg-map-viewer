@@ -213,6 +213,14 @@ export function cue3D(key: string | number, slot: Slot): void {
   wake();
 }
 
+/** El ratolí és damunt d'aquesta màgia al menú d'un token: que estigui a punt si la llancen (les personals surten a l'instant). */
+let hovered: string | null = null;
+export function soon3D(type: string): void {
+  if (type === hovered) return;
+  hovered = type;
+  wake();
+}
+
 /** Tokens de l'estat 2D (mateixa posició visual, opacitat i visibilitat que el pintat 2D). */
 export function tokensFrom(fc: FrameContext): TokenInput[] {
   const cat = catalogNow();
@@ -307,12 +315,14 @@ export function finish3D(s: Scene3D, screen: CanvasRenderingContext2D, fc: Frame
       type: sp.type, to: sp.points[sp.points.length - 1], color: SPELL_BY_TYPE.get(sp.type)?.color,
     }));
   const cues = pendingCues; pendingCues = [];
+  const pv = fc.rSpellPreview?.current;
+  const aimed = pv && pv.mode !== 'attack' ? pv.spellType : null;
   s.render({
     W: o.W, H: o.H, rect: { cx: 0, cy: 0, w: 1, h: 1 }, cam: view3d.cam, mw: o.mw, mh: o.mh,
     gridSize: o.gridSize, media: o.media, tokens,
     combat: !!fc.rTurn?.current?.active, activeKey: activeKeyOf(fc), isDM: fc.isDM, map3d: o.map3d ?? null,
     cut: o.cut ?? null, lights: fc.rLights?.current ?? [],
-    spells, talkKey: o.talkKey ?? null, cues,
+    spells, soon: [aimed, hovered].filter((t): t is string => !!t), talkKey: o.talkKey ?? null, cues,
   });
   const tags = fc.nameTags;
   if (!tags?.length) return;

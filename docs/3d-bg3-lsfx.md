@@ -247,6 +247,13 @@ GLSL. Llegenda: **[V]** llegit al shader compilat (`.bshd` → asm DX11) o a les
 - **Proves**: `/dev/models3d?magia=<tipus>&view=magia&diana=<model>` (diana per als impactes) i `rec=1` (rellotge pas
   a pas per gravar vídeos). Vídeos i estat de cada màgia: `D:\DIVAS\magies-out\export\` (fora del repositori).
 
+- **Primera vegada (v6.96)**: els fitxers d'una màgia (efectes, malles i textures) es demanen quan pot sortir d'aquí a no res:
+  la que el DM apunta (`SpellPreview.spellType`, també a la pantalla de jugador) o la que té sota el ratolí al menú d'un token
+  (`soon3D`, per a les personals, que surten a l'instant) → `FrameInput.soon` → `preloadGameSpell`, que no diu que és a punt fins
+  que han arribat totes les textures (8 s com a molt). Si es llança abans, `Scene3D.attackFx` comença el gest i els efectes s'hi
+  afegeixen quan arriben. Les formes de la §6 només surten si el WORK no té els fitxers del joc. Fins a la v6.95, el primer
+  llançament de cada màgia després d'obrir la pàgina es feia sencer amb les formes antigues.
+
 ### 7.1 Correccions del motor (v6.95, ronda de comparació amb els vídeos del joc)
 
 - **Tonemapping sobre el color × alfa.** El joc barreja els efectes en HDR i comprimeix la imatge sencera. L'app

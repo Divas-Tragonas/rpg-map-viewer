@@ -11,7 +11,7 @@
  * Es fa servir només per a les màgies de `GAME_FX_TYPES`; la resta continua amb vfx.ts.
  */
 import * as THREE from 'three';
-import { loadFxSpells, type FxSpell, type FxSpellEffect, type FxSpellKeys } from './data';
+import { fxTextureLoaded, loadFxSpells, type FxSpell, type FxSpellEffect, type FxSpellKeys, type FxTex } from './data';
 import { loadEffect, playLoaded, type FxInstance, type FxLoaded, type FxPlayOpts } from './player';
 
 /** Màgies que ja van amb el reproductor del joc. */
@@ -40,7 +40,13 @@ interface Ready { sp: FxSpell; fx: Map<string, FxLoaded> }
 const ready = new Map<string, Ready>();
 const pending = new Map<string, Promise<boolean>>();
 
-/** Carrega tot el que cal per a una màgia; torna si es pot fer amb el reproductor del joc. */
+/** ms que s'esperen les textures: si alguna no arriba, la màgia surt sense ella */
+const TEX_WAIT = 8000;
+
+/**
+ * Carrega tot el que cal per a una màgia, textures incloses; torna si es pot fer amb el reproductor del joc. Mentre no
+ * acaba, qui la llança s'espera (`Scene3D.attackFx`): començar-la abans és veure-la a mitges.
+ */
 export function preloadGameSpell(type: string): Promise<boolean> {
   if (!GAME_FX_TYPES.has(type)) return Promise.resolve(false);
   let p = pending.get(type);
@@ -49,10 +55,21 @@ export function preloadGameSpell(type: string): Promise<boolean> {
       const all = await loadFxSpells();
       const sp = all?.[type];
       if (!sp) return false;
-      const names = new Set<string>();
-      for (const f of Object.values(sp.fases)) for (const e of f.efectes) if (e.actiu && !e.so) names.add(e.nom);
-      const fx = new Map<string, FxLoaded>();
-      await Promise.all([...names].map(async n => { const l = await loadEffect(n); if (l) fx.set(n, l); }));
+      const fx = new Map<string, FxLoaded>(), seen = new Set<string>();
+      // els efectes de les fases i els que porten les partícules (enganxats o en morir)
+      let names = Object.values(sp.fases).flatMap(f => f.efectes.filter(e => e.actiu && !e.so).map(e => e.nom));
+      while (names.length) {
+        const got = await Promise.all(names.filter(n => !seen.has(n)).map(async n => { seen.add(n); return [n, await loadEffect(n)] as const; }));
+        names = [];
+        for (const [n, l] of got) {
+          if (!l) continue;
+          fx.set(n, l);
+          names.push(...l.eff.comps.flatMap(c => [c.adjunt, c.mort].filter((x): x is string => !!x)));
+        }
+      }
+      const tex = new Set<FxTex>();
+      for (const l of fx.values()) for (const c of l.eff.comps) for (const t of Object.values((c.mat && l.mats[c.mat]?.tex) || {})) if (t) tex.add(t);
+      await Promise.race([Promise.all([...tex].map(fxTextureLoaded)), new Promise(r => setTimeout(r, TEX_WAIT))]);
       ready.set(type, { sp, fx });
       return fx.size > 0;
     })().catch(e => { console.warn('[bg3fx]', type, e); return false; });
