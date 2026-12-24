@@ -31,8 +31,15 @@ interface Piece {
   on: { value: number };
 }
 
-/** Afegeix al shader (pell i ombra) la barreja amb la roba. */
-function patch(mat: THREE.Material, on: { value: number }): void {
+/**
+ * Afegeix al shader (pell i ombra) la barreja amb la roba. Un material que ja la porta (compartit entre peces o entre models
+ * del mateix GLB) no es torna a tocar: dues vegades, el shader declarava els atributs dos cops i no compilava (la peça
+ * desapareixia). Torna l'interruptor que fa servir el shader.
+ */
+function patch(mat: THREE.Material, on: { value: number }): { value: number } {
+  const had = mat.userData.clothOn as { value: number } | undefined;
+  if (had) return had;
+  mat.userData.clothOn = on;
   const prev = mat.onBeforeCompile?.bind(mat);
   mat.onBeforeCompile = (sh, r) => {
     prev?.(sh, r);
@@ -44,6 +51,7 @@ function patch(mat: THREE.Material, on: { value: number }): void {
   const key = mat.customProgramCacheKey?.bind(mat);
   mat.customProgramCacheKey = () => (key ? key() : '') + '|roba';
   mat.needsUpdate = true;
+  return on;
 }
 
 export class ClothRig {
@@ -79,8 +87,9 @@ export class ClothRig {
       const pos = new THREE.BufferAttribute(new Float32Array(piece.n * 3), 3);
       pos.setUsage(THREE.DynamicDrawUsage);
       m.geometry.setAttribute('clothPos', pos);
-      const on = { value: 0 };
-      for (const mat of Array.isArray(m.material) ? m.material : [m.material]) patch(mat, on);
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      const on = (mats.find(x => x.userData.clothOn)?.userData.clothOn as { value: number } | undefined) ?? { value: 0 };
+      for (const mat of mats) patch(mat, on);
       const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
       patch(depth, on);
       m.customDepthMaterial = depth;

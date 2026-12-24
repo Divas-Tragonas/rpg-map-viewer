@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.05 — App 3D: la faldilla de malla d'en Jaume torna a sortir
+- La roba simulada modificava dues vegades el shader d'un material que comparteixen dues peces (la cota de malla d'en Jaume): no compilava i la faldilla no es pintava. Ara cada material es prepara un sol cop
+- Comprovat el mapa negre del DM amb les màgies del joc: era el tremolor de càmera (la càmera saltava desenes de metres), ja arreglat a la v7.04. Amb el raig de gebre ja no surt cap fotograma negre
+
 ### v7.04 — App 3D: màgies amb les dades noves del joc sense que la càmera surti disparada
 - **Tremolor de càmera**: les dades noves del joc porten la força del tremolor (15–122), que no és en metres. Llegida com a metres, la càmera sortia desenes de metres i quedaven fotogrames buits. Ara és 0,0015 m per unitat (ajustat amb la bola de foc, 0,18 m al vídeo del joc; suposat) i mai més de 0,2 m
 - **Llum de Light**: la seva plantilla del joc (6000, radi 11 m) deixava tot el terra blanc amb l'escala de llums de la v6.98. L'exportador ja no l'escriu i la màgia torna a fer servir la llum normal, com abans. Queda pendent mesurar-la
