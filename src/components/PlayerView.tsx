@@ -13,7 +13,7 @@ import { renderRooms, clearExploredAt, doorsShown, doorsLight, doorsGrey, itemsH
 import { advanceStrokeAnim as _advStroke, replayStroke as _replayStroke } from '@/lib/render/drawing';
 import { renderSpells, spellShake, followSpellPreview, spellsSettled } from '@/lib/render/spells';
 import { renderTokenScene, renderTokens, renderNameTags, blitLayer, renderDragGhost, nameScaleFor } from '@/lib/render/tokens';
-import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, loadCatalog3D, cutOf, cue3D, spellIn3D } from '@/lib/three/bridge';
+import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, loadCatalog3D, cutOf, cue3D, spellIn3D, ghostIn3D } from '@/lib/three/bridge';
 import { perfRaf, perfFrameStart, perfFrameEnd } from '@/lib/three/perf';
 import type { Cam3D } from '@/lib/three/coords';
 import { renderGrid, renderDifficult, renderDMPointer, renderMeasureRuler, renderMoveRange } from '@/lib/render/grid';
@@ -1254,7 +1254,8 @@ export function PlayerView() {
         const drag = tokenDragRef.current;
         if (drag?.range) renderMoveRange(ctx, drag.range, mw, mh, sc);
       }
-      renderDragGhost(ctx, fc);
+      // En 3D, si el token té model, la previsualització és el model translúcid (`ghostIn3D`).
+      if (!(rDragPreview.current && ghostIn3D(rDragPreview.current.id))) renderDragGhost(ctx, fc);
 
       // Pantalla de figures: rang del torn, «torna-la / posa-la aquí» i ones de confirmació.
       if (isTableRef.current) {

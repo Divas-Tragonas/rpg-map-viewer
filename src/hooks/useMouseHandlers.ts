@@ -9,7 +9,7 @@ import { gridOf, snapTokenCenter } from '@/lib/rules/cells';
 import { cellAt, cellKey, paintCell } from '@/lib/rules/terrain';
 import { tokenMenuFor } from '@/lib/token-menu';
 import { tokenAt, tokenBounds, updateTokenSpread, clearTokenSpread } from '@/lib/render/token-geom';
-import { pick3D, grabY3D, dragPick3D, drawing3D, effectiveCam, rotate3DStart, rotate3DMove, rotate3DEnd } from '@/lib/three/bridge';
+import { pick3D, grabY3D, dragPick3D, drawing3D, effectiveCam, rotate3DStart, rotate3DMove, rotate3DEnd, dragGhost3D } from '@/lib/three/bridge';
 import { panDelta3D } from '@/lib/three/coords';
 
 const AREA_TYPES = PERSISTENT_SPELLS;
@@ -446,6 +446,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
         if (hitTok && hp) {
           clearTokenSpread();
           R.dragRef.current = { id: hitTok.key, ...dragOffset(e, mx, my, hp) };
+          dragGhost3D([hitTok.key]);
           S.beginTokenDrag([String(hitTok.key)]);
           S.setActiveDrag(hitTok.key); S.setSelectedToken(hitTok.key); R.rSelectedToken.current = hitTok.key; S.setCanvasCursor('grabbing');
           e.preventDefault(); return;
@@ -523,6 +524,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
       } else {
         R.groupDragRef.current = null;
       }
+      dragGhost3D([id, ...(R.groupDragRef.current?.keys() ?? [])]);
       S.beginTokenDrag([String(id), ...[...(R.groupDragRef.current?.keys() ?? [])].map(String)]);
       S.setActiveDrag(id); S.setCanvasCursor('grabbing');
     };
@@ -1027,7 +1029,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
       const next = sel.size > 0 ? [...sel][sel.size - 1] : null;
       R.rSelectedToken.current = next; S.setSelectedToken(next);
     }
-    R.dragRef.current = null; S.setActiveDrag(null); R.groupDragRef.current = null;
+    R.dragRef.current = null; S.setActiveDrag(null); R.groupDragRef.current = null; dragGhost3D(null);
     S.setCanvasCursor(R.rDrawTool.current === 'shape' ? WAND_CURSOR : 'default');
 
     if (R.drawChangedRef.current) {
@@ -1057,7 +1059,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
       R.panDragRef.current = null; S.setPanning(false);
     }
     if (R.dragRef.current) { S.setPos?.({ ...R.rPos.current }); S.endUndoGesture(); }
-    R.dragRef.current = null; S.setActiveDrag(null); R.groupDragRef.current = null; R.pendingDeselectRef.current = null;
+    R.dragRef.current = null; S.setActiveDrag(null); R.groupDragRef.current = null; dragGhost3D(null); R.pendingDeselectRef.current = null;
     R.rHoveredRoomId.current = null;
     R.rWallCursor.current = null;
     R.rDoorPreview.current = null;

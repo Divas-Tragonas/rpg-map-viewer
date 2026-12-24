@@ -233,6 +233,37 @@ export function soon3D(type: string): void {
   wake();
 }
 
+/** Tokens que el DM arrossega ara (`useMouseHandlers`): el 3D en pinta el model translúcid a la casella de destí. */
+let dmDrag: readonly string[] | null = null;
+export function dragGhost3D(keys: readonly (string | number)[] | null): void {
+  dmDrag = keys && keys.length ? keys.map(String) : null;
+  wake();
+}
+
+/** El 3D pinta la previsualització d'aquest token (el model translúcid): el 2D no hi ha de pintar la fitxa. */
+export function ghostIn3D(key: string): boolean { return !!drawing && drawing.hasModel(key); }
+
+/**
+ * On anirà cada token que s'arrossega (v7.08): a la pantalla de jugador, la previsualització del drag
+ * (el token real es queda quiet fins a deixar-lo anar); al DM, la posició ja ajustada a la casella
+ * (el model hi camina darrere).
+ */
+function ghostsOf(fc: FrameContext, tokens: readonly TokenInput[]): { key: string; x: number; y: number }[] {
+  const out: { key: string; x: number; y: number }[] = [];
+  const dp = fc.rDragPreview?.current;
+  if (dp) {
+    const R = fc.rTokenSizeOverride.current[dp.id] ?? 22;
+    out.push({ key: dp.id, x: dp.x + R, y: dp.y + R });
+  }
+  if (fc.isDM && dmDrag) {
+    for (const k of dmDrag) {
+      const t = tokens.find(tt => tt.key === k);
+      if (t) out.push({ key: k, x: t.x, y: t.y });
+    }
+  }
+  return out;
+}
+
 /** Tokens de l'estat 2D (mateixa posició visual, opacitat i visibilitat que el pintat 2D). */
 export function tokensFrom(fc: FrameContext): TokenInput[] {
   const cat = catalogNow();
@@ -341,6 +372,7 @@ export function finish3D(s: Scene3D, screen: CanvasRenderingContext2D, fc: Frame
     combat: !!fc.rTurn?.current?.active, activeKey: activeKeyOf(fc), isDM: fc.isDM, map3d: o.map3d ?? null,
     cut: o.cut ?? null, lights: fc.rLights?.current ?? [],
     spells, soon: [aimed, hovered].filter((t): t is string => !!t), talkKey: o.talkKey ?? null, cues,
+    ghosts: ghostsOf(fc, tokens),
   });
   const tags = fc.nameTags;
   if (!tags?.length) return;

@@ -239,11 +239,9 @@ function collectLights(fc: FrameContext): Light[] {
     const pos = fc.visualPosRef.current[key] ?? fc.pp[key];
     if (!pos) continue;
     const blinded = (fc.rConditions.current[key] || []).includes('blinded');
-    // Intensitat objectiu: derrotat → es manté a 1 mentre dura la X (defeatedAnimRef 0→1) i
-    // després baixa a 0 (la llum s'esvaeix); viu → 1.
-    const isDefeated = !!fc.rDefeated.current[key];
-    const deathProg = fc.defeatedAnimRef.current[key] ?? (isDefeated ? 1 : 0);
-    const targetI = isDefeated ? (deathProg >= 0.999 ? 0 : 1) : 1;
+    // Un jugador a 0 PV no és mort (tirades de salvació, de moment a mà): conserva la visió (v7.09).
+    // Abans s'apagava en acabar l'animació de derrota. Si mor de debò, el DM l'amaga.
+    const targetI = 1;
     const push = (lkey: string, targetCells: number, dv: boolean) => {
       const targetR = targetCells * gs;
       let a = _lightAnim.get(lkey);
@@ -263,18 +261,17 @@ function collectLights(fc: FrameContext): Light[] {
     if (dvFt > 0) push(`dv_${pl.id}`, Math.max(1, dvFt / 5 - 1), true);
   }
 
-  // Punts de llum (torxes/llànties): NOMÉS s'encenen si un token de jugador VISIBLE i no
-  // derrotat és dins de la MATEIXA sala que la llum. Així una sala fosca sense ningú a dins
+  // Punts de llum (torxes/llànties): NOMÉS s'encenen si un token de jugador VISIBLE (també a 0 PV)
+  // és dins de la MATEIXA sala que la llum. Així una sala fosca sense ningú a dins
   // queda negra encara que hi hagi torxes; en entrar-hi un token, la seva zona s'il·lumina.
   const rooms = fc.rRooms?.current ?? [];
   const sources = fc.rLights?.current ?? [];
   if (sources.length > 0 && rooms.length > 0) {
-    // Centres dels tokens de jugador visibles i vius (per comprovar "és dins de la sala").
+    // Centres dels tokens de jugador visibles (també a 0 PV) (per comprovar "és dins de la sala").
     const tokenCenters: { x: number; y: number }[] = [];
     for (const pl of fc.rPlayers.current) {
       if (!pl.visible) continue;
       const key = `pl_${pl.id}`;
-      if (fc.rDefeated.current[key]) continue;
       const R = fc.rTokenSizeOverride.current[key] ?? 22;
       const pos = fc.visualPosRef.current[key] ?? fc.pp[key];
       if (!pos) continue;
@@ -1427,7 +1424,7 @@ interface DarkPrep {
   anyRecomputed: boolean;
   /** Parets per descobrir (pantalla de jugador amb mapa de caselles); `null` si no n'hi ha. */
   fog: FogFrame | null;
-  /** Foscor per caselles (v6.16): pantalla de jugador amb mapa de caselles. */
+  /** Foscor per caselles (v6.16): mapa de caselles (pantalla de jugador i, des de la v7.09, DM). */
   tile: boolean;
 }
 let _prep: DarkPrep | null = null;
@@ -1459,8 +1456,9 @@ function prepareDarkness(fc: FrameContext): DarkPrep {
   let lw: DarkPrep['lw'] = null;
   const polys: LightPoly[] = [];
   let anyRecomputed = false;
-  // Pantalla de jugador amb mapa de caselles: foscor per caselles (v6.16).
-  const tile = !isDM && !!fc.rTileLive?.current?.solid;
+  // Mapa de caselles: foscor per caselles (v6.16), amb la mateixa trama al DM (v7.09). Al DM la foscor
+  // de base (`fills`) és semitransparent, així que hi continua veient a través.
+  const tile = !!fc.rTileLive?.current?.solid;
   if (fills.length > 0) {
     lights = collectLights(fc);
     // La visió es compta des del centre de la casella: només canvia quan el token canvia de casella.

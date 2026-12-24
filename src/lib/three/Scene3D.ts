@@ -24,6 +24,7 @@ import { wake } from '@/lib/render/wake';
 import { cameraFromRect, frameForGrid, mapToWorld, worldToMap, modelScaleFor, screenScaleAt, rayHitsToken, rayAxis, type Cam3D, type MapFrame } from './coords';
 import { assetUrl, catalogNow, mapById, modelById, type Catalog, type CatalogMap, type Slot } from './catalog';
 import { gameWeaponsFor, instantiateModel, loadGLB, type Quality } from './loader';
+import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { applyModelEnv, modelEnvMap } from './env';
 import { decodeHeightmap, heightAt, type HeightMap } from './heightmap';
 import { Token3D } from './Token3D';
@@ -104,6 +105,8 @@ export interface FrameInput {
   talkKey?: string | null;
   /** Gestos demanats des de fora (cinemàtica de boss: `emote_taunt`). */
   cues?: readonly { key: string; slot: Slot }[];
+  /** On anirà cada token que s'arrossega (centre, px de mapa, ja a la casella): s'hi pinta el model translúcid. */
+  ghosts?: readonly { key: string; x: number; y: number }[];
 }
 
 /** Una màgia activa (`rActiveSpells`): d'on surt i on va, en px de mapa. */
@@ -161,6 +164,9 @@ interface Entry {
 
 const _head = new THREE.Vector3();
 
+/** Opacitat del model de previsualització en arrossegar (v7.09). */
+const GHOST_ALPHA = 0.5;
+
 /** Alçada d'un token respecte dels 1,8 m d'un humà. */
 const bodyK = (e: Entry) => Math.min(2.5, Math.max(0.5, ((e.tok.inst?.model.alcada || 1.6) * e.scale) / 1.8));
 
@@ -191,6 +197,8 @@ export class Scene3D {
   private groundSig = '';
   private frame: MapFrame = frameForGrid(70);
   private entries = new Map<string, Entry>();
+  /** Previsualitzacions en arrossegar (`syncGhosts`). */
+  private ghosts = new Map<string, { obj: THREE.Object3D; mats: THREE.Material[] }>();
   private lastT = performance.now();
   private dtAvg = 0;
   private camDist = 10;
@@ -697,6 +705,59 @@ export class Scene3D {
     this.mapLights.forEach((l, i) => { l.light.intensity = on.has(i) ? 14 : 0; });
   }
 
+  /** El token té model 3D carregat (si no, és un cartell i la previsualització en arrossegar la fa el 2D). */
+  hasModel(key: string): boolean { return !!this.entries.get(key)?.tok.inst; }
+
+  /**
+   * Previsualització en arrossegar (v7.09): una còpia translúcida i quieta del model a la casella on
+   * anirà, en lloc de la fitxa rodona del 2D. Es clona el primer fotograma (amb la posa que tenia) i es
+   * treu quan s'acaba l'arrossegament. Al DM el model hi camina darrere: quan hi arriba, la còpia sobra.
+   */
+  private syncGhosts(list: FrameInput['ghosts'], gridSize: number): void {
+    const want = new Set<string>();
+    const cellM = (gridSize > 0 ? gridSize : 70) / this.frame.pxPerMetre;
+    for (const g of list ?? []) {
+      const e = this.entries.get(g.key);
+      const inst = e?.tok.inst;
+      if (!e || !inst || !e.tok.root.visible) continue;
+      const w = mapToWorld(this.frame, g);
+      const at = e.tok.root.position;
+      if (Math.hypot(w.x - at.x, w.z - at.z) < cellM * 0.4) continue;
+      want.add(g.key);
+      let gh = this.ghosts.get(g.key);
+      if (!gh) {
+        const obj = skeletonClone(inst.root);
+        const mats: THREE.Material[] = [];
+        obj.traverse(o => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh) return;
+          const one = (x: THREE.Material) => {
+            const c = x.clone();
+            c.transparent = true; c.opacity = GHOST_ALPHA * Math.min(1, x.opacity); c.depthWrite = false;
+            mats.push(c);
+            return c;
+          };
+          m.material = Array.isArray(m.material) ? m.material.map(one) : one(m.material);
+          m.castShadow = false;
+        });
+        obj.name = `ghost:${g.key}`;
+        this.scene.add(obj);
+        gh = { obj, mats };
+        this.ghosts.set(g.key, gh);
+      }
+      gh.obj.position.set(w.x, this.groundY(w.x, w.z), w.z);
+      // Mirant cap a on va (des d'on és el model).
+      gh.obj.rotation.y = Math.atan2(w.x - at.x, w.z - at.z);
+      gh.obj.scale.copy(inst.root.scale);
+    }
+    for (const [k, gh] of this.ghosts) {
+      if (want.has(k)) continue;
+      gh.obj.removeFromParent();
+      for (const m of gh.mats) m.dispose();
+      this.ghosts.delete(k);
+    }
+  }
+
   private entry(t: TokenInput): Entry {
     let e = this.entries.get(t.key);
     if (!e) {
@@ -921,6 +982,7 @@ export class Scene3D {
         }
       } else e.tok.update(dt);
     }
+    this.syncGhosts(f.ghosts, f.gridSize);
     this.vfx.update(dt);
     this.prevSnaps = snaps;
     for (const [k, e] of this.entries) {
@@ -1156,6 +1218,7 @@ export class Scene3D {
     this.clearMap();
     for (const e of this.entries.values()) e.tok.dispose();
     this.entries.clear();
+    this.syncGhosts([], 0);
     this.bgTex?.dispose();
     this.bgBitmap?.bmp.close();
     this.bgBitmap = null;
