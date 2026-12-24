@@ -143,4 +143,6 @@ export interface FrameContext {
   // Pantalla de figures (`/player?tauler=1`): tokens de jugador que no es pinten mentre el tracker
   // veu la seva figureta en moviment (`FIG_HIDE`), perquè la càmera no els confongui amb la base.
   rHiddenTokens?:     MutableRefObject<Set<string>>;
+  /** Mode 3D: l'escena ja pinta aquesta màgia amb els efectes del joc (`lib/three/bridge.ts`), aquí no s'ha de dibuixar. */
+  spellIn3D?:         (sp: import('@/types').Spell) => boolean;
 }

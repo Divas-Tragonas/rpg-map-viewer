@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.97 — App 3D: sota les màgies del joc ja no es pinta el dibuix antic a terra
+- En 3D, el dibuix 2D de cada màgia encara es projectava a terra sota l'efecte del joc, i més d'hora: l'explosió plana i la cremada de la Bola de foc sortien quan la bola encara era a la mà. Ara la màgia que ja pinta l'escena no es dibuixa a terra, ni sacseja la pantalla amb els temps del 2D. Es queda el dibuix a les que el DM fa sobre un mateix (Invisibilitat, Armadura de mag, Beneir, Escut), que en 3D encara gairebé no ensenyen res, a la Mà de mag, que en 3D encara no té la mà, a les àrees que es queden al mapa (Son, Greix) i als tokens sense model
+- Els jugadors ja no veuen en 3D la màgia ni l'atac d'un enemic que és dins d'una sala fosca: els efectes 3D no els tapava la foscor i delataven on era
+
 ### v6.96 — App 3D: les màgies del joc surten des del primer llançament
 - El primer cop que es llançava cada màgia després d'obrir la pàgina encara sortia la versió antiga (el tub del Raig de gel, la bola dibuixada…), perquè els fitxers del joc es començaven a carregar en aquell moment. Ara es carreguen mentre el DM l'apunta, o quan passa el ratolí per damunt al menú del token, també a la pantalla de jugador
 - Si es llança abans que estigui a punt, el personatge ja fa el gest i els efectes s'hi afegeixen quan arriben. La versió antiga només surt si al PC no hi ha els fitxers del joc

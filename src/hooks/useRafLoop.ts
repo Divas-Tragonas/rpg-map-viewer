@@ -4,7 +4,7 @@ import { renderPaintedZones, renderShapePreview } from '@/lib/render/zones';
 import { advanceStrokeAnim } from '@/lib/render/drawing';
 import { renderSpells, spellShake } from '@/lib/render/spells';
 import { renderTokenScene, renderTokens, renderNameTags } from '@/lib/render/tokens';
-import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, view3d, effectiveCam, cutOf } from '@/lib/three/bridge';
+import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, view3d, effectiveCam, cutOf, spellIn3D } from '@/lib/three/bridge';
 import { advanceTokenSpread } from '@/lib/render/token-geom';
 import { renderGrid, renderDifficult, renderGridCalib, renderMeasureRuler } from '@/lib/render/grid';
 import { renderRooms, renderWalls, renderWallDraft, renderDoorDraft, renderLightSources } from '@/lib/render/darkrooms';
@@ -147,7 +147,8 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
       }
       let sc = Math.min(W / mw, H / mh) * z;
       // Sacsejada de càmera dels spells (explosió de la bola de foc, llamp): mou fons, mapa i tokens junts.
-      const shake = spellShake(R.rActiveSpells.current, performance.now(), R.rAppStyle.current === 'pixel');
+      // (La de les màgies que pinta l'escena 3D, no: va amb els temps del dibuix 2D, i tremolaria abans que arribés la bola.)
+      const shake = spellShake(R.rActiveSpells.current.filter(sp => !spellIn3D(sp)), performance.now(), R.rAppStyle.current === 'pixel');
       let ox = (W - mw * sc) / 2 + pan.x + shake.x, oy = (H - mh * sc) / 2 + pan.y + shake.y;
 
       // Enquadrament COMPARTIT en coordenades de MAPA: sense la vista privada (Ctrl) ni
@@ -270,6 +271,7 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
         rLights: R.rLights, rLightSelected: R.rLightSelected, rDmMode: R.rDmMode,
         mediaEl: media as HTMLImageElement | HTMLVideoElement | null,
         rAppStyle: R.rAppStyle, rTileLive: R.rTileLive,
+        spellIn3D: s3 ? spellIn3D : undefined,
         nameTags: [] as import('@/lib/render/tokens').NameTag[],
       };
 

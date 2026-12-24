@@ -17,8 +17,8 @@ import { DEFAULT_CAM3D, clampPitch, type Cam3D } from './coords';
 import { catalogNow, loadCatalog, resolveModelId, type Slot } from './catalog';
 import { isLongSpell } from './events';
 import { enemySize3d, playerSize3d } from './size';
-import { FORCED_PATH_SPEED, SPELL_BY_TYPE } from '@/constants';
-import type { HpHit } from '@/types';
+import { FORCED_PATH_SPEED, PERSISTENT_SPELLS, SPELL_BY_TYPE } from '@/constants';
+import type { HpHit, Spell } from '@/types';
 import { inDarkness } from '@/lib/render/darkrooms';
 import { isTurnToken } from '@/lib/turn';
 import { wake } from '@/lib/render/wake';
@@ -154,6 +154,9 @@ export { cutOf } from './scene3dState';
 
 /** Hi ha alguna cosa animant-se en 3D (per a `wake.ts`: ritme ple). */
 export function busy3D(): boolean { return !!drawing && drawing.busy(); }
+
+/** L'escena 3D pinta aquesta màgia amb els efectes del joc: la capa 2D, que es projecta a terra, no la dibuixa ni sacseja. */
+export function spellIn3D(sp: Spell): boolean { return !!drawing && !PERSISTENT_SPELLS.has(sp.type) && drawing.playsSpell(sp.id); }
 
 let _sink: CanvasRenderingContext2D | null = null;
 /** Llenç d'1 px on els tokens 2D «es pinten» només perquè avanci la seva lògica. */
@@ -313,6 +316,8 @@ export function finish3D(s: Scene3D, screen: CanvasRenderingContext2D, fc: Frame
     .map(sp => ({
       id: sp.id, x: sp.points[0].x, y: sp.points[0].y, long: isLongSpell(sp.type, sp.aoeFt),
       type: sp.type, to: sp.points[sp.points.length - 1], color: SPELL_BY_TYPE.get(sp.type)?.color,
+      // Al 2D la foscor tapa les màgies d'una sala fosca; els efectes 3D no els taparia, i delatarien qui hi ha a dins.
+      dark: !fc.isDM && inDarkness(fc, sp.points[0].x, sp.points[0].y) && inDarkness(fc, sp.points[sp.points.length - 1].x, sp.points[sp.points.length - 1].y),
     }));
   const cues = pendingCues; pendingCues = [];
   const pv = fc.rSpellPreview?.current;

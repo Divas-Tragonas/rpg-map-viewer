@@ -73,6 +73,15 @@ export interface TokenInput {
   forced?: boolean;
 }
 
+export interface SpellInput {
+  id: string; x: number; y: number; long: boolean; type?: string; to?: { x: number; y: number }; color?: string;
+  /** a la pantalla de jugador, dins d'una sala fosca: no s'ha de veure */
+  dark?: boolean;
+}
+
+/** Màgies que surten senceres al voltant de qui les fa, sense cap destí. */
+const AROUND_SELF = new Set(['detect_magic', 'thaumaturgy', 'dread', 'thunder']);
+
 export interface FrameInput {
   W: number; H: number;
   /** Rectangle de mapa que la vista 2D mostraria (centre i mida en px de mapa). */
@@ -91,7 +100,7 @@ export interface FrameInput {
   /** Fonts de llum de l'app (Preparar): centre en px de mapa i radi en peus. */
   lights?: readonly { x: number; y: number; radiusFt: number }[];
   /** Efectes de màgia actius: origen en px de mapa i si són llargs (`cast_long`). */
-  spells?: readonly { id: string; x: number; y: number; long: boolean; type?: string; to?: { x: number; y: number }; color?: string }[];
+  spells?: readonly SpellInput[];
   /** Màgies que poden sortir d'aquí a no res (la que el DM apunta, la del menú sota el ratolí): es carreguen abans. */
   soon?: readonly string[];
   /** Token que parla ara mateix (diàleg). */
@@ -150,6 +159,8 @@ export class Scene3D {
   private viewH = 1;
   private prevSnaps = new Map<string, TokenSnap>();
   private prevCue: CueFrame | null = null;
+  /** màgies que hi ha al mapa → si les pinta l'escena amb els efectes del joc */
+  private spells3d = new Map<string, boolean>();
   /** Escenari 3D carregat (o carregant-se) i el seu mapa d'alçades. */
   private mapRoot: THREE.Object3D | null = null;
   private mapId: string | null = null;
@@ -418,6 +429,9 @@ export class Scene3D {
     const m = worldToMap(this.frame, { x: hit.x, z: hit.z });
     return { mx: m.x, my: m.y, sc: this.scaleAt(m) };
   }
+
+  /** L'escena pinta aquesta màgia amb els efectes del joc. La que tot just surt encara no l'ha vista: es dona per feta un fotograma. */
+  playsSpell(id: string): boolean { return this.spells3d.get(id) !== false; }
 
   /** Algun token fent una cosa que cal veure a ritme ple (caminar, atacar, caure…). */
   busy(): boolean {
@@ -699,9 +713,13 @@ export class Scene3D {
       const weapon = isWeaponKind(a.weapon) ? a.weapon : null;
       const spellType = a.spell ? f.spells?.find(s => s.id === a.spell)?.type : a.weapon && !weapon && a.weapon !== NO_WEAPON ? a.weapon : undefined;
       let d = ae.tok.attack(a.kind, a.weapon === NO_WEAPON ? NO_WEAPON : weapon, spellType);
-      if (ae.tok.lastAttackNew) d = this.attackFx(ae, a, d, f, weapon);
+      // Un atac entre dos que aquesta pantalla no veu (una sala fosca) no ha de delatar-los.
+      const unseen = at.alpha <= 0.02 && !!vt && vt.alpha <= 0.02;
+      if (ae.tok.lastAttackNew && !unseen) d = this.attackFx(ae, a, d, f, weapon);
       if (a.victim) delays.set(a.victim, d);
     }
+    for (const s of f.spells ?? []) if (!this.spells3d.has(s.id)) this.spells3d.set(s.id, false);
+    for (const id of this.spells3d.keys()) if (!f.spells?.some(s => s.id === id)) this.spells3d.delete(id);
     for (const c of [...cues.ones, ...(f.cues ?? [])]) this.entries.get(c.key)?.tok.cue(c.slot);
     for (const t of f.tokens) {
       const e = this.entry(t);
@@ -813,6 +831,7 @@ export class Scene3D {
     }
     if (a.kind !== 'cast' && a.kind !== 'cast_long') return d;
     const sp = a.spell ? f.spells?.find(s => s.id === a.spell) : undefined;
+    if (sp?.dark) return d;
     const type = sp?.type ?? (a.weapon && !isWeaponKind(a.weapon) ? a.weapon : undefined);
     const look: GameLook = { ...spellLook(type, sp?.color), game: type ? catalogNow()?.vfx?.[type] ?? null : null };
     const hand: Anchor = () => tok.handWorld('dreta');
@@ -838,6 +857,10 @@ export class Scene3D {
         to: look.shape === 'aura' ? null : to, facing,
         casterObj: () => tok.root, targetObj: () => victim?.tok.root ?? null, rig: tok.inst?.rig?.id,
       }, left, k, look.count);
+      // Sense destí, les que es fan damunt de qui les llança (Invisibilitat, Armadura de mag…) encara gairebé no ensenyen res
+      // en 3D, i a la Mà de mag li falta la mà (al joc és una criatura invocada): allà es queda el dibuix 2D.
+      const mine = (ok: boolean) => { if (sp) this.spells3d.set(sp.id, ok && type !== 'mage_hand' && (AROUND_SELF.has(type) || (!!to && look.shape !== 'aura'))); };
+      mine(true);
       const arrive = cast(lead);
       if (arrive !== null) return Math.max(d, arrive + 0.1);
       // El primer cop s'ha de carregar (sense apuntar no s'ha pogut fer abans): el gest ja comença i els efectes s'hi afegeixen
@@ -846,7 +869,7 @@ export class Scene3D {
       void preloadGameSpell(type).then(ok => {
         if (this.dead) return;
         const left = Math.max(0.1, lead - (performance.now() - t0) / 1000);
-        if (!ok || cast(left) === null) this.plainSpell(ae, look, type, hand, feetA, to, left, k, d);
+        if (!ok || cast(left) === null) { mine(false); this.plainSpell(ae, look, type, hand, feetA, to, left, k, d); }
         wake();
       });
       const from = hand(), at = to?.();
