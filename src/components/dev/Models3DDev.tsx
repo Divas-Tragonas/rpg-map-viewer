@@ -20,9 +20,12 @@ import { applyModelEnv, modelEnvMap, MODEL_ENV_INTENSITY } from '@/lib/three/env
 import { Token3D } from '@/lib/three/Token3D';
 import { Vfx, type GameLook } from '@/lib/three/vfx';
 import { preloadGameSpell } from '@/lib/three/bg3fx/spell';
-import { fxPostProcess } from '@/lib/three/bg3fx/player';
-import { FX_CURVE, setFxExposure, FxHdr } from '@/lib/three/bg3fx/material';
+import { fxPostProcess, withFxShake } from '@/lib/three/bg3fx/player';
+import { FX_BLOOM, FX_CURVE, setFxExposure, FxHdr } from '@/lib/three/bg3fx/material';
 import { isWeaponKind, spellLook } from '@/lib/three/attackFx';
+
+/** Màgies que a la demo es fan sobre un mateix (com el vídeo del joc de la Invisibilitat); a l'app ho diu on clica el DM. */
+const SELF_DEMO = new Set(['vanish', 'mage_armor']);
 
 export function Models3DDev() {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -61,8 +64,11 @@ export function Models3DDev() {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x2a2d33);
     const fxHdr = new FxHdr();
-    scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a3020, 1.2));
-    const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+    // màgies (view=magia*): l'escena exposada com la del joc de dia (mitjana logarítmica 0,104, `__m3dLum`), perquè la
+    // claror dels efectes, que és la del joc, hi tingui el mateix pes (docs/3d-bg3-lsfx.md §7.2)
+    const fxView = view.startsWith('magia'), expo = fxView ? 0.452 : 1;
+    scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a3020, 1.2 * expo));
+    const sun = new THREE.DirectionalLight(0xffffff, 2.2 * expo);
     sun.position.set(3, 6, 4);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -72,7 +78,6 @@ export function Models3DDev() {
     scene.add(grid);
     const floor = new THREE.Mesh<THREE.PlaneGeometry, THREE.Material>(new THREE.PlaneGeometry(10, 10), new THREE.ShadowMaterial({ opacity: 0.35 }));
     // màgies (view=magia*): terra gris il·luminat de 60 m i fons de cel apagat, com els exteriors dels vídeos del joc
-    const fxView = view.startsWith('magia');
     if (fxView) {
       floor.geometry = new THREE.PlaneGeometry(60, 60);
       floor.material = new THREE.MeshStandardMaterial({ color: 0x8a8984, roughness: 0.95, metalness: 0 });
@@ -86,7 +91,7 @@ export function Models3DDev() {
     const ref = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.8, 16), new THREE.MeshStandardMaterial({ color: 0xd04040 }));
     ref.position.set(-1.5, 0.9, 0);
     scene.add(ref);
-    if (!showUi) { grid.visible = false; ref.visible = false; scene.background = fxView ? new THREE.Color(0x7d8a99) : null; }
+    if (!showUi) { grid.visible = false; ref.visible = false; scene.background = fxView ? new THREE.Color(0x7d8a99).multiplyScalar(expo) : null; }
     const bg = params.get('bg');   // p. ex. bg=8a8f99: fons clar per veure cabells foscos
     if (bg && /^[0-9a-f]{6}$/i.test(bg)) scene.background = new THREE.Color('#' + bg);
 
@@ -94,7 +99,7 @@ export function Models3DDev() {
     const fxEffect = fxHdr.outputEffect(scene, camera);
     renderer.setEffects([fxEffect]);
     // els efectes (capa FX_LAYER) només a la seva passada; sense efectes visibles, la passada no es fa
-    const render = () => { fxHdr.tag(scene); fxHdr.post = fxPostProcess(scene); fxEffect.enabled = fxHdr.needed(); renderer.render(scene, camera); };
+    const render = () => { fxHdr.tag(scene); fxHdr.post = fxPostProcess(scene); fxEffect.enabled = fxHdr.needed(); withFxShake(scene, camera, false, () => renderer.render(scene, camera)); };
     // calibratge de l'exposició dels efectes (docs/3d-bg3-lsfx.md §7.1): luminància de l'escena (sense efectes) al buffer
     // HDR abans del tonemapping, mitjana aritmètica i logarítmica (la del PPExposure del joc és d'histograma en log2)
     (window as unknown as { __m3dLum?: () => { mean: number; logMean: number } }).__m3dLum = () => {
@@ -201,6 +206,9 @@ export function Models3DDev() {
       if (fxexp > 0) setFxExposure(fxexp);
       const fxcurve = new URLSearchParams(window.location.search).get('fxcurve');
       if (fxcurve !== null) FX_CURVE.value = Number(fxcurve);
+      // resplendor dels efectes: ?fxbloom=0 la treu, 1 = la del joc
+      const fxbloom = new URLSearchParams(window.location.search).get('fxbloom');
+      if (fxbloom !== null) FX_BLOOM.value = Number(fxbloom);
       // els efectes del joc (bg3fx) es carreguen abans de donar la pàgina per a punt (captures)
       void (mg ? preloadGameSpell(mg) : Promise.resolve(false)).then(() => { (window as unknown as { __m3dReady?: boolean }).__m3dReady = true; });
     }).catch(err => { console.error('[3D] error carregant', modelId, err); setInfo('ERROR: ' + String(err)); });
@@ -215,10 +223,14 @@ export function Models3DDev() {
       instantiateModel(cat, dianaId, q).then(inst => {
         if (disposed) return;
         applyModelEnv(inst.inner, envI > 0 ? modelEnvMap(renderer) : null, envI);
+        dt0.gameWeapons = gameWeaponsFor(cat, dianaId, q);
         dt0.attach(inst);
+        // Light encén l'arma de qui la rep: al joc cal que en porti una (HasWeaponInMainHand)
+        if (params.get('magia') === 'light') dt0.holdWeapon(dt0.ownWeaponKind() ?? 'espasa');
         const k0 = (modelById(cat, modelId)?.alcada ?? 1.8) / 1.8;
         dt0.root.position.set(0, 0, DIST * k0);
-        dt0.heading = Math.PI; dt0.root.rotation.y = Math.PI;
+        // de cara a qui llança (sense faceTowards, `update` la tornava a girar d'esquena)
+        dt0.heading = Math.PI; dt0.root.rotation.y = Math.PI; dt0.faceTowards(0, -1);
         dt0.play('idle' as Slot, true);
         dt0.forceBase = 'idle' as Slot;
       }).catch(err => console.error('[3D] diana', err));
@@ -244,7 +256,7 @@ export function Models3DDev() {
       const feet = () => tok.root.getWorldPosition(new THREE.Vector3());
       // Màgies amb els efectes del joc sencers (bg3fx).
       const facing = () => new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), tok.heading);
-      if (vfx.gameSpell(magia, { hand, handL: () => tok.handWorld('esquerra'), feet, mouth: () => tok.mouthWorld(), to: look.shape === 'aura' ? null : to, facing, casterObj: () => tok.root, targetObj: () => (diana?.inst ? diana.root : null), prep: PREP, rig: tok.inst.rig?.id }, d, k, look.count) !== null) return;
+      if (vfx.gameSpell(magia, { hand, handL: () => tok.handWorld('esquerra'), feet, mouth: () => tok.mouthWorld(), to: SELF_DEMO.has(magia) ? null : to, facing, casterObj: () => tok.root, targetObj: () => (diana?.inst ? diana.root : null), prep: PREP, rig: tok.inst.rig?.id }, d, k, look.count) !== null) return;
       // Com Scene3D.attackFx: flaix de llançar, preparar a la mà i la forma de la màgia.
       vfx.castFlash(hand, look, d, k, feet);
       if (look.shape === 'aura') { vfx.handGlow(hand, look, d, k, feet); vfx.aura(feet, look, 0.8, k); }
@@ -271,7 +283,8 @@ export function Models3DDev() {
           if (!frozenFx) {
             frozenFx = true;
             castOnce();
-            const w = window as unknown as { __m3dStep?: (s: number) => void; __m3dRec?: boolean };
+            const w = window as unknown as { __m3dStep?: (s: number) => void; __m3dRec?: boolean; __m3dBusy?: () => boolean };
+            w.__m3dBusy = () => vfx.busy;   // capture_fx.mjs: quan parar de gravar
             w.__m3dStep = (sec: number) => {
               for (let t = 0; t < sec - 1e-6; t += 1 / 60) { prepTick(1 / 60); tok.update(1 / 60); diana?.update(1 / 60); vfx.update(1 / 60); }
               render();

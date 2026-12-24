@@ -17,14 +17,14 @@
  *   `u_has_<Param>` = 1 si la textura hi és (si no, valor neutre). Noms: es treu el `_` inicial i `__` → `_` (glslName).
  * - FadeOpacity del motor (cb0) → dins de `vColor.a` [I]. `vDyn` = Dynamic Parameters del component; si és 0 es fa
  *   servir el `DynamicParameter` del material (`fxDyn`).
- * - S'ometen (=1 / 0): profunditat tova contra l'escena (t30), boira volumètrica (t24), ombres (t36), refracció i
- *   color d'escena (t29 / SceneColor), textura virtual (UseVT), llum d'entorn amb cubemaps (t33/t34) i especular.
- *   Els materials il·luminats («Lit»/«Base»/«FX» dels decals àcids) es fan amb una llum fixa
- *   `uFxSunDir/uFxSunColor/uFxAmbient` [I].
+ * - S'ometen (=1 / 0): profunditat tova contra l'escena (t30), boira volumètrica (t24), refracció i color d'escena
+ *   (t29 / SceneColor) i textura virtual (UseVT). Els decals il·luminats («Base», «FX» i el de fluid amb tall) es pinten
+ *   amb l'escena i fan el PBR amb la seva llum (light.ts `fxPbr`) [I els cubemaps].
  */
 import * as THREE from 'three';
 import { registerFamily, type FxMatInput, type FxMatSpec } from './contract';
 import { FX_LIGHT } from './light';
+import { FX_SEAM_GLSL } from './sample';
 
 // ───────────────────────── ajudants TS ─────────────────────────
 
@@ -81,6 +81,7 @@ interface FamOpts {
   blend: FxMatSpec['blend'];
   twoSided: boolean;
   depthWrite?: boolean;
+  scene?: boolean;
   vertexChunk?: string;
   extra?: Record<string, unknown>;
   font: string;
@@ -93,6 +94,7 @@ function fam(name: string, d: Defs, body: string, o: FamOpts): void {
     blend: o.blend,
     twoSided: o.twoSided,
     depthWrite: o.depthWrite ?? false,
+    scene: o.scene,
     uniforms: uniformsOf(inp, d, o.extra),
     font: o.font,
   }));
@@ -115,9 +117,7 @@ uniform vec3 uFxSunColor;
 uniform vec3 uFxAmbient;
 #define FX_PI 3.14159265
 vec4 fxS(sampler2D t, vec2 g) { return texture2D(t, vec2(g.x, 1.0 - g.y)); }
-// sample_l ... l(0)
-vec4 fxS0(sampler2D t, vec2 g) { return textureLod(t, vec2(g.x, 1.0 - g.y), 0.0); }
-// sampler «clamp» (s14) del joc
+${FX_SEAM_GLSL}// sampler «clamp» (s14) del joc
 // mostreig «clamp» del joc: les textures es carreguen en mode repetició, i a la vora el filtre lineal barrejaria amb el
 // costat oposat → es limita a mig texel de la vora
 vec4 fxSC(sampler2D t, vec2 g) { vec2 h = 0.5 / vec2(textureSize(t, 0)); return texture2D(t, clamp(vec2(g.x, 1.0 - g.y), h, 1.0 - h)); }
@@ -134,8 +134,6 @@ float fxLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 vec4 fxDyn(vec4 matDyn) { return any(notEqual(vDyn, vec4(0.0))) ? vDyn : matDyn; }
 // atan2 del joc (fxc) → angle 0..1: (atan2(y, x) + π) / 2π
 float fxAngle01(vec2 p) { return (atan(p.y, p.x + 1e-20) + 3.14159) * 0.159155; }
-// llum fixa per als materials il·luminats [I]
-vec3 fxLit(vec3 albedo, vec3 N) { return albedo * (uFxAmbient + uFxSunColor * max(dot(normalize(N), uFxSunDir), 0.0)); }
 `;
 
 /**
@@ -236,12 +234,12 @@ void main() {
   // desplaçament per posició de l'objecte (l.43, 108-109)
   vec2 off = uFxObjOrigin.xy / u_WorldPositionTimeOffsetDivide * u_Switch_WorldPositionTimeOffset;
   vec2 sD = mix(fract(uTime * pv_DistortionScrollingSpeed + off), dyn.xy, u_Switch_UseDynParam);
-  float d = u_has_DistortionTexture > 0.5 ? fxS0(t_DistortionTexture, dbase * pv_DistortionTiling + sD).r : 0.0;
+  float d = u_has_DistortionTexture > 0.5 ? fxSeamDX(t_DistortionTexture, dbase, pv_DistortionTiling, sD).r : 0.0;
   base += d * u_DistortionIntensity;
   vec2 s1 = mix(fract(uTime * pv_ScrollingSpeed_01 + off), dyn.xy, u_Switch_UseDynParam);
   vec2 s2 = mix(fract(uTime * pv_ScrollingSpeed_02 + off), dyn.xy * vec2(0.51, 0.77), u_Switch_UseDynParam);
-  float L1 = u_has_MainTexture > 0.5 ? fxS0(t_MainTexture, base * pv_Tiling_01 + s1).r : 1.0;
-  float L2 = u_has_MainTexture > 0.5 ? fxS0(t_MainTexture, base * pv_Tiling_02 + s2).r : 1.0;
+  float L1 = u_has_MainTexture > 0.5 ? fxSeamDX(t_MainTexture, base, pv_Tiling_01, s1).r : 1.0;
+  float L2 = u_has_MainTexture > 0.5 ? fxSeamDX(t_MainTexture, base, pv_Tiling_02, s2).r : 1.0;
   float v = fxPow(L2 * L1 * mask, u_MainTextureEXP); // (l.129-134)
   // vores radials (l.135-150)
   float rc = min(r, 1.0);
@@ -270,7 +268,7 @@ void main() {
   gl_FragColor = max(vec4(colr, alpha), 0.0);
 }`, {
   blend: 'alpha', twoSided: true, extra: { uFxObjOrigin: new THREE.Vector3() },
-  font: 'Ribbon_3Layers_PolarUV_UVDistortion_01 FOR ps/vs [V]; cel/sol del motor [I]; CameraOffset (vs) al renderitzador',
+  font: 'Ribbon_3Layers_PolarUV_UVDistortion_01 FOR ps/vs [V]; cel/sol del motor [I]; CameraOffset (vs) a material.ts',
 });
 
 // ═════════════ R3. VFX_Ribbon_Fixed_AlphaBlend_01 ═════════════
@@ -376,13 +374,14 @@ void main() {
   rr = fxPow3(rr * u_PostRamp_Intensity, u_PostRamp_EXP);
   vec3 em = mix(E, rr, u_Use_ColorRamp);
   // cos negre (Switch_UseBlackbody, LUT del motor t124) omès [I]
-  // superfície cremada: BMA (color), PM.r metall, PM.g rugositat (l.231-237, 464-469) amb llum fixa [I]
+  // superfície cremada: BMA (color), PM.r metall, PM.g rugositat (l.231-237, 464-469); PBR amb la llum de l'escena [I]
   vec3 albedo = u_has_BMA_Map > 0.5 ? tri(t_BMA_Map, ta, tb, tc, w).rgb : vec3(0.05);
-  vec3 col = fxLit(albedo * (1.0 - pm.r), N) + em; // (l.1152: emissiu sumat després de la llum)
+  vec3 Nw = fxTangent(N, P.xz, vec3(nd.x, -nd.y, sqrt(max(1.0 - dot(nd, nd), 1e-4))));
+  vec3 col = fxPbr(albedo, pm.r, pm.g, u_Reflectance, pm.b, Nw) + em; // (l.1152: emissiu sumat després de la llum)
   gl_FragColor = max(vec4(col * vColor.rgb, a * vColor.a), 0.0);
 }`, {
-  blend: 'alpha', twoSided: true,
-  font: 'Decal Base_Burning ST_FOR ps [V] màscara/brasa; llum PBR del motor → llum fixa [I]',
+  blend: 'alpha', twoSided: true, scene: true,
+  font: 'Decal Base_Burning ST_FOR ps [V] màscara/brasa; PBR amb la llum de l\'escena [I]',
 });
 
 // ═════════════ D2. VFX_Decal_Deferred_AlphaBlend_Unlit_Emissive_GradientMap_SubUV_FrameBlending_MotionVector_01 ═════════════
@@ -459,12 +458,17 @@ const D_ATEST: Defs = {
   t: ['MotionVectorMap', 'Erosion_Map', 'NormalMap'],
 };
 
-// emissiu de vora comú als dos decals de fluid (D3 l.72-91, D4 l.86-106)
+// emissiu de vora i relleu comuns als dos decals de fluid (D3 l.72-91, D4 l.86-106)
 const FLUID_EDGE = /* glsl */ `
 float fluidEdge(float er, float sharp, float inv, float ex) {
   float b = clamp(fxSm(er) * sharp - 1.0, -1.0, 0.0);
   float k = inv >= 0.01 ? 1.0 : 0.0;
   return min(fxPow(k * (2.0 * b + 1.0) - b, ex), 1.0);
+}
+// normal de món del líquid: el mapa s'aplana cap endins, com a la família de partícules del mateix nom (Threshold_Normal)
+vec3 fluidNormal(vec2 n, float er, float sharp, float flatten) {
+  n = mix(mix(1.0 - n, n, clamp(1.0 - fxSm(er) * sharp, 0.0, 1.0)), vec2(0.5), er);
+  return fxNormalMap(normalize(vNormal), vec2(vUv.x, -vUv.y), mix(n, vec2(0.5), flatten), 1.0);
 }
 `;
 
@@ -482,11 +486,11 @@ void main() {
   float em = fluidEdge(er, u_Border_Sharpness, u_Invert_Emissive, dyn.x * u_Emissive_Contrast);
   vec3 emis = em * pv_MeshVertexColor.rgb * vColor.rgb * (u_Use_Emissive >= 0.01 ? 1.0 : 0.0); // (l.88-91)
   vec3 albedo = mix(pv_FluidColor, pv_FluidColor_Light, fxPow(em, u_FluidColor_ShadowContrast)); // (l.99-104)
-  // llum PBR del motor (F0 = 0,16·Reflectance², rugositat Roughness) → llum fixa sense especular [I]
-  gl_FragColor = vec4(fxLit(albedo, vNormal) + emis, 1.0);
+  vec3 N = u_has_NormalMap > 0.5 ? fluidNormal(fxS(t_NormalMap, uvd).rg, er, u_Border_Sharpness, 0.0) : vNormal;
+  gl_FragColor = vec4(fxPbr(albedo, 0.0, u_Roughness, u_Reflectance, 1.0, N) + emis, 1.0);
 }`, {
-  blend: 'alphatest', twoSided: true, depthWrite: true,
-  font: 'Decal AlphaTest_UvDistortion_MotionVector_Threshold_Normal_01 ST_FOR ps [V] forma; llum PBR → fixa [I]; cal Dyn.w < 1',
+  blend: 'alphatest', twoSided: true, depthWrite: true, scene: true,
+  font: 'Decal AlphaTest_UvDistortion_MotionVector_Threshold_Normal_01 ST_FOR ps [V] forma; PBR amb la llum de l\'escena [I]; cal Dyn.w < 1',
 });
 
 // ═════════════ D4. VFX_Decal_Deferred_AlphaBlend_FX_MotionVector_Threshold_Normal_01 ═════════════
@@ -526,10 +530,11 @@ void main() {
   vec2 tuv = vWorldPos.xz / u_1_Terrain_Map_Tiling;
   if (u_has_Terrain_BM > 0.5) albedo = mix(albedo, fxS(t_Terrain_BM, tuv).rgb, useT);
   float metal = mix(u_Metalness, u_has_Terrain_PM > 0.5 ? fxS(t_Terrain_PM, tuv).r : u_Metalness, useT);
-  gl_FragColor = max(vec4(fxLit(albedo * (1.0 - metal), vNormal) + emis, a * vColor.a), 0.0);
+  vec3 N = u_has_NormalMap > 0.5 ? fluidNormal(fxS(t_NormalMap, uvd).rg, er, u_Border_Sharpness, u_FlattenNormal_Value) : vNormal;
+  gl_FragColor = max(vec4(fxPbr(albedo, metal, u_Roughness, u_Reflectance, 1.0, N) + emis, a * vColor.a), 0.0);
 }`, {
-  blend: 'alpha', twoSided: true,
-  font: 'Decal FX_MotionVector_Threshold_Normal_01 ST_FOR ps [V] forma; llum PBR → fixa [I]',
+  blend: 'alpha', twoSided: true, scene: true,
+  font: 'Decal FX_MotionVector_Threshold_Normal_01 ST_FOR ps [V] forma; PBR amb la llum de l\'escena [I]',
 });
 
 // ───────────────────────── capes sobre el personatge (OverlayMaterial) ─────────────────────────
@@ -540,10 +545,11 @@ void main() {
 const CHAR_ALPHA = /* glsl */ `
 varying vec3 vRestPos;
 uniform float uFxUseCompColor;
-// alfa del material del personatge a l'UV 0 (basemap_RGBA.a · basemap_A.a; sense textura = 1)
+// alfa del material del personatge a l'UV 0 (basemap_RGBA.a · basemap_A.a; sense textura = 1). Són les textures del GLB
+// (V cap avall, sense girar): es llegeixen tal com són
 float charAlpha() {
-  float a = u_has_basemap_RGBA > 0.5 ? fxS(t_basemap_RGBA, vUv).a : 1.0;
-  return a * (u_has_basemap_A > 0.5 ? fxS(t_basemap_A, vUv).a : 1.0);
+  float a = u_has_basemap_RGBA > 0.5 ? texture2D(t_basemap_RGBA, vUv).a : 1.0;
+  return a * (u_has_basemap_A > 0.5 ? texture2D(t_basemap_A, vUv).a : 1.0);
 }
 `;
 
@@ -580,9 +586,6 @@ const O_SCENE: Defs = {
 };
 
 fam('VFX_OverlayMaterial_AlphaBlend_Unlit_Emissive_SceneColor_Fresnel_DepthBlend_WPO_01', O_SCENE, CHAR_ALPHA + /* glsl */ `
-uniform sampler2D uFxSceneColor;
-uniform float uFxHasScene;
-uniform vec2 uFxViewport;
 float tx(vec2 g) { return u_has_Triplanar_Texture_Map > 0.5 ? fxS(t_Triplanar_Texture_Map, g).r : 1.0; }
 void main() {
   vec4 dyn = fxDyn(pv_DynamicParameter);
@@ -594,14 +597,14 @@ void main() {
   float s = fxSm((A2 - 0.02) * 33.333332);
   if (s - u_ClipTest < 0.0) discard;
   float alpha = mix(depth * s, 1.0, u_Use_OpacityIs1); // (l.120-123; FadeOpacity dins de col4.a [I])
-  vec3 N = normalize(vNormal);
+  vec3 N = fxCosN();
   // color d'escena (t29) amb dessaturació (l.138-146)
   vec2 suv = gl_FragCoord.xy / uFxViewport;
-  vec3 S = uFxHasScene > 0.5 ? texture2D(uFxSceneColor, suv).rgb * u_SceneColorBrightness : vec3(0.0);
+  vec3 S = uFxHasScene > 0.5 ? fxSceneAt(vec2(0.0)) * u_SceneColorBrightness : vec3(0.0);
   float df = mix(u_SceneColor_DesaturateFraction, dyn.x, u_Use_DynXForDesaturateFraction);
   S = mix(S, mix(vec3(fxLum(S)), S, df), u_Use_DesaturateSceneColor);
   vec4 base = u_has_basecolor > 0.5 ? fxS(t_basecolor, vUv) : vec4(1.0);
-  vec4 bm = u_has_basemap_RGBA > 0.5 ? fxS(t_basemap_RGBA, vUv) : vec4(1.0);
+  vec4 bm = u_has_basemap_RGBA > 0.5 ? texture2D(t_basemap_RGBA, vUv) : vec4(1.0);
   base.rgb = mix(base.rgb, bm.rgb, u_Use_VTMapsFromModel);
   S = mix(S, base.rgb, u_BaseColorBlend); // (l.205-208)
   // textura triplanar sobre la posició de repòs (l.209-218): XZ, XY (|N.z|), ZY (|N.x|)
@@ -627,7 +630,7 @@ void main() {
   else gl_FragColor = max(vec4(em * (1.0 - u_Use_OnlyUseSceneColor) * alpha, 0.0), 0.0);
 }`, {
   blend: 'premul', twoSided: false,
-  extra: { uFxUseCompColor: 1, uFxSceneColor: null, uFxHasScene: 0, uFxViewport: new THREE.Vector2(1920, 1080) },
+  extra: { uFxUseCompColor: 1 },
   vertexChunk: SHIMMER + /* glsl */ `
 varying vec3 vRestPos;
 uniform vec3 pv_WPO;
@@ -640,7 +643,7 @@ vec3 fxPosition(vec3 p) {
   vRestPos = p;
   return p + pv_WPO * (1.0 - pv_DynamicParameter.y) + u_Switch_WPO_HeightShimmerWave * fxShimmer(p, pv_WPO_Strenght, pv_WorldExtents.y);
 }`,
-  font: 'Overlay SceneColor_Fresnel_DepthBlend_WPO_01 ST_FOR ps/vs [V]; color d\'escena opcional (uFxSceneColor); paral·laxi aproximada [I]',
+  font: 'Overlay SceneColor_Fresnel_DepthBlend_WPO_01 ST_FOR ps/vs [V]; color d\'escena (fxSceneAt); paral·laxi aproximada [I]',
 });
 
 // ═════════════ O2. VFX_OverlayMaterial_AlphaBlend_Unlit_Emissive_PreskinnedUV_PolarUV_MultiLayerTexture_01 ═════════════
@@ -675,8 +678,8 @@ void main() {
   // dues capes de MainTexture (l.81-91): n = 2·L1·L2
   vec2 s2 = mix(uTime * pv_Layer2_ScrollingSpeed, pv_Layer2_ScrollingSpeed * dyn.x, u_UseDynX_Scroll);
   vec2 s1 = mix(uTime * pv_Layer1_ScrollingSpeed, pv_Layer1_ScrollingSpeed * dyn.x, u_UseDynX_Scroll);
-  float L2 = u_has_MainTexture > 0.5 ? fxS0(t_MainTexture, polar * pv_Layer2_Tiling + s2).r : 1.0;
-  float L1 = u_has_MainTexture > 0.5 ? fxS0(t_MainTexture, polar * pv_Layer1_Tiling + s1).r : 1.0;
+  float L2 = u_has_MainTexture > 0.5 ? fxSeamDX(t_MainTexture, polar, pv_Layer2_Tiling, s2).r : 1.0;
+  float L1 = u_has_MainTexture > 0.5 ? fxSeamDX(t_MainTexture, polar, pv_Layer1_Tiling, s1).r : 1.0;
   float n = 2.0 * L1 * L2;
   // màscara radial: vora − centre (l.93-107)
   float rc = 1.0 - min(r, 1.0);
@@ -716,8 +719,8 @@ const O_INVIS: Defs = {
 
 fam('VFX_OverlayMaterial_AlphaBlend_Unlit_Emissive_Fresnel_WPO_InvisibleStatus_01', O_INVIS, CHAR_ALPHA + /* glsl */ `
 void main() {
-  // Fresnel amb la normal del personatge (normalmap; aquí vNormal [I]) (ps l.29-37, 99-111)
-  float fr = fxPow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewDir)), 0.0, 1.0), u_FresnelPower);
+  // Fresnel amb la normal del personatge (normalmap) (ps l.29-37, 99-111)
+  float fr = fxPow(1.0 - clamp(dot(fxCosN(), normalize(vViewDir)), 0.0, 1.0), u_FresnelPower);
   float A = charAlpha();
   if (A - 0.001 < 0.0) discard;                     // (l.169-173)
   // alfa = Fresnel · alfa del personatge · FadeOpacity (= alfa del component); Color.a NO hi entra (l.174-175)
@@ -736,5 +739,5 @@ uniform vec3 pv_WPO_Strenght;
 uniform vec3 pv_WorldExtents;
 // vs l.38-54: ona d'alçada sempre activa (al joc en món; aquí a l'espai d'objecte)
 vec3 fxPosition(vec3 p) { vRestPos = p; return p + fxShimmer(p, pv_WPO_Strenght, pv_WorldExtents.y); }`,
-  font: 'Overlay Fresnel_WPO_InvisibleStatus_01 ST_FOR ps/vs [V]; normalmap → vNormal [I]',
+  font: 'Overlay Fresnel_WPO_InvisibleStatus_01 ST_FOR ps/vs [V]',
 });

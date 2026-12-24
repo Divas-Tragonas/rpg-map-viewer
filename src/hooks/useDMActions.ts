@@ -1258,6 +1258,7 @@ export function useDMActions(R: DMRefs, S: Setters) {
     bcRef.current?.postMessage({ type: 'SPELL', spell: { ...sp, startTime: 0 } });
     wsRef.current?.send(JSON.stringify({ type: 'SPELL', spell: { ...sp, startTime: 0 } }));
     setSpellMenu(null);
+    return sp.id;
   }, []);
 
   const addPaintedZone = useCallback((element: string, shapeMenu: { points: { x: number; y: number }[]; bbox: import('@/types').BBox } | null, setShapeMenu: (v: null) => void) => {

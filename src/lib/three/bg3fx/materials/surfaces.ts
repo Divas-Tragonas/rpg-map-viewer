@@ -4,12 +4,15 @@
  * Al joc les superfícies són decals diferits: el PS reconstrueix la posició de món des de la profunditat, fa UV planars
  * amb el món (xz / Tilling) i llegeix dues entrades del motor: `_SurfaceMask` (graella de cel·les de la superfície:
  * gather4 de l'id de cel·la, filtrat bilineal) i `_AiHeightAndWalkableMask` (alçada del terra caminable). Totes dues
- * s'exporten com a Engine_White; aquí la superfície és el disc `fx/mesh/SURFACE_Disc_01.glb` i la màscara és l'alfa
- * del seu color de vèrtex (COLOR_0.a, que s'esvaeix a la vora) × alfa del component (`vColor.a`) [I]. Com que la
- * màscara és per vèrtex, la deformació de la vora pel soroll (desplaçament de la consulta de la màscara) no es fa [I].
- * UV planars amb `vWorldPos.xz` en unitats de l'app (= metres del joc quan k = 1, com a la demo) [I].
- * Les il·luminades fan aquí només el difús amb la llum compartida FX_LIGHT; s'ometen l'especular/IBL, el mapa de normals
- * (normal = amunt), la iridescència i les ombres [I].
+ * s'exporten com a Engine_White; aquí la malla és el disc `fx/mesh/SURFACE_Disc_01.glb` i la màscara es refà al shader
+ * (`fxMask`): cel·les de 0,5 m amb el centre dins del radi, filtrades bilineals, amb la consulta desplaçada pel soroll
+ * (`Tilling_WarpNoise`, `Intensity`), × alfa del component [V graella, filtre i paràmetres; I mida de la cel·la i soroll].
+ * Sense això el toll era una el·lipse perfecta. L'alfa del component porta l'entrada i la sortida de la superfície
+ * (`FadeInSpeed`/`FadeOutSpeed`, player.ts): com que multiplica la MÀSCARA i no l'opacitat, el toll creix pel llindar de
+ * la vora (primer les taques més denses), com al vídeo de Grease [V vídeo].
+ * UV planars amb `vWorldPos.xz` en unitats de l'app (metres).
+ * Les il·luminades (greix, àcid, lianes, fulles i arrels) es pinten amb l'escena (contract.ts `scene`) i fan el PBR amb el
+ * mapa físic (R metall, G rugositat, B oclusió), el de normals i `Reflectance` (light.ts `fxPbr`); s'omet la iridescència [I].
  *
  *  1. VFX_Surface_AlphaBlend_Distortion — Grease (il·luminada)
  *  2. VFX_Surface_AlphaBlend_Unlit_Emissive_UVDistortion_Dual_Flowmap — Stinking Cloud (núvol a terra, emissiu)
@@ -17,30 +20,74 @@
  *  4. VFX_Surface_Base_AlphaBlend_Fluid_Bubbles — àcid (il·luminada)
  *  5. IP_VFX_Surface_AlphaBlend_Unlit_Emissive_WPO_VAT_FakeParticles_Flipbook_01 — partícules VAT del núvol
  */
-import { registerFamily, type FxMatSpec } from './contract';
+import { normalSwizzle } from '../data';
+import { registerFamily, type FxMatInput, type FxMatSpec } from './contract';
 import { COMMON, uni } from './malles4';
+import { nrmAt, physAt } from './maps';
 
 type V = number[];
 const SURF = /* glsl */`${COMMON}
 varying vec3 vWorldPos;
-const vec3 UP = vec3(0.0, 1.0, 0.0);
 // mescla de vora comuna (Distortion l.122-139 / Fluid_Bubbles): ew = max(1 − clamp(Edge_Width, 0,1..1), 0,2),
-// interval clamp(ew + Edge_Range, 0,3..1) − ew, smoothstep
+// interval clamp(ew + Edge_Range, 0,3..1) − ew, smoothstep. Amb Edge_Range 0 el joc fa un tall net: aquí, d'un píxel
 float fxEdge(float s, float width, float range) {
   float ew = max(1.0 - clamp(width, 0.1, 1.0), 0.2);
   float er = clamp(ew + range, 0.3, 1.0) - ew;
-  return fxSm((s - ew) / er);
+  return fxSm((s - ew) / max(er, 1.5 * fwidth(s) + 1e-4));
 }
-// llum de l'entorn per als no il·luminats que la barregen (Enviro_Lightning_Mix): SH ambient + sol amb fase isòtropa [I]
-vec3 fxEnvLight() { return uFxAmbient + uFxSunColor * 0.0795775; }
 `;
+
+/** Màscara de superfície (`_SurfaceMask`): el disc surt una mica més gran perquè el soroll pugui treure la vora enfora. */
+const MASK_VS = /* glsl */`
+varying vec3 vFxDisc;     // xz centre (món), radi
+varying float vFxMaskA;   // alfa del component (sense la vora fosa del disc)
+vec3 fxPosition(vec3 p) {
+  float R = max(iScale.x, 1e-3);
+  vFxDisc = vec3(iPos.xz, R);
+  vFxMaskA = iColor.a;
+  return p * (1.0 + (u_Intensity + 0.5) / R);
+}`;
+const MASK = /* glsl */`
+varying vec3 vFxDisc;
+varying float vFxMaskA;
+float fxHash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+float fxNoise(vec2 p) {
+  vec2 i = floor(p), f = p - i;
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(fxHash(i), fxHash(i + vec2(1.0, 0.0)), f.x), mix(fxHash(i + vec2(0.0, 1.0)), fxHash(i + 1.0), f.x), f.y);
+}
+// cel·la de 0,5 m: 1 si té el centre dins de la superfície
+float fxCell(vec2 c) { return step(distance((c + 0.5) * 0.5, vFxDisc.xy), vFxDisc.z); }
+// P: posició (m); tile: metres per rajola del soroll; amp: recorregut del desplaçament (m); off: desplaçament del soroll
+float fxMask(vec2 P, float tile, float amp, vec2 off) {
+  vec2 q = P / max(tile, 1e-2) + off;
+  vec2 n = 0.65 * vec2(fxNoise(q * 3.0), fxNoise(q * 3.0 + 31.7)) + 0.35 * vec2(fxNoise(q * 7.0 + 5.3), fxNoise(q * 7.0 + 47.1));
+  vec2 g = (P + (n - 0.5) * amp) * 2.0 - 0.5, c = floor(g), f = g - c;
+  float m = mix(mix(fxCell(c), fxCell(c + vec2(1.0, 0.0)), f.x), mix(fxCell(c + vec2(0.0, 1.0)), fxCell(c + 1.0), f.x), f.y);
+  return m * clamp(vFxMaskA, 0.0, 1.0);
+}
+`;
+
+/** Lectura del mapa físic i del de normals d'una superfície il·luminada: el paràmetre es busca pel nom (cada una en té un). */
+function maps(inp: FxMatInput): string {
+  const key = (re: RegExp) => Object.keys(inp.textures).find(k => re.test(k) && inp.textures[k]);
+  const pm = key(/^_?physical/i), nm = key(/normal|^_?NM(?:_|$)/i);
+  const t = (k: string) => 't_' + k.replace(/[^A-Za-z0-9_]/g, '_').replace(/^_+/, '').replace(/__+/g, '_');
+  return `
+vec3 fxPhys(vec2 uv) { return ${pm ? `texture2D(${t(pm)}, uv).rgb` : 'vec3(0.0, 0.5, 1.0)'}; }
+vec3 fxNrm(vec2 uv, float k) { return ${nm ? `fxUpNormal(texture2D(${t(nm)}, uv).${normalSwizzle(inp.textures[nm])}, k)` : 'vec3(0.0, 1.0, 0.0)'}; }
+`;
+}
 
 // ═══════════ 1. Grease ═══════════
 const GREASE = 'VFX_Surface_AlphaBlend_Distortion';
 const GREASE_S = { Tilling_WarpNoise: 2, Intensity: 0.8, Tilling: 4, Tilling_FlowMap: 4, Speed_Distortion: 0.025, Distortion_Intensity: 0.25, Edge_Width: 0.5, Edge_Range: 0, MinOpacity: 1, Normal_Intensity: 1, Reflectance: 0.5 };
 const GREASE_V: Record<string, V> = { GM_Color: [0, 0, 0] };
-const GREASE_T = ['Basecolor', 'PhysicalMap'];
-const GREASE_FS = /* glsl */`${SURF}
+const GREASE_FS = (inp: FxMatInput) => /* glsl */`${SURF}${MASK}${maps(inp)}
 void main() {
   vec2 P = vWorldPos.xz;
   // UV (ps l.55-64): Basecolor a P/Tilling + FlowMap(P/Tilling_FlowMap + t·Speed·(−½,½)).xy × Distortion_Intensity
@@ -48,19 +95,20 @@ void main() {
   vec2 uv = P / u_Tilling + texture2D(t_FlowMap, fuv).xy * u_Distortion_Intensity;
   vec4 base = texture2D(t_Basecolor, uv);
   // màscara (l.66-120): m = màscara de superfície; s = sat(smoothstep(m ≥ 0,95) + base.a)
-  float m = fxSat(vColor.a);
+  float m = fxMask(P, u_Tilling_WarpNoise, u_Intensity, vec2(0.0));
   float s = fxSat(fxSm(step(0.95, m)) + base.a);
   float e = fxEdge(m * s, u_Edge_Width, u_Edge_Range);
   float a = (base.a * s * m * (1.0 - u_MinOpacity) + u_MinOpacity) * e;
-  // color (l.143-144, 224-240): difús = base × (1 − metall); emissiu = base.a × base × GM_Color
-  float metal = u_fxHas_PhysicalMap > 0.5 ? texture2D(t_PhysicalMap, uv).r : 0.0;
-  vec3 col = fxDiffuse(base.rgb * (1.0 - metal), UP) + base.a * base.rgb * u_GM_Color;
+  if (a < 0.004) discard;
+  // color (l.143-144, 224-240): PBR; emissiu = base.a × base × GM_Color
+  vec3 pm = fxPhys(uv);
+  vec3 col = fxPbr(base.rgb, pm.r, pm.g, u_Reflectance, pm.b, fxNrm(uv, u_Normal_Intensity)) + base.a * base.rgb * u_GM_Color;
   gl_FragColor = vec4(max(col, 0.0), a);
 }`;
 registerFamily(GREASE, (inp): FxMatSpec => ({
-  fragmentShader: GREASE_FS, uniforms: uni(inp, GREASE_S, GREASE_V, GREASE_T),
-  blend: 'alpha', twoSided: true, depthWrite: false, noSoft: true,
-  font: `${GREASE} FOR_1_ps [V]; màscara = COLOR_0.a del disc [I]; difús FX_LIGHT, sense especular ni normals [I]`,
+  fragmentShader: GREASE_FS(inp), vertexChunk: MASK_VS, uniforms: uni(inp, GREASE_S, GREASE_V, []),
+  blend: 'alpha', twoSided: true, depthWrite: false, scene: true,
+  font: `${GREASE} FOR_1_ps [V]; màscara de cel·les refeta al shader, PBR amb la llum de l'escena [I]`,
 }));
 
 // ═══════════ 2. Stinking Cloud (Dual Flowmap) ═══════════
@@ -76,7 +124,7 @@ const CLOUD_V: Record<string, V> = {
   Tilling: [4, 4], Layer_Scroll_01: [-0.02, 0.02], Tilling_Dist: [4, 4], Dist_Scroll_01: [0.02, 0.025], Edge_Scroll: [-0.02, 0.02],
   Gradient_Min: [0.01, 0.01, 0.01], Gradient_Mid: [0.027, 0.027, 0.027], Gradient_Max: [0.216, 0.216, 0.216],
 };
-const CLOUD_FS = /* glsl */`${SURF}
+const CLOUD_FS = /* glsl */`${SURF}${MASK}
 // capa amb dues fases de flux (ps l.42-73 / 77-104): fase a = fract(t·speed), b = fract(t·speed + ½), desplaçament
 // d × a^corba, barreja |2a − 1|
 float fxFlow(vec2 uv, vec2 d, float speed, float curve) {
@@ -98,7 +146,8 @@ void main() {
   float v = 2.0 * m2 * m1;                                      // dp2(m2, m1) (l.105)
   // opacitat (l.140-166): min(|v|^Opacity_Contrast, 1) × màscara^DeformationRange; tall a Alpha_Clip
   float op = min(fxPw(v, u_Opacity_Contrast), 1.0);
-  float a = op * fxPw(fxSat(vColor.a), u_DeformationRange);
+  float m = fxMask(P, u_Tilling_Edge_Mask, u_Intensity, uTime * u_Edge_Scroll);
+  float a = m > 0.0 ? op * fxPw(m, u_DeformationRange) : 0.0;
   if (a - u_Alpha_Clip < 0.0) discard;
   // color (l.212-224): gradient Min → Mid → Max per v (Mid_Pos), × (Enviro_Lightning_Mix·(L − 1) + 1)
   vec3 c = u_Gradient_Min * u_Gradient_Min_Emissive;
@@ -108,35 +157,36 @@ void main() {
   gl_FragColor = vec4(max(c, 0.0), a);
 }`;
 registerFamily(CLOUD, (inp): FxMatSpec => ({
-  fragmentShader: CLOUD_FS, uniforms: uni(inp, CLOUD_S, CLOUD_V, []),
+  fragmentShader: CLOUD_FS, vertexChunk: MASK_VS, uniforms: uni(inp, CLOUD_S, CLOUD_V, []),
   blend: 'alpha', twoSided: true, depthWrite: false, noSoft: true,
-  font: `${CLOUD} FOR_1_ps [V]; màscara = COLOR_0.a del disc, vora sense soroll (t2) [I]`,
+  font: `${CLOUD} FOR_1_ps [V]; màscara de cel·les refeta al shader (el soroll de la vora és el t2 del joc) [I]`,
 }));
 
 // ═══════════ 3. Lianes de terra (Base_GM) ═══════════
 const VINES = 'VFX_Surface_Base_GM_AlphaBlend';
-const VINES_S = { Tilling: 3, Intensity: 0.8, DeformationRange: 0.8, Emissive_Intensity: 1, Mask_On_Off: 0, Mask_Tilling: 3, Flickering_Speed: 0.1, Normal_Intensity: 1 };
+const VINES_S = { Tilling: 3, Intensity: 0.8, DeformationRange: 0.8, Emissive_Intensity: 1, Mask_On_Off: 0, Mask_Tilling: 3, Flickering_Speed: 0.1, Normal_Intensity: 1, Reflectance: 0.5 };
 const VINES_V: Record<string, V> = { Emmissive_color: [0, 0.2997, 1] };
-const VINES_T = ['BaseColor', 'Emissive', 'Noise', 'Physical'];
-const VINES_FS = /* glsl */`${SURF}
+const VINES_FS = (inp: FxMatInput) => /* glsl */`${SURF}${MASK}${maps(inp)}
 void main() {
   vec2 P = vWorldPos.xz;
   vec2 uv = P / u_Tilling;
   // opacitat (ps l.70-102): màscara^DeformationRange × BaseColor.a
   vec4 base = texture2D(t_BaseColor, uv);
-  float a = fxPw(fxSat(vColor.a), u_DeformationRange) * base.a;
+  float m = fxMask(P, 2.0, u_Intensity, vec2(0.0));
+  float a = m > 0.0 ? fxPw(m, u_DeformationRange) * base.a : 0.0;
+  if (a < 0.004) discard;
   // emissiu (l.103-114): Emissive × Emmissive_color × Emissive_Intensity × (1 − Mask_On_Off·(1 − Noise))
   vec2 nuv = P / u_Mask_Tilling;
   nuv += u_Flickering_Speed * (uTime * vec2(1.0, -1.0) + nuv);
   float n = fxSat(texture2D(t_Noise, nuv).r);
   vec3 E = texture2D(t_Emissive, uv).rgb * u_Emmissive_color * u_Emissive_Intensity * (1.0 - fxSat(u_Mask_On_Off) * (1.0 - n));
-  float metal = u_fxHas_Physical > 0.5 ? texture2D(t_Physical, uv).r : 0.0;
-  gl_FragColor = vec4(max(fxDiffuse(base.rgb * (1.0 - metal), UP) + E, 0.0), a);
+  vec3 pm = fxPhys(uv);
+  gl_FragColor = vec4(max(fxPbr(base.rgb, pm.r, pm.g, u_Reflectance, pm.b, fxNrm(uv, u_Normal_Intensity)) + E, 0.0), a);
 }`;
 registerFamily(VINES, (inp): FxMatSpec => ({
-  fragmentShader: VINES_FS, uniforms: uni(inp, VINES_S, VINES_V, VINES_T),
-  blend: 'alpha', twoSided: true, depthWrite: false, noSoft: true,
-  font: `${VINES} FOR_1_ps [V]; màscara = COLOR_0.a del disc [I]; difús FX_LIGHT [I]`,
+  fragmentShader: VINES_FS(inp), vertexChunk: MASK_VS, uniforms: uni(inp, VINES_S, VINES_V, []),
+  blend: 'alpha', twoSided: true, depthWrite: false, scene: true,
+  font: `${VINES} FOR_1_ps [V]; màscara de cel·les refeta al shader, PBR amb la llum de l'escena [I]`,
 }));
 
 // ═══════════ 4. Àcid (Fluid_Bubbles) ═══════════
@@ -147,8 +197,7 @@ const ACID_S = {
   Speed_Waves: 0.5, Normal_Intensity: 1, Iridescence_Opacity: 0, Reflectance: 0.5,
 };
 const ACID_V: Record<string, V> = { Distortion_Min_Max_Range: [-0.03, 0.1] };
-const ACID_T = ['BaseColor', 'Emissive', 'Noise', 'Physical'];
-const ACID_FS = /* glsl */`${SURF}
+const ACID_FS = (inp: FxMatInput) => /* glsl */`${SURF}${MASK}${maps(inp)}
 void main() {
   vec2 P = vWorldPos.xz;
   // UV (ps l.62-81): flux Flow_map.xy·2 − 1 × llindar animat Threshold_map(u) → Distortion_Min_Max_Range
@@ -159,21 +208,22 @@ void main() {
   uv += (fl.xy * 2.0 - 1.0) * mix(u_Distortion_Min_Max_Range.y, u_Distortion_Min_Max_Range.x, th);
   vec4 base = texture2D(t_BaseColor, uv);
   // màscara (l.98-140): s = sat(min(smoothstep(sat((m − 0,9)·10)) + smoothstep(sat((base.a − 0,5)·100)), 1) × m)
-  float m = fxSat(vColor.a);
+  float m = fxMask(P, u_Tilling_WarpNoise, u_Intensity, vec2(0.0));
   float s = fxSat(min(fxSm((m - 0.9) * 10.0) + fxSm((base.a - 0.5) * 100.0), 1.0) * m);
   float e = fxEdge(s, u_Edge_Width, u_Edge_Range);
   float a = (base.a * s * (1.0 - u_MinOpacity) + u_MinOpacity) * e;
+  if (a < 0.004) discard;
   // emissiu (l.141-152) amb parpelleig de Noise
   vec2 nuv = uv * u_Noise_Tilling + u_Flickering_Speed * (uTime * vec2(1.0, -1.0) + uv * u_Noise_Tilling);
   float n = fxSat(texture2D(t_Noise, nuv).r);
   vec3 E = texture2D(t_Emissive, uv).rgb * u_Emissive_Intensity * (1.0 - fxSat(u_Mask_On_Off) * (1.0 - n));
-  float metal = u_fxHas_Physical > 0.5 ? texture2D(t_Physical, uv).r : 0.0;
-  gl_FragColor = vec4(max(fxDiffuse(base.rgb * (1.0 - metal), UP) + E, 0.0), a);
+  vec3 pm = fxPhys(uv);
+  gl_FragColor = vec4(max(fxPbr(base.rgb, pm.r, pm.g, u_Reflectance, pm.b, fxNrm(uv, u_Normal_Intensity)) + E, 0.0), a);
 }`;
 registerFamily(ACID, (inp): FxMatSpec => ({
-  fragmentShader: ACID_FS, uniforms: uni(inp, ACID_S, ACID_V, ACID_T),
-  blend: 'alpha', twoSided: true, depthWrite: false, noSoft: true,
-  font: `${ACID} FOR_1_ps [V]; màscara = COLOR_0.a del disc [I]; ones/iridescència/especular omesos [I]`,
+  fragmentShader: ACID_FS(inp), vertexChunk: MASK_VS, uniforms: uni(inp, ACID_S, ACID_V, []),
+  blend: 'alpha', twoSided: true, depthWrite: false, scene: true,
+  font: `${ACID} FOR_1_ps [V]; màscara de cel·les refeta al shader, PBR amb la llum de l'escena; ones i iridescència omeses [I]`,
 }));
 
 // ═══════════ 5. Partícules VAT del núvol (FakeParticles_Flipbook) ═══════════
@@ -289,27 +339,27 @@ registerFamily(VATF, (inp): FxMatSpec => ({
 // IP_Wind_GrassFlowers_AlphaTest_2S_No_Decals (ps l.52-98): tall basecolor.a × alfa < 0,2 × alfa (SeeThrough = 0);
 // IP_VFX_Model_AlphaTest_DefaultLit_Emissive_TwoSided_Wind_01 (ps l.52-96): tall a 0,5 × alfa i emissiu
 // Emissive_Map × Noise(món.xy/Noise_Tilling + (−1,1)·t·Flickering_Speed + uv) × Emissive × Emissive_Intensity [V].
-// El vent del VS (Soupleness) s'omet [I]; difús FX_LIGHT, sense especular ni normals [I].
+// El vent del VS (Soupleness) s'omet [I].
 const LEAVES = 'IP_Wind_GrassFlowers_AlphaTest_2S_No_Decals';
 const ROOTS = 'IP_VFX_Model_AlphaTest_DefaultLit_Emissive_TwoSided_Wind_01';
-const FOLIAGE_FS = (clip: string, emissive: boolean) => /* glsl */`${SURF}
+const FOLIAGE_FS = (inp: FxMatInput, clip: string, emissive: boolean) => /* glsl */`${SURF}
 void main() {
   vec4 base = texture2D(t_basecolor, vUv);
   if (base.a * vColor.a - ${clip} * vColor.a < 0.0) discard;
-  float metal = u_fxHas_physicalmap > 0.5 ? texture2D(t_physicalmap, vUv).r : 0.0;
-  vec3 N = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
-  vec3 col = fxDiffuse(base.rgb * (1.0 - metal), N);
+  vec3 pm = ${physAt(inp, 'physicalmap', 'vUv')};
+  vec3 N = fxNormalMap(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0), vUv, ${nrmAt(inp, 'normalmap', 'vUv')}, 1.0);
+  vec3 col = fxPbr(base.rgb, pm.r, pm.g, u_Reflectance, pm.b, N);
 ${emissive ? `  float n = texture2D(t_Noise, vWorldPos.xy / u_Noise_Tilling + uTime * u_Flickering_Speed * vec2(-1.0, 1.0) + vUv).r;
   col += texture2D(t_Emissive_Map, vUv).rgb * n * u_Emissive * u_Emissive_Intensity;` : ''}
   gl_FragColor = vec4(max(col, 0.0), 1.0);
 }`;
 registerFamily(LEAVES, (inp): FxMatSpec => ({
-  fragmentShader: FOLIAGE_FS('0.2', false), uniforms: uni(inp, {}, {}, ['physicalmap']),
-  blend: 'alphatest', twoSided: true, depthWrite: true,
-  font: `${LEAVES} FOR_1_ps [V]; vent omès, difús FX_LIGHT [I]`,
+  fragmentShader: FOLIAGE_FS(inp, '0.2', false), uniforms: uni(inp, { Reflectance: 0.5 }, {}, []),
+  blend: 'alphatest', twoSided: true, depthWrite: true, scene: true,
+  font: `${LEAVES} FOR_1_ps [V]; vent omès, PBR amb la llum de l'escena [I]`,
 }));
 registerFamily(ROOTS, (inp): FxMatSpec => ({
-  fragmentShader: FOLIAGE_FS('0.5', true), uniforms: uni(inp, { Noise_Tilling: 6, Flickering_Speed: 0.1, Emissive_Intensity: 1 }, { Emissive: [1, 1, 1] }, ['physicalmap']),
-  blend: 'alphatest', twoSided: true, depthWrite: true,
-  font: `${ROOTS} FOR_1_ps [V]; vent omès, difús FX_LIGHT [I]`,
+  fragmentShader: FOLIAGE_FS(inp, '0.5', true), uniforms: uni(inp, { Noise_Tilling: 6, Flickering_Speed: 0.1, Emissive_Intensity: 1, Reflectance: 0.5 }, { Emissive: [1, 1, 1] }, []),
+  blend: 'alphatest', twoSided: true, depthWrite: true, scene: true,
+  font: `${ROOTS} FOR_1_ps [V]; vent omès, PBR amb la llum de l'escena [I]`,
 }));

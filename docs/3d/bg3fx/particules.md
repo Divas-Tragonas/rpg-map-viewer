@@ -40,14 +40,16 @@ Marques: [V] = llegit a l'asm; [I] = inferit o aproximat.
   normalize(0,4; 1; 0,3)), `uFxSunColor` (1,1,1), `uFxAmbient` (0,35; 0,37; 0,42), `uFxUnit` (unitats de l'app per metre,
   per a les distàncies dels fades de càmera; per defecte 1), `uFxAddUseAlpha` (1). Refracció: `uFxSceneColor`,
   `uFxHasScene`, `uFxViewport` (px), `uFxRefrScale` (0,01; 0,01), `uFxRefrFallback` (4), `uFxInscatter`.
-- **S'ometen (= 1), com permet el brief:** profunditat suau contra l'escena (t30, `DepthDifferenceBlendDistance`), la boira
+- **La profunditat suau contra l'escena (t30)** la posa material.ts a totes les famílies (`softDistance`, v6.98).
+- **S'ometen (= 1), com permet el brief:** la boira
   volumètrica i la llum ambient del motor (bloc `if cb6[25].w ≥ 0` amb t24/t25, ~80 línies a cada PS), ombres, i
   l'interruptor del motor `cb13[0].y ≠ 0 → color × 0`. Els fades per distància a la càmera **sí** que es fan
   (`fxCamFade`, amb `vWorldPos` i `cameraPosition`).
 - **Blackbody.** Diversos shaders llegeixen la LUT de cos negre del motor (t124, coordenada x = Kelvin/12000). No la tenim:
   `fxBlackbody(K)` és una aproximació Kelvin→RGB (Tanner Helland) passada a lineal i apagada per sota de ~1000 K [I].
 - **Llum de l'escena.** Els materials il·luminats (AlphaTest DefaultLit, AlphaTest Threshold_Normal, 4DLighting) al joc fan
-  servir els cubemaps, el sol (cb12) i les llums locals. Aquí: una llum fixa (`fxLit`: Lambert + GGX senzill + ambient) [I].
+  servir els cubemaps, el sol (cb12) i les llums locals. Aquí, des de la v6.98, `fxPbr` (`materials/light.ts`): el sol de l'escena de
+  l'app amb la seva ombra, cel i terra (`setFxSceneLight`), l'entorn dels models i les llums dels mateixos efectes [I la suma].
 
 ---
 
@@ -105,15 +107,20 @@ Dades que el shader del joc fa servir i el contracte no dona (i què he fet):
 
 | dada | on la fa servir el joc | aquí |
 |---|---|---|
-| profunditat de l'escena (t30) | fade suau, prova d'oclusió de la refracció | omesa (= 1) |
-| còpia del color de l'escena (t29) | refracció | `uFxSceneColor` opcional; si no, lluentor [I] |
+| profunditat de l'escena (t30) | fade suau, prova d'oclusió de la refracció | `fxSceneGap()` i `softDistance` (v6.98) |
+| còpia del color de l'escena (t29) | refracció | `fxSceneAt(off)` (v6.98); pintat directe, lluentor [I] |
 | `cb9[10].xy` (escala de la refracció) | refracció | `uFxRefrScale` = 0,01 [I, valor desconegut] |
-| direcció i color del sol (cb12[0..1]), cel/boira (bloc t24/t25) | 4DLighting, 3Layers, Lit, Threshold, `_Use_FogColor` | `uFxSunDir/uFxSunColor/uFxAmbient/uFxFogColor` [I] |
+| direcció i color del sol (cb12[0..1]), cel/boira (bloc t24/t25) | 4DLighting, 3Layers, Lit, Threshold, `_Use_FogColor` | la llum de l'escena de l'app (`setFxSceneLight`) + la dels efectes (`litByEffects`) (v6.98) |
 | LUT de cos negre (t124) | SubUV_GM, Threshold, 4DLighting | aproximació [I] |
 | origen de l'objecte (cb0[3]) | fade de càmera del Default i Radial | posició del píxel (`vWorldPos`) [I] |
 | unitats (el joc en metres) | tots els fades de càmera | `uFxUnit` |
 
 ---
+
+### Orientació dels quads (v6.98) [V als vídeos, I la lectura dels camps]
+`Render Style`: 0 = cartell cap a la càmera; 1 = alineat a un eix; 2 = cartell dret; 3 = quad fix (normal = `Orientation`).
+Amb «Align To Velocity», l'eix Y del quad va en la direcció de la velocitat, o en la d'emissió si està quieta; l'estil 1
+no fa cas d'`Orientation` i l'estil 3 l'aplica abans, dins del quad. Detall i fórmula: `docs/3d-bg3-lsfx.md` §7.3.
 
 ## 2. Famílies, per ordre d'ús
 
@@ -339,7 +346,8 @@ forma procedural, es multiplica per la relació d'aspecte (alt/ample) en x, s'in
 `cb9[10].xy` (constant del motor) i per FadeOpacity, i la coordenada es repeteix en mirall dins del viewport (cb9[4]).
 Alguns fan una prova d'oclusió amb la profunditat (t30) per no portar a primer pla coses que són davant.
 
-A l'app [I]:
+A l'app (v6.98: la passada d'efectes dona sempre l'escena ja il·luminada, amb la prova d'oclusió de t30; el que segueix
+és el comportament sense aquesta còpia, al pintat directe) [I]:
 - **Si el renderitzador dona una còpia de l'escena** (`uFxSceneColor` = render target del que ja s'ha pintat,
   `uFxHasScene = 1`, `uFxViewport` = mida en px), es fa com el joc (sense la prova d'oclusió) i s'escriu alfa = 1.
   `uFxRefrScale` (= cb9[10]) és desconegut: 0,01 dona desplaçaments raonables amb els valors dels efectes

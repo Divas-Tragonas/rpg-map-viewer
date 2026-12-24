@@ -1,4 +1,4 @@
-"""Efectes de màgia sencers del joc per a l'app (v6.95): python export_fx.py [tipus ...]
+"""Efectes de màgia sencers del joc per a l'app (v6.95): python export_fx.py [tipus ...] | --llums
 
 A diferència de build_spells.py (que en treu una Part i fins a 8 peces per fase), aquí s'exporta cada efecte .lsfx
 SENCER: tots els components (partícules, billboards, malles, decals, capes, llums, cintes, forces) amb totes les
@@ -10,16 +10,18 @@ Escriu a WORK/assets3d/fx/:
   spells.json                  { tipus: { bg3, nota?, fases: { fase: { camp, efectes: [{ nom, ossos, actiu }] } }, projectil? } }
   effects/<EffectName>.json    { nom, durada, fases, comps: [{ tipus, nom, t0, t1, pista, props, mat?, malla? }] }
   materials.json               { <material>: { font, kind?, scalars, vectors, tex: { param: { f, srgb } | null } } }
-  tex/<fitxer>.png | .hdr      textures del joc descomprimides (BC4 → R; BC6H → .hdr lineal)
+  tex/<fitxer>.png | .hdr      textures del joc descomprimides (BC4 → R; BC6H → .hdr lineal; VT_<gtex>_{BM,NM,PM}: textura virtual)
   mesh/<fitxer>.glb            malles d'efecte (Divine convert-model)
-No escriu a WORK/extract: el que no hi ha s'extreu a WORK/build/fx/raw. Només llegeix el joc.
+  lights.json                  { <uuid>: { n, I, R, c?, pla?, pre?, mes? } } plantilles de llum dels efectes (light_templates)
+`--llums` només refà lights.json (llegeix els effects/*.json que ja hi ha). No escriu a WORK/extract: el que no hi ha s'extreu a WORK/build/fx/raw. Només llegeix el joc.
 """
-import json, os, re, struct, subprocess, sys
+import json, os, re, shutil, struct, subprocess, sys
 import bg3x
 import build_spells as bs
 import vfx_shader
 import dae_glb
 import tex_index
+import prepare_textures
 from divas3d_config import ASSETS, BUILD, BG3_DATA, EXTRACT, TEXCONV, SHEETS
 
 FX = os.path.join(ASSETS, 'fx')
@@ -33,10 +35,10 @@ def _local(path):
     return o if os.path.exists(o) else os.path.join(RAW, path.replace('/', os.sep))
 
 
-def _extract(paths):
+def _extract(paths, local=None):
     out = []
     for p in paths:
-        dst = _local(p)
+        dst = (local or _local)(p)
         out.append(dst)
         if os.path.exists(dst):
             continue
@@ -151,6 +153,7 @@ def prop(p):
 
 # ── materials, textures, malles
 _src_params = {}
+_src_state = {}
 
 
 def source_params(src):
@@ -163,15 +166,42 @@ def source_params(src):
     return _src_params[src]
 
 
-def dds_channels(src):
-    """canals que dona la GPU per al format del DDS: BC4 → (R, 0, 0, 1), BC5 → (R, G, 0, 1); altres → None"""
+def source_state(src):
+    if src not in _src_state:
+        try:
+            _src_state[src] = vfx_shader.state(src)
+        except Exception as ex:   # noqa
+            print('  estat del material font il·legible', src, ex)
+            _src_state[src] = {}
+    return _src_state[src]
+
+
+def dds_format(src):
+    """format DXGI del DDS (capçalera DX10) o, si no en té, el FourCC (bytes)"""
     with open(src, 'rb') as f:
         b = f.read(132)
-    cc = b[84:88]
-    if cc == b'DX10':
-        fmt = int.from_bytes(b[128:132], 'little')
-        return 1 if fmt in (79, 80, 81) else 2 if fmt in (82, 83, 84) else None
-    return 1 if cc in (b'BC4U', b'BC4S', b'ATI1') else 2 if cc in (b'BC5U', b'BC5S', b'ATI2') else None
+    return int.from_bytes(b[128:132], 'little') if b[84:88] == b'DX10' else b[84:88]
+
+
+def dds_channels(src):
+    """canals que dona la GPU per al format del DDS: BC4 → (R, 0, 0, 1), BC5 → (R, G, 0, 1); altres → None"""
+    fmt = dds_format(src)
+    return 1 if fmt in (79, 80, 81, b'BC4U', b'BC4S', b'ATI1') else 2 if fmt in (82, 83, 84, b'BC5U', b'BC5S', b'ATI2') else None
+
+
+# formats amb variant sRGB (RGBA8, BC1, BC2, BC3, BGRA8, BC7) i FourCC equivalents. La marca `SRGB` del banc només hi compta
+# en aquests: BC4, BC5 i BC6H es llegeixen sempre lineals [V format DXGI]
+SRGB_OK = {27, 28, 29, 70, 71, 72, 73, 74, 75, 76, 77, 78, 87, 88, 90, 91, 92, 93, 97, 98, 99, b'DXT1', b'DXT3', b'DXT5', b'\0\0\0\0'}
+_srgb_ok = {}
+
+
+def srgb_ok(dds):
+    if dds not in _srgb_ok:
+        try:
+            _srgb_ok[dds] = dds_format(_extract([dds])[0]) in SRGB_OK
+        except (OSError, IndexError):
+            _srgb_ok[dds] = not re.search(r'(?:^|_)BC[456]H?_', os.path.basename(dds), re.I)
+    return _srgb_ok[dds]
 
 
 def bc4_rg_fix(src, png):
@@ -257,8 +287,44 @@ def tex_file(fx, tid):
                 os.replace(os.path.join(os.path.dirname(out), hit[0]), made)
             if not hdr:
                 bc4_rg_fix(src, made)
-    return {'f': f'fx/tex/{os.path.basename(out)}', 'srgb': bool(t.get('SRGB')) and not hdr and not vat,
+    return {'f': f'fx/tex/{os.path.basename(out)}', 'srgb': bool(t.get('SRGB')) and not hdr and not vat and srgb_ok(dds),
             'mida': [t.get('Width'), t.get('Height')]}
+
+
+VT_MAPS = (('BaseColor', 'BM'), ('NormalMap', 'NM'), ('PhysicalMap', 'PM'))
+_VT = None
+
+
+def vt_files(vid):
+    """mapes d'un material amb textura virtual (GTex): capa 0 color + alfa, 1 normal (X a l'alfa, Y al verd) i 2 físic
+    (R metall, G rugositat, B oclusió), com a prepare_textures. {} si no es pot treure."""
+    global _VT
+    if _VT is None:
+        _VT = tex_index.vt_load()
+    t = _VT.get(vid) or {}
+    gtex = t.get('GTexFileName')
+    if not gtex:
+        return {}
+    dst = [os.path.join(FX, 'tex', f'VT_{gtex}_{suf}.png') for _, suf in VT_MAPS]
+    if not os.path.exists(dst[0]):
+        # vtextract busca els .gtp al costat del .gts: tot a RAW, encara que algun dels dos ja sigui a WORK/extract
+        raw = lambda q: os.path.join(RAW, q.replace('/', os.sep))
+        keep = bg3x.local, bg3x.extract
+        bg3x.local, bg3x.extract = raw, lambda ps: _extract(ps, raw)
+        try:
+            layers = prepare_textures.vt_layers(gtex, CACHE)
+        except Exception as ex:   # noqa
+            print('  textura virtual no extreta', t.get('Name'), gtex, str(ex)[:200])
+            return {}
+        finally:
+            bg3x.local, bg3x.extract = keep
+        os.makedirs(os.path.dirname(dst[0]), exist_ok=True)
+        for s, d in zip(layers, dst):
+            if s:
+                shutil.copyfile(s, d)
+    from PIL import Image
+    return {par: {'f': f'fx/tex/{os.path.basename(d)}', 'srgb': par == 'BaseColor', 'mida': list(Image.open(d).size), 'actiu': True}
+            for (par, _), d in zip(VT_MAPS, dst) if os.path.exists(d)}
 
 
 def mesh_file(fx, vid):
@@ -336,13 +402,33 @@ def material(fx, mid):
             if regs.get(key):
                 tf['reg'] = regs[key]
         tex[key] = tf
-    MATS[name] = {'font': os.path.basename(src)[:-4] if src else None, 'scalars': scal, 'vectors': vec, 'tex': tex}
+    # materials que no són de VFX (fulles i restes d'Entangle: BASE_AlphaTest_FX_VT): els mapes són a la textura virtual. Les
+    # capes i els decals de VFX també en declaren una (la del personatge, `UseVT`), que els nostres shaders no fan servir
+    if os.path.basename(src).startswith('BASE_'):
+        vt = next((e['ID'] for e in sp.get('VirtualTextureParameters', []) if e.get('ID')), None)
+        for e in m.get('VirtualTextureParameters', []) or []:
+            if e.get('ID') and (e.get('Enabled') or not vt):
+                vt = e['ID']
+        got = vt_files(vt) if vt else {}
+        if not got:
+            TEX_MISS.add((name, 'VirtualTexture', vt or '', True))
+        tex.update(got)
+    out = {'font': os.path.basename(src)[:-4] if src else None, 'scalars': scal, 'vectors': vec, 'tex': tex}
+    # canal de pintat (RenderChannel de bg3se: 0 Default, 1 Background, 2 NearBackground, 3 Foreground, 4 NearForeground,
+    # 5 SeparateAlpha): els discos de fons (`…_PrepareBackground_…`) van darrere de les estrelles i espurnes del mateix lloc
+    est = source_state(src) if src else {}
+    canal = m.get('RenderChannel', est.get('RenderChannel'))
+    if canal is not None:
+        out['canal'] = canal
+    if est:
+        out['estat'] = est
+    MATS[name] = out
     return name
 
 
 MESH_KEYS = ('Particle.Appearance.Mesh GUID', 'Model Appearance.Mesh GUID', 'Appearance.Mesh GUID')
 MAT_KEYS = ('Particle.Appearance.Material GUID', 'Appearance.Material GUID', 'Material GUID', 'Model Appearance.Material GUID')
-SKIP_TYPES = ('Sound', 'BoundingSphere', 'CameraShake')
+SKIP_TYPES = ('Sound', 'BoundingSphere')
 
 
 def effect(fx, eid, done):
@@ -509,12 +595,8 @@ def roles(fx, E, entry, meis, tm, S, done):
         if effs:
             out[role] = {'camp': k, 'mei': names, 'efectes': effs}
     for t in [t.strip() for t in re.split(r'[;,]', f('Trajectories') or '') if t.strip()]:
-        tr = {k: bs.tget(tm, t, k) for k in ('TrailFX', 'BeamFX', 'ImpactFX', 'CastBone', 'InitialSpeed', 'Acceleration',
-                                              'ProjectileDefaultBehaviour', 'MovingObject', 'ShiftB1_Bezier4', 'ShiftB2_Bezier4',
-                                              'ShiftT1_Bezier4', 'ShiftT2_Bezier4', 'Rotate', 'RotateMode', 'PathShift',
-                                              'PathRadius', 'PathMinArcDist', 'PathMaxArcDist', 'PathRepeat', 'DetachBeam',
-                                              'VelocityMode', 'LifeTime')}
-        proj = proj or {'plantilla': t, **{k: v for k, v in tr.items() if v not in (None, '')}}
+        tr = {k: bs.tget(tm, t, k) for k in ('TrailFX', 'BeamFX', 'ImpactFX', 'CastBone', 'InitialSpeed', 'Acceleration')}
+        proj = proj or {'plantilla': t, **bs.flight_fields(tm, t), **{k: v for k, v in tr.items() if v not in (None, '')}}
         for key, role in (('TrailFX', 'projectil'), ('BeamFX', 'raig'), ('ImpactFX', 'impacte')):
             if role == 'raig' and 'raig' in out and out['raig']['camp'] == 'BeamEffect':
                 role = 'raig_plantilla'
@@ -523,9 +605,8 @@ def roles(fx, E, entry, meis, tm, S, done):
                 if n:
                     out[role] = {'camp': f'Trajectories {t} {key}={tr[key]}',
                                  'efectes': [{'nom': n, 'actiu': True, 'ossos': [], 'font': []}]}
-    st, se = bs.spell_status(E, S, entry)
+    st, se, qui = bs.spell_status(E, S, entry)
     ip = f('InterruptPrototype')
-    qui = 'llancador' if entry.startswith('Shout_') else 'diana'   # crits: l'estat el porta qui llança
     if ip and fx['byname'].get(f'VFX_Status_Passive_{ip}_01'):
         # reaccions (Shield): l'efecte visible és el de l'estat passiu de la interrupció
         n = effect(fx, fx['byname'][f'VFX_Status_Passive_{ip}_01'], done)
@@ -556,6 +637,58 @@ def surface_templates():
                     c = bs.comp(o)
                     _surf[c.get('Name')] = c
     return _surf
+
+
+# ── plantilles de llum (`Appearance.Light UUID` dels components Light → RootTemplates, Type «light»)
+def light_templates():
+    """effects/*.json → fx/lights.json: la plantilla de cada llum dels efectes, amb els camps heretats de ParentTemplateId.
+    El component multiplica Intensity i Radius de la plantilla i n'hereta la forma de caure (FlatFalloff) i l'exposició
+    (PreExpose) [V LightTemplate de bg3se]."""
+    want = {}
+    d = os.path.join(FX, 'effects')
+    for f in sorted(os.listdir(d)):
+        if f.endswith('.json'):
+            for c in bs.jload(os.path.join(d, f))['comps']:
+                u = c['props'].get('Appearance.Light UUID') if c['tipus'] == 'Light' else None
+                if isinstance(u, str) and u:
+                    want.setdefault(u, []).append(f[:-5])
+    T = {}
+    for r in bg3x.find("path LIKE '%RootTemplates/%.lsf'"):
+        if '/Honour/' in r[1] or not (r[1].endswith('/_merged.lsf') or os.path.basename(r[1])[:-4] in want):
+            continue
+        _extract([r[1]])
+        for o in bs.jload(_to_lsj(r[1]))['save']['regions']['Templates']['GameObjects']:
+            if 'light' in str(bs.s(o.get('Type')) or '').lower():
+                c = bs.comp(o)
+                T[c.get('MapKey')] = c
+
+    def field(u, k, depth=0):
+        t = T.get(u)
+        if t is None or depth > 10:
+            return None
+        return t[k] if t.get(k) is not None else field(t.get('ParentTemplateId') or t.get('TemplateName'), k, depth + 1)
+
+    out = {}
+    for u, effs in sorted(want.items(), key=lambda x: -len(x[1])):
+        if u not in T:
+            print('  plantilla de llum no trobada', u, len(effs), effs[:3])
+            continue
+        g = lambda k: field(u, k)
+        e = {'n': g('Name'), 'I': float(g('Intensity') if g('Intensity') is not None else 1), 'R': float(g('Radius') if g('Radius') is not None else 1)}
+        col = g('Color')
+        if col is not None:
+            e['c'] = [float(x) for x in (col.split() if isinstance(col, str) else col)][:3]
+        for a, k in (('pla', 'FlatFalloff'), ('pre', 'PreExpose')):
+            if g(k):
+                e[a] = True
+        mes = {k: g(k) for k in ('LightType', 'Gain', 'UseTemperature', 'Kelvin', 'Shadow', 'IsFlickering', 'Amount', 'Speed',
+                                 'ScatteringScale', 'Angle', 'LightChannelFlag') if g(k) not in (None, '', False)}
+        if mes:
+            e['mes'] = mes
+        out[u] = e
+        print(f"  {len(effs):4} {e['n']:52} I {e['I']:g} R {e['R']:g}", 'pla' if e.get('pla') else '', 'pre' if e.get('pre') else '', e.get('c', ''), mes)
+    json.dump(out, open(os.path.join(FX, 'lights.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    print('plantilles de llum', len(out), '→ fx/lights.json')
 
 
 def disc_glb(out, n=48, rings=8, rim=0.12):
@@ -620,11 +753,40 @@ def _v2(v, d=(0.0, 0.0)):
         return list(d)
 
 
+GRID_KEYS = ('GridSize', 'SpawnCell', 'SurfaceNeeded', 'RandomPlacement', 'Height', 'Scale', 'Rotation', 'SurfaceRadiusMax')
+
+
+def surface_grid(vd, radius, rnd):
+    """cel·les amb visual d'una entrada SurfaceVisualData → [(x, y, z, escala, gir)], en metres des del centre. Una graella
+    de `GridSize` m; `SpawnCell` = % de cel·les que en tenen; `SurfaceNeeded` = % de la cel·la que ha de ser superfície (sense,
+    n'hi ha prou que hi sigui el centre); `RandomPlacement` = % de la cel·la que se'n pot apartar; `Height`, `Scale` i
+    `Rotation` (graus), a l'atzar entre els dos valors [V camps de SurfaceTemplate (bg3se); I què vol dir cada un]"""
+    g = float(vd.get('GridSize') or 1.0)
+    h, sc, ro = _v2(vd.get('Height')), _v2(vd.get('Scale'), (1, 1)), _v2(vd.get('Rotation'))
+    rp, cell = float(vd.get('RandomPlacement') or 0), float(vd.get('SpawnCell') or 100)
+    need = float(vd.get('SurfaceNeeded') or 0)
+    inside = lambda x, z: x * x + z * z <= radius * radius
+    sub = [(k + 0.5) / 5 - 0.5 for k in range(5)]
+    m, j, out = int(radius // g) + 1, rp / 100.0 * g, []
+    for ix in range(-m, m + 1):
+        for iz in range(-m, m + 1):
+            x, z = ix * g, iz * g
+            if need > 0:
+                ok = sum(inside(x + a * g, z + b * g) for a in sub for b in sub) * 4 >= need
+            else:
+                ok = inside(x, z)
+            if not ok or rnd.random() * 100 > cell:
+                continue
+            out.append((round(x + rnd.uniform(-j, j), 3), round(rnd.uniform(*h), 3), round(z + rnd.uniform(-j, j), 3),
+                        round(rnd.uniform(*sc), 3), round(rnd.uniform(*ro), 1)))
+    return out
+
+
 def surface(fx, stype, radius, turns, done):
     """superfície del joc → efecte sintètic `SURFACE_<plantilla>` (mateix format que effects/*.json, perquè el
     reproductor el pinti): la malla de la superfície (disc del radi de CreateSurface) amb el DecalMaterial de la
-    plantilla, i les InstanceVisual/FX/IntroFX repartides en una graella (GridSize, Height, Scale, Rotation,
-    RandomPlacement, SpawnCell) [V camps de SurfaceTemplate (bg3se) i de RootTemplates; I la graella i el 75 % = %]."""
+    plantilla, i les InstanceVisual/FX/IntroFX repartides per les cel·les (`surface_grid`). Les entrades que són efectes
+    (el fum d'un núvol, bombolles…) s'exporten com els altres i queden a `repartits`, amb un punt per cel·la."""
     import random
     T = surface_templates()
     t = T.get('Surface' + stype)
@@ -634,7 +796,7 @@ def surface(fx, stype, radius, turns, done):
     dur = round(6.0 * float(turns), 3) if float(turns) > 0 else 6.0   # torns de 6 s; 0 = la del joc (DefaultLifeTime)
     if not os.path.exists(os.path.join(FX, DISC[3:])):
         disc_glb(os.path.join(FX, DISC[3:]))
-    comps, notes = [], []
+    comps, notes, spread = [], [], []
     dm = t.get('DecalMaterial')
     mname = material(fx, dm) if dm else None
     if mname:
@@ -650,35 +812,34 @@ def surface(fx, stype, radius, turns, done):
                 vis = vd.get('Visual')
                 res = fx['idx'].get(vis) or {}
                 if res.get('bank') == 'EffectBank' or vis in fx['byname']:
-                    notes.append(f'{grp}: efecte {vis} (no repartit)')
+                    n = effect(fx, vis if res.get('bank') == 'EffectBank' else fx['byname'][vis], done)
+                    pts = surface_grid(vd, radius, rnd)
+                    if n and pts:
+                        spread.append({'nom': n, 'grup': grp, 'punts': pts})
+                    notes.append(f'{grp}: efecte {n or vis}, {len(pts) if n else 0} cel·les {({k: vd.get(k) for k in GRID_KEYS})}')
                     continue
                 if res.get('bank') != 'VisualBank':
                     notes.append(f'{grp}: visual {vis} fora de l\'índex')
                     continue
                 malla, vmat = mesh_file(fx, vis)
                 vm = material(fx, vmat) if vmat else None
-                g = float(vd.get('GridSize') or 1.0)
-                h, sc, ro = _v2(vd.get('Height')), _v2(vd.get('Scale'), (1, 1)), _v2(vd.get('Rotation'))
-                rp, cell = float(vd.get('RandomPlacement') or 0), float(vd.get('SpawnCell') or 100)
-                m = int(radius // g) + 1
-                for ix in range(-m, m + 1):
-                    for iz in range(-m, m + 1):
-                        x, z = ix * g, iz * g
-                        if x * x + z * z > radius * radius or rnd.random() * 100 > cell:
-                            continue
-                        j = rp / 100.0 * g
-                        comps.append({'tipus': 'Model', 'nom': f'{grp}_{ix}_{iz}', 't0': 0.0, 't1': dur, 'pista': 1,
-                                      'malla': malla, 'mat': vm, 'superficie': grp,
-                                      'props': {'Offset': [round(x + rnd.uniform(-j, j), 3), round(rnd.uniform(*h), 3),
-                                                           round(z + rnd.uniform(-j, j), 3)],
-                                                'Scale And Rotation.Uniform Scale': round(rnd.uniform(*sc), 3),
-                                                'Scale And Rotation.Initial Rotation': round(rnd.uniform(*ro), 1)}})
+                pts = surface_grid(vd, radius, rnd)
+                notes.append(f'{grp}: malla {malla}, {len(pts)} cel·les {({k: vd.get(k) for k in GRID_KEYS})}')
+                for i, (x, y, z, sc, ro) in enumerate(pts):
+                    comps.append({'tipus': 'Model', 'nom': f'{grp}_{i}', 't0': 0.0, 't1': dur, 'pista': 1,
+                                  'malla': malla, 'mat': vm, 'superficie': grp,
+                                  'props': {'Offset': [x, y, z], 'Scale And Rotation.Uniform Scale': sc,
+                                            'Scale And Rotation.Initial Rotation': ro}})
     out = {'nom': name, 'lsfx': f'RootTemplates surface {t.get("MapKey")}', 'durada': dur, 'bucle': False,
            'fases': [{'d': dur, 'n': 1}], 'comps': comps,
            'superficie': {k: t.get(k) for k in ('Name', 'MapKey', 'SurfaceType', 'MaterialType', 'SurfaceCategory',
                                                 'DecalMaterial', 'FadeInSpeed', 'FadeOutSpeed', 'DefaultLifeTime',
-                                                'Summon', 'ObscuredStateOverride') if t.get(k) not in (None, '')}}
+                                                'Summon', 'ObscuredStateOverride', 'SurfaceGrowTimer', 'EnableLightSpawning',
+                                                'SpawnLightTemplateID', 'SpawnLightRandomVerticalRangeOffset')
+                           if t.get(k) not in (None, '')}}
     out['superficie'].update({'radi': float(radius), 'torns': float(turns)})
+    if spread:
+        out['repartits'] = spread
     if notes:
         out['superficie']['notes'] = notes
     os.makedirs(os.path.join(FX, 'effects'), exist_ok=True)
@@ -711,6 +872,8 @@ def keys_by_rig(E, sm, typ):
 
 
 def main(argv):
+    if '--llums' in argv:
+        return light_templates()
     want = [a for a in argv if not a.startswith('--')]
     sm = bs.jload(os.path.join(SHEETS, 'spells-map.json'))
     E = bs.spells()
@@ -752,6 +915,7 @@ def main(argv):
     if TEX_MISS:
         json.dump(sorted(TEX_MISS), open(os.path.join(FX, 'tex_absents.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
         print('textures absents', len(TEX_MISS), '→ fx/tex_absents.json')
+    light_templates()
     print('efectes', len(done), '· materials', len(MATS))
 
 

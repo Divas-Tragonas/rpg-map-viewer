@@ -23,7 +23,8 @@ Notació: **[V]** llegit al shader (cito fitxer/línies); **[I]** suposició (i 
 - `FadeOpacity` = `cb0[4].y` (FOR, offset 68 al `ShaderDesc_StaticForward` del .lsj) / `cb0[0].w` (STI): multiplica
   l'alfa final [V]. Aquí = 1 (el renderitzador el pot posar a `vColor.a`).
 - Omès a tot arreu (permès pel brief): boira volumètrica (t24), llum ambient/boira de color (t25/cb6/cb12,
-  paràmetres `Fog*`/`FogAmount`), soft depth amb la profunditat de l'escena (t30 → 1), il·luminació PBR i ombres.
+  paràmetres `Fog*`). `FogAmount`, la llum PBR i l'ombra del sol hi són des de la v6.98 (`fxEnvLight`, `fxPbr`). El soft depth (t30) el posa material.ts des de la v6.98
+  (`softDistance`); la refracció (t29) i la profunditat inversa, `fxSceneAt`/`fxSceneGap` (docs/3d-bg3-lsfx.md §7.2).
 
 ### 0.2 Estat de blend / cares / profunditat (com se sap)
 Llegit del .lsj del material font (`build\shaders\raw\lsj\<Mat>.lsf.lsj`):
@@ -166,7 +167,7 @@ PS [V]: `op = sat(pow(OpacityMap.r, Opacity_Power)·Opacity_Multiplier)·C.a` (+
 malla**); `alpha = op·smoothstep(th+es, th−es, er)` amb `th = 1 − Dyn.w`; color `ColorRamp[pow(ColorMap.r, PreRamp_Power)]·C.rgb`.
 RasterizerStateID 6 → dues cares [I].
 
-## 6. `VFX_Model_AlphaTest_Lit_AlphaErosion_01` (14 usos) — parcial (llum omesa)
+## 6. `VFX_Model_AlphaTest_Lit_AlphaErosion_01` (14 usos) — [V] el material, [I] la llum (`fxPbr`, v6.98)
 [V] `e = ErosionMap.r(uv·ErosionMap_UV)`, `th = 1 − C.a`, `a = smoothstep(th−Softness, th+Softness, e)` (× BaseColor.a
 opcional), tall a 0,5 (`a·Fade < 0,5·Fade`). Base = BaseColor (UV `PBR_UV`, scroll `PBR_UV_Scrolling`) o `Color` o
 `C.rgb`. Emissiu `pow(1 − sat(N·V), Dyn.x)·C.rgb·_Use_EmissiveColor` sumat després de la llum (línia ~800).
@@ -190,7 +191,7 @@ parpelleig opcional. La deformació de la malla al VS (`Distort_Mesh`, D_Texture
 FOR_1_ps.asm 77-189: textura principal panejada (+ distorsió opcional) → `pow·Mult`; màscara opcional (potència × Dyn.x
 opcional); `OpacityPower`; gradient procedural vertical (dos smoothstep); Fresnel opcional; esvaïment prop de càmera;
 `a = sat(o·C.a·nf·Opacity_Mult)`, clip; color `C.rgb` (× textura^EmissivePower si `TextureToEmissiveColor`), rampa
-opcional per luminància; `FogAmount` omès. Una cara (R1), alpha.
+opcional per luminància; `FogAmount` = quant hi compta la llum de l'escena (`fxEnvLight`, v6.98). Una cara (R1), alpha.
 
 ## 9. `…_NoDepthWrite_VC_GradientMap_Mask_Noise_Rotating_Treshold_01` (6 usos) — [V] (parcial)
 FOR_1_ps.asm 74-238: dos sorolls que giren (`Noise0x_TextureRotatorSpeed`), pesats pel **R/G del color de vèrtex de la
@@ -238,13 +239,13 @@ fons radial; `Opacity_Power` (o Dyn.z); color `pow(ColorRamp[lum(v·PreRamp·C.r
 |---|---|---|
 | Slash_01 (60) | [V] | Fog omès; cal Dyn |
 | VAT_Mesh_01 (46) | [V] | PosTex NEAREST/UNORM, UV1 |
-| NoDepthWrite_Refraction_01 (25) | parcial | sense distorsió d'escena |
+| NoDepthWrite_Refraction_01 (25) | [V] | distorsió de l'escena amb `fxSceneAt` (v6.98) |
 | TwoSided_Cone_01 (20) | [V] | alfa component = llindar d'erosió |
 | AlphaErosion_WPO_VertexColor_Distortion_01 (20) | [V] | cares (R6) [I]; usa color de vèrtex |
 | GradientMap_Slash_01 (14) | [V] | |
-| AlphaTest_Lit_AlphaErosion_01 (14) | parcial | llum PBR omesa |
+| AlphaTest_Lit_AlphaErosion_01 (14) | [V] | llum PBR de l'escena (v6.98) [I] |
 | BillboardCamera_SubUV_…_MotionVector_01 (13) | [V] | vent omès; cos negre aproximat |
-| Emissive_Panning_UVDistortion_01 (10) | [V] | FogAmount omès |
+| Emissive_Panning_UVDistortion_01 (10) | [V] | |
 | NoDepthWrite_VC_…_Rotating_Treshold_01 (6) | parcial | esfera jugadors / profunditat inversa omeses |
 | AlphaTest_…_VertexAlphaFlashes_01 (6) | [V] | |
 | WPO_VAT_Particles_01 (5) | [V] | eixos (x,z,−y) |

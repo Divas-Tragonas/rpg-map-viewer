@@ -7,23 +7,24 @@
  * justificada de src/lib/__tests__/bg3fxProps.test.ts.
  */
 import * as THREE from 'three';
-import { bool, grad, num, num as numR, num3, num4, numMax, range, vec3, vec3At, type FxValue } from './curves';
-import { fxMesh, loadFxEffect, loadFxMaterials, type FxComp, type FxEffect, type FxMaterial } from './data';
-import { makeMaterial, FX_SOFT, type FxMat } from './material';
+import { bool, grad, num, num as numR, num2, num3, num4, numMax, range, vec3, vec3At, type FxValue } from './curves';
+import { fxMesh, loadFxEffect, loadFxLights, loadFxMaterials, type FxComp, type FxEffect, type FxLightTemplate, type FxMaterial } from './data';
+import { makeMaterial, FX_SOFT, FX_MAX_LIGHTS, type FxMat } from './material';
+import type { FxMatSpec } from './materials/contract';
 
 /** Multiplicador global de la brillantor HDR del joc → pantalla (sense el tonemapping del joc) [I]. */
 export const FX_EXPOSURE = { value: 1 };
 
 /**
- * Unitats de les llums: candeles de three.js per unitat d'intensitat del joc. El joc té el sol a 90.000 i el cel a 8.000
- * [V `[PAK]_Atmospheres`]; l'escena de l'app té el sol a ≈ 2 (Scene3D 2,0; Models3DDev 2,2). La mateixa proporció:
- * 2 / 90.000 [I: suposa que la intensitat de la plantilla de llum és en candeles, en la mateixa escala que el sol].
+ * Força de les llums dels efectes: radiància (lineal de three.js, el que entra al tonemapping) d'una paret blanca encarada
+ * a la llum, a 1 m, per unitat d'`Appearance.Intensity` amb la plantilla normal (Intensity 1000) [V mesurat als vídeos de
+ * fire_bolt, ray_of_frost, cure_wounds i lightning: 4–5; docs/3d-bg3-lsfx.md §7.2]. No depèn de l'exposició: les llums dels
+ * efectes ja són en les unitats del buffer pre-exposat (`PreExpose` de la plantilla) [I fort], i per això al joc es veuen
+ * igual de fortes de dia que de nit. (Abans es comparaven amb el sol, 90.000, i de dia no es veien: 600–1.000 cops menys.)
  */
-export const FX_LIGHT_UNITS = { value: 2 / 90000 };
-/** Intensitat de la plantilla `VFX_PointLight_Template_FXLight_01` (gairebé totes les llums dels efectes) [V RootTemplates]. */
-const LIGHT_TEMPLATE_INTENSITY = 1000;
-/** Llums d'efecte alhora (fons fix: afegir-ne o treure'n recompila els materials de three.js). */
-export const FX_MAX_LIGHTS = 8;
+export const FX_LIGHT_J = { value: 4.5 };
+/** Plantilla `VFX_PointLight_Template_FXLight_01`, la de gairebé totes les llums dels efectes [V RootTemplates]. */
+const LIGHT_TEMPLATE: FxLightTemplate = { n: 'VFX_PointLight_Template_FXLight_01', I: 1000, R: 1 };
 
 /** Tipus d'emissor (`Emitter.Type`) [V: estadística de 11.412 .lsfx, docs/3d-bg3-lsfx.md §7]. */
 export const EMITTER_TYPES: Record<number, string> = {
@@ -48,12 +49,48 @@ export interface FxPlayOpts extends FxFrame {
   k: number;
   /** comença al cap de `delay` s */
   delay?: number;
-  /** temps (des de l'inici) en què es deixa anar la fase en bucle (PlayCount −1); sense → mai, s'atura a `maxLife` */
+  /** segons des que comença l'efecte (sense comptar `delay`) en què es deixa anar la fase en bucle (PlayCount −1) */
   release?: number;
-  /** temps màxim de vida (s) */
+  /** segons des que comença: sense bucle, para d'emetre; amb bucle, el deixa anar com a molt aquí i fa la sortida sencera */
   maxLife?: number;
+  /** es queda mentre torni cert (una àrea que el DM no ha esborrat del mapa); quan no, es deixa anar */
+  stay?: () => boolean;
   /** el personatge sobre el qual es pinten les capes (OverlayMaterial) */
   body?: () => THREE.Object3D | null;
+}
+
+/**
+ * Temps de l'efecte (on és a la seva línia de temps) quan fa `w` s que ha començat. Cada fase ocupa un tram de la línia i
+ * es toca PlayCount cops; −1 = en bucle fins que es deixa anar (`release`, s des de l'inici), i llavors segueix per la
+ * sortida («Lead in / Loop / Lead out») [V, motor_lsfx.md §5].
+ */
+export function phaseTime(fases: { d: number; n: number }[], w: number, release = Infinity): number {
+  let line = 0, clock = 0;   // on comença la fase, a la línia de temps i al rellotge
+  for (const f of fases) {
+    const d = Math.max(1e-3, f.d);
+    const end = f.n === -1 ? Math.max(clock, release) : clock + d * Math.max(1, f.n);
+    if (w < end) return line + ((w - clock) % d);
+    line += d; clock = end;
+  }
+  return line + (w - clock);
+}
+
+type SurfaceEff = Pick<FxEffect, 'durada' | 'superficie'>;
+/** `FadeInSpeed` i `FadeOutSpeed` de la plantilla. Sense els camps, 3: al vídeo de Grease el toll surt en un terç de segon [V mesurat]. */
+function fadeSpeed(eff: SurfaceEff, k: 'FadeInSpeed' | 'FadeOutSpeed'): number { const x = Number(eff.superficie?.[k]); return x > 0 ? x : 3; }
+
+/**
+ * Quant hi ha d'una superfície del joc (0..1) a T s: puja `FadeInSpeed` per segon i baixa `FadeOutSpeed` per segon fins al
+ * final [V camps de SurfaceTemplate (bg3se); I que siguin per segon].
+ */
+export function surfaceFade(eff: SurfaceEff, T: number): number {
+  return Math.max(0, Math.min(1, T * fadeSpeed(eff, 'FadeInSpeed'), (eff.durada - T) * fadeSpeed(eff, 'FadeOutSpeed')));
+}
+
+/** Temps d'una superfície quan fa `w` s que hi és: s'espera just abans d'esvair-se fins que la deixen anar (`release`). */
+export function surfaceTime(eff: SurfaceEff, w: number, release: number): number {
+  const out = Math.max(0, eff.durada - 1 / fadeSpeed(eff, 'FadeOutSpeed'));
+  return w < release ? Math.min(w, out) : out + (w - release);
 }
 
 // ── aleatori reproduïble (captures)
@@ -70,7 +107,7 @@ let seedN = 1;
 let uidN = 1;
 
 const DEG = Math.PI / 180;
-const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
 const _c = [1, 1, 1, 1], _c2 = [1, 1, 1, 1], _e = new THREE.Euler();
 const Z = new THREE.Vector3(0, 0, 1), Y = new THREE.Vector3(0, 1, 0), NZ = new THREE.Vector3(0, 0, -1);
 
@@ -82,6 +119,26 @@ const isZero3 = (r: [number, number, number]) => !r[0] && !r[1] && !r[2];
 
 /** alçada del terra (la mateixa que fan servir les partícules toves i els decals) */
 const groundY = () => FX_SOFT.value.x;
+
+/** posició de cada canal de pintat del joc (RenderChannel de bg3se), del fons cap endavant: Default, Background, NearBackground,
+ *  Foreground, NearForeground, SeparateAlpha */
+const CHANNEL_DEPTH = [0, -2, -1, 2, 1, 0];
+/** les capes del cos, abans que els altres efectes: el que hi ha davant del cos les tapa, i el que hi ha darrere ja no es veu */
+const OVERLAY_ORDER = -1000;
+/**
+ * `renderOrder` d'una peça. Els discos de fons (`…_PrepareBackground_…`, a 34 de les 36 màgies) són del canal Background i van
+ * darrere de les estrelles i les espurnes que tenen al mateix lloc: pintats en l'ordre dels components, el centre opac del
+ * disc els feia un forat rodó (els dards de Magic Missile) [V nom i vídeo del joc; canal del material: export_fx.py].
+ * La refracció, abans que tot (contract.ts refracts); els de la passada de l'escena, damunt del mapa i la seva ombra i a sota
+ * de la capa 2D (Scene3D, 1) i dels halos (2). `order` = «Render Order» de l'emissor.
+ */
+export function drawOrder(spec: Pick<FxMatSpec, 'scene' | 'refracts'>, name: string | null | undefined, mat: Pick<FxMaterial, 'canal'> | undefined, order = 0): number {
+  if (spec.scene) return 0.5 + 0.01 * Math.max(-20, Math.min(20, order));
+  if (spec.refracts) return 2 * OVERLAY_ORDER + order;
+  // sense el canal (dades exportades abans de la v6.98), pel nom
+  const canal = mat?.canal ?? (name?.includes('Background') ? 1 : 0);
+  return 10 + 300 * (CHANNEL_DEPTH[canal] ?? 0) + order;
+}
 
 /**
  * Posició local d'un component a t: `Offset` + `Keyframed Offset` (3 corbes sobre la vida del component) ×
@@ -164,18 +221,21 @@ const QUAD = new THREE.PlaneGeometry(1, 1);
 /** decal: quadre unitat al pla XZ (la UV de la caixa del joc: u = x + 0,5, v = 0,5 − z) */
 const DECAL = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0.02, 0);
 
+/** dades de cada partícula */
+const INST = ['iPos', 'iScale', 'iQuat', 'iColor', 'iMisc', 'iDyn'];
+/** atributs que la malla no porta, fets un sol cop: els comparteixen totes les peces que la fan servir */
+const filler = (base: THREE.BufferGeometry, k: string, size: number, v: number) =>
+  (base.userData[k] ??= new THREE.BufferAttribute(new Float32Array(base.attributes.position.count * size).fill(v), size)) as THREE.BufferAttribute;
+
 function instGeo(base: THREE.BufferGeometry, n: number): THREE.InstancedBufferGeometry {
   const g = new THREE.InstancedBufferGeometry();
   g.index = base.index;
   for (const [k, a] of Object.entries(base.attributes)) g.setAttribute(k, a);
   if (base.attributes.texcoord_1 && !base.attributes.uv1) g.setAttribute('uv1', base.attributes.texcoord_1);
   if (!g.attributes.uv1 && g.attributes.uv) g.setAttribute('uv1', g.attributes.uv);
-  if (!g.attributes.color) {
-    const cnt = g.attributes.position.count;
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(cnt * 4).fill(1), 4));
-  }
-  if (!g.attributes.normal) g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3));
-  for (const k of ['iPos', 'iScale', 'iQuat', 'iColor', 'iMisc', 'iDyn']) {
+  if (!g.attributes.color) g.setAttribute('color', filler(base, 'fxWhite', 4, 1));
+  if (!g.attributes.normal) g.setAttribute('normal', filler(base, 'fxNoNormal', 3, 0));
+  for (const k of INST) {
     const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
     a.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute(k, a);
@@ -242,6 +302,8 @@ class Drawn {
   n = 0;
   pos: Float32Array; vel: Float32Array; dir0: Float32Array; age: Float32Array; life: Float32Array; rnd: Float32Array; rot0: Float32Array; frame0: Float32Array;
   uid: Int32Array;
+  /** gir del marc en néixer, per a les peces que es queden al món: un cop emeses ja no giren amb la mà */
+  quat0: Float32Array;
   world: boolean;
   acc = 0;
   started = false;
@@ -257,8 +319,13 @@ class Drawn {
   /** efecte enganxat a cada partícula (`Particle.Appearance.Attached Fx` → `c.adjunt`) i posició/mida de cada una */
   private attached = new Map<number, { at: THREE.Vector3; fw: THREE.Vector3; k: number; fx: FxInstance | null; dead: boolean }>();
   emitMesh: EmitMesh | null = null;
+  /** «Infinite Lifespan»: la partícula viu tant com el component i les seves corbes van amb el temps del component, no amb
+   *  l'edat [I fort: als glifs en bucle de Bless, Entangle i Fireball l'altiplà de l'opacitat cau just a la finestra del
+   *  bucle, motor_lsfx.md §5] */
+  private inf: boolean;
   constructor(public c: FxComp, private fx: FxInstance, mat: FxMaterial | undefined, geo: THREE.BufferGeometry | null) {
     this.p = c.props;
+    this.inf = bool(c.props['Emitter.Behavior.Infinite Lifespan']);
     this.kind = c.tipus === 'ParticleSystem' ? 'ps' : c.tipus === 'Billboard' ? 'bb' : c.tipus === 'Decal' ? 'decal' : 'model';
     this.rand = rng(seedN++ * 7919);
     const maxN = this.kind === 'ps' ? num(this.p['Emitter.Behavior.Maximum Particle Count'], 0, 64) : 1;
@@ -266,7 +333,7 @@ class Drawn {
     this.pos = new Float32Array(this.cap * 3); this.vel = new Float32Array(this.cap * 3); this.dir0 = new Float32Array(this.cap * 3);
     this.age = new Float32Array(this.cap); this.life = new Float32Array(this.cap);
     this.rnd = new Float32Array(this.cap * 4); this.rot0 = new Float32Array(this.cap * 2); this.frame0 = new Float32Array(this.cap);
-    this.uid = new Int32Array(this.cap);
+    this.uid = new Int32Array(this.cap); this.quat0 = new Float32Array(this.cap * 4);
     // Coordinate Space: 1 = local (segueix l'os); 0 i 2 = les partícules es queden al món [V noms, §7]
     this.world = this.kind === 'ps' && num(this.p['Coordinate Space'], 0, 1) !== 1;
     // propietats lligades a «Distance To Target» (a l'editor valen 10): cada fotograma, la distància real
@@ -285,7 +352,7 @@ class Drawn {
     const lit = this.kind === 'ps' && isMesh && bool(this.p['Particle.Appearance.Render Options - Mesh.Apply Lighting']);
     this.fm.mat.userData.applyLighting = lit;
     this.mesh.userData.bg3fxApplyLighting = lit;
-    this.mesh.renderOrder = 10 + num(this.p['Emitter.Behavior.Render Order'], 0, 0) + num(this.p['Render Channel'], 0, 0);
+    this.mesh.renderOrder = drawOrder(this.fm.spec, c.mat, mat, num(this.p['Emitter.Behavior.Render Order'], 0, 0));
     const fb = this.fm.mat.uniforms.uFlipbook.value as THREE.Vector2;
     fb.set(num(this.p['Particle.Appearance.Render Options - Flipbook.Horizontal Image Count'], 0, 1) || 1,
       num(this.p['Particle.Appearance.Render Options - Flipbook.Vertical Image Count'], 0, 1) || 1);
@@ -299,7 +366,9 @@ class Drawn {
     const type = EMITTER_TYPES[num(p['Emitter.Type'], 0, 3)] ?? 'Point';
     const loc = _v.set(0, 0, 0);
     const surf = bool(p['Emitter.Emit On Surface']);
-    const rr = () => (surf ? 1 : Math.cbrt(R()));
+    // a dins del volum, el RADI és uniforme (no l'àrea): més espès al centre [V: les flames de terra de Fireball i l'anell de
+    // Detectar pensaments, §1.1; l'esfera i el con, per analogia]
+    const rr = () => (surf ? 1 : R());
     // dirOut: direcció «cap enfora» del punt de naixement; normal: la normal de la superfície (Use Normals)
     const dirOut = new THREE.Vector3();
     let normal: THREE.Vector3 | null = null;
@@ -314,7 +383,7 @@ class Drawn {
         break;
       }
       case 'Cylinder': {
-        const r = num(p['Emitter.Cylinder.Radius'], u, 1) * (surf ? 1 : Math.sqrt(R()));
+        const r = num(p['Emitter.Cylinder.Radius'], u, 1) * rr();
         const h = num(p['Emitter.Cylinder.Height'], u, 1) * num(p['Emitter.Cylinder.Height Modifier'], 0, 1);
         const a = R() * Math.PI * 2;
         const up = new THREE.Vector3(...vec3(p['Emitter.Cylinder.Up Axis'], [0, 1, 0])).normalize();
@@ -340,7 +409,7 @@ class Drawn {
         const fill = Math.min(1, Math.max(0, num(p['Emitter.Cone.Fill'], u, 1)));
         const r0 = 1 - fill;
         const R1 = rb + (rt - rb) * t;
-        const r = R1 * Math.sqrt(r0 * r0 + (1 - r0 * r0) * R());
+        const r = R1 * (r0 + (1 - r0) * R());
         const a = (R() * num(p['Emitter.Cone.Arc'], u, 360) + num(p['Emitter.Cone.Rotation'], u, 0)) * DEG;
         const ax = new THREE.Vector3(...vec3(p['Emitter.Cone.Axis'], [0, 1, 0])).normalize();
         _q.setFromUnitVectors(Y, ax);
@@ -431,10 +500,10 @@ class Drawn {
     }
     this.pos.set([loc.x, loc.y, loc.z], i * 3);
     this.vel.set([vel.x, vel.y, vel.z], i * 3);
+    F.quat.toArray(this.quat0, i * 4);
     this.age[i] = 0;
     this.uid[i] = uidN++;
-    const inf = bool(p['Emitter.Behavior.Infinite Lifespan']);
-    this.life[i] = inf ? Math.max(0.01, (this.c.t1 - this.c.t0) * (1 - u)) : Math.max(0.01, num(p['Emitter.Behavior.Lifespan'], u, 1, R()));
+    this.life[i] = this.inf ? Infinity : Math.max(0.01, num(p['Emitter.Behavior.Lifespan'], u, 1, R()));
     for (let k = 0; k < 4; k++) this.rnd[i * 4 + k] = R();
     this.rot0[i * 2] = bool(p['Particle.Appearance.Random Initial Rotation']) ? R() * 360 : num(p['Particle.Appearance.Initial Rotation'], u, 0, R());
     this.rot0[i * 2 + 1] = num(p['Particle.Appearance.Initial Rotation Speed'], u, 0, R());
@@ -462,6 +531,7 @@ class Drawn {
     this.pos.copyWithin(i * 3, j * 3, j * 3 + 3); this.vel.copyWithin(i * 3, j * 3, j * 3 + 3); this.dir0.copyWithin(i * 3, j * 3, j * 3 + 3);
     this.age[i] = this.age[j]; this.life[i] = this.life[j]; this.uid[i] = this.uid[j];
     this.rnd.copyWithin(i * 4, j * 4, j * 4 + 4); this.rot0.copyWithin(i * 2, j * 2, j * 2 + 2); this.frame0[i] = this.frame0[j];
+    this.quat0.copyWithin(i * 4, j * 4, j * 4 + 4);
   }
 
   /** la partícula `i` mor: s'atura el seu efecte enganxat; «Spawn Fx» (`c.mort`) amb «Spawn Chance» % [I fort] */
@@ -474,12 +544,15 @@ class Drawn {
     this.fx.spawnChild(mort, { k: 1, at: () => at }, () => undefined, () => this.fx.k);
   }
 
+  /** temps normalitzat (0–1) de la vida de la partícula `i`; `u`, el del component */
+  private lifeT(i: number, u: number): number { return this.inf ? u : Math.min(1, this.age[i] / this.life[i]); }
+
   private worldPos(i: number, out: THREE.Vector3): THREE.Vector3 {
     out.set(this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2]);
     return this.world ? out : this.fx.frame.apply(out);
   }
 
-  /** T: temps de l'efecte; dt: pas. Torna si encara hi ha res viu. */
+  /** T: temps de l'efecte (torna enrere dins d'un bucle); dt: pas de temps real. Torna si encara hi ha res viu. */
   update(T: number, dt: number, F: Frame, forces: Force[]): boolean {
     const c = this.c, p = this.p;
     if (p !== c.props && c.entrades) {
@@ -514,22 +587,22 @@ class Drawn {
       const rate = num(p['Emitter.Behavior.Emit Rate'], u, 0) * num(p['Emitter.Behavior.Emit Rate Modifier'], 0, 1);
       // «Emit Stutter» (%, 2–50 a les 36): intermitència; cada 1/30 s l'emissió s'atura amb aquesta probabilitat [I]
       const stut = num(p['Emitter.Behavior.Emit Stutter'], u, 0) / 100;
-      const slot = Math.floor(T * 30);
+      const slot = Math.floor(this.fx.clock * 30);
       const paused = stut > 0 && rng(slot * 7919 + this.seed * 104729)() < stut;
       if (!paused) this.acc += Math.max(0, rate) * dt;
       while (this.acc >= 1) { this.acc -= 1; this.spawn(u, F); }
-    } else if (this.started && T > c.t1 && !this.stopped) {
+    } else if (this.started && !this.stopped && (T > c.t1 || this.fx.ending)) {
       this.stopped = true;
-      // les de vida «infinita» moren amb el component [I]
-      if (bool(p['Emitter.Behavior.Infinite Lifespan'])) while (this.n > 0) this.kill(this.n - 1);
+      // les de vida infinita moren amb el component
+      if (this.inf) while (this.n > 0) this.kill(this.n - 1);
     }
     this.sim(dt, u, F, forces, T);
     const cam = this.fx.camera();
-    for (let i = 0; i < this.n; i++) this.write(i, this.age[i] / this.life[i], u, F, dt, T, cam);
+    for (let i = 0; i < this.n; i++) this.write(i, this.lifeT(i, u), u, F, dt, T, cam);
     this.mesh!.visible = this.n > 0;
     (this.mesh!.geometry as THREE.InstancedBufferGeometry).instanceCount = this.n;
     this.flush();
-    return this.n > 0 || T < c.t1 || this.attached.size > 0;
+    return this.n > 0 || this.attached.size > 0 || (T < c.t1 && !this.fx.ending);
   }
 
   private sim(dt: number, u: number, F: Frame, forces: Force[], T: number) {
@@ -541,18 +614,20 @@ class Drawn {
       const pp = _v.set(this.pos[o], this.pos[o + 1], this.pos[o + 2]);
       const vv = _v2.set(this.vel[o], this.vel[o + 1], this.vel[o + 2]);
       // les forces només afecten els sistemes de la mateixa pista (Track) [V, §7]
-      for (const f of forces) if ((f.c.pista ?? 0) === tr) applyForce(f, T, dt, pp, vv, this.world, F, this.rnd[i * 4 + 3], this, i);
+      for (const f of forces) if ((f.c.pista ?? 0) === tr) applyForce(f, T, this.lifeT(i, u), this.fx.clock, dt, pp, vv, this.world, F, this.rnd[i * 4 + 3], this, i);
       pp.addScaledVector(vv, dt);
-      // Velocity Offset: velocitat afegida en la direcció d'emissió al llarg de la vida [I, §1.4]
+      // Velocity Offset: velocitat afegida al llarg de la vida, cap on va la partícula en aquell moment (les forces la giren);
+      // quieta, cap on ha sortit [I fort, §1.4: mesurat al vídeo de Detectar pensaments]
       const vo = this.p['Particle.Appearance.Velocity Offset'];
       if (vo !== undefined) {
-        const off = numR(vo, this.age[i] / this.life[i], 0, this.rnd[i * 4]) * dt * (this.world ? F.scale.x : 1);
-        if (off) { pp.x += this.dir0[o] * off; pp.y += this.dir0[o + 1] * off; pp.z += this.dir0[o + 2] * off; }
+        const off = numR(vo, this.lifeT(i, u), 0, this.rnd[i * 4]) * dt * (this.world ? F.scale.x : 1);
+        const l = off ? vv.length() : 0;
+        if (l > 1e-6) pp.addScaledVector(vv, off / l);
+        else if (off) { pp.x += this.dir0[o] * off; pp.y += this.dir0[o + 1] * off; pp.z += this.dir0[o + 2] * off; }
       }
       this.pos[o] = pp.x; this.pos[o + 1] = pp.y; this.pos[o + 2] = pp.z;
       this.vel[o] = vv.x; this.vel[o + 1] = vv.y; this.vel[o + 2] = vv.z;
     }
-    void u;
   }
 
   private write(i: number, lt: number, u: number, F: Frame, dt: number, T: number, cam: THREE.Camera | null = null) {
@@ -569,7 +644,7 @@ class Drawn {
     grad(p[P + 'Color'], lt, _c);
     if (ps && bool(p['Particle.Appearance.Use Random Color']) && p['Particle.Appearance.Color']) grad(p['Particle.Appearance.Color'], R0, _c);
     if (ps) { grad(p[S + 'Color'], u, _c2); for (let k = 0; k < 4; k++) _c[k] *= _c2[k]; }
-    const alpha = _c[3] * num(p[P + 'Alpha'], lt, 1);
+    const alpha = _c[3] * num(p[P + 'Alpha'], lt, 1) * (this.c.superficie ? this.fx.surfaceFade(T) : 1);
     const br = num(p[P + 'Brightness'], lt, 1) * (ps ? num(p[S + 'Brightness'], u, 1) : 1) * FX_EXPOSURE.value;
     iColor.set([_c[0] * br, _c[1] * br, _c[2] * br, alpha], i * 4);
     // mida
@@ -590,12 +665,15 @@ class Drawn {
       sy = us * num(p[SR + 'Scale Modifier Y'], 0, 1) * as[1];
       sz = us * num(p[SR + 'Scale Modifier Z'], 0, 1) * as[2];
     } else if (this.kind === 'decal') {
-      // caixa del decal: Dimensions × Uniform Scale (costat), projectada cap avall [I]
-      const d = num(p['Appearance.Dimensions'], u, 1) * num(p['Appearance.Uniform Scale'], 0, 1);
-      sx = sz = d; sy = num(p['Appearance.Distance'], 0, 1);
+      // caixa del decal: Dimensions (dues corbes: amplada i llargada) × Uniform Scale, projectada cap avall [I]
+      const [w, h] = num2(p['Appearance.Dimensions'], u, 1), us = num(p['Appearance.Uniform Scale'], 0, 1);
+      sx = w * us; sz = h * us; sy = num(p['Appearance.Distance'], 0, 1);
     } else {
-      const sz0 = num(p['Appearance.Size'], u, 1) * num(p['Appearance.Uniform Scale'], 0, 1);
-      sx = sy = sz = sz0;
+      // Billboard: les dues corbes de «Size» són AMPLADA i ALÇADA, no un mínim i un màxim: als 5.241 del joc la segona no és
+      // mai 0 (a les propietats mín./màx. ho és la meitat de les vegades) i al 86 % és igual que la primera [V dades]. Al
+      // vídeo de Grease, els raigs que pugen del terra són un quadre estret i alt; fent-ne la mitjana omplien la pantalla
+      const [w, h] = num2(p['Appearance.Size'], u, 1), us = num(p['Appearance.Uniform Scale'], 0, 1);
+      sx = sz = w * us; sy = h * us;
     }
     // posició (món)
     const wp = _v;
@@ -637,6 +715,8 @@ class Drawn {
     if (ps && !this.world) F.dir(vel);
     let q: THREE.Quaternion | null = null;
     let side: THREE.Vector3 | null = null;
+    // marc de l'orientació: el de l'efecte o, si la peça s'ha quedat al món, el que tenia en néixer
+    const Q = ps && this.world ? _q3.fromArray(this.quat0, i * 4) : F.quat;
     if (mode === 1) {
       const AA = AA0;
       const o = new THREE.Vector3(...vec3(p[AA + 'Orientation'], [0, 0, 1]));
@@ -657,20 +737,36 @@ class Drawn {
           // de la vertical. Amb la inclinació del marc (mà → destí), un decal de 20 m quedava mig sota terra [V captura]
           q = yawOnly(F.quat).multiply(new THREE.Quaternion().setFromAxisAngle(Y, num(p['Appearance.Rotation'], u, 0) * DEG));
         }
-      } else if (!this.geoMesh && style === 1) {
-        // quadre alineat a un eix, sense mirar la càmera: l'eix Y del quadre = velocitat o Orientation; gir a l'atzar
-        // al voltant de l'eix si «Use Random Orientation» [I, motor_lsfx.md §1.3]
-        const ax = bool(p[AA + 'Align To Velocity']) && vel.lengthSq() > 1e-8 ? vel.clone().normalize()
-          : (o.lengthSq() > 1e-8 ? o.normalize() : Y.clone()).applyQuaternion(F.quat);
-        q = rotTo(Y, ax);
-        if (bool(p[AA + 'Use Random Orientation']) || bool(p[AA + 'Use Random Yaw'])) q.premultiply(new THREE.Quaternion().setFromAxisAngle(ax, R0 * Math.PI * 2));
-      } else if (bool(p[AA + 'Align To Velocity']) && vel.lengthSq() > 1e-8) {
-        q = new THREE.Quaternion().setFromUnitVectors(Z, vel.clone().normalize());
       } else {
-        // malles: l'eix de referència és −Z (Orientation 0 0 −1 = la malla tal com és) [I: raig, cúpules i discos de ray_of_frost]
-        q = o.lengthSq() > 1e-8 ? rotTo(this.geoMesh ? NZ : Z, o.normalize()) : new THREE.Quaternion();
-        q.premultiply(F.quat);
-        if (bool(p[AA + 'Use Random Yaw'])) q.multiply(new THREE.Quaternion().setFromAxisAngle(Z, R0 * Math.PI * 2));
+        // peces de partícula (malles i quadres)
+        const lliure = bool(p[AA + 'Use Random Orientation']), alineat = bool(p[AA + 'Align To Velocity']);
+        const ref = this.geoMesh ? NZ : Z;
+        if (alineat) {
+          // «Align To Velocity»: l'eix Y de la peça va cap on es mou (`heading`). El que diu «Orientation» gira la peça
+          // abans, dins del seu marc: a les malles, −Z → Orientation. Comprovat amb el joc: l'anell de ray_of_frost
+          // (disc de normal Y, sortida 0 0 −1) envolta el raig, el disc de Vanish (normal Z, sortida 1 0 0) queda dret
+          // de cara, els cons d'alè (sortida 0 1 0, quiets) apunten endavant i la cúpula de la fletxa d'àcid mira cap
+          // d'on ve la fletxa. Abans era Z → velocitat i, quieta, només Orientation: anell pla i raigs de llum a terra
+          const d = this.heading(i, vel, F).applyQuaternion(_q.copy(Q).invert());
+          q = Q.clone().multiply(rotTo(Y, d));
+          if (lliure || bool(p[AA + 'Use Random Yaw'])) q.multiply(_q.setFromAxisAngle(Y, R0 * Math.PI * 2));
+          // quadres de l'estil 1: l'eix llarg ja és Y i «Orientation» no hi compta [I]
+          if ((this.geoMesh || style !== 1) && o.lengthSq() > 1e-8) q.multiply(rotTo(ref, o.normalize()));
+        } else if (lliure) {
+          // «Use Random Orientation»: cada peça, girada a l'atzar del tot. Al joc les dues cintes de Cure Wounds
+          // tenen inclinacions diferents; amb la mateixa orientació es tapaven i se'n veia una de sola
+          q = Q.clone().multiply(randomQuat(this.rnd[i * 4 + 1], this.rnd[i * 4 + 2], this.rnd[i * 4 + 3]));
+        } else if (!this.geoMesh && style === 1) {
+          // quadre alineat a un eix, sense mirar la càmera: l'eix Y del quadre = Orientation [I, motor_lsfx.md §1.6]
+          const ax = (o.lengthSq() > 1e-8 ? o.normalize() : Y.clone()).applyQuaternion(Q);
+          q = rotTo(Y, ax);
+          if (bool(p[AA + 'Use Random Yaw'])) q.premultiply(_q.setFromAxisAngle(ax, R0 * Math.PI * 2));
+        } else {
+          // malles: l'eix de referència és −Z (Orientation 0 0 −1 = la malla tal com és) [I: raig, cúpules i discos de ray_of_frost]
+          q = o.lengthSq() > 1e-8 ? rotTo(ref, o.normalize()) : new THREE.Quaternion();
+          q.premultiply(Q);
+          if (bool(p[AA + 'Use Random Yaw'])) q.multiply(_q.setFromAxisAngle(Z, R0 * Math.PI * 2));
+        }
       }
       if (ps && this.geoMesh) {
         // malles de partícula: «Scale And Rotation.Rotation» (3 corbes, graus) i «Pivot Rotation» (Euler fix) giren la
@@ -685,9 +781,9 @@ class Drawn {
       if (this.geoMesh) sz *= F.scale.z / k;
     } else if (mode === 2) {
       let ax: THREE.Vector3;
-      if (style === 2) ax = new THREE.Vector3(0, 1, 0).applyQuaternion(F.quat);
-      else if (bool(p[AA0 + 'Align To Velocity']) && vel.lengthSq() > 1e-8) ax = vel.clone().normalize();
-      else ax = new THREE.Vector3(...vec3(p[AA0 + 'Orientation'], [0, 1, 0])).applyQuaternion(F.quat);
+      if (style === 2) ax = new THREE.Vector3(0, 1, 0).applyQuaternion(Q);
+      else if (bool(p[AA0 + 'Align To Velocity'])) ax = this.heading(i, vel, F);
+      else ax = new THREE.Vector3(...vec3(p[AA0 + 'Orientation'], [0, 1, 0])).applyQuaternion(Q);
       iQuat.set([ax.x, ax.y, ax.z, 0], i * 4);
       if (cam) side = new THREE.Vector3().crossVectors(ax, _v3.setFromMatrixPosition(cam.matrixWorld).sub(wp)).normalize();
     }
@@ -741,14 +837,29 @@ class Drawn {
       g.instanceCount = 1;
       this.flush();
     }
+    // el temps dels shaders és global (cb13[0].x) i no torna mai enrere: el rellotge, no el temps de l'efecte
     const un = this.fm!.mat.uniforms;
-    un.uTime.value = T; un.uCompTime.value = T - this.c.t0;
+    un.uTime.value = this.fx.clock; un.uCompTime.value = T - this.c.t0;
     void dt;
+  }
+  /**
+   * Cap on va una peça «Align To Velocity» (món, unitària): la seva velocitat o, si està quieta, la direcció amb què
+   * surt de l'emissor. Moltes peces alineades del joc tenen velocitat 0 i només «Emit Velocity Axis»: el raig de llum
+   * de Stinking Cloud (eix 0 1 0, Orientation 0 0 −1) puja dret al joc.
+   */
+  private heading(i: number, vel: THREE.Vector3, F: Frame): THREE.Vector3 {
+    const d = new THREE.Vector3();
+    if (vel.lengthSq() > 1e-12) d.copy(vel);
+    else {
+      d.fromArray(this.dir0, i * 3);
+      if (!this.world) F.dir(d);
+    }
+    return d.lengthSq() > 1e-12 ? d.normalize() : d.set(0, 1, 0);
   }
   geoMesh = false;
   private flush() {
     const g = this.mesh!.geometry as THREE.InstancedBufferGeometry;
-    for (const k of ['iPos', 'iScale', 'iQuat', 'iColor', 'iMisc', 'iDyn']) (g.attributes[k] as THREE.InstancedBufferAttribute).needsUpdate = true;
+    for (const k of INST) (g.attributes[k] as THREE.InstancedBufferAttribute).needsUpdate = true;
   }
   dispose() {
     for (const st of this.attached.values()) { st.dead = true; st.fx?.stop(); }
@@ -756,7 +867,9 @@ class Drawn {
     if (!this.mesh) return;
     this.mesh.removeFromParent();
     const g = this.mesh.geometry as THREE.InstancedBufferGeometry;
-    for (const k of ['iPos', 'iScale', 'iQuat', 'iColor', 'iMisc', 'iDyn']) g.deleteAttribute(k);
+    // s'alliberen les dades de les partícules; la malla la comparteixen altres peces (i el pròxim llançament) i es queda a la GPU
+    for (const k of Object.keys(g.attributes)) if (!INST.includes(k)) g.deleteAttribute(k);
+    g.index = null;
     g.dispose();
     this.fm?.mat.dispose();
     this.mesh = null;
@@ -778,6 +891,12 @@ function yawOnly(q: THREE.Quaternion): THREE.Quaternion {
   return new THREE.Quaternion().setFromAxisAngle(Y, Math.hypot(f.x, f.z) < 1e-6 ? 0 : Math.atan2(f.x, f.z));
 }
 
+/** gir uniforme a l'atzar a partir de tres nombres de 0 a 1 (Shoemake) */
+function randomQuat(a: number, b: number, c: number): THREE.Quaternion {
+  const r1 = Math.sqrt(1 - a), r2 = Math.sqrt(a), t1 = 2 * Math.PI * b, t2 = 2 * Math.PI * c;
+  return new THREE.Quaternion(Math.sin(t1) * r1, Math.cos(t1) * r1, Math.sin(t2) * r2, Math.cos(t2) * r2);
+}
+
 function rotTo(from: THREE.Vector3, to: THREE.Vector3): THREE.Quaternion {
   // sentit contrari: mig tomb al voltant de Y (no a l'atzar)
   if (from.dot(to) < -0.9999) return new THREE.Quaternion().setFromAxisAngle(Math.abs(from.y) > 0.9 ? Z : Y, Math.PI);
@@ -785,8 +904,9 @@ function rotTo(from: THREE.Vector3, to: THREE.Vector3): THREE.Quaternion {
 }
 
 /**
- * Forces del joc (bg3se `Aspk*ForceComponent`), a l'espai de l'efecte; corbes sobre la vida del component [I: fórmules a
- * motor_lsfx.md §4]. `Influence Radius` només compta amb `Influence Radius Applied` (mai a les 36) [V camp].
+ * Forces del joc (bg3se `Aspk*ForceComponent`), a l'espai de l'efecte [I: fórmules a motor_lsfx.md §4]. El valor de la força
+ * va sobre l'EDAT de cada partícula (`lt`) [V: mesurat a Detectar pensaments: les espurnes s'obren i tornen]; el centre i
+ * l'abast, sobre la vida del component. `Influence Radius` només compta amb `Influence Radius Applied` (mai a les 36) [V camp].
  *   Gravity: a = Acceleration · Direction.   Turbulence: a = Acceleration · soroll.   Radial: a = Acceleration · (p − c)/|p − c|,
  *   amb `Lock Distance Applied` la partícula queda a `Lock Distance` del centre (òrbita, amb un Vortex al costat).
  *   Vortex (`Rotation Axis`, `Spin Velocity` voltes/s): gira la posició (i la velocitat) al voltant de l'eix pel centre.
@@ -794,7 +914,7 @@ function rotTo(from: THREE.Vector3, to: THREE.Vector3): THREE.Quaternion {
  *   Drag (`Damping`, 3 corbes X/Y/Z): v_i ·= exp(−Damping_i · dt) als eixos de l'efecte (bg3se `DampingProperty`).
  *   Deflector (`Position`, `Normal`): pla; rebota amb el `Physical Material` de la partícula.
  */
-function applyForce(f: Force, T: number, dt: number, p: THREE.Vector3, v: THREE.Vector3, world: boolean, F: Frame, r: number, d: Drawn, i: number) {
+function applyForce(f: Force, T: number, lt: number, clock: number, dt: number, p: THREE.Vector3, v: THREE.Vector3, world: boolean, F: Frame, r: number, d: Drawn, i: number) {
   const c = f.c, P = c.props;
   if (f.type !== 'Deflector' && (T < c.t0 || T > c.t1)) return;
   const u = Math.min(1, Math.max(0, (T - c.t0) / Math.max(1e-3, c.t1 - c.t0)));
@@ -807,17 +927,17 @@ function applyForce(f: Force, T: number, dt: number, p: THREE.Vector3, v: THREE.
   const setVel = (lv: THREE.Vector3) => { v.copy(world ? F.dir(lv) : lv); };
   switch (f.type) {
     case 'GravityForce': case 'TurbulenceForce': case 'RadialForce': {
-      const acc = num(P['Behavior.Acceleration'], u, 0);
+      const acc = numR(P['Behavior.Acceleration'], lt, 0, r);
       const dd = new THREE.Vector3();
       if (f.type === 'GravityForce') dd.set(...vec3(P['Behavior.Direction'], [0, -1, 0]));
       else if (f.type === 'TurbulenceForce') {
-        const t = T * 1.7 + r * 10;
+        const t = clock * 1.7 + r * 10;
         dd.set(Math.sin(lp.y * 3.1 + t * 2.3) + Math.sin(lp.z * 1.7 + t), Math.sin(lp.z * 2.7 + t * 1.9) + Math.sin(lp.x * 1.3 - t),
           Math.sin(lp.x * 2.9 + t * 2.1) + Math.sin(lp.y * 1.9 + t * 0.7)).multiplyScalar(0.5);
       } else { dd.copy(lp).sub(off); if (dd.lengthSq() > 1e-8) dd.normalize(); }
       if (acc) v.add(toWorldDir(dd.multiplyScalar(acc * dt)));
       if (f.type === 'RadialForce' && bool(P['Behavior.Lock Distance Applied'])) {
-        const L = num(P['Behavior.Lock Distance'], u, 1);
+        const L = numR(P['Behavior.Lock Distance'], lt, 1, r);
         const rel = lp.clone().sub(off);
         const len = rel.length();
         if (len > 1e-6) {
@@ -832,7 +952,7 @@ function applyForce(f: Force, T: number, dt: number, p: THREE.Vector3, v: THREE.
       return;
     }
     case 'VortexForce': case 'SpinForce': {
-      const w = num(P['Behavior.Spin Velocity'], u, 0) * Math.PI * 2 * dt;
+      const w = numR(P['Behavior.Spin Velocity'], lt, 0, r) * Math.PI * 2 * dt;
       if (!w) return;
       const ax = new THREE.Vector3(...vec3(P[f.type === 'VortexForce' ? 'Behavior.Rotation Axis' : 'Behavior.Spin Axis'], [0, 1, 0]));
       if (ax.lengthSq() < 1e-10) return;
@@ -846,7 +966,7 @@ function applyForce(f: Force, T: number, dt: number, p: THREE.Vector3, v: THREE.
       return;
     }
     case 'DragForce': {
-      const dmp = num3(P['Behavior.Damping'], u, 0);
+      const dmp = num3(P['Behavior.Damping'], lt, 0, r);
       const lv = toLocalVel();
       lv.x *= Math.exp(-Math.max(0, dmp[0]) * dt); lv.y *= Math.exp(-Math.max(0, dmp[1]) * dt); lv.z *= Math.exp(-Math.max(0, dmp[2]) * dt);
       setVel(lv);
@@ -869,7 +989,7 @@ function applyForce(f: Force, T: number, dt: number, p: THREE.Vector3, v: THREE.
       p.copy(world ? F.apply(np) : np);
       // «Lifetime Loss»: fracció de vida que es perd a cada xoc [I]
       const loss = num(dp['Physical Material.Lifetime Loss'], 0, 0);
-      if (loss > 0) d.life[i] = Math.max(d.age[i] + 1e-3, d.life[i] - loss * d.life[i]);
+      if (loss > 0 && d.life[i] < Infinity) d.life[i] = Math.max(d.age[i] + 1e-3, d.life[i] - loss * d.life[i]);
       return;
     }
     default: return;
@@ -898,66 +1018,79 @@ function fxLightGain(): number {
   return lightGain;
 }
 
-/** Llums: un fons fix per escena (afegir/treure llums recompila els materials de three.js). */
-function lightPool(scene: THREE.Object3D): THREE.PointLight[] {
-  const root = sceneRoot(scene);
-  const ud = root.userData as { bg3fxLights?: THREE.PointLight[] };
-  if (!ud.bg3fxLights) {
-    ud.bg3fxLights = Array.from({ length: FX_MAX_LIGHTS }, () => {
-      const l = new THREE.PointLight(0xffffff, 0, 5, 2);
-      l.userData.busy = false; l.name = 'bg3fx:light'; l.castShadow = false;
-      root.add(l);
-      return l;
-    });
-  }
-  return ud.bg3fxLights;
+/** Una llum d'efecte encesa aquest fotograma, per a la composició (materials/hdr.ts). */
+export interface FxLitLight {
+  /** posició (món) */
+  pos: THREE.Vector3;
+  /** color lineal × J (radiància d'una paret blanca encarada, a 1 unitat de distància) */
+  rgb: [number, number, number];
+  /** radi on s'apaga (món) */
+  radius: number;
+  /** «FlatFalloff» de la plantilla: sense 1/d² */
+  flat: boolean;
+}
+
+/** llums dels efectes vius de l'escena */
+function lightSet(scene: THREE.Object3D): Set<Light> {
+  const ud = sceneRoot(scene).userData as { bg3fxLights?: Set<Light> };
+  return ud.bg3fxLights ??= new Set();
 }
 
 /**
- * Llum d'efecte: color `Appearance.Color`, radi `Appearance.Radius` (m, amb «Modulate Light Template Radius»; radi de la
- * plantilla 1), intensitat `Appearance.Intensity` × 1000 de la plantilla × FX_LIGHT_UNITS, decaïment físic (quadrat)
- * [I fort radi / I unitats]. Posició: `Offset` + `Behavior.Position` (3 corbes); amb «Ignore Parent Rotation» (per
- * defecte) no gira amb l'os; `Coordinate Space` 0 = es queda on s'ha creat; parpelleig (`Flicker Amount`, `Flicker
- * Speed`) si «Override Light Template Flicker Speed».
+ * Llum d'efecte: color `Appearance.Color` (o el de la plantilla sense «Override Light Template Color»), radi
+ * `Appearance.Radius` × el de la plantilla (1 m), intensitat `Appearance.Intensity` × la de la plantilla. No és cap llum de
+ * three.js: la posa la composició amb la profunditat de l'escena (materials/hdr.ts), que també il·lumina el mapa.
+ * Posició: `Offset` + `Behavior.Position` (3 corbes); amb «Ignore Parent Rotation» (per defecte) no gira amb l'os;
+ * `Coordinate Space` 0 = es queda on s'ha creat; parpelleig (`Flicker Amount`, `Flicker Speed`) si «Override Light
+ * Template Flicker Speed».
  */
 class Light {
-  l: THREE.PointLight | null = null;
+  /** la llum d'aquest fotograma; null = apagada */
+  lit: FxLitLight | null = null;
+  private out: FxLitLight = { pos: new THREE.Vector3(), rgb: [0, 0, 0], radius: 1, flat: false };
   private fixed: THREE.Vector3 | null = null;
-  constructor(private c: FxComp, private scene: THREE.Object3D) {}
-  update(T: number, F: Frame) {
-    const c = this.c, P = c.props;
-    const on = T >= c.t0 && T <= c.t1;
-    if (on && !this.l) { this.l = lightPool(this.scene).find(l => !l.userData.busy) ?? null; if (this.l) this.l.userData.busy = true; }
-    if (!this.l) return;
-    if (!on) { this.release(); return; }
+  private tpl: FxLightTemplate;
+  constructor(private c: FxComp, templates?: Record<string, FxLightTemplate>) {
+    const id = c.props['Appearance.Light UUID'];
+    this.tpl = (typeof id === 'string' ? templates?.[id] : undefined) ?? LIGHT_TEMPLATE;
+  }
+  update(T: number, clock: number, F: Frame) {
+    const c = this.c, P = c.props, tpl = this.tpl, L = this.out;
+    this.lit = null;
+    if (!(T >= c.t0 && T <= c.t1)) return;
     const u = (T - c.t0) / Math.max(1e-3, c.t1 - c.t0);
     grad(P['Appearance.Color'], u, _c);
-    if (bool(P['Appearance.Override Light Template Color'], true)) this.l.color.setRGB(_c[0], _c[1], _c[2]);
-    else this.l.color.setRGB(0.5, 0.5, 0.5);   // plantilla: gris [V RootTemplates]
+    const rgb = bool(P['Appearance.Override Light Template Color'], true) ? _c : tpl.c ?? [0.5, 0.5, 0.5];   // plantilla: gris [V RootTemplates]
     let I = Math.max(0, num(P['Appearance.Intensity'], u, 1));
     if (bool(P['Behavior.Override Light Template Flicker Speed'])) {
       const amt = Math.min(1, Math.max(0, num(P['Appearance.Flicker Amount'], u, 0)));
       const sp = num(P['Behavior.Flicker Speed'], u, 0);
-      const t = T * sp;
+      const t = clock * sp;
       I *= Math.max(0, 1 - amt * 0.5 * (1 + Math.sin(t * 6.1) * Math.sin(t * 2.3 + 1.7)));
     }
-    this.l.intensity = I * LIGHT_TEMPLATE_INTENSITY * FX_LIGHT_UNITS.value * fxLightGain() * F.scale.x * F.scale.x;
+    // sempre es calcula la posició: «Coordinate Space» 0 la fixa el primer fotograma, encara que el color comenci negre
+    const k = F.scale.x;
+    if (num(P['Coordinate Space'], 0, 1) === 0 && this.fixed) L.pos.copy(this.fixed);
+    else {
+      const o = offsetAt(P, u, _v), oy = o.y;
+      if (bool(P['Ignore Parent Rotation'], true)) L.pos.copy(F.pos).addScaledVector(o, k);
+      else L.pos.copy(F.apply(o));
+      if (bool(P['Behavior.Snap To Ground'])) L.pos.y = groundY() + oy * k;
+      if (num(P['Coordinate Space'], 0, 1) === 0) this.fixed = L.pos.clone();
+    }
+    // J/d² en metres del joc: amb l'escena a escala k, × k²
+    const J = FX_LIGHT_J.value * (tpl.I / LIGHT_TEMPLATE.I) * I * fxLightGain() * (tpl.pla ? 1 : k * k);
+    for (let i = 0; i < 3; i++) L.rgb[i] = rgb[i] * J;
     const rad = num(P['Appearance.Radius'], u, 5);
-    this.l.distance = (bool(P['Appearance.Modulate Light Template Radius'], true) ? rad : 1) * F.scale.x;
-    this.l.decay = 2;
-    if (num(P['Coordinate Space'], 0, 1) === 0 && this.fixed) { this.l.position.copy(this.fixed); return; }
-    const o = offsetAt(P, u, _v);
-    if (bool(P['Ignore Parent Rotation'], true)) this.l.position.copy(F.pos).addScaledVector(o, F.scale.x);
-    else this.l.position.copy(F.apply(o));
-    if (bool(P['Behavior.Snap To Ground'])) this.l.position.y = groundY() + o.y * F.scale.x;
-    if (num(P['Coordinate Space'], 0, 1) === 0) this.fixed = this.l.position.clone();
+    L.radius = (bool(P['Appearance.Modulate Light Template Radius'], true) ? rad * tpl.R : tpl.R) * k;
+    L.flat = !!tpl.pla;
+    if (L.radius > 0 && Math.max(L.rgb[0], L.rgb[1], L.rgb[2]) > 1e-4) this.lit = L;
   }
-  release() { if (this.l) { this.l.intensity = 0; this.l.userData.busy = false; this.l = null; } }
 }
 
 /** Valors de postprocés d'un component (o de la suma dels actius), per al renderitzador. */
 export interface FxPostDarken {
-  /** color cap al qual es fosqueja l'entorn (lineal) */
+  /** color (lineal) que MULTIPLICA l'entorn: blanc = res (materials/hdr.ts) */
   color: [number, number, number];
   /** 0..1 */
   opacity: number;
@@ -981,6 +1114,8 @@ export interface FxPostRadialBlur {
 export interface FxPostGrading { hue: number; saturation: number; lightness: number }
 export interface FxPostChromatic { intensity: number; saturation: number; opacity: number }
 export interface FxPostState {
+  /** llums dels efectes enceses (fins a FX_MAX_LIGHTS, les més fortes) */
+  lights: FxLitLight[];
   darken: FxPostDarken | null;
   radialBlur: FxPostRadialBlur | null;
   grading: FxPostGrading | null;
@@ -993,7 +1128,7 @@ export interface FxPostState {
  * `fxPostProcess(scene)`.
  */
 class PostProcess {
-  state: FxPostState = { darken: null, radialBlur: null, grading: null, chromatic: null };
+  state: Omit<FxPostState, 'lights'> = { darken: null, radialBlur: null, grading: null, chromatic: null };
   constructor(private c: FxComp) {}
   update(T: number, F: Frame) {
     const c = this.c, P = c.props;
@@ -1005,7 +1140,8 @@ class PostProcess {
       grad(P['Darken Environment.Color'], u, _c);
       s.darken = {
         color: [_c[0], _c[1], _c[2]], opacity: Math.min(1, Math.max(0, num(P['Darken Environment.Opacity'], u, 1))),
-        falloff: range(P['Darken Environment.Falloff'], u, 10).map(x => x * F.scale.x) as [number, number],
+        // sense valor a les dades, 50 m: a ray_of_frost el fons de la imatge (15–20 m) encara es fosqueja un 70 % [V mesurat]
+        falloff: range(P['Darken Environment.Falloff'], u, 50).map(x => x * F.scale.x) as [number, number],
         center: F.pos.clone(), screenAligned: bool(P['Darken Environment.Screen Aligned']),
       };
     }
@@ -1032,13 +1168,85 @@ function postSet(scene: THREE.Object3D): Set<PostProcess> {
   return ud.bg3fxPost ??= new Set();
 }
 
+/** valor d'una propietat pel final del nom (els grups del davant canvien d'un component a l'altre) */
+const propLike = (P: FxComp['props'], re: RegExp) => P[Object.keys(P).find(k => re.test(k)) ?? ''];
+
 /**
- * Postprocés actiu dels efectes del joc a l'escena, per al renderitzador (Scene3D / Models3DDev), cada fotograma:
- * fosc de l'entorn = el més opac; difuminat radial = el més fort (opacitat × escala); gradació = suma de to i
- * lluminositat, producte de saturació; aberració = la més intensa. Tot null si no n'hi ha cap.
+ * Component CameraShake (el porten 30 de les 36 màgies, al flaix de la mà i a l'impacte): la càmera tremola mentre dura.
+ * `Shake Strength`: metres que es mou la càmera de costat i amunt [I: als 14 vídeos del joc on tremola són 2–18 cm, i es mou tot
+ * el fotograma alhora]; `Shake Vibration Frequency`: canvis de direcció per segon [I: 20–35 als vídeos, per l'autocorrelació];
+ * `Falloff Start-End`: distància de la càmera a l'efecte (m) on comença a minvar i on ja no arriba.
+ */
+class Shake {
+  /** tremolor d'aquest fotograma, sense la distància (m) */
+  x = 0; y = 0;
+  readonly pos = new THREE.Vector3();
+  readonly falloff: [number, number] | null;
+  private phase = 0;
+  private a = [0, 0]; private b = [0, 0];
+  private rnd = rng(seedN++);
+  constructor(private c: FxComp) {
+    const f = propLike(c.props, /falloff/i);
+    this.falloff = f && typeof f === 'object' && 'r' in f ? f.r : Array.isArray(f) && f.length === 2 ? [f[0], f[1]] : null;
+    this.roll();
+  }
+  private roll(): void { this.a = this.b; this.b = [this.rnd() * 2 - 1, this.rnd() * 2 - 1]; }
+  update(T: number, dt: number, F: Frame): void {
+    const c = this.c;
+    this.x = this.y = 0;
+    if (T < c.t0 || T > c.t1) return;
+    const u = (T - c.t0) / Math.max(1e-3, c.t1 - c.t0);
+    this.phase += dt * Math.max(0, num(propLike(c.props, /frequency/i), u, 30));
+    // com a molt un tomb per fotograma: amb la pestanya aturada no s'acumulen
+    if (this.phase >= 1) { this.phase %= 1; this.roll(); }
+    const s = num(propLike(c.props, /strength/i), u, 0);
+    this.x = s * (this.a[0] + (this.b[0] - this.a[0]) * this.phase);
+    this.y = s * (this.a[1] + (this.b[1] - this.a[1]) * this.phase);
+    this.pos.copy(F.pos);
+  }
+}
+
+function shakeSet(scene: THREE.Object3D): Set<Shake> {
+  const ud = sceneRoot(scene).userData as { bg3fxShake?: Set<Shake> };
+  return ud.bg3fxShake ??= new Set();
+}
+
+/** Tremolor de càmera dels efectes d'ara (m, a la dreta i amunt de la càmera), o null si no n'hi ha. */
+export function fxCameraShake(scene: THREE.Object3D, eye: THREE.Vector3): { x: number; y: number } | null {
+  let x = 0, y = 0;
+  for (const s of shakeSet(scene)) {
+    if (!s.x && !s.y) continue;
+    const [a, b] = s.falloff ?? [0, 0], d = s.pos.distanceTo(eye);
+    const k = b > a ? Math.min(1, Math.max(0, (b - d) / (b - a))) : 1;
+    x += s.x * k; y += s.y * k;
+  }
+  return x || y ? { x, y } : null;
+}
+
+/** Pinta amb la càmera moguda pel tremolor dels efectes i la torna al seu lloc: apuntar i posar els noms es fa amb la càmera quieta. */
+export function withFxShake(scene: THREE.Object3D, camera: THREE.Camera, still: boolean, draw: () => void): void {
+  const s = still ? null : fxCameraShake(scene, camera.position);
+  if (!s) { draw(); return; }
+  const at = camera.position.clone();
+  camera.translateX(s.x); camera.translateY(s.y);
+  camera.updateMatrixWorld();
+  draw();
+  camera.position.copy(at);
+  camera.updateMatrixWorld();
+}
+
+/**
+ * Llums i postprocés actius dels efectes del joc a l'escena, per al renderitzador (Scene3D / Models3DDev), cada fotograma:
+ * llums = les FX_MAX_LIGHTS més fortes; fosc de l'entorn = el més opac; difuminat radial = el més fort (opacitat × escala); gradació = suma de to i
+ * lluminositat, producte de saturació; aberració = la més intensa. Llista buida i tot null si no n'hi ha cap.
  */
 export function fxPostProcess(scene: THREE.Object3D): FxPostState {
-  const out: FxPostState = { darken: null, radialBlur: null, grading: null, chromatic: null };
+  const out: FxPostState = { lights: [], darken: null, radialBlur: null, grading: null, chromatic: null };
+  for (const l of lightSet(scene)) if (l.lit) out.lights.push(l.lit);
+  // la més forta primer: el que il·lumina a mig radi (els materials il·luminats només en miren les primeres)
+  const power = (l: FxLitLight) => Math.max(l.rgb[0], l.rgb[1], l.rgb[2]) * Math.min(1, l.radius * l.radius);
+  if (out.lights.length > 1) out.lights.sort((a, b) => power(b) - power(a));
+  if (out.lights.length > FX_MAX_LIGHTS) out.lights.length = FX_MAX_LIGHTS;
   for (const pp of postSet(scene)) {
     const s = pp.state;
     if (s.darken && (!out.darken || s.darken.opacity > out.darken.opacity)) out.darken = s.darken;
@@ -1062,10 +1270,12 @@ class Ribbon {
   private lastT = -1;
   private cap = 0;
   constructor(private c: FxComp, private fx: FxInstance, private mat: FxMaterial | undefined) {}
+  /** T: temps de l'efecte (si el component és actiu); els punts neixen i moren amb el rellotge, que no torna enrere */
   update(T: number, F: Frame, cam: THREE.Camera | null): boolean {
     const c = this.c, p = c.props;
     const life = Math.max(0.01, num(p['Lifetime.Particle Life'], 0, 0.3));
     const on = T >= c.t0 && T <= c.t1;
+    T = this.fx.clock;
     const head = F.apply(new THREE.Vector3(...vec3(p.Offset)));
     const maxPts = Math.max(2, Math.min(400, num(p['Maximum Particle Count'], 0, 400)));
     if (on) {
@@ -1093,27 +1303,34 @@ class Ribbon {
     this.build(chain, T, life, cam, F);
     return true;
   }
+  private fm: FxMat | null = null;
+  /** la malla amb lloc per a `n` punts */
+  ensure(n: number): THREE.Mesh {
+    if (this.mesh && n <= this.cap) return this.mesh;
+    this.mesh?.removeFromParent();
+    this.mesh?.geometry.dispose();
+    this.cap = Math.max(16, n * 2);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.cap * 6), 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.cap * 4), 2).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('rColor', new THREE.BufferAttribute(new Float32Array(this.cap * 8), 4).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('rMisc', new THREE.BufferAttribute(new Float32Array(this.cap * 8), 4).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('rDyn', new THREE.BufferAttribute(new Float32Array(this.cap * 8), 4).setUsage(THREE.DynamicDrawUsage));
+    const idx: number[] = [];
+    for (let i = 0; i < this.cap - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    g.setIndex(idx);
+    const fm = this.fm ??= makeMaterial(this.c.mat ?? this.c.nom, this.mat, 'ribbon', false);
+    this.mesh = new THREE.Mesh(g, fm.mat);
+    this.mesh.visible = false;
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = drawOrder(fm.spec, this.c.mat, this.mat);
+    this.mesh.userData.fm = fm;
+    this.fx.root.add(this.mesh);
+    return this.mesh;
+  }
   private build(ch: { p: THREE.Vector3; b: number; r: number }[], T: number, life: number, cam: THREE.Camera, F: Frame) {
-    const p = this.c.props, n = ch.length;
-    if (!this.mesh || n > this.cap) {
-      this.dispose();
-      this.cap = Math.max(16, n * 2);
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.cap * 6), 3).setUsage(THREE.DynamicDrawUsage));
-      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.cap * 4), 2).setUsage(THREE.DynamicDrawUsage));
-      g.setAttribute('rColor', new THREE.BufferAttribute(new Float32Array(this.cap * 8), 4).setUsage(THREE.DynamicDrawUsage));
-      g.setAttribute('rMisc', new THREE.BufferAttribute(new Float32Array(this.cap * 8), 4).setUsage(THREE.DynamicDrawUsage));
-      g.setAttribute('rDyn', new THREE.BufferAttribute(new Float32Array(this.cap * 8), 4).setUsage(THREE.DynamicDrawUsage));
-      const idx: number[] = [];
-      for (let i = 0; i < this.cap - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-      g.setIndex(idx);
-      const fm = makeMaterial(this.c.mat ?? this.c.nom, this.mat, 'ribbon', false);
-      this.mesh = new THREE.Mesh(g, fm.mat);
-      this.mesh.frustumCulled = false;
-      this.mesh.userData.fm = fm;
-      this.fx.root.add(this.mesh);
-    }
-    const g = this.mesh.geometry;
+    const p = this.c.props, n = ch.length, mesh = this.ensure(n);
+    const g = mesh.geometry;
     const pos = g.attributes.position.array as Float32Array, uv = g.attributes.uv.array as Float32Array;
     const col = g.attributes.rColor.array as Float32Array, misc = g.attributes.rMisc.array as Float32Array, dyn = g.attributes.rDyn.array as Float32Array;
     const camPos = cam.getWorldPosition(new THREE.Vector3());
@@ -1149,15 +1366,16 @@ class Ribbon {
     }
     for (const k of ['position', 'uv', 'rColor', 'rMisc', 'rDyn']) (g.attributes[k] as THREE.BufferAttribute).needsUpdate = true;
     g.setDrawRange(0, (n - 1) * 6);
-    this.mesh.visible = true;
-    const un = (this.mesh.material as THREE.ShaderMaterial).uniforms;
-    un.uTime.value = T; un.uCompTime.value = T - this.c.t0;
+    mesh.visible = true;
+    const un = (mesh.material as THREE.ShaderMaterial).uniforms;
+    un.uTime.value = T; un.uCompTime.value = T;
   }
   dispose() {
-    if (!this.mesh) return;
-    this.mesh.removeFromParent();
-    this.mesh.geometry.dispose();
+    this.mesh?.removeFromParent();
+    this.mesh?.geometry.dispose();
     this.mesh = null;
+    this.fm?.mat.dispose();
+    this.fm = null;
   }
 }
 
@@ -1166,7 +1384,8 @@ class Ribbon {
  * (Dynamic Parameters.Color × Alpha) → uniforms uOvColor [I fort, capes.md §0.4].
  */
 class Overlay {
-  private fm: FxMat | null = null;
+  /** un material per cada material del personatge: la capa hi llegeix les seves textures */
+  private fms = new Map<THREE.Material, FxMat>();
   private clones: THREE.Mesh[] = [];
   /** «Overlay Type» 1 = substitueix el material del personatge [I fort: els 245 casos són desaparicions —
    *  Invisible, Disintegrate, Death_Chasm, Wardrobe Dismiss/Spawn, TurnIntoBat, ShadowWalk—; 0 = capa a sobre (2.890);
@@ -1176,61 +1395,102 @@ class Overlay {
   constructor(private c: FxComp, private mat: FxMaterial | undefined, private body: (() => THREE.Object3D | null) | undefined) {
     this.replace = num(c.props['Overlay Type'], 0, 0) === 1;
   }
-  update(T: number) {
+  update(T: number, clock: number) {
     const c = this.c;
     const on = T >= c.t0 && T <= c.t1;
     if (!on) { if (this.clones.length || this.replaced.size) this.dispose(); return; }
     if (!this.clones.length && !this.replaced.size) this.attach();
-    if (!this.fm) return;
+    if (!this.fms.size) return;
     const u = (T - c.t0) / Math.max(1e-3, c.t1 - c.t0);
     grad(c.props['Dynamic Parameters.Color'], u, _c);
     const a = num(c.props['Dynamic Parameters.Alpha'], u, 1);
-    const un = this.fm.mat.uniforms;
     const br = num(c.props['Dynamic Parameters.Brightness'], u, 1);
-    (un.uOvColor.value as THREE.Vector4).set(_c[0] * br, _c[1] * br, _c[2] * br, (_c[3] ?? 1) * a);
     // Dynamic Value (4 corbes) × Modifier X..W → vDyn [V .lsfx]: el Fresnel de les capes en depèn (sense, capa plana)
     const dv = num4(c.props['Dynamic Parameters.Dynamic Value'], u, 0, 0.5);
-    (un.uOvDyn.value as THREE.Vector4).set(
-      dv[0] * num(c.props['Dynamic Parameters.Modifier X'], u, 1), dv[1] * num(c.props['Dynamic Parameters.Modifier Y'], u, 1),
-      dv[2] * num(c.props['Dynamic Parameters.Modifier Z'], u, 1), dv[3] * num(c.props['Dynamic Parameters.Modifier W'], u, 1));
-    un.uOvLife.value = u;
-    un.uTime.value = T; un.uCompTime.value = T - c.t0;
+    const dyn = ['X', 'Y', 'Z', 'W'].map((e, i) => dv[i] * num(c.props[`Dynamic Parameters.Modifier ${e}`], u, 1));
+    for (const { mat } of this.fms.values()) {
+      const un = mat.uniforms;
+      (un.uOvColor.value as THREE.Vector4).set(_c[0] * br, _c[1] * br, _c[2] * br, (_c[3] ?? 1) * a);
+      (un.uOvDyn.value as THREE.Vector4).fromArray(dyn);
+      un.uOvLife.value = u;
+      un.uTime.value = clock; un.uCompTime.value = T - c.t0;
+    }
   }
-  private attach() {
-    const b = this.body?.();
-    if (!b) return;
-    if (!this.fm) this.fm = makeMaterial(this.c.mat ?? this.c.nom, this.mat, 'overlay', true);
-    const targets: THREE.Mesh[] = [];
-    b.traverse(o => {
+  /**
+   * El material de l'efecte per a una malla, amb les textures del personatge que hi posa el joc: l'alfa (`basemap_RGBA`),
+   * perquè la capa respecti els forats del cabell i les fulles [V: totes les capes la llegeixen; sense, els plans del cabell
+   * es pintaven sencers], i el relleu (`normalmap`), perquè la vora clara segueixi els plecs i les costures (`fxCosN`).
+   */
+  private materialFor(m: THREE.Mesh): THREE.ShaderMaterial {
+    const orig = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
+    let fm = this.fms.get(orig);
+    if (!fm) {
+      fm = makeMaterial(this.c.mat ?? this.c.nom, this.mat, 'overlay', true);
+      const un = fm.mat.uniforms, nrm = orig.normalMap;
+      if ((orig.alphaTest > 0 || orig.transparent) && orig.map && un.t_basemap_RGBA && un.u_has_basemap_RGBA) {
+        un.t_basemap_RGBA.value = orig.map; un.u_has_basemap_RGBA.value = 1;
+      }
+      if (nrm && nrm.channel === 0) {
+        un.uFxCosNrm.value = nrm;
+        // sense tangents a la malla, GLTFLoader ja ha girat el verd (normalScale.y = −1); `fxTangent` el gira ell
+        const k = orig.normalScale, tan = !!m.geometry.attributes.tangent;
+        (un.uFxCosK.value as THREE.Vector2).set(k.x, tan ? k.y : -k.y);
+      }
+      this.fms.set(orig, fm);
+    }
+    return fm.mat;
+  }
+  /** les malles del personatge que la capa cobreix */
+  private targets(): THREE.Mesh[] {
+    const out: THREE.Mesh[] = [];
+    this.body?.()?.traverse(o => {
       const m = o as THREE.Mesh;
       if (!m.isMesh || !o.visible || o.userData.bg3fxOverlay || /^bg3fx:/.test(o.name)) return;
-      targets.push(m);
+      out.push(m);
     });
+    return out;
+  }
+  /** còpia d'una malla del personatge (amb el mateix esquelet) pintada amb el material de l'efecte */
+  private clone(m: THREE.Mesh): THREE.Mesh {
+    let k: THREE.Mesh;
+    if ((m as THREE.SkinnedMesh).isSkinnedMesh) {
+      const sm = m as THREE.SkinnedMesh;
+      const s = new THREE.SkinnedMesh(sm.geometry, this.materialFor(sm));
+      s.bindMode = sm.bindMode;
+      s.bind(sm.skeleton, sm.bindMatrix);
+      k = s;
+    } else k = new THREE.Mesh(m.geometry, this.materialFor(m));
+    k.userData.bg3fxOverlay = true;
+    k.frustumCulled = false;
+    k.renderOrder = OVERLAY_ORDER;
+    return k;
+  }
+  private attach() {
+    const targets = this.targets();
     if (this.replace) {
-      for (const m of targets) { this.replaced.set(m, m.material); m.material = this.fm.mat; }
+      for (const m of targets) { const mat = this.materialFor(m); this.replaced.set(m, m.material); m.material = mat; }
       return;
     }
     for (const m of targets) {
-      let k: THREE.Mesh;
-      if ((m as THREE.SkinnedMesh).isSkinnedMesh) {
-        const sm = m as THREE.SkinnedMesh;
-        const s = new THREE.SkinnedMesh(sm.geometry, this.fm.mat);
-        s.bindMode = sm.bindMode;
-        s.bind(sm.skeleton, sm.bindMatrix);
-        k = s;
-      } else k = new THREE.Mesh(m.geometry, this.fm.mat);
-      k.userData.bg3fxOverlay = true;
-      k.frustumCulled = false;
-      k.renderOrder = 2;
+      const k = this.clone(m);
       m.add(k);
       this.clones.push(k);
     }
   }
+  /** les còpies, sense penjar-les del personatge: per compilar-ne el material abans d'hora */
+  prepare(): THREE.Mesh[] { return this.targets().map(m => this.clone(m)); }
   dispose() {
     for (const k of this.clones) k.removeFromParent();
     this.clones = [];
-    for (const [m, orig] of this.replaced) if (m.material === this.fm?.mat) m.material = orig;
+    const meus = new Set<unknown>([...this.fms.values()].map(f => f.mat));
+    for (const [m, orig] of this.replaced) if (meus.has(m.material)) m.material = orig;
     this.replaced.clear();
+  }
+  /** l'efecte s'ha acabat: la capa no tornarà a sortir */
+  free() {
+    this.dispose();
+    for (const f of this.fms.values()) f.mat.dispose();
+    this.fms.clear();
   }
 }
 
@@ -1239,25 +1499,35 @@ export class FxInstance {
   root = new THREE.Group();
   distance(): number | null { return this.o.distance?.() ?? null; }
   camera(): THREE.Camera | null { return fxCamera(this.scene); }
+  /** entrada i sortida d'una superfície del joc a T s: puja a `FadeInSpeed` per segon i baixa a `FadeOutSpeed` */
+  surfaceFade(T: number): number { return surfaceFade(this.eff, T); }
   get k(): number { return this.o.k; }
+  /** una superfície que ja ha acabat de sortir i es queda a terra: pot anar al ritme ambient */
+  get calm(): boolean { return !!this.o.stay && this.clock > 2 && this.clock < this.releaseAt; }
   ending = false;
+  /** segons des que ha començat (sense el `delay`): no torna mai enrere, al contrari del temps de l'efecte dins d'un bucle */
+  clock = 0;
   private t = 0;
-  private T = 0;
+  /** té una fase en bucle (PlayCount −1); moment en què es deixa anar */
+  private loops: boolean;
+  private releaseAt: number;
   private drawn: Drawn[] = [];
   private forces: Force[] = [];
   private lights: Light[] = [];
   private overlays: Overlay[] = [];
   private ribbons: Ribbon[] = [];
   private posts: PostProcess[] = [];
+  private shakes: Shake[] = [];
   /** efectes fills: enganxats a partícules (Attached Fx) i de mort de partícula (Spawn Fx) */
   private children: FxInstance[] = [];
   frame: Frame;
   private ready = false;
   private dead = false;
-  private releasedAt = -1;
   constructor(private scene: THREE.Object3D, private eff: FxEffect, private mats: Record<string, FxMaterial>,
-    private meshes: Map<string, THREE.BufferGeometry | null>, private o: FxPlayOpts) {
+    private meshes: Map<string, THREE.BufferGeometry | null>, private o: FxPlayOpts, templates?: Record<string, FxLightTemplate>) {
     this.frame = new Frame(o, o.k);
+    this.loops = eff.fases.some(f => f.n === -1);
+    this.releaseAt = Math.max(0, Math.min(o.release ?? Infinity, o.maxLife ?? Infinity));
     scene.add(this.root);
     this.root.name = 'bg3fx:' + eff.nom;
     // depuració (pàgina /dev/models3d?fxonly=<regex>): només els components que hi casen
@@ -1277,10 +1547,11 @@ export class FxInstance {
         if (em) d.emitMesh = new EmitMesh(em);
         this.drawn.push(d);
       } else if (/Force$/.test(c.tipus) || c.tipus === 'Deflector') this.forces.push({ c, type: c.tipus });
-      else if (c.tipus === 'Light') this.lights.push(new Light(c, scene));
+      else if (c.tipus === 'Light') { const l = new Light(c, templates); this.lights.push(l); lightSet(scene).add(l); }
       else if (c.tipus === 'Ribbon 2.0') this.ribbons.push(new Ribbon(c, this, c.mat ? mats[c.mat] : undefined));
       else if (c.tipus === 'OverlayMaterial' && o.body) this.overlays.push(new Overlay(c, c.mat ? mats[c.mat] : undefined, o.body));
       else if (c.tipus === 'PostProcess') { const pp = new PostProcess(c); this.posts.push(pp); postSet(scene).add(pp); }
+      else if (c.tipus === 'CameraShake') { const sh = new Shake(c); this.shakes.push(sh); shakeSet(scene).add(sh); }
     }
     this.ready = true;
   }
@@ -1293,35 +1564,13 @@ export class FxInstance {
     if (this.children.length > 96) return;
     void loadEffect(name).then(L => {
       if (!L || this.dead) return;
-      const fx = new FxInstance(this.scene, L.eff, L.mats, L.meshes, { ...f, k: k(), maxLife: 10 });
+      const fx = new FxInstance(this.scene, L.eff, L.mats, L.meshes, { ...f, k: k(), maxLife: 10 }, L.lights);
       fx.kScale = k;
       this.children.push(fx);
       onReady(fx);
     });
   }
   private kScale: (() => number) | null = null;
-
-  /** temps de l'efecte a partir del rellotge (fases en bucle fins a `release`) */
-  private effTime(w: number): number {
-    const f = this.eff.fases;
-    if (!f.length) return w;
-    let acc = 0;
-    for (let i = 0; i < f.length; i++) {
-      const d = Math.max(1e-3, f[i].d);
-      if (f[i].n === -1) {
-        const rel = this.o.release ?? Infinity;
-        if (w - acc < rel - acc && (this.releasedAt < 0)) {
-          if (w >= rel) { this.releasedAt = w; }
-          else return acc + ((w - acc) % d);
-        }
-        if (this.releasedAt < 0) this.releasedAt = w;
-        return acc + d + (w - this.releasedAt);
-      }
-      if (w < acc + d) return w;
-      acc += d;
-    }
-    return w;
-  }
 
   update(dt: number): boolean {
     if (this.dead) return false;
@@ -1331,20 +1580,31 @@ export class FxInstance {
     if (!this.ready) return true;
     if (this.kScale) { this.o.k = this.kScale(); this.frame.k = this.o.k; }
     if (!this.frame.update(dt)) return w < 1;
-    const T = this.effTime(w);
-    const tdt = Math.max(0, T - this.T);
-    this.T = T;
-    if (this.o.maxLife !== undefined && w > this.o.maxLife) this.ending = true;
+    this.clock = w;
+    if (this.o.stay && w < this.releaseAt && !this.o.stay()) this.stop();
+    const surf = !!this.eff.superficie;
+    const T = surf ? surfaceTime(this.eff, w, this.releaseAt) : phaseTime(this.eff.fases, w, this.releaseAt);
+    // amb bucle, `maxLife` ja l'ha deixat anar (releaseAt) i la sortida el fa acabar sola
+    if (!this.loops && !surf && this.o.maxLife !== undefined && w > this.o.maxLife) this.ending = true;
+    // pas de temps real: dins d'un bucle de 0,1 s el temps de l'efecte torna enrere, però les partícules segueixen
+    const step = Math.min(dt, w, 0.1);
     let alive = false;
-    for (const d of this.drawn) alive = d.update(T, Math.min(tdt, 0.1), this.frame, this.forces) || alive;
-    for (const l of this.lights) l.update(this.ending ? Infinity : T, this.frame);
-    for (const ov of this.overlays) ov.update(this.ending ? Infinity : T);
+    for (const d of this.drawn) alive = d.update(T, step, this.frame, this.forces) || alive;
+    for (const l of this.lights) l.update(this.ending ? Infinity : T, w, this.frame);
+    for (const ov of this.overlays) ov.update(this.ending ? Infinity : T, w);
     for (const pp of this.posts) pp.update(this.ending ? Infinity : T, this.frame);
+    for (const sh of this.shakes) sh.update(this.ending ? Infinity : T, step, this.frame);
     for (const r of this.ribbons) alive = r.update(this.ending ? Infinity : T, this.frame, fxCamera(this.scene)) || alive;
     this.children = this.children.filter(ch => ch.update(dt));
     const live = alive || this.children.length > 0 || (!this.ending && T < this.lastEnd());
     if (!live) this.dispose();
     return live;
+  }
+
+  /** totes les peces amb el material ja fet encara que no hagin sortit, per compilar-les abans d'hora (warm.ts) */
+  prepare(): THREE.Object3D[] {
+    for (const r of this.ribbons) r.ensure(2);
+    return [...this.root.children, ...this.overlays.flatMap(o => o.prepare())];
   }
 
   private lastEnd(): number {
@@ -1353,38 +1613,43 @@ export class FxInstance {
     return Math.min(e, this.eff.durada || e);
   }
 
-  /** deixa anar (fase en bucle) o acaba tot */
-  stop(): void { this.ending = true; }
+  /** deixa anar el bucle, i fa la sortida; sense bucle, o si ja s'havia deixat anar, para d'emetre i s'apaga */
+  stop(): void {
+    if ((this.loops || this.eff.superficie) && this.clock < this.releaseAt) this.releaseAt = this.clock;
+    else this.ending = true;
+  }
 
   dispose(): void {
     if (this.dead) return;
     this.dead = true;
     for (const d of this.drawn) d.dispose();
-    for (const l of this.lights) l.release();
-    for (const ov of this.overlays) ov.dispose();
+    const ls = lightSet(this.scene);
+    for (const l of this.lights) { l.lit = null; ls.delete(l); }
+    for (const ov of this.overlays) ov.free();
     for (const r of this.ribbons) r.dispose();
     const ps = postSet(this.scene);
     for (const pp of this.posts) ps.delete(pp);
+    for (const sh of this.shakes) shakeSet(this.scene).delete(sh);
     for (const ch of this.children) ch.dispose();
     this.children = [];
     this.root.removeFromParent();
   }
 }
 
-/** Carrega (una sola vegada) un efecte amb tot el que necessita: materials i malles (també les dels emissors). */
-export interface FxLoaded { eff: FxEffect; mats: Record<string, FxMaterial>; meshes: Map<string, THREE.BufferGeometry | null> }
+/** Carrega (una sola vegada) un efecte amb tot el que necessita: materials, plantilles de llum i malles (també les dels emissors). */
+export interface FxLoaded { eff: FxEffect; mats: Record<string, FxMaterial>; meshes: Map<string, THREE.BufferGeometry | null>; lights?: Record<string, FxLightTemplate> }
 const loaded = new Map<string, Promise<FxLoaded | null>>();
 export function loadEffect(name: string): Promise<FxLoaded | null> {
   let p = loaded.get(name);
   if (!p) {
     p = (async () => {
-      const [eff, mats] = await Promise.all([loadFxEffect(name), loadFxMaterials()]);
+      const [eff, mats, lights] = await Promise.all([loadFxEffect(name), loadFxMaterials(), loadFxLights()]);
       if (!eff) return null;
       const meshes = new Map<string, THREE.BufferGeometry | null>();
       const rels = new Set<string>();
       for (const c of eff.comps) { if (c.malla) rels.add(c.malla); const er = emissorOf(c); if (er) rels.add(er); }
       await Promise.all([...rels].map(async m => meshes.set(m, await fxMesh(m))));
-      return { eff, mats, meshes };
+      return { eff, mats, meshes, lights };
     })();
     loaded.set(name, p);
   }
@@ -1392,7 +1657,7 @@ export function loadEffect(name: string): Promise<FxLoaded | null> {
 }
 
 export function playLoaded(scene: THREE.Object3D, L: FxLoaded, o: FxPlayOpts): FxInstance {
-  return new FxInstance(scene, L.eff, L.mats, L.meshes, o);
+  return new FxInstance(scene, L.eff, L.mats, L.meshes, o, L.lights);
 }
 
 export { numMax };

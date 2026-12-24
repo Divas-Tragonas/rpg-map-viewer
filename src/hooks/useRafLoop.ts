@@ -147,7 +147,7 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
       }
       let sc = Math.min(W / mw, H / mh) * z;
       // Sacsejada de càmera dels spells (explosió de la bola de foc, llamp): mou fons, mapa i tokens junts.
-      // (La de les màgies que pinta l'escena 3D, no: va amb els temps del dibuix 2D, i tremolaria abans que arribés la bola.)
+      // (En 3D, la de les màgies del joc la fa l'escena.)
       const shake = spellShake(R.rActiveSpells.current.filter(sp => !spellIn3D(sp)), performance.now(), R.rAppStyle.current === 'pixel');
       let ox = (W - mw * sc) / 2 + pan.x + shake.x, oy = (H - mh * sc) / 2 + pan.y + shake.y;
 

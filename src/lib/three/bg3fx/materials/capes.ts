@@ -20,12 +20,12 @@
  */
 import * as THREE from 'three';
 import { registerFamily, type FxMatInput, type FxMatSpec } from './contract';
-import { FX_LIGHT } from './light';
+import { FX_SEAM_GLSL } from './sample';
 
 // ───────────────────────── ajudants TS ─────────────────────────
 
 /** Definició dels paràmetres d'una família: escalars i vectors amb el valor per defecte del material font, textures. */
-interface ParamDefs {
+export interface ParamDefs {
   s: Record<string, number>;
   v: Record<string, number[]>;
   t: string[];
@@ -42,7 +42,7 @@ function vecU(a: number[]): THREE.Vector2 | THREE.Vector3 | THREE.Vector4 {
 const glslType = (n: number) => (n === 2 ? 'vec2' : n === 3 ? 'vec3' : 'vec4');
 
 /** Declaracions GLSL de tots els uniforms de la família (u_<Param>, t_<Param>, u_has_<Param>). */
-function declare(d: ParamDefs): string {
+export function declare(d: ParamDefs): string {
   const out: string[] = [];
   for (const k of Object.keys(d.s)) out.push(`uniform float u_${san(k)};`);
   for (const [k, v] of Object.entries(d.v)) out.push(`uniform ${glslType(v.length)} u_${san(k)};`);
@@ -51,7 +51,7 @@ function declare(d: ParamDefs): string {
 }
 
 /** Valors dels uniforms: els del material de l'efecte (inp) o, si no hi són, els per defecte del material font. */
-function uniformsOf(inp: FxMatInput, d: ParamDefs, extra: Record<string, number> = {}): Record<string, THREE.IUniform> {
+export function uniformsOf(inp: FxMatInput, d: ParamDefs, extra: Record<string, number> = {}): Record<string, THREE.IUniform> {
   const u: Record<string, THREE.IUniform> = {};
   for (const [k, def] of Object.entries(d.s)) u[`u_${san(k)}`] = { value: inp.scalars[k] ?? def };
   for (const [k, def] of Object.entries(d.v)) {
@@ -70,7 +70,7 @@ function uniformsOf(inp: FxMatInput, d: ParamDefs, extra: Record<string, number>
 
 // ───────────────────────── GLSL comú ─────────────────────────
 
-const COMMON = /* glsl */ `
+export const COMMON = /* glsl */ `
 varying vec2 vUv;
 varying vec4 vColor;
 varying vec4 vDyn;
@@ -79,10 +79,10 @@ varying vec3 vNormal;
 varying vec3 vViewDir;
 // mostreig amb repetició sense costura de mipmap (sampler _DefaultWrapSampler, s15)
 vec4 fxWrap(sampler2D t, vec2 uv) { return textureGrad(t, fract(uv), dFdx(uv), dFdy(uv)); }
-// sample_l ... l(0): nivell 0, repetició
-vec4 fxWrap0(sampler2D t, vec2 uv) { return textureLod(t, fract(uv), 0.0); }
-// _DefaultClampSampler (s14), nivell 0: rampes i corbes
-vec4 fxClamp0(sampler2D t, vec2 uv) { return textureLod(t, clamp(uv, 0.0, 1.0), 0.0); }
+${FX_SEAM_GLSL}// _DefaultClampSampler (s14), nivell 0: rampes i corbes
+// (les textures es carreguen en mode repetició: es limita a mig texel de la vora; si no, el blanc del final de la rampa es
+// barrejava amb el negre del començament i el més brillant sortia a mitges)
+vec4 fxClamp0(sampler2D t, vec2 uv) { vec2 h = 0.5 / vec2(textureSize(t, 0)); return textureLod(t, clamp(uv, h, 1.0 - h), 0.0); }
 float fxPow(float x, float e) { return exp2(log2(max(abs(x), 1e-4)) * e); }
 vec3 fxPow3(vec3 x, float e) { return exp2(log2(max(abs(x), vec3(1e-4))) * e); }
 float fxLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
@@ -116,7 +116,7 @@ float fxHeightFalloff(float height, float hexp, float use) {
 }
 `;
 
-const ALPHA: Pick<FxMatSpec, 'blend' | 'depthWrite'> = { blend: 'alpha', depthWrite: false };
+export const ALPHA: Pick<FxMatSpec, 'blend' | 'depthWrite'> = { blend: 'alpha', depthWrite: false };
 
 // ═════════════ 1. VFX_OverlayMaterial_AlphaBlend_Unlit_Emissive_Preskinned_Mask_01 (149 usos) ═════════════
 
@@ -231,7 +231,7 @@ varying vec3 vRestPos;
 void main() {
   vec4 dyn = fxDyn(u_DynamicParameter);
   vec4 col4 = mix(u_Color, vColor, uFxUseCompColor);
-  float ndv = clamp(dot(normalize(vNormal), normalize(vViewDir)), 0.0, 1.0);
+  float ndv = clamp(dot(fxCosN(), normalize(vViewDir)), 0.0, 1.0); // amb el normalmap del personatge (ps l.102-108)
   // pols (ps l.109-123)
   float pulse = mix(u_Pulse_SineMinMax.x, u_Pulse_SineMinMax.y, sin(uTime * u_Pulse_Speed) * 0.5 + 0.5);
   float fp = mix(u_Fresnel_Pow_Pulse_MinMax.x, u_Fresnel_Pow_Pulse_MinMax.y, fxPow(pulse, u_Fresnel_Pow_Pulse_Sharp));
@@ -329,7 +329,7 @@ ${declare(DECAL_POLAR)}
 void main() {
   vec4 dyn = fxDyn(u_DynamicParameter);
   vec2 uv = vUv; // (local.x + 0.5, 0.5 - local.z) a la caixa del decal (ps l.28-42)
-  float npm = u_has_NonPolarMask > 0.5 ? fxPow(fxWrap0(t_NonPolarMask, uv).r, u_NonPolarMaskTexture_Power) : 1.0;
+  float npm = u_has_NonPolarMask > 0.5 ? fxPow(fxWrap(t_NonPolarMask, uv).r, u_NonPolarMaskTexture_Power) : 1.0;
   // coordenades polars (l.62-98)
   vec2 q = (uv + u_UV_Center) * 2.0 - 1.0;
   float r = length(q);
@@ -338,15 +338,15 @@ void main() {
   vec2 pa = mix(vec2(radial, ang), vec2(ang, radial), u__Fix_FlippedUV);
   vec2 pb = mix(vec2(r, ang), vec2(ang, r), u__Fix_FlippedUV);
   // màscara (l.99-108)
-  float m = u_has_MaskTexture > 0.5 ? fxWrap0(t_MaskTexture, pa * u_MaskTiling + uTime * u_MaskScrollingSpeed).r : 1.0;
+  float m = u_has_MaskTexture > 0.5 ? fxSeam(t_MaskTexture, pa, u_MaskTiling, uTime * u_MaskScrollingSpeed).r : 1.0;
   m = clamp(m + (1.0 - clamp(u_MaskIntensity, 0.0, 1.0)), 0.0, 1.0);
   m = fxPow(m, mix(u_MaskTexture_Power, dyn.y, u_MaskTexture_Power_DyP_Y));
   // distorsió (l.109-117)
-  float d = u_has_DistortionTexture > 0.5 ? fxWrap0(t_DistortionTexture, pb * u_DistortionTiling + uTime * u_DistortionScrollingSpeed).r : 0.0;
+  float d = u_has_DistortionTexture > 0.5 ? fxSeam(t_DistortionTexture, pb, u_DistortionTiling, uTime * u_DistortionScrollingSpeed).r : 0.0;
   d = d + u_Distortion_Invert * (1.0 - 2.0 * d);
   d = mix(d, 2.0 * d - 1.0, u__Temp_Distortion_Debug);
   // textura principal (l.118-130)
-  vec3 tex = u_has_MainTexture > 0.5 ? fxWrap0(t_MainTexture, (pa + d * u_DistortionIntensity) * u_Tiling + uTime * u_ScrollingSpeed).rgb : vec3(1.0);
+  vec3 tex = u_has_MainTexture > 0.5 ? fxSeam(t_MainTexture, pa + d * u_DistortionIntensity, u_Tiling, uTime * u_ScrollingSpeed).rgb : vec3(1.0);
   vec3 c = fxPow3(u_MainTexture_is_RGB >= 0.01 ? tex : tex.rrr, u_MainTexture_Power);
   vec3 v3 = m * c * npm;
   // esvaïments radials (l.131-167)
@@ -460,7 +460,7 @@ void main() {
   float R = length(clamp(u__WorldExtents * u_SphereMask_Radius, 0.0, u_SphereMask_ClampMax));
   float sph = fxPow(clamp((R - length(C - vRestPos)) / R, 0.0, 1.0), u_SphereMask_Intensity);
   // Fresnel que corre per una corba (l.127-149)
-  float om = 1.0 - clamp(dot(normalize(vNormal), normalize(vViewDir)), 0.0, 1.0);
+  float om = 1.0 - clamp(dot(fxCosN(), normalize(vViewDir)), 0.0, 1.0);
   float ex = mix(u_FresnelScroll_Power, dyn.x, u__Use_DynParamXScroll);
   float sc = min(fract(uTime * u_FresnelScroll_Speed) * 2.0, 1.0) * (1.0 - u__Use_DynParamXScroll);
   float coord = sc + 1.0 - fxPow(om, ex);
@@ -537,12 +537,12 @@ void main() {
   vec2 l2p = mix(pa, pa.yx, u_Layer2_Flip90UV);
   // desplaçaments: per temps o per Dyn (l.115-135)
   vec2 sD = mix(fract(uTime * u_DistortionScrollingSpeed), u_DistortionScrollingSpeed * dyn.x, u_UV_Scrolling_Use_DyP_Y);
-  float d = u_has_DistortionTexture > 0.5 ? fxWrap0(t_DistortionTexture, dp * u_DistortionTiling + sD).r : 0.0;
+  float d = u_has_DistortionTexture > 0.5 ? fxSeam(t_DistortionTexture, dp, u_DistortionTiling, sD).r : 0.0;
   vec2 dd = vec2(d, d - 1.0);
   vec2 s1 = mix(fract(uTime * u_Layer1_ScrollingSpeed), u_Layer1_ScrollingSpeed * dyn.y, u_UV_Scrolling_Use_DyP_Y);
-  float L1 = u_has_Layer1_MainTexture > 0.5 ? fxWrap0(t_Layer1_MainTexture, (l1p + dd * u_Layer1_DistortionIntensity) * u_Layer1_Tiling + s1).r : 1.0;
+  float L1 = u_has_Layer1_MainTexture > 0.5 ? fxSeam(t_Layer1_MainTexture, l1p + dd * u_Layer1_DistortionIntensity, u_Layer1_Tiling, s1).r : 1.0;
   vec2 s2 = mix(fract(uTime * u_Layer2_ScrollingSpeed), u_Layer2_ScrollingSpeed * dyn.y, u_UV_Scrolling_Use_DyP_Y);
-  float L2 = u_has_Layer2_MainTexture > 0.5 ? fxWrap0(t_Layer2_MainTexture, (l2p + dd * u_Layer2_DistortionIntensity) * u_Layer2_Tiling + s2).r : 1.0;
+  float L2 = u_has_Layer2_MainTexture > 0.5 ? fxSeam(t_Layer2_MainTexture, l2p + dd * u_Layer2_DistortionIntensity, u_Layer2_Tiling, s2).r : 1.0;
   // soroll combinat (l.137-145)
   float n = ((L2 - 0.5) * u__Layer_2_Intensity + 0.5) * L1;
   n = mix(2.0 * n, 1.0 - 2.0 * n, u_Layers_One_Minus) * 2.0 - 1.0;
@@ -713,43 +713,16 @@ registerFamily('VFX_Decal_Deferred_AlphaBlend_Unlit_Emissive_GradientMap_Mask_No
   font: 'Decal GradientMap_Mask_Noise_Rotating_Threshold_01_ST_FOR_DX11 ps [V]; kind decal; cal Dyn.w > 0',
 }));
 
-// ═════════════ 9. BASE_AlphaTest_FX_VT (5): material base il·luminat, opac amb tall d'alfa ═════════════
-// No és cap capa ni decal: el fan servir models (VFX_Static_Leaves_01, VFX_Static_WildShape_Debris_01). El color
-// ve de la textura virtual (capa 0 = BM, alfa = cobertura) que el joc no exposa com a paràmetre: el renderitzador ha
-// de passar el mapa de color del model com a `t_BaseColor` (afegit aquí). El paràmetre sense nom (t2) és un
-// soroll de tramat que només s'usa amb SeeThroughEnabled = 1.
-
-const BASE_FX: ParamDefs = { s: { SeeThroughEnabled: 0, Reflectance: 0.5 }, v: {}, t: ['BaseColor'] };
-
-const BASE_FX_FS = /* glsl */ `
-${COMMON}
-${declare(BASE_FX)}
-uniform float uFxFlat;
-void main() {
-  vec4 bm = u_has_BaseColor > 0.5 ? texture2D(t_BaseColor, vUv) : vec4(1.0);
-  if (bm.a - 0.5 < 0.0) discard; // ST_DEP ps l.107-111: alfa de la capa BM, tall a 0,5
-  gl_FragColor = vec4(bm.rgb * vColor.rgb * uFxFlat, 1.0); // llum del joc omesa: llum mitjana FX_LIGHT.flat [I]
-}
-`;
-
-registerFamily('BASE_AlphaTest_FX_VT', inp => ({
-  fragmentShader: BASE_FX_FS,
-  blend: 'alphatest',
-  twoSided: false,
-  depthWrite: true,
-  uniforms: { ...uniformsOf(inp, BASE_FX), uFxFlat: FX_LIGHT.flat },
-  font: 'BASE_AlphaTest_FX_VT ST_DEF/ST_DEP [V] tall 0,5; kind model; sense llum (el joc l\'il·lumina) [I]',
-}));
-
 // ═════════════ Reserva: capes i decals encara no traduïts ═════════════
 // [I] NO són el shader del joc: només perquè es vegi alguna cosa raonable mentre no es tradueixen. Ho diu `font`.
 
+// Només la silueta: amb un mínim del 25 % a tot el cos, el personatge sortia blanc
 const FALLBACK_OVERLAY_FS = /* glsl */ `
 ${COMMON}
 void main() {
-  float ndv = clamp(dot(normalize(vNormal), normalize(vViewDir)), 0.0, 1.0);
+  float ndv = clamp(dot(fxCosN(), normalize(vViewDir)), 0.0, 1.0);
   float rim = pow(1.0 - ndv, 2.0);
-  gl_FragColor = vec4(vColor.rgb * (0.5 + rim), clamp(vColor.a * (0.25 + 0.75 * rim), 0.0, 1.0));
+  gl_FragColor = vec4(vColor.rgb * (0.5 + rim), clamp(vColor.a * 0.75 * rim, 0.0, 1.0));
 }
 `;
 

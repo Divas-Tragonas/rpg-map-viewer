@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { frameCues, isLongSpell, type CueFrame, type CueToken } from '@/lib/three/events';
+import { frameCues, isLongSpell, tokenAtPoint, type CueFrame, type CueToken } from '@/lib/three/events';
 
 const tok = (key: string, x: number, o: Partial<CueToken> = {}): CueToken =>
   ({ key, x, z: 0, r: 0.5, side: key.startsWith('pl_') ? 'pl' : 'enemy', hp: 10, down: false, ...o });
@@ -8,7 +8,7 @@ const frame = (tokens: CueToken[], o: Partial<CueFrame> = {}): CueFrame =>
 
 describe('frameCues (esdeveniments d\'escena 3D)', () => {
   it('el primer fotograma no dispara res', () => {
-    expect(frameCues(null, frame([tok('pl_1', 0)], { activeKey: 'pl_1' }))).toEqual({ attacks: [], ones: [] });
+    expect(frameCues(null, frame([tok('pl_1', 0)], { activeKey: 'pl_1' }))).toEqual({ attacks: [], ones: [], loose: [] });
   });
 
   it('torn nou → emote_ready del token del torn', () => {
@@ -52,7 +52,15 @@ describe('frameCues (esdeveniments d\'escena 3D)', () => {
     const a = frame(t);
     const b = frame(t, { spells: [{ id: 's1', x: 0.2, z: 0, long: true }, { id: 's2', x: 20, z: 0, long: false }] });
     expect(frameCues(a, b).attacks).toEqual([{ attacker: 'pl_1', victim: null, kind: 'cast_long', spell: 's1' }]);
-    expect(frameCues(b, b).attacks).toEqual([]);
+    expect(frameCues(a, b).loose).toEqual(['s2']);
+    expect(frameCues(b, b)).toEqual({ attacks: [], ones: [], loose: [] });
+  });
+
+  it('el conjur i el seu dany al mateix fotograma: primer el conjur, que el cop és seu', () => {
+    const a = frame([tok('pl_1', 0), tok('lib_1', 4, { hitN: 1 })]);
+    const b = frame([tok('pl_1', 0), tok('lib_1', 4, { hp: 2, hitN: 2, hitK: 'spell', hitA: 'pl_1', hitW: 'fire_bolt' })],
+      { spells: [{ id: 's1', x: 0, z: 0, long: false }] });
+    expect(frameCues(a, b).attacks.map(x => x.spell ?? x.weapon)).toEqual(['s1', 'fire_bolt']);
   });
 
   it('empenta: hit en començar el moviment forçat', () => {
@@ -75,5 +83,18 @@ describe('frameCues (esdeveniments d\'escena 3D)', () => {
     expect(isLongSpell('breath_fire')).toBe(true);
     expect(isLongSpell('lightning')).toBe(false);
     expect(isLongSpell('fire_bolt', 15)).toBe(true);
+  });
+});
+
+describe('tokenAtPoint (qui rep una màgia)', () => {
+  const toks = [tok('pl_1', 0), tok('lib_1', 3), tok('lib_2', 3.6)];
+  it('el token que té el punt a dins; si en són dos, el més proper', () => {
+    expect(tokenAtPoint(toks, 3, 0)).toBe('lib_1');
+    expect(tokenAtPoint(toks, 3.4, 0)).toBe('lib_2');
+  });
+  it('al terra, lluny de tothom: ningú', () => {
+    expect(tokenAtPoint(toks, 6, 0)).toBeNull();
+    expect(tokenAtPoint(toks, 0.7, 0)).toBeNull();
+    expect(tokenAtPoint(toks, 0.7, 0, r => r * 1.6)).toBe('pl_1');
   });
 });

@@ -3,6 +3,18 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v6.98 — App 3D: les màgies amb el color, la llum, els temps i els moviments mesurats al joc
+- **Color i llum**: gairebé tot sortia massa blanc. Els colors dels efectes i l'exposició són els del joc, i les llums de cada màgia il·luminen el terra, el mapa i els personatges. El fum i la pols agafen la llum de l'escena
+- **Moviment**: les espurnes s'obren, es paren i tornen com al joc (abans pujaven rectes) i les flames omplen el cercle en lloc de fer una corona
+- **Mida i gir**: cada peça té l'amplada i l'alçada del joc, i els raigs i anells miren cap on toca
+- **Temps**: el projectil surt una dècima després del flaix de la mà i el dany arriba quan la màgia toca. Els efectes llargs ja no es tallen als 8 s
+- **Qui la rep**: cada efecte va a qui toca (la diana, qui llança, la seva arma o la criatura invocada), també quan el DM fa la màgia sobre un mateix
+- **Terra**: el Greix, el Núvol i les Lianes creixen fins a la mida de l'àrea i s'esvaeixen quan el DM els esborra
+- La càmera tremola amb les màgies que ho fan al joc (gens si l'ordinador té activat «reduir el moviment»)
+- El primer cop que es llança una màgia ja no s'encalla la pantalla: es prepara mentre el DM l'apunta
+- Pipeline: `export_fx.py` i `build_spells.py` treuen camps nous (sacseig, ordre de pintat, qui porta l'estat, plantilles de llum, textures virtuals): cal tornar a exportar els efectes al PC per tenir-ho tot. `capture_fx.mjs` grava les 36 màgies i `compare_fx.py` les compara amb els vídeos del joc
+- **Encara no s'ha mirat amb els fitxers del joc**: està provat amb dades incompletes i mesurat contra els vídeos. Se sap que les peces amb malla (cúpules, anells i cintes) encara surten massa grosses (`docs/3d-bg3-lsfx.md` §7.3, punt 16)
+
 ### v6.97 — App 3D: sota les màgies del joc ja no es pinta el dibuix antic a terra
 - En 3D, el dibuix 2D de cada màgia encara es projectava a terra sota l'efecte del joc, i més d'hora: l'explosió plana i la cremada de la Bola de foc sortien quan la bola encara era a la mà. Ara la màgia que ja pinta l'escena no es dibuixa a terra, ni sacseja la pantalla amb els temps del 2D. Es queda el dibuix a les que el DM fa sobre un mateix (Invisibilitat, Armadura de mag, Beneir, Escut), que en 3D encara gairebé no ensenyen res, a la Mà de mag, que en 3D encara no té la mà, a les àrees que es queden al mapa (Son, Greix) i als tokens sense model
 - Els jugadors ja no veuen en 3D la màgia ni l'atac d'un enemic que és dins d'una sala fosca: els efectes 3D no els tapava la foscor i delataven on era

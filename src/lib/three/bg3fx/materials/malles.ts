@@ -16,7 +16,9 @@
  */
 import type * as THREE from 'three';
 import { registerFamily, type FxMatInput, type FxMatSpec } from './contract';
-import { FX_LIGHT } from './light';
+import { FX_BLACKBODY_GLSL } from './light';
+import { nrmAt, physAt } from './maps';
+import { FX_SEAM_GLSL } from './sample';
 
 /** nom GLSL d'un paràmetre: `u_<nom>` / `t_<nom>`, caràcters no vàlids → `_` i SENSE `__` (ANGLE/WebGL rebutja els
  *  identificadors amb dos guions baixos seguits: `_Use_DebugMode` → `u_Use_DebugMode`). Com que el contracte diria
@@ -120,7 +122,7 @@ varying vec4 vMeshColor;
 `;
 
 /** funcions comunes: equivalents exactes de les seqüències d'instruccions del joc */
-const LIB = /* glsl */ `
+const LIB = /* glsl */ `${FX_SEAM_GLSL}
 float fxSat(float x){ return clamp(x, 0.0, 1.0); }
 vec3  fxSat3(vec3 x){ return clamp(x, 0.0, 1.0); }
 float fxInv(float d){ return 1.0 / (abs(d) < 1e-6 ? (d < 0.0 ? -1e-6 : 1e-6) : d); }
@@ -327,7 +329,7 @@ ${SLASH_LAYERS}
   float fr = fxPwP(1.0 - ndv, u_FresnelPower);
   fr = mix(fr, 1.0 - fr, u_Use_FresnelReversed);
   A = mix(A, A * fr, u_Use_Fresnel);
-  A *= u_Opacity_Multi;                               // × soft depth (=1, _Use_DepthDifferenceBlend omès)
+  A *= u_Opacity_Multi;                               // × soft depth (material.ts softDistance, amb _Use_DepthDifferenceBlend)
   float nf = fxSat((length(vWorldPos - cameraPosition) - u_NearCameraFade_Min) * fxInv(u_NearCameraFade_Max - u_NearCameraFade_Min));
   nf = mix(1.0, nf, floor(u_Use_NearCameraFade));
   A = mix(A * nf, 1.0 - A * nf, u_Use_DebugMode);
@@ -482,8 +484,8 @@ reg(VAT_MESH, (inp: FxMatInput): FxMatSpec => ({
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 // 1c. …_Refraction_FX_…_ScrollingMask_Slash_01 (2 usos). Igual que la Slash però el joc pinta opac (BlendStateID 7):
-//     rgb = mix(escena distorsionada, color, alfa). Sense textura d'escena, es fa com a AlphaBlend i s'omet la
-//     distorsió de refracció (RefractionNormalMap × capes × Refraction_Intensity) [V llegit, omès].
+//     rgb = mix(escena distorsionada per RefractionNormalMap × capes × Refraction_Intensity, color, alfa) [V]. Fora de la
+//     passada HDR (sense escena), com a AlphaBlend.
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 const SLASH_RF = 'VFX_Model_AlphaBlend_Unlit_Refraction_FX_TwoSided_Panning_UVDistortion_Mask_ScrollingMask_Slash_01';
 const SLASH_RF_P = { f: ['Layer1_Use_DynParameter_Y', 'Distortion_Intensity', '_Dist_use_Dyp_W', 'Mask_GPU_Time_Speed', 'Mask_Use_GPU_Time', 'Distortion_Use_Ramp', 'Dist_DynParameter_Y_Intensity', 'Dist_Use_DynParameter_Y', 'Invert_Distortion', 'Invert_Dist_SelfMasking', 'Distortion_SelfMasking', 'Layers_Use_RGB', 'Invert_Layer_1', 'Layer2_DynParameter_Y_Intensity', 'Layer2_Use_DynParameter_Y', 'Invert_Layer_2', 'Layer_2_Opacity', 'Layer_2_Blend_MULT_or_ADD', '_Use_Layer_2', 'Layers_Power', 'Layers_Power_Use_DynParameter_Z', 'Layers_Use_Smoothstep', 'Mask_Use_Distortion', 'Mask_UV_Bound', 'Mask_Power_Use_DynParameter_Z', 'Opacity_Multi', '_Use_DebugMode', 'Alpha_Clip', 'Multiplied_Color_w_Alpha_Contrast', 'Multiply_Color_With_Alpha', 'Refraction_Intensity'],
@@ -505,18 +507,23 @@ ${SLASH_LAYERS}
   float alpha = A.x;
   vec3 col = mix(vColor.rgb, vColor.rgb * fxPwP3(L, u_Multiplied_Color_w_Alpha_Contrast), u_Multiply_Color_With_Alpha);
   col = mix(col, dbg, u_Use_DebugMode);
-  gl_FragColor = vec4(max(col, 0.0), max(alpha, 0.0));
+  col = max(col, 0.0); alpha = fxSat(alpha);
+  if (uFxHasScene < 0.5) { gl_FragColor = vec4(col, alpha); return; }
+  // rgb = mix(escena desplaçada, color, alfa); desplaçament = RefractionNormalMap.xy · L.xy · C.a · Refraction_Intensity [V]
+  vec2 o = (texture2D(t_RefractionNormalMap, uv).rg * 2.0 - 1.0) * L.xy * vColor.a * u_Refraction_Intensity;
+  gl_FragColor = vec4(mix(fxSceneAt(vec2(o.x * uFxViewport.y / uFxViewport.x, o.y) * 0.01), col, alpha), 1.0);
 `),
   blend: 'alpha',
   twoSided: false,
   depthWrite: false,
-  font: FONT(SLASH_RF, 'ST_FOR', 'refracció omesa; joc: BlendStateID 7 (opac + escena), DepthStateID 5'),
+  refracts: true,
+  font: FONT(SLASH_RF, 'ST_FOR', 'joc: BlendStateID 7 (opac + escena), DepthStateID 5; escala de la refracció (cb9[10]) [I]'),
 }));
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 // 3. VFX_Model_AlphaBlend_Unlit_Emissive_TwoSided_NoDepthWrite_Refraction_01 (25 usos). Refracció pura (BlendStateID 7):
 //    el joc pinta l'escena de darrere desplaçada per Refraction_Texture.rg i hi barreja el color del component amb
-//    un anell de Fresnel (només si Switch_UseEmissiveRingAround = 1). Sense textura d'escena: només l'anell.
+//    un anell de Fresnel (només si Switch_UseEmissiveRingAround = 1). Fora de la passada HDR (sense escena): només l'anell.
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 const REFR = 'VFX_Model_AlphaBlend_Unlit_Emissive_TwoSided_NoDepthWrite_Refraction_01';
 const REFR_P = { f: ['RingAround_FresnelPower', '_Use_DynX_FresnelPower', 'Switch_UseEmissiveRingAround', 'Refraction_PanningSpeed', 'Switch_MultByVerticalGradient', 'Fresnel_Side_Power', 'Fresnel_MiddleFresnelPower', 'Switch_UseFresnelForRingEffect', 'Refraction_Mult'],
@@ -524,19 +531,27 @@ const REFR_P = { f: ['RingAround_FresnelPower', '_Use_DynX_FresnelPower', 'Switc
   t: ['Refraction_Texture'] };
 reg(REFR, (inp: FxMatInput): FxMatSpec => ({
   uniforms: uni(inp, REFR_P),
-  fragmentShader: frag(decl(REFR_P), /* glsl */ `
+  fragmentShader: frag(decl(REFR_P) + '\n#define REFR_SCALE 0.01', /* glsl */ `
+  vec2 uv0 = vUv;
   float ndv = fxSat(dot(normalize(vNormal), vViewDir));
   float rp = mix(u_RingAround_FresnelPower, vDyn.x, u_Use_DynX_FresnelPower);
-  float ring = fxPwP(1.0 - ndv, rp) * vColor.a * u_Switch_UseEmissiveRingAround;   // × FadeOpacity (=1)
-  // (omès) desplaçament de l'escena: t0.rg a uv*Refraction_UVMult + uTime*Refraction_PanningSpeed*Refraction_PanningCord,
-  // × (1−v) si Switch_MultByVerticalGradient, × Fresnel lateral/mig si Switch_UseFresnelForRingEffect,
-  // × _MeshVertexColor.w × Refraction_Mult, saturat → offset de pantalla (× aspecte, × cb9[10]).
-  gl_FragColor = vec4(max(vColor.rgb, 0.0), fxSat(ring));
+  float ring = fxSat(fxPwP(1.0 - ndv, rp) * vColor.a * u_Switch_UseEmissiveRingAround);   // × FadeOpacity (=1)
+  vec3 rgb = max(vColor.rgb, 0.0);
+  if (uFxHasScene < 0.5) { gl_FragColor = vec4(rgb, ring); return; }
+  // desplaçament de l'escena [V els termes; I com es combinen els dos Fresnel: PS FOR_1, per confirmar amb l'asm]
+  vec2 o = texture2D(t_Refraction_Texture, uv0 * u_Refraction_UVMult + uTime * u_Refraction_PanningSpeed * u_Refraction_PanningCord).rg;
+  o *= mix(1.0, 1.0 - uv0.y, u_Switch_MultByVerticalGradient);
+  float side = fxPwP(1.0 - ndv, u_Fresnel_Side_Power);
+  float mid = fxSs(u_Fresnel_MiddleSmoothStep.x, u_Fresnel_MiddleSmoothStep.y, fxPwP(ndv, u_Fresnel_MiddleFresnelPower));
+  o *= mix(1.0, side * mid, u_Switch_UseFresnelForRingEffect);
+  o = clamp(o * vColor.a * u_Refraction_Mult, 0.0, 1.0);
+  gl_FragColor = vec4(mix(fxSceneAt(vec2(o.x * uFxViewport.y / uFxViewport.x, o.y) * REFR_SCALE), rgb, ring), 1.0);
 `),
   blend: 'alpha',
   twoSided: false,
   depthWrite: false,
-  font: FONT(REFR, 'ST_FOR', 'refracció d\'escena omesa (cal còpia de l\'escena); RasterizerStateID 1 = una cara'),
+  refracts: true,
+  font: FONT(REFR, 'ST_FOR', 'escala de la refracció (cb9[10]) i combinació dels Fresnel [I]; RasterizerStateID 1 = una cara'),
 }));
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
@@ -581,7 +596,7 @@ reg(CONE, (inp: FxMatInput): FxMatSpec => ({
   if (a < u_Clip) discard;
   float gx = mix(tex.r, 1.0 - tex.r, u_Use_OneMinus_On_GradientMao);
   float vx = mix(tex.r, 1.0 - tex.r, u_Use_OneMinus_On_VertexColor) * u_MultValue_VertexColor_Mult_by_Texture;
-  vec3 g = texture2D(t_GradientMap, vec2(gx)).rgb;
+  vec3 g = fxClampLod(t_GradientMap, vec2(gx)).rgb;
   vec3 vc = mix(vColor.rgb, vColor.rgb * vx, u_Use_VertexColor_Mult_by_Texture);
   vec3 col = mix(g, vc, u_Use_Vertex_Color);
   col = mix(col, tex.rgb, u_Use_BC7_TextureMap_Instead);
@@ -654,8 +669,8 @@ reg(ERO_WPO, (inp: FxMatInput): FxMatSpec => ({
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 // 6. VFX_Model_AlphaTest_Lit_AlphaErosion_01 (14 usos). Material PBR il·luminat (DefaultLit) amb tall d'alfa per
-//    erosió: llindar 1 − alfa del component, suavitat SoftnessErosion, tall a 0,5. La il·luminació (IBL, sol, cel)
-//    s'omet: es pinta el color base sense llum [I] + l'emissiu de Fresnel (si _Use_EmissiveColor).
+//    erosió: llindar 1 − alfa del component, suavitat SoftnessErosion, tall a 0,5. PBR amb la llum de l'escena
+//    (light.ts fxPbr) [I] + l'emissiu de Fresnel (si _Use_EmissiveColor).
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 const LIT_ERO = 'VFX_Model_AlphaTest_Lit_AlphaErosion_01';
 const LIT_ERO_P = { f: ['SoftnessErosion', '_Use_OpacityUseBMAlphaToo', '_Use_EmissiveColor', 'Use_ColorInsteadOfBaseMap', 'Use_MeshVertexColorForBaseColor', 'MetalMask', 'Use_ValueInsteadPhysicalMap', 'Reflectance', 'Roughness'],
@@ -663,8 +678,8 @@ const LIT_ERO_P = { f: ['SoftnessErosion', '_Use_OpacityUseBMAlphaToo', '_Use_Em
   v3: ['Color'],
   t: ['ErosionMap', 'BaseColor', 'Normal', 'Physical'] };
 reg(LIT_ERO, (inp: FxMatInput): FxMatSpec => ({
-  uniforms: { ...uni(inp, LIT_ERO_P), uFxFlat: FX_LIGHT.flat },
-  fragmentShader: frag(decl(LIT_ERO_P) + '\nuniform float uFxFlat;', /* glsl */ `
+  uniforms: uni(inp, LIT_ERO_P),
+  fragmentShader: frag(decl(LIT_ERO_P), /* glsl */ `
   vec2 uv = vUv;
   float e = texture2D(t_ErosionMap, uv * u_ErosionMap_UV).r;
   float th = 1.0 - vColor.a;
@@ -675,16 +690,19 @@ reg(LIT_ERO, (inp: FxMatInput): FxMatSpec => ({
   if (a < 0.5) discard;                                  // (a·Fade < 0,5·Fade)
   vec3 base = mix(bm.rgb, u_Color, u_Use_ColorInsteadOfBaseMap);
   base = mix(base, vColor.rgb, u_Use_MeshVertexColorForBaseColor);
-  // emissiu: (1 − sat(N·V))^Dyn.x × color del component (el joc fa servir la normal del mapa Normal) [V; N de vèrtex: I]
-  float ndv = fxSat(dot(normalize(vNormal), vViewDir));
-  vec3 emi = fxPwP(1.0 - ndv, vDyn.x) * vColor.rgb * u_Use_EmissiveColor;
-  vec3 col = base * uFxFlat + emi;                       // PBR omès: albedo × llum mitjana (FX_LIGHT.flat) [I]
+  vec3 pm = ${physAt(inp, 'Physical', 'puv')};
+  pm.xy = mix(pm.xy, vec2(u_MetalMask, u_Roughness), u_Use_ValueInsteadPhysicalMap);
+  vec3 N = fxNormalMap(normalize(vNormal), puv, ${nrmAt(inp, 'Normal', 'puv')}, 1.0);
+  // emissiu: (1 − sat(N·V))^Dyn.x × color del component, amb la normal del mapa [V]
+  vec3 emi = fxPwP(1.0 - fxSat(dot(N, vViewDir)), vDyn.x) * vColor.rgb * u_Use_EmissiveColor;
+  vec3 col = fxPbr(base, pm.x, pm.y, u_Reflectance, pm.z, N) + emi;
   gl_FragColor = vec4(max(col, 0.0), 1.0);
 `),
   blend: 'alphatest',
   twoSided: false,
   depthWrite: true,
-  font: FONT(LIT_ERO, 'ST_FOR', 'il·luminació PBR omesa [I]; BlendStateID 7, DepthStateID 5'),
+  scene: true,
+  font: FONT(LIT_ERO, 'ST_FOR', 'PBR amb la llum de l\'escena [I]; BlendStateID 7, DepthStateID 5'),
 }));
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
@@ -710,21 +728,10 @@ vec3 fxPosition(vec3 p){
   return fxW2O(w);
 }
 `;
-/** cos negre aproximat (Kelvin/12000 → color lineal), en lloc de la LUT del motor t124 [I] */
-const BLACKBODY = /* glsl */ `
-vec3 fxBlackbody(float k){
-  float t = clamp(k, 1000.0, 40000.0) / 100.0;
-  float r = t <= 66.0 ? 1.0 : clamp(1.292936 * pow(t - 60.0, -0.1332047592), 0.0, 1.0);
-  float g = t <= 66.0 ? clamp(0.3900816 * log(t) - 0.6318414, 0.0, 1.0) : clamp(1.129891 * pow(t - 60.0, -0.0755148492), 0.0, 1.0);
-  float b = t >= 66.0 ? 1.0 : (t <= 19.0 ? 0.0 : clamp(0.5432068 * log(t - 10.0) - 1.1962541, 0.0, 1.0));
-  vec3 c = pow(vec3(r, g, b), vec3(2.2));
-  return c * smoothstep(800.0, 4000.0, k) * (k / 6500.0);
-}
-`;
 reg(BBCAM, (inp: FxMatInput): FxMatSpec => ({
   uniforms: uni(inp, BBCAM_P),
   vertexChunk: BBCAM_VS,
-  fragmentShader: frag(decl(BBCAM_P) + BLACKBODY, /* glsl */ `
+  fragmentShader: frag(decl(BBCAM_P) + FX_BLACKBODY_GLSL, /* glsl */ `
   vec2 uv = vUv;
   float fadeIn = fxSs(0.0, 1.0, vColor.a * 5.0);
   float rnd = fxSat(floor(vRandom * 100.0 + 0.5) * 0.01) * 0.2 + 0.9;     // round_ne ≈ floor(x+0,5)
@@ -770,7 +777,7 @@ const BBCAM_FB_P = { f: ['Max_Wind_Amount', 'DirectionVariance', 'Soupleness', '
 reg(BBCAM_FB, (inp: FxMatInput): FxMatSpec => ({
   uniforms: uni(inp, BBCAM_FB_P),
   vertexChunk: BBCAM_VS,
-  fragmentShader: frag(decl(BBCAM_FB_P) + BLACKBODY, /* glsl */ `
+  fragmentShader: frag(decl(BBCAM_FB_P) + FX_BLACKBODY_GLSL, /* glsl */ `
   vec2 uv = vUv;
   float fadeIn = fxSs(0.0, 1.0, vColor.a * 5.0);
   float rnd = fxSat(floor(vRandom * 100.0 + 0.5) * 0.01);
@@ -840,13 +847,13 @@ reg(PANUV, (inp: FxMatInput): FxMatSpec => ({
   float x = fxPw(mix(base, o, u_Switch_UseEntireOpacityForContrast), u_EmissivePower);
   vec3 col = mix(vColor.rgb, vColor.rgb * x, u_TextureToEmissiveColor);
   col = mix(col, fxClampLod(t_ColorRamp_Texture, vec2(fxLum(col), 0.0)).rgb, u_Use_ColorRamp);
-  // FogAmount (llum ambient de l'escena) omès: = 1
+  if (u_FogAmount > 0.0) col *= mix(vec3(1.0), fxEnvLight(), u_FogAmount);
   gl_FragColor = vec4(max(col, 0.0), a);                                    // × FadeOpacity (=1)
 `),
   blend: 'alpha',
   twoSided: false,
   depthWrite: false,
-  font: FONT(PANUV, 'ST_FOR', 'FogAmount (llum ambient) omès'),
+  font: FONT(PANUV, 'ST_FOR'),
 }));
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
@@ -865,8 +872,10 @@ const ROTTH_PS = /* glsl */ `
   float T = uTime;
   vec4 vc = MESH_COLOR;
   // _Use_PlayerPositionSphereMask (posicions dels jugadors, cb7) omès → 1. Esvaïment de profunditat «invers»
-  // (_Use_InversedDepthFade: només es veu on talla la geometria) omès → 1 [I].
-  float sphere = 1.0, depthF = 1.0;
+  // (_Use_InversedDepthFade): el dibuix només es veu a prop de la geometria que té al darrere [V que hi és; I la fórmula:
+  // (1 − z/DepthBlend_Inversed)^Contrast, per confirmar amb l'asm].
+  float sphere = 1.0, gap = fxSceneGap();
+  float depthF = gap < 0.0 ? 1.0 : mix(1.0, fxPw(fxSat(1.0 - gap / max(u_DepthBlend_Inversed, 1e-3)), u_DepthBlend_Inversed_Contrast), u_Use_InversedDepthFade);
   vec2 c0 = uv - 0.5;
   float a1 = T * u_Noise01_TextureRotatorSpeed;
   vec2 r1 = vec2(cos(a1) * c0.x - sin(a1) * c0.y, sin(a1) * c0.x + cos(a1) * c0.y) + 0.5;
@@ -899,7 +908,7 @@ reg(ROTTH, (inp: FxMatInput): FxMatSpec => ({
   blend: 'alpha',
   twoSided: true,
   depthWrite: false,
-  font: FONT(ROTTH, 'ST_FOR', 'cal color de vèrtex de malla (FX_HAS_MESH_COLOR); profunditat inversa i esfera de jugadors omeses'),
+  font: FONT(ROTTH, 'ST_FOR', 'cal color de vèrtex de malla (FX_HAS_MESH_COLOR); esfera de jugadors omesa; profunditat inversa [I la fórmula]'),
 }));
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
@@ -980,7 +989,8 @@ reg(VATP, (inp: FxMatInput): FxMatSpec => ({
   float fr = mix(vDyn.x, uTime * u_TimeSpeed, u_Use_TimeInsteadOfDynX);
   float cg = texture2D(t_CdTexXY, vec2(vUv1.x, vUv1.y + fr)).g;
   float em = fxPw((cg - 1.0) * u_1_Use_CdTex_Y_For_EmissiveMult + 1.0, u_CdTex_Y_EmissiveMult_Power);
-  vec3 col = mix(vColor.rgb, pt.rgb, u_Use_ParticleTextureRGBA) * em;     // _Use_FogColor (llum ambient) omès
+  vec3 col = mix(vColor.rgb, pt.rgb, u_Use_ParticleTextureRGBA) * em;
+  if (u_Use_FogColor > 0.0) col *= mix(vec3(1.0), fxPw3(fxEnvLight(), u_FogColor_Power) + u_FogColor_AddValues, u_Use_FogColor);
   gl_FragColor = vec4(max(col, 0.0), max(a * u_OpacityMult, 0.0));        // (sense saturar, com l'asm) × FadeOpacity
 `),
   blend: 'alpha',
@@ -1016,13 +1026,13 @@ const VATS_PS = /* glsl */ `
   vec2 buv = mix(uv + vDyn.w, puv, u_Switch_UsePolarUV);
   vec2 duvb = mix(uv * vDyn.w, vec2(len, ang), u_Switch_UsePolarUV);
   vec2 ds = mix(fract(T * u_DistortionScrollingSpeed), vDyn.xy, u_Switch_UseDynParam);
-  float d = texture2DLodEXT(t_DistortionTexture, duvb * u_DistortionTiling + ds, 0.0).r;
+  float d = fxSeam(t_DistortionTexture, duvb, u_DistortionTiling, ds).r;
   buv += d * u_DistortionIntensity;
   float tof = dot(vObjO, vec3(1.0)) / u_WorldPositionTimeOffsetDivide * u_Switch_WorldPositionTimeOffset;
   vec2 s1 = mix(fract(T * u_ScrollingSpeed_01 + tof), vDyn.xy, u_Switch_UseDynParam);
-  float m1 = texture2DLodEXT(t_MainTexture, buv * u_Tiling_01 + s1, 0.0).r;
+  float m1 = fxSeam(t_MainTexture, buv, u_Tiling_01, s1).r;
   vec2 s2 = mix(fract(T * u_ScrollingSpeed_02 + tof), vDyn.xy * vec2(0.51, 0.77), u_Switch_UseDynParam);
-  float m2 = texture2DLodEXT(t_MainTexture2, buv * u_Tiling_02 + s2, 0.0).r;
+  float m2 = fxSeam(t_MainTexture2, buv, u_Tiling_02, s2).r;
   float v = fxPw(m1 * m2 * mask, u_MainTextureEXP);
   float bg = fxSs(0.0, 1.0, min(fxPwP(1.0 - min(len, 1.0), u_BackgroundExp), 1.0));
   float a = fxSat(bg * u_BackgroundIntensity + v);
@@ -1041,7 +1051,7 @@ reg(VATS, (inp: FxMatInput): FxMatSpec => ({
   uniforms: uni(inp, VATS_P),
   vertexChunk: '#define VAT_TOFS (dot(iPos.xyz, vec3(1.0)) / u_WorldPositionTimeOffsetDivide * u_Switch_WorldPositionTimeOffset)\n'
     + 'varying vec3 vObjO;\n' + VAT_VS.replace('vec3 fxPosition(vec3 p){ return', 'vec3 fxPosition(vec3 p){ vObjO = iPos.xyz; return'),
-  fragmentShader: frag(decl(VATS_P) + '\nvarying vec3 vObjO;\n' + BLACKBODY, VATS_PS),
+  fragmentShader: frag(decl(VATS_P) + '\nvarying vec3 vObjO;\n' + FX_BLACKBODY_GLSL, VATS_PS),
   blend: 'alpha',
   twoSided: true,
   depthWrite: false,

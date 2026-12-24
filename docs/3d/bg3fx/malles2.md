@@ -20,10 +20,8 @@ Els números de línia són del `.asm` llegit amb `grep -av "^//" | tr -d '\000'
 - `log`/`exp` del DXBC són en base 2. La potència és `exp2(log2(max(|x|,1e-4))·e)` [V].
 - Omès a totes les famílies, i ho dic a cada una:
   - boira volumètrica (t24)
-  - ambient/SH (t25, cb6)
-  - refracció d'escena (t29)
-  - soft depth (t30 = 1)
-  - ombres
+  - ambient/SH (t25, cb6), ombres, refracció d'escena (t29) i soft depth (t30): omesos fins a la v6.97. Des de la v6.98 hi són
+    (`fxEnvLight`, `fxPbr`, `fxSceneAt`, `softDistance`), tret del que es diu a cada família
   - SeeThrough (cb7)
 - Mescla: no surt al bytecode. Ve del nom de la font (Additive / AlphaBlend / AlphaTest / TwoSided / NoDepthWrite) i de l'estructura del PS (discard ≥ 0,5 als AlphaTest). Per tant és [I fort] a totes.
 
@@ -176,7 +174,9 @@ Com la 2 [V], amb aquestes diferències:
     - smoothstep(SS.x, SS.y)
     - mix(1, ·, UseMask)
   - Sinus com la família 4, amb fase + MVC.r·_Use_TimeRandomWithMVC.
-  - Soroll de textura en MÓN, sense matriu:
+  - Soroll de textura, a l'escala de la instància [M] (v6.98): els arcs de Lightning Bolt (Axis Scale 0,45) se separen
+    de l'eix 0,23–0,25 m al vídeo del joc; sumat en metres de món en feien 0,50–0,60. La lectura de l'asm deia «en món,
+    sense matriu»: cal tornar a mirar `STI_FOR_0_vs`.
     - UV = uv, o |món−origen| si AdjustToObjSize.
     - Dues lectures de WPOTex (nivell 0) amb Tiling/Speed propis + MVC.r / MVC.g.
     - rgb·2−1 × Mult, o × mix(RMM.x, RMM.y, MVC.r/g) si RandomMult.
@@ -260,7 +260,7 @@ Mateixa cadena que la 10 [V], amb aquests canvis:
   - Flipbook per temps: fotograma = t·FB_FrameRate·24. Cel·la (trunc(frac(t/X)·X), trunc(frac(t/XY)·Y)).
   - a = sat(R^Opacity_Power·Textures_Opacity). alfa = sat(màscara·a·MVC.a). Discard < ClipTest.
   - color = (2·es·B·SmokeColor_Front + G^Emissive_Power·SmokeColor)·MVC.rgb, amb es = smoothstep(Emissive_EdgeMask, 1−v).
-- **Omès**: × mix(1, ambient, FogAmount); FogAmount és 0,7 al material [I].
+- × mix(1, llum de l'escena, FogAmount) (`fxEnvLight`, v6.98); FogAmount és 0,7 al material [I].
 - **Mescla**: AlphaBlend [I].
 - **Buits**:
   - UV1 de la malla; PosTex (RGB10A2) sense filtrar sRGB.
@@ -287,7 +287,7 @@ Mateixa cadena que la 10 [V], amb aquests canvis:
 3. **Color d'instància per partícula com a llavor aleatòria** (AlphaErosion, `iColor.xy`).
 4. **Pivot/centre de l'objecte i posició/normal d'objecte al PS**: resolt amb varyings propis des de `iPos`/`position`/`normal`.
 5. **Tangents**: no n'hi ha; base per derivades [I].
-6. **Textura d'escena (t29)**: HeatHaze i MageArmor. **Profunditat (t30)**: soft depth i el terme additiu de la família 2.
+6. **Textura d'escena (t29)**: HeatHaze ja la llegeix (`fxSceneAt`, v6.98; factor 0,1 [I]); MageArmor, encara amb mescla per alfa. **Profunditat (t30)**: soft depth fet a material.ts; falta el terme additiu de la família 2.
 7. **Ambient/SH**: Thunderwave FogAmount. **IBL i llums**: Rock.
 8. **Textures del material marcades `actiu: false`** (Thunderwave `t0`).
 
@@ -300,12 +300,12 @@ Mateixa cadena que la 10 [V], amb aquests canvis:
 | …_NoLateAlpha_01 | [V] | UV + Dyn.w (cal vDyn.w) |
 | AlphaTest_Unlit_Emissive_WPO_01 | parcial | WPO sinus [V]; ondulacions i el seu terme al PS [I]; camí triplanar [V en estructura] |
 | AlphaBlend_…TwoSided_TextureDistortion_01 | [V] | soft depth = 1 |
-| AlphaTest_Lit_TwoSided_Threshold_MicroDetail_01 | parcial | tall i albedo [V]; llum PBR omesa |
+| AlphaTest_Lit_TwoSided_Threshold_MicroDetail_01 | [V] | tall i albedo [V]; llum PBR de l'escena (v6.98) [I] |
 | AlphaBlend_…VC_GradientMap_WPO_MaskScrolling_01 | [V] | cal color de vèrtex R; mapa normal amb base per derivades |
 | AlphaTest_Unlit_Emissive_WPO_AlphaErosion_01 | [V] | Lightning Bolt; cal iDyn.x i iColor.xy |
 | AlphaBlend_Unlit_FX_Refraction_Cubemap_ColorRamp_01 | [V] | refracció d'escena omesa |
 | …_3LayersPanning_VertexAlpha_01 | [V] | alfa de vèrtex de malla |
 | …_3LayersPanning_01 | [V] | SeeThrough omès |
 | …_Refraction_Masked_2LayersPanning_01 | [V] | només refracció → transparent |
-| …_Panning_VertexAnimation_Thunderwave_01 | [V] | ambient (FogAmount) omès; t0 `actiu:false` |
+| …_Panning_VertexAnimation_Thunderwave_01 | [V] | t0 `actiu:false` |
 | AlphaBlend_Unlit_Emissive_Cubemap_01 | [V] | base per derivades |

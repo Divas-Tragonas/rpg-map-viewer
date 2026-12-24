@@ -19,7 +19,8 @@
  */
 import * as THREE from 'three';
 import { registerFamily, type FxMatInput, type FxMatSpec } from './contract';
-import { FX_LIGHT } from './light';
+import { nrmAt, physAt } from './maps';
+import { FX_SEAM_GLSL } from './sample';
 
 // ───────────────────────── ajudants TS ─────────────────────────
 
@@ -125,7 +126,7 @@ varying vec4 vMeshColor;
 #endif
 `;
 
-const LIB = /* glsl */ `
+const LIB = /* glsl */ `${FX_SEAM_GLSL}
 float fxSat(float x){ return clamp(x, 0.0, 1.0); }
 vec3  fxSat3(vec3 x){ return clamp(x, 0.0, 1.0); }
 float fxInv(float d){ return 1.0 / (abs(d) < 1e-6 ? (d < 0.0 ? -1e-6 : 1e-6) : d); }
@@ -142,8 +143,9 @@ float fxSFrac(float x){ float f = fract(abs(x)); return x >= -x ? f : -f; }
 vec2  fxSFrac2(vec2 x){ return vec2(fxSFrac(x.x), fxSFrac(x.y)); }
 float fxLum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 // _DefaultClampSampler (s14), nivell 0: rampes i corbes
-vec4 fxClamp0(sampler2D t, vec2 uv){ return textureLod(t, clamp(uv, 0.0, 1.0), 0.0); }
-vec4 fxClamp(sampler2D t, vec2 uv){ return texture2D(t, clamp(uv, 0.0, 1.0)); }
+// (les textures es carreguen en mode repetició: es limita a mig texel de la vora, que si no barreja els dos extrems)
+vec4 fxClamp0(sampler2D t, vec2 uv){ vec2 h = 0.5 / vec2(textureSize(t, 0)); return textureLod(t, clamp(uv, h, 1.0 - h), 0.0); }
+vec4 fxClamp(sampler2D t, vec2 uv){ vec2 h = 0.5 / vec2(textureSize(t, 0)); return texture2D(t, clamp(uv, h, 1.0 - h)); }
 /** base de tangents per derivades de pantalla (l'app no té tangents) [I]: columnes (T = +u, B = +v, N) */
 mat3 fxTBN(vec3 N, vec3 p, vec2 uv){
   vec3 dp1 = dFdx(p), dp2 = dFdy(p);
@@ -194,8 +196,8 @@ function frag(params: string, body: string, extra = ''): string {
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 // 1. VFX_Model_AlphaTest_Unlit_Emissive_WPO_AlphaErosion_01 — raig del Lightning Bolt (partícules de malla, STI).
-//    VS (FOR_0_vs.asm 33-146, STI_FOR_0_vs.asm 23-151): desplaçament de món = (soroll de textura RGB·2−1, dues
-//    capes, o tres sinus sobre els eixos de l'objecte) × màscara per V × WPO_Mult × Dyn.x.
+//    VS (FOR_0_vs.asm 33-146, STI_FOR_0_vs.asm 23-151): desplaçament = (soroll de textura RGB·2−1, dues capes, o
+//    tres sinus sobre els eixos de l'objecte) × màscara per V × WPO_Mult × Dyn.x, a l'escala de la instància.
 //    PS (FOR_1_ps.asm 19-53): tall d'alfa per erosió (llindar 1 − alfa del color), color emissiu pla.
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 const WPO_ERO = 'VFX_Model_AlphaTest_Unlit_Emissive_WPO_AlphaErosion_01';
@@ -231,9 +233,10 @@ vec3 fxPosition(vec3 p){
   n2 *= mix(u_WPOTex_Tex02_Mult, mix(u_WPOTex_Tex02_RandomMultMinMax.x, u_WPOTex_Tex02_RandomMultMinMax.y, mvc.x), u_Use_WPOTexRandomMult);
   vec3 n1 = textureLod(t_WPOTex_Texture, tuv * u_WPOTex_Tex01_Tiling + T * u_WPOTex_Tex01_Speed + mvc.y * rndOn, 0.0).rgb * 2.0 - 1.0;
   n1 *= mix(u_WPOTex_Tex01_Mult, mix(u_WPOTex_Tex01_RandomMultMinMax.x, u_WPOTex_Tex01_RandomMultMinMax.y, mvc.y), u_Use_WPOTexRandomMult);
-  vec3 texW = n1 + n2;                         // desplaçament directament en MÓN (no passa per la matriu) [V]
+  // El soroll es mou amb l'escala de la instància [M]: al joc els arcs de Lightning Bolt (Axis Scale 0,45) se separen de
+  // l'eix 0,23–0,25 m, i sumat en metres de món en feien 0,50–0,60. La lectura de l'asm deia «en món»: per tornar a mirar.
   float k = mask * u_WPO_Mult * iDyn.x;        // × DynamicParameter.x (STI: v0.x) [V]
-  return p + mix(sineObj, fxW2O(texW), u_Use_WPOUseTextureInstead) * k;
+  return p + mix(sineObj, n1 + n2, u_Use_WPOUseTextureInstead) * k;
 }
 `;
 reg(WPO_ERO, (inp: FxMatInput): FxMatSpec => ({
@@ -355,11 +358,11 @@ const CM3_FS = /* glsl */ `
 #endif
   // ── distorsió i dues capes de MainTexture (temps fraccionari o Dyn.xy) ──
   vec2 tD = mix(fract(T * u_DistortionScrollingSpeed), vDyn.xy, u_Switch_UseDynParam);
-  puvM += textureLod(t_DistortionTexture, puvD * u_DistortionTiling + tD, 0.0).r * u_DistortionIntensity;
+  puvM += fxSeam(t_DistortionTexture, puvD, u_DistortionTiling, tD).r * u_DistortionIntensity;
   vec2 t1 = mix(fract(T * u_ScrollingSpeed_01), vDyn.xy, u_Switch_UseDynParam);
   vec2 t2 = mix(fract(T * u_ScrollingSpeed_02), vDyn.xy * vec2(0.51, 0.77), u_Switch_UseDynParam);
-  float l1 = textureLod(t_MainTexture, puvM * u_Tiling_01 + t1, 0.0).r;
-  float l2 = textureLod(t_MainTexture, puvM * u_Tiling_02 + t2, 0.0).r;
+  float l1 = fxSeam(t_MainTexture, puvM, u_Tiling_01, t1).r;
+  float l2 = fxSeam(t_MainTexture, puvM, u_Tiling_02, t2).r;
   float mainT = fxPow(mask * l1 * l2, u_MainTextureEXP);
   // ── fons radial + opacitat ──
   float bg = min(fxPowP(1.0 - min(len, 1.0), u_BackgroundExp), 1.0);
@@ -523,7 +526,7 @@ reg(WPO1, (inp: FxMatInput): FxMatSpec => ({
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 // 7. VFX_Model_AlphaTest_Lit_TwoSided_Threshold_MicroDetail_01 (roques del tro i de les lianes). PBR il·luminat:
 //    tall per corba de llindar (Opacity_ThresholdCurve[(màscara, alfa del color)] ≥ 0,5), albedo × color.
-//    La il·luminació (IBL t33/t34, sol, ombres) s'omet: llum simple d'hemisferi [I]. FOR_1_ps.asm 46-114.
+//    PBR amb la llum de l'escena (light.ts fxPbr) [I]. FOR_1_ps.asm 46-114.
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 const ROCK = 'VFX_Model_AlphaTest_Lit_TwoSided_Threshold_MicroDetail_01';
 const P6: ParamDefs = {
@@ -543,9 +546,9 @@ vec3 fxPosition(vec3 p){
 }
 `;
 reg(ROCK, (inp: FxMatInput): FxMatSpec => ({
-  uniforms: { ...uniformsOf(inp, P6, ['normalmap', 'MicroDetailNormalMap']), uFxSunColor: FX_LIGHT.sunColor, uFxAmbient: FX_LIGHT.ambient, uFxSunDir: FX_LIGHT.sunDir },
+  uniforms: uniformsOf(inp, P6),
   vertexChunk: ROCK_VS,
-  fragmentShader: frag(declare(P6) + '\nuniform float u_fxHas_normalmap;\nuniform float u_fxHas_MicroDetailNormalMap;\nuniform vec3 uFxSunColor;\nuniform vec3 uFxAmbient;\nuniform vec3 uFxSunDir;', /* glsl */ `
+  fragmentShader: frag(declare(P6), /* glsl */ `
   vec2 uv = vUv;
   float mk = fxClamp(t_Opacity_Mask, uv * u_Opacity_UV).r;                 // sampler de clamp (s14) [V]
   float a = fxClamp(t_Opacity_ThresholdCurve, vec2(mk, vColor.a)).r;
@@ -553,24 +556,19 @@ reg(ROCK, (inp: FxMatInput): FxMatSpec => ({
   vec2 duv = uv * vObjScale * u_MicroDetailTiling;
   vec3 N = normalize(vNormal);
   if (!gl_FrontFacing) N = -N;                                             // dues cares
-  vec4 nb = texture2D(t_normalmap, uv);
-  vec4 nd = texture2D(t_MicroDetailNormalMap, duv);
-  vec3 tb = u_fxHas_normalmap > 0.5 ? normalize(vec3(nb.a, nb.g, nb.b) * 2.0 - 1.0) : vec3(0.0, 0.0, 1.0);
-  vec3 td = u_fxHas_MicroDetailNormalMap > 0.5 ? normalize(vec3(nd.a, nd.g, nd.b) * 2.0 - 1.0) * u_DetailNormalStrength : vec3(0.0);
-  vec3 tn = normalize(tb + vec3(td.x, td.y, 0.0));                         // detall × (1,0,1) en l'ordre del joc
-  vec3 nW = normalize(fxTBN(N, vWorldPos, vUv) * tn);
+  vec2 nb = ${nrmAt(inp, 'normalmap', 'uv')} * 2.0 - 1.0;
+  vec2 nd = (${nrmAt(inp, 'MicroDetailNormalMap', 'duv')} * 2.0 - 1.0) * u_DetailNormalStrength;
+  vec3 nW = fxTangent(N, uv, vec3(nb + nd, sqrt(max(1.0 - dot(nb, nb), 1e-4))));   // detall × (1,0,1) en l'ordre del joc
   vec3 bc = texture2D(t_basecolor, uv).rgb * vColor.rgb;
-  vec3 ph = texture2D(t_physicalmap, uv).rgb;                              // x metall, y rugositat, z AO
+  vec3 ph = ${physAt(inp, 'physicalmap', 'uv')};                           // x metall, y rugositat, z AO
   float ao = ph.z * min(fxPow(texture2D(t_MicroDetailMap, duv).r, u_DetailAOStrength), 1.0);
-  vec3 diff = bc * (1.0 - ph.x);
-  // llum: la compartida FX_LIGHT (cel + sol fix) [I] (el joc fa IBL + llums d'escena)
-  vec3 lit = uFxAmbient + uFxSunColor * max(dot(nW, normalize(uFxSunDir)), 0.0);
-  gl_FragColor = vec4(max(diff * ao * lit, 0.0), 1.0);
+  gl_FragColor = vec4(fxPbr(bc, ph.x, ph.y, u_Reflectance, ao, nW), 1.0);
 `, 'varying vec3 vObjP;\nvarying vec3 vFxCenter;\nvarying float vObjScale;'),
   blend: 'alphatest',
   twoSided: true,
   depthWrite: true,
-  font: FONT(ROCK, 'Lit: només tall d\'alfa i albedo [V]; il·luminació PBR omesa (llum simple [I])'),
+  scene: true,
+  font: FONT(ROCK, 'Lit: tall d\'alfa i albedo [V]; PBR amb la llum de l\'escena [I]'),
 }));
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
@@ -693,7 +691,7 @@ reg(L3, (inp: FxMatInput): FxMatSpec => ({
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 // 10. VFX_Model_AlphaBlend_Unlit_Emissive_Refraction_Masked_2LayersPanning_01 (calitja de calor del Burning Hands).
 //    El PS (FOR_1_ps.asm 22-89) NOMÉS torna el color d'escena (t29) llegit a una UV desplaçada per dues capes de mapa
-//    normal × màscara: és refracció pura. L'app no té textura d'escena: es deixa transparent (no pinta res) [I].
+//    normal × màscara: és refracció pura. Fora de la passada HDR (sense escena) no pinta res.
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 const HAZE = 'VFX_Model_AlphaBlend_Unlit_Emissive_Refraction_Masked_2LayersPanning_01';
 const P9: ParamDefs = {
@@ -703,14 +701,21 @@ const P9: ParamDefs = {
 };
 reg(HAZE, (inp: FxMatInput): FxMatSpec => ({
   uniforms: uniformsOf(inp, P9),
-  fragmentShader: frag('', /* glsl */ `
-  // refracció d'escena omesa: res a pintar
-  discard;
+  fragmentShader: frag(declare(P9), /* glsl */ `
+  if (uFxHasScene < 0.5) discard;
+  // dues capes del mapa normal que corren (UV_Tiling/UV_Panning · PanningSpeed), × màscara [V]; canals: RG, o xGBR (A i G)
+  // amb «xGBR_Compression» [I la combinació de les dues capes: suma, per confirmar amb l'asm]
+  float T = uTime * u_PanningSpeed;
+  vec4 a = texture2D(t_Refraction_Texture, vUv * u_UV_Tiling + T * u_UV_Panning), b = texture2D(t_Refraction_Texture, vUv * u_UV_Tiling_02 + T * u_UV_Panning_02);
+  vec2 n = mix(a.rg, a.ag, u_Refraction_Use_xGBR_Compression) + mix(b.rg, b.ag, u_Refraction_Use_xGBR_Compression) - 1.0;
+  n *= texture2D(t_Refraction_Mask, vUv).r * u_Refraction_Intensity * mix(1.0, vDyn.w, u_Refraction_Intensity_use_DypW) * vColor.a;
+  gl_FragColor = vec4(fxSceneAt(vec2(n.x * uFxViewport.y / uFxViewport.x, n.y) * 0.1), 1.0);
 `),
   blend: 'alpha',
   twoSided: false,
   depthWrite: false,
-  font: FONT(HAZE, 'refracció d\'escena pura → transparent a l\'app'),
+  refracts: true,
+  font: FONT(HAZE, 'escala de la refracció i suma de les capes [I]'),
 }));
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
@@ -754,7 +759,7 @@ reg(TWAVE, (inp: FxMatInput): FxMatSpec => ({
   if (alpha < u_ClipTest) discard;
   float es = fxSs(u_Emissive_EdgeMask_Y_Size_Start.x, u_Emissive_EdgeMask_Y_Size_Start.y, iv);
   vec3 col = 2.0 * es * tx.b * u_SmokeColor_Front + fxPow(tx.g, u_Emissive_Power) * u_SmokeColor;
-  col *= vColor.rgb;                                                      // × mix(1, llum ambient, FogAmount): omès [I]
+  col *= vColor.rgb * mix(vec3(1.0), fxEnvLight(), u_FogAmount);
   gl_FragColor = vec4(max(col, 0.0), alpha);
 `),
   blend: 'alpha',
@@ -783,7 +788,8 @@ vec3 fxPosition(vec3 p){
   float vr = 1.0;
 #endif
   float s = fract(uTime * u_ScrollingCurve_Speed) * 2.0 - 1.0;
-  float c = textureLod(t_ScrollingCurve_Texture, vec2(clamp(vr + s, 0.0, 1.0), 0.0), 0.0).r;
+  float hx = 0.5 / float(textureSize(t_ScrollingCurve_Texture, 0).x);   // mig texel: la textura es carrega amb repetició
+  float c = textureLod(t_ScrollingCurve_Texture, vec2(clamp(vr + s, hx, 1.0 - hx), 0.0), 0.0).r;
   c = fxPowV(c, u_WPO_ScrollingCurvePower) * 2.0 - 1.0;
   vec3 axW = fxO2W(u_WPO_AxisAffected * iScale.xyz);                     // eix de l'objecte en món (amb escala)
   vec3 off = c * axW * 2.0 - 1.0;                                        // (·2/1 − 1) tal com és a l'asm [V]

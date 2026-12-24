@@ -10,14 +10,14 @@
  *    `DynamicParameter` (Model) / COLOR5 d'instància (STI) → `vDyn` (al VS: atribut `iDyn`).
  *  - El color de vèrtex de la MALLA no multiplica el del component (cap d'aquests VS llegeix COLOR, tret del VAT_RBD,
  *    que hi guarda el PIVOT de cada tros): `meshChunk` el treu de `vColor` i el deixa a `vMeshColor`.
- *  - S'ometen: boira volumètrica (t24), soft depth (t30 → 1), il·luminació PBR del joc (IBL, sol, ombres, llums
- *    locals): els materials «Lit» fan servir una llum simple `fxLight` [I].
+ *  - S'ometen: boira volumètrica (t24), soft depth (t30 → 1). Els materials «Lit» es pinten amb l'escena i fan el PBR
+ *    amb la seva llum (light.ts `fxPbr`) [I els cubemaps].
  *  - Les textures VAT es llegeixen amb `texelFetch` (= NEAREST, sense mipmaps), corregint en el shader el `flipY` i
  *    la descodificació sRGB del carregador (uniform `u_fxVatCfg`), perquè les dades siguin les del joc.
  */
 import * as THREE from 'three';
 import { registerFamily, type FxMatInput, type FxMatSpec } from './contract';
-import { FX_LIGHT } from './light';
+import { nrmAt, physAt } from './maps';
 
 // ─────────────────────────────────────────── ajudants TS ───────────────────────────────────────────
 
@@ -46,7 +46,6 @@ function uni(inp: FxMatInput, defs: Defaults, tex: string[]): Record<string, THR
     const t = inp.textures[n];
     if (t) u[gname('t', n)] = { value: t };
   }
-  u.uFxSunColor = FX_LIGHT.sunColor; u.uFxAmbient = FX_LIGHT.ambient; u.uFxSunDir = FX_LIGHT.sunDir;
   return u;
 }
 
@@ -120,17 +119,6 @@ float fxLum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 vec4  fxClampLod(sampler2D s, vec2 uv){ vec2 h = 0.5 / vec2(textureSize(s, 0)); return texture2DLodEXT(s, clamp(uv, h, 1.0 - h), 0.0); }
 // soroll de tramat del joc (interleaved gradient noise; el desplaçament temporal de TAA cb13.zw s'omet [I])
 float fxDither(){ return fract(52.982918 * fract(dot(gl_FragCoord.xy, vec2(0.067111, 0.005837)))); }
-// llum simple per als materials «Lit» (el joc fa PBR complet amb IBL i sol) [I]: la llum compartida FX_LIGHT
-// (material.ts, compensada per l'escala de l'emissiu), amb el cel a dalt i el rebot del terra a baix
-uniform vec3 uFxSunColor;
-uniform vec3 uFxAmbient;
-uniform vec3 uFxSunDir;
-vec3 fxLight(vec3 n){
-  n = normalize(n);
-  float d = max(dot(n, normalize(uFxSunDir)), 0.0);
-  float h = n.y * 0.5 + 0.5;
-  return uFxAmbient * (0.35 + 0.65 * h) + uFxSunColor * d;
-}
 `;
 
 /** lectura exacta d'un texel d'una textura VAT (UV del joc = D3D, V cap avall; REPEAT; sense filtre ni mips) */
@@ -286,13 +274,13 @@ reg(BEAM, inp => ({
 // 3. VFX_Model_VAT_RBD_01 (fireball: trossos de terra que salten). VAT de cos rígid (Houdini RBD): per a cada tros,
 //    rotació (quaternió, 2 textures) al voltant del PIVOT (guardat al COLOR de vèrtex) + translació (PositionTex),
 //    fila = fotograma, columna = tros (UV1), dos fotogrames barrejats. FOR_0_vs.asm llegit sencer; PS: part de
-//    material llegida (1-340), il·luminació PBR substituïda per fxLight [I].
+//    material llegida (1-340), PBR amb la llum de l'escena [I].
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 const RBD = 'VFX_Model_VAT_RBD_01';
 const RBD_D: Defaults = {
   '1_Pad_To_Power2': 0, UV1_or_UV2: 0, Speed: 0.25, Switch_UseDynParameter: 1, Frame_rate: 30, Frames: 32, Scale: 1,
   Switch_EnableOpacity: 0, _Use_VTForOutside: 0, Ramp_Speed: 0.05, Flip_Mask_Direction: 0,
-  Use_Custom_Parameter_Direction_Value: 0, Length: 2, FlowMap_Tiling: 1, Direction_Strength: 0.2, Burn_Rate: 0.1,
+  Use_Custom_Parameter_Direction_Value: 0, Length: 2, FlowMap_Tiling: 1, Direction_Strength: 0.2, Burn_Rate: 0.1, Reflectance: 0.5,
   Texture_Fade_Amount: 5, Use_Dissolve: 0, EmberSpread: 0.25, CONTROL_Colour: 0, Emissive_Burn_Intensity: 3,
   Emissive_Burn_Power: 1.5, _Use_MultOutsideWithColor: 0,
   '3_PaddedSize_XY': [1024, 1024], '2_ActivePixels_XY': [1024, 1024], '2_PivotMaxMin': [2.4245007, -0.9218871],
@@ -303,8 +291,7 @@ const RBD_D: Defaults = {
 const RBD_T = ['RotationlTexXYZ', 'RotationlTexW', 'PositionTexXYZ', 'Outside_basecolor', 'Inside_basecolor',
   'DetailNormalMap', 't7', 'Outside_emissivecolor', 'Inside_emissivecolor'];
 const UV3_VS = /* glsl */ `
-// UV3 del joc (TEXCOORD3 = cares INTERIORS dels trossos: uv3.x > 0). El GLB actual no el porta (dae_glb.py només
-// exporta TEXCOORD_0/1): el renderitzador ha de definir FX_UV3 i donar l'atribut uv3 quan n'hi hagi.
+// UV3 del joc (TEXCOORD3 = cares INTERIORS dels trossos: uv3.x > 0): el renderitzador defineix FX_UV3 si la malla en porta
 varying vec2 vUv3;
 #if defined(FX_MESH) && defined(FX_UV3)
 attribute vec2 uv3;
@@ -393,12 +380,16 @@ reg(RBD, inp => ({
   // 309-312: color base
   vec3 base = mix(ob.rgb, ob.rgb * u_Outside_ColorMult, u_Use_MultOutsideWithColor);
   base = mix(base, ib.rgb, inside);
-  vec3 col = base * fxLight(vVatN) + emi;                            // PBR (mapes physical/normal, IBL) omès [I]
+  vec3 pm = mix(${physAt(inp, 'Outside_physicalmap', 'uv')}, ${physAt(inp, 'Inside_physicalmap', 'uvIn')}, inside);
+  vec3 N = normalize(vVatN);
+  N = inside > 0.5 ? fxNormalMap(N, uvIn, ${nrmAt(inp, 'Inside_normalmap', 'uvIn')}, 1.0) : fxNormalMap(N, uv, ${nrmAt(inp, 'Outside_normalmap', 'uv')}, 1.0);
+  vec3 col = fxPbr(base, pm.x, pm.y, u_Reflectance, pm.z, N) + emi;
   gl_FragColor = vec4(max(col, 0.0), 1.0);
 `),
   blend: 'alphatest',
   twoSided: true,
   depthWrite: true,
+  scene: true,
   font: FONT(RBD, 'ST_FOR', 'BlendStateID 7 (opac, tall 0,5), RasterizerStateID 0, DepthStateID 5; VAT amb texelFetch; cal UV3 (FX_UV3) per a les cares interiors'),
 }));
 
@@ -412,7 +403,8 @@ const FLUID_D: Defaults = {
   '6_Pad_To_Power2': 0, WorldPositionTimeOffsetDivide: 10, Switch_WorldPositionTimeOffset: 0, '2_Frame_rate': 32,
   '1_FrameRange': 128, Dynamic_or_GPUTime: 0, Pos_MaxMin_Scale: 1, Opacity_Use_DypY: 0, OpacityFresnel_Intensity: 2,
   OpacityFresnel_Power: 2, Enable_OpacityFresnel: 0, Enable_Opacity: 0, Emissive_GradientMap_Input_pow: 1,
-  Emissive_GradientMap_is_BC4: 0, Enable_ParticleColor: 0, Emissive_Intensity: 1, Fresnel_Power: 0, Metal: 0,
+  Emissive_GradientMap_is_BC4: 0, Enable_ParticleColor: 0, Emissive_Intensity: 1, Fresnel_Power: 0, Metal: 0, Reflectance: 0.5,
+  Roughness: 0.2,
   '5_PaddedSize_XY': [1024, 1024], '4_ActivePixels_XY': [1024, 1024], '3_Position_MaxMin': [30.2971, -12.56272],
   CdTex_Opacity_R_or_G: [1, 0, 0], Albedo: [0.25, 0.25, 0.25],
 };
@@ -459,25 +451,26 @@ reg(FLUID, inp => ({
   vec3 g = fxClampLod(t_Emissive_GradientMap, vec2(min(fxPw(cd.r, u_Emissive_GradientMap_Input_pow), 1.0), 0.0)).rgb;
   g = mix(g, g.rrr, u_Emissive_GradientMap_is_BC4);
   vec3 emi = g * mix(vec3(1.0), vColor.rgb, u_Enable_ParticleColor) * u_Emissive_Intensity;
-  // 137-145: albedo × (1 − N·V)^Fresnel_Power × (1 − Metal); la resta és el PBR del joc → fxLight [I]
-  vec3 diff = u_Albedo * min(fxPwP(1.0 - ndv, u_Fresnel_Power), 1.0) * (1.0 - u_Metal);
-  vec3 col = diff * fxLight(N) + emi;
+  // 137-145: albedo × (1 − N·V)^Fresnel_Power; la resta és el PBR del joc → amb la llum de l'escena [I]
+  vec3 base = u_Albedo * min(fxPwP(1.0 - ndv, u_Fresnel_Power), 1.0);
+  vec3 col = fxPbr(base, u_Metal, u_Roughness, u_Reflectance, 1.0, N) + emi;
   gl_FragColor = vec4(max(col, 0.0), 1.0);
 `),
   blend: 'alphatest',
   twoSided: true,
   depthWrite: true,
-  font: FONT(FLUID, 'STI_FOR', 'BlendStateID 7 (opac per tramat), RasterizerStateID 0, DepthStateID 5; VAT amb texelFetch; PBR → fxLight [I]'),
+  scene: true,
+  font: FONT(FLUID, 'STI_FOR', 'BlendStateID 7 (opac per tramat), RasterizerStateID 0, DepthStateID 5; VAT amb texelFetch; PBR amb la llum de l\'escena [I]'),
 }));
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 // 5. VFX_Model_AlphaTest_DefaultLit_PBR_Emissive_WPO_AlphaErosion_Flipbook_01 (greix que esclata). VS: desplaçament
 //    vectorial (Displace_Map.rgb − 0,5)·2 · Dyn.y d'un flipbook X×Y amb dos fotogrames barrejats. PS: opacitat per
-//    tramat (G del flipbook), emissiu = smoothstep(G)·A·color, albedo PBR il·luminat (fxLight [I]).
+//    tramat (G del flipbook), emissiu = smoothstep(G)·A·color, PBR amb la llum de l'escena [I].
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 const FLIP = 'VFX_Model_AlphaTest_DefaultLit_PBR_Emissive_WPO_AlphaErosion_Flipbook_01';
 const FLIP_D: Defaults = {
-  Displace_AnimSpeed: 1, UseDyn_X: 0, Use_AO: 1,
+  Displace_AnimSpeed: 1, UseDyn_X: 0, Use_AO: 1, Reflectance: 0.5,
   Displace_XYFrames: [6, 6], Emissive_FromDisp_Smoothstep: [0.01, 0.8], Base_Texture_Scale: [0.5, 0.5],
 };
 const FLIP_T = ['Displace_Map', 'Displace_NM', 'BaseColor', 'Physical'];
@@ -516,16 +509,18 @@ reg(FLIP, inp => ({
   vec3 emi = em * vColor.rgb;                                       // 65
   vec2 buv = vUv * u_Base_Texture_Scale;                            // 85-87
   vec3 base = texture2D(t_BaseColor, buv).rgb;
-  float metal = texture2D(t_Physical, buv).r;
+  vec3 pm = ${physAt(inp, 'Physical', 'buv')};
   float ao = mix(1.0, a, u_Use_AO);                                 // 88-89
-  // normal: Displace_NM del flipbook en espai tangent (66-84); sense tangents → normal de vèrtex [I]
-  vec3 col = base * (1.0 - metal) * ao * fxLight(vNormal) + emi;
+  // 66-84: normal = Displace_NM del flipbook, fotogrames barrejats
+  vec2 n = mix(${nrmAt(inp, 'Displace_NM', 'fxFbUv(F, vUv, u_Displace_XYFrames)')}, ${nrmAt(inp, 'Displace_NM', 'fxFbUv(F + 1.0, vUv, u_Displace_XYFrames)')}, fr);
+  vec3 col = fxPbr(base, pm.x, pm.y, u_Reflectance, ao, fxNormalMap(normalize(vNormal), vUv, n, 1.0)) + emi;
   gl_FragColor = vec4(max(col, 0.0), 1.0);
 `),
   blend: 'alphatest',
   twoSided: false,
   depthWrite: true,
-  font: FONT(FLIP, 'ST_FOR', 'BlendStateID 7, RasterizerStateID 1, DepthStateID 5; tall per tramat; PBR → fxLight [I]'),
+  scene: true,
+  font: FONT(FLIP, 'ST_FOR', 'BlendStateID 7, RasterizerStateID 1, DepthStateID 5; tall per tramat; PBR amb la llum de l\'escena [I]'),
 }));
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
@@ -537,7 +532,7 @@ const GOO = 'VFX_Model_AlphaTest_DefaultLit_PBR_Emissive_WPO_Vertex_AlphaErosion
 const GOO_D: Defaults = {
   WPO_Enable: 0, GlobalOpacity: 1, Use_Triplanar_Erosion: 0, VertexColor_Threshold: 0, Emissive_FresnelPower: 1,
   _Emissive_Inv_Fresnel: 0, _Emissive_Use_Fresnel: 0, _Emissive_GM_Pre_Pow: 1, _Emissive_GM_Post_Pow: 1,
-  _Emissive_Use_GradientMap: 0, Use_EmissiveColor: 0, _Use_ColorAsBaseColor: 0,
+  _Emissive_Use_GradientMap: 0, Use_EmissiveColor: 0, _Use_ColorAsBaseColor: 0, Reflectance: 0.5,
   WPO_UV: [2, 2], WPO_UV_Scrolling: [0, 0.1], WPO_Gradient_Smoothstep_X: [0, 1], WPO_Gradient_Smoothstep_Y: [0, 1],
   Erosion_Tiling: [1, 1], Erosion_UV_Scrolling: [0, 0], PBR_UV: [2, 2], PBR_UV_Scrolling: [0, 0.1],
   WPOAmount: [1, 1, 1], Erosion_Triplanar_Scale: [1, 1, 1], BaseColor_Color: [1, 1, 1],
@@ -569,9 +564,10 @@ reg(GOO, inp => ({
   float e = texture2D(t_ErosionMap, uvE).r * MESH_COLOR.r;        // 27-28: × R del color de vèrtex de la malla
   float op = e >= th ? 1.0 : MESH_COLOR.r * u_VertexColor_Threshold;   // 29-33
   if (op < 0.5) discard;                                          // 34-37
-  // 38-85: emissiu de Fresnel (normal del mapa Normal → aquí la de vèrtex [I])
+  // 38-85: emissiu de Fresnel amb la normal del mapa
   vec2 puv = vUv * u_PBR_UV + uTime * u_PBR_UV_Scrolling;
-  float ndv = fxSat(dot(normalize(vNormal), vViewDir));
+  vec3 N = fxNormalMap(normalize(vNormal), puv, ${nrmAt(inp, 'Normal', 'puv')}, 1.0);
+  float ndv = fxSat(dot(N, vViewDir));
   float f = min(fxPwP(1.0 - ndv, vDyn.x * u_Emissive_FresnelPower), 1.0);
   f = u_Emissive_Inv_Fresnel >= 0.01 ? 1.0 - f : f;
   f = u_Emissive_Use_Fresnel >= 0.01 ? f : 1.0;
@@ -579,28 +575,31 @@ reg(GOO, inp => ({
   vec3 emi = (u_Emissive_Use_GradientMap >= 0.01 ? vColor.rgb * g : f * vColor.rgb) * u_Use_EmissiveColor;
   // 92-97: albedo
   vec3 base = mix(texture2D(t_BaseColor, puv).rgb, u_BaseColor_Color, u_Use_ColorAsBaseColor);
-  float metal = texture2D(t_Physical, puv).r;
-  vec3 col = base * (1.0 - metal) * fxLight(vNormal) + emi;       // PBR → fxLight [I]
+  vec3 pm = ${physAt(inp, 'Physical', 'puv')};
+  vec3 col = fxPbr(base, pm.x, pm.y, u_Reflectance, pm.z, N) + emi;
   gl_FragColor = vec4(max(col, 0.0), 1.0);
 `),
   blend: 'alphatest',
   twoSided: false,
   depthWrite: true,
-  font: FONT(GOO, 'ST_FOR', 'BlendStateID 7 [I: .lsj no trobat], tall 0,5; cal el color de vèrtex de la malla; triplanar aproximat; PBR → fxLight [I]'),
+  scene: true,
+  font: FONT(GOO, 'ST_FOR', 'BlendStateID 7 [I: .lsj no trobat], tall 0,5; cal el color de vèrtex de la malla; triplanar aproximat; PBR amb la llum de l\'escena [I]'),
 }));
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 // 8. VFX_Model_AlphaBlend_Unlit_Emissive_TwoSided_Triplanar_UVDistortion_Fresnel_DepthBlendHighlight_ScreenColor_01
 //    (cúpula: fireball, stinking cloud, frightful presence). Opacitat = Fresnel limitat [min,max] (× escombrat
 //    vertical opcional) × alfa; color = (max(Fresnel, soroll triplanar distorsionat, contacte) + color d'ESCENA
-//    refractat)^EmissivePower × Emissive_Color. S'omet el color d'escena (t29 → 0) i el contacte de profunditat (→ 0).
+//    del darrere)^EmissivePower × Emissive_Color. El color d'escena es llegeix desplaçat (Distortion_Axis ×
+//    Disortion_Amount [V que hi són] × el soroll [I]).
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 const TRI = 'VFX_Model_AlphaBlend_Unlit_Emissive_TwoSided_Triplanar_UVDistortion_Fresnel_DepthBlendHighlight_ScreenColor_01';
 const TRI_D: Defaults = {
   Opacity_Fresnel_Power: 1, Opacity_Clamp_Min: 0, Opacity_Clamp_Max: 1, DirectionalWipe_Softness: 0.1,
   DirectionalWipe_Enable: 0, UseLocalNormal: 0, BlendContrast: 1, Tiling: 1, Tiling_disto: 1, DistortionIntensity: 0,
   Emissive_Fresnel_Power: 1, Emissive_Power: 1, Emissive_Brightness: 1,
-  ScrollingSpeed: [0, 0], Emissive_Color: [1, 1, 1],
+  Opacity_DepthDifference_Distance: 0.5, Emissive_DepthDifference_Contrast: 1, Disortion_Amount: 0,
+  ScrollingSpeed: [0, 0], Emissive_Color: [1, 1, 1], Distortion_Axis: [1, 0],
 };
 const TRI_T = ['DistortionTexture', 'MainTexture'];
 reg(TRI, inp => ({
@@ -626,33 +625,37 @@ reg(TRI, inp => ({
   float my = texture2D(t_MainTexture, texture2D(t_DistortionTexture, Pd.xz).r * u_DistortionIntensity + sc + P.xz * u_Tiling).r;
   float mz = texture2D(t_MainTexture, texture2D(t_DistortionTexture, Pd.xy).r * u_DistortionIntensity + sc + P.xy * u_Tiling).r;
   float t = fxSs(0.0, 1.0, (w.x * mx + w.y * my + w.z * mz) * 0.8);                                 // 75-81
-  float dd = 0.0;                                                 // 44-52: contacte amb l'escena (soft depth) omès
+  // 44-52: ressaltat on toca la geometria (distància i contrast del material) [I la fórmula]
+  float gap = fxSceneGap();
+  float dd = gap < 0.0 ? 0.0 : fxPwP(clamp(1.0 - gap / max(u_Opacity_DepthDifference_Distance, 1e-3), 0.0, 1.0), u_Emissive_DepthDifference_Contrast);
   float e = max(fxPwP(omv, u_Emissive_Fresnel_Power), max(t, dd)); // 82-85
-  vec3 scr = vec3(0.0);                                           // 86-88: color d'escena refractat (t29) omès [I]
+  vec3 scr = uFxHasScene > 0.5 ? fxSceneAt(u_Distortion_Axis * u_Disortion_Amount * t) : vec3(0.0);   // 86-88: color d'escena (t29)
   vec3 col = fxPw3(fxSat3(e + scr), u_Emissive_Power) * u_Emissive_Color * u_Emissive_Brightness * vColor.rgb;  // 89-96
   gl_FragColor = vec4(max(col, 0.0), max(op, 0.0));
 `),
   blend: 'alpha',
   twoSided: false,
   depthWrite: false,
-  font: FONT(TRI, 'ST_FOR', 'BlendStateID 0, RasterizerStateID 1, DepthStateID 6; color d\'escena i contacte de profunditat omesos'),
+  font: FONT(TRI, 'ST_FOR', 'BlendStateID 0, RasterizerStateID 1, DepthStateID 6; desplaçament del color d\'escena i contacte de profunditat [I]'),
 }));
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 // 10. BASE_AlphaTest_FX_VT (fulles, runa). No és VFX_: el joc el pinta a les passades deferred (ST_DEF/ST_DEP), no
-//     a FOR. Tall a 0,5 per l'alfa de BaseColor (capes.md, ST_DEP ps 107-111) + llum simple (fxLight [I]).
-//     ATENCIÓ: capes.ts ja registra una versió sense llum; la que val és la de l'últim mòdul importat.
+//     a FOR. Tall a 0,5 per l'alfa de BaseColor (capes.md, ST_DEP ps 107-111) + PBR amb la llum de l'escena. Els mapes
+//     venen de la textura virtual del material (export_fx.py: BaseColor, NormalMap, PhysicalMap = capes 0, 1 i 2).
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 reg('BASE_AlphaTest_FX_VT', inp => ({
-  uniforms: uni(inp, {}, ['BaseColor']),
+  uniforms: uni(inp, { Reflectance: 0.5 }, ['BaseColor']),
   fragmentShader: frag('', /* glsl */ `
   vec4 bm = texture2D(t_BaseColor, vUv);
   if (bm.a < 0.5) discard;
-  vec3 col = bm.rgb * vColor.rgb * fxLight(gl_FrontFacing ? vNormal : -vNormal);
-  gl_FragColor = vec4(max(col, 0.0), 1.0);
+  vec3 pm = ${physAt(inp, 'PhysicalMap', 'vUv')};
+  vec3 N = fxNormalMap(normalize(gl_FrontFacing ? vNormal : -vNormal), vUv, ${nrmAt(inp, 'NormalMap', 'vUv')}, 1.0);
+  gl_FragColor = vec4(fxPbr(bm.rgb * vColor.rgb, pm.x, pm.y, u_Reflectance, pm.z, N), 1.0);
 `),
   blend: 'alphatest',
   twoSided: false,
   depthWrite: true,
-  font: 'BASE_AlphaTest_FX_VT ST_DEF/ST_DEP [V tall 0,5 segons capes.md] + llum simple [I] — malles3.ts',
+  scene: true,
+  font: 'BASE_AlphaTest_FX_VT ST_DEF/ST_DEP [V tall 0,5 segons capes.md]; PBR amb la llum de l\'escena [I]',
 }));
