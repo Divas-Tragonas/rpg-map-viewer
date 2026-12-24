@@ -457,7 +457,7 @@ Proves: `?fxlight=<k>` (força de les llums), `?fxexp=<k>` (FX_TONE), `?fxonly=<
 10. **Sacsejada de càmera** (`CameraShake`) [V]: és a 30 de les 36 i es veu a 14 dels 15 vídeos; l'exportador la llençava. Tota
    la imatge es desplaça amb soroll de 20–35 Hz, fins a 0,18 m a la càmera (Fireball) i menys a la resta (Lightning, 0,03).
    `withFxShake` mou la càmera només mentre es pinta: ni els noms ni el ratolí tremolen. Amb «reduir el moviment», no es fa.
-   Comprovat al PC (v7.03): els noms són `Shake Strength`, `Shake Vibration Frequency` i `Falloff Start-End`, i la força NO és
+   Comprovat al PC (v7.04): els noms són `Shake Strength`, `Shake Vibration Frequency` i `Falloff Start-End`, i la força NO és
    en metres (15–122): `SHAKE_M` = 0,0015 m per unitat (ajustat amb l'impacte de Fireball, 122 → 0,18 m) [I] i topall de 0,2 m.
 11. **Projectils** (`spell.ts`): surten del punt on era la mà en llançar (abans se n'anaven amb ella) i arriben a la diana just quan
    toca, encara que es mogui. Un projectil amb `BeamFX` porta el raig de la mà al cap del projectil mentre vola; amb

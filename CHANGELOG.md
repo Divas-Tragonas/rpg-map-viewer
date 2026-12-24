@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.04 — App 3D: màgies amb les dades noves del joc sense que la càmera surti disparada
+- **Tremolor de càmera**: les dades noves del joc porten la força del tremolor (15–122), que no és en metres. Llegida com a metres, la càmera sortia desenes de metres i quedaven fotogrames buits. Ara és 0,0015 m per unitat (ajustat amb la bola de foc, 0,18 m al vídeo del joc; suposat) i mai més de 0,2 m
+- **Llum de Light**: la seva plantilla del joc (6000, radi 11 m) deixava tot el terra blanc amb l'escala de llums de la v6.98. L'exportador ja no l'escriu i la màgia torna a fer servir la llum normal, com abans. Queda pendent mesurar-la
+- **Invocacions**: Mage Hand i la il·lusió de Minor Illusion (el gat) surten com a criatura amb el seu material i els efectes d'aparèixer; els estats del Summon van a la criatura
+- Petits arreglaments de la ronda 3: el cilindre d'espurnes dels rajos surt de la mà cap al destí, la capa de Hold Person traduïda del shader del joc, els llamps de Bolts amb el canal correcte, i a la pàgina de proves el raig de l'espectador el llança l'espectador
+- Màgies tornades a exportar i gravades les 36: cap surt buida, blanca o tapant la pantalla. Errors que ja hi eren: el material de Mage Hand sense traduir i dues invocacions que no s'acaben
+
 ### v7.03 — App 3D: els models ja no es teletransporten quan el DM els mou
 - Amb la velocitat del joc el model va més a poc a poc que el ratolí, i quan el DM l'arrossegava lluny quedava més de 16 m enrere i saltava fins al punt. Ara hi camina o hi corre, i si queda més de 4 m enrere l'atrapa una mica més de pressa
 - Només salta si el model ha perdut del tot el token (més de 40 m, com en canviar de mapa) o si el token fa un salt de debò
