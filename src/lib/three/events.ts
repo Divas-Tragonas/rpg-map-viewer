@@ -207,13 +207,17 @@ export const TURN_S = 6;
 /** Peus per casella (1 casella = 5 ft = `CELL_M` m). */
 const FT_PER_CELL = 5;
 
+/** Acceleració sobre el ritme d'un torn (l'usuari ho trobava massa lent a 6 s): ×1,75. */
+export const SPEED_BOOST = 1.75;
+
 /**
  * Velocitat del model en 3D (m/s) a partir de la velocitat del token en peus: recorre els seus
- * peus en un torn (30 ft → 6 caselles en 6 s → 1,5 m/s; 60 ft → 3 m/s). Sense velocitat, 30 ft.
+ * peus en un torn de 6 s, ×`SPEED_BOOST` (30 ft → 6 caselles en ~3,4 s → 2,6 m/s; 60 ft → el
+ * doble). Sense velocitat, 30 ft.
  */
 export function speedFromFeet(ft: number | null | undefined): number {
   const f = ft && ft > 0 ? ft : 30;
-  return (f / FT_PER_CELL) * CELL_M / TURN_S;
+  return (f / FT_PER_CELL) * CELL_M / TURN_S * SPEED_BOOST;
 }
 
 /** Camí que segueix el model (vorejant parets): punts en m i el següent per on ha de passar. */
