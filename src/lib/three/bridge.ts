@@ -111,8 +111,15 @@ export function webglAvailable(): boolean {
  */
 export async function check3D(): Promise<string | null> {
   if (!webglAvailable()) return 'Aquest navegador no té WebGL: el mode 3D no hi pot funcionar.';
-  const c = await loadCatalog();
-  if (!c || !c.models.length) return 'Els assets 3D només estan disponibles al PC del DM.';
+  let c = await loadCatalog();
+  // Un segon intent: el servidor local pot estar compilant o acabant d'arrencar.
+  if (!c) { await new Promise(r => setTimeout(r, 1500)); c = await loadCatalog(); }
+  if (!c || !c.models.length) {
+    const h = location.hostname, local = h === 'localhost' || h === '127.0.0.1' || h === '[::1]';
+    return local
+      ? 'No s\'ha pogut llegir la llista de models 3D del servidor local. Comprova que la finestra «Divas - servidor» és oberta i torna-ho a provar.'
+      : 'Els assets 3D només estan disponibles al PC del DM (obre l\'app des de DivasRPG).';
+  }
   if (!mod) { try { mod = await import('./Scene3D'); } catch { return 'No s\'ha pogut carregar el motor 3D.'; } }
   return null;
 }
