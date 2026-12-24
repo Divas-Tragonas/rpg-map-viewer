@@ -180,8 +180,10 @@ export class Scene3D {
   private shadowMesh: THREE.Mesh;
   private bgTex: THREE.Texture | null = null;
   private bgSrc = '';
-  private bgWait: HTMLImageElement | null = null;
-  private bgDecoded = new WeakSet<HTMLImageElement>();
+  /** Imatge (i adreça) que s'està esperant que es descodifiqui. */
+  private bgWait: { img: HTMLImageElement; src: string } | null = null;
+  /** Adreça ja descodificada de cada `<img>`: el mateix element es reutilitza amb una altra imatge. */
+  private bgDecoded = new WeakMap<HTMLImageElement, string>();
   private bgEl: HTMLElement | null = null;
   private ovTex: THREE.CanvasTexture;
   private groundSig = '';
@@ -526,12 +528,21 @@ export class Scene3D {
       const img = media?.tagName === 'IMG' ? media as HTMLImageElement : null;
       // `complete` no n'hi ha prou: una imatge carregada però encara no descodificada (blob
       // d'una partida recuperada) es puja negra. S'espera `decode()`.
-      if (img && !this.bgDecoded.has(img)) {
+      // Es mira per adreça, no per element: en obrir l'app amb la partida desada, el mateix `<img>` primer en té una i
+      // després la del mapa recuperat; mirant només l'element, la segona es pujava sense descodificar i el terra quedava
+      // negre per sempre (v7.06).
+      if (img && (this.bgDecoded.get(img) !== src || !img.complete || !img.naturalWidth)) {
         if (mat.map) { mat.map = null; mat.color.set(0x222222); mat.needsUpdate = true; }
-        if (this.bgWait !== img) {
-          this.bgWait = img;
-          const done = () => { this.bgDecoded.add(img); wake(); };
-          img.decode().then(done, () => { if (img.naturalWidth > 0) done(); else img.addEventListener('load', done, { once: true }); });
+        if (this.bgWait?.img !== img || this.bgWait.src !== src) {
+          const w = this.bgWait = { img, src };
+          const done = () => {
+            if (this.bgWait !== w) return;
+            this.bgWait = null;
+            if ((img.currentSrc || img.src) === src && img.naturalWidth > 0) this.bgDecoded.set(img, src);
+            wake();
+          };
+          const onLoad = () => { img.decode().then(done, done); };
+          img.decode().then(done, () => { if (img.complete && img.naturalWidth > 0) done(); else img.addEventListener('load', onLoad, { once: true }); });
         }
         return; // es torna a provar al frame següent
       }

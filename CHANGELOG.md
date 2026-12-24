@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.06 — App 3D: el terra ja no surt negre en obrir l'app
+- En obrir l'app amb la partida desada, el mateix `<img>` del fons canvia d'adreça (primer una, després la del mapa recuperat). L'app només mirava si aquell element ja estava descodificat, no si ho estava l'adreça nova, i pujava a la targeta gràfica una imatge encara buida: el terra quedava negre per sempre. Ara s'espera que l'adreça nova estigui descodificada
+
 ### v7.05 — App 3D: la faldilla de malla d'en Jaume torna a sortir
 - La roba simulada modificava dues vegades el shader d'un material que comparteixen dues peces (la cota de malla d'en Jaume): no compilava i la faldilla no es pintava. Ara cada material es prepara un sol cop
 - Comprovat el mapa negre del DM amb les màgies del joc: era el tremolor de càmera (la càmera saltava desenes de metres), ja arreglat a la v7.04. Amb el raig de gebre ja no surt cap fotograma negre
