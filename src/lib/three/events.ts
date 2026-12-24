@@ -152,6 +152,7 @@ export const LOCO = {
   ACCEL: 9,     // m/s²: de 0 a 3 m/s en ~0,33 s
   BRAKE: 11,    // m/s²: de 3 m/s a 0 en ~0,27 s (0,4 m)
   SNAP: 8,      // m: més lluny que això d'un fotograma a l'altre = salt (teletransport, càrrega)
+  LOST: 40,     // m: el model tan lluny del punt que l'ha perdut (canvi de mapa…): s'hi col·loca
   VT_TAU: 0.12, // s: suavitzat de la velocitat del punt 2D
   VF_TAU: 0.03, // s: el mateix, ràpid
 };
@@ -167,7 +168,10 @@ export function newLoco(x: number, z: number): Loco {
 export function locoStep(s: Loco, tx: number, tz: number, dt: number, vMax: number): void {
   if (dt <= 0) return;
   const jump = Math.hypot(tx - s.tx, tz - s.tz);
-  if (jump > LOCO.SNAP || Math.hypot(tx - s.x, tz - s.z) > LOCO.SNAP * 2) {
+  // Només salta si el punt fa un salt d'un fotograma a l'altre o si el model l'ha perdut del tot. Que el
+  // model quedi enrere mentre el DM arrossega de pressa no és un salt (v7.03: abans, a 16 m saltava, i
+  // amb la velocitat del joc passava a cada arrossegament).
+  if (jump > LOCO.SNAP || Math.hypot(tx - s.x, tz - s.z) > LOCO.LOST) {
     Object.assign(s, newLoco(tx, tz));
     return;
   }

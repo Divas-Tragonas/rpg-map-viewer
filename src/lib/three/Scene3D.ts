@@ -34,7 +34,7 @@ import { FxHdr } from './bg3fx/material';
 import { fxPostProcess, withFxShake } from './bg3fx/player';
 import { isWeaponKind, NO_WEAPON, spellLook, RANGED_WEAPONS, THROWN_WEAPONS, type WeaponKind } from './attackFx';
 import { makeProjectile } from './weapons';
-import { cruiseFor, frameCues, HUMAN_GAITS, locoRoute, locoStep, newLoco, routeLength, tokenAtPoint, type CueFrame, type CueToken, type Loco, type LocoRoute, type TokenSnap } from './events';
+import { cruiseFor, frameCues, HUMAN_GAITS, locoRoute, locoStep, newLoco, routeLength, tokenAtPoint, type CueFrame, type CueToken, type GaitSpeeds, type Loco, type LocoRoute, type TokenSnap } from './events';
 import { perf3d, perfOverlayDone, knobs } from './perf';
 import { TokenHalo } from './halo';
 import { StatusFx3D, statusTint, type Anchors } from './statusFx3d';
@@ -43,6 +43,8 @@ import { reducedMotion } from '@/lib/sprites/states';
 export const VFOV = 40;
 /** Destí que canvia de cop (m): per sobre del mínim el model hi camina en recte (`locoRoute`); per sobre del màxim, hi salta. */
 const WALK_JUMP_MIN = 2, WALK_JUMP_MAX = 30;
+/** Model tan enrere del punt que arrossega el DM (m) que l'atrapa més de pressa. */
+const CATCH_UP_M = 4;
 
 export interface TokenInput {
   key: string;
@@ -803,7 +805,7 @@ export class Scene3D {
       // Velocitat: la del joc per a la criatura (`Token3D.gaits`), caminant en desplaçaments curts i
       // corrent en els llargs (`cruiseFor`). Amb un camí (parets pel mig), el model el segueix sencer
       // al seu pas, encara que el 2D ja hagi arribat; si el destí canvia, el deixa.
-      const gaits = e.tok.gaits() ?? HUMAN_GAITS;
+      const gaits: GaitSpeeds = e.tok.gaits() ?? HUMAN_GAITS;
       if (t.path && t.path.length > 1 && !t.snap && !t.forced) {
         const end = t.path[t.path.length - 1];
         const r = e.route, last = r?.pts[r.pts.length - 1], we = mapToWorld(this.frame, end);
@@ -826,8 +828,12 @@ export class Scene3D {
       }
       if (!e.loco || t.snap || t.forced) e.loco = newLoco(w.x, w.z);
       else if (e.route) { if (locoRoute(e.loco, e.route, dt, e.route.v ?? gaits.walk)) e.route = null; }
-      // Seguint el punt mentre el DM l'arrossega: fins a córrer; la marxa surt de la velocitat del punt.
-      else locoStep(e.loco, w.x, w.z, dt, gaits.run ?? gaits.walk);
+      // Seguint el punt mentre el DM l'arrossega: fins a córrer (la marxa surt de la velocitat del punt);
+      // si queda més de 4 m enrere, atrapa'l una mica més de pressa (esprint, o córrer ×1,4).
+      else {
+        const run = gaits.run ?? gaits.walk, far = Math.hypot(w.x - e.loco.x, w.z - e.loco.z) > CATCH_UP_M;
+        locoStep(e.loco, w.x, w.z, dt, far ? Math.max(run, gaits.sprint ?? run * 1.4) : run);
+      }
       if (e.loco.v > 0.02) e.tok.faceTowards(e.loco.dx, e.loco.dz);
       e.tok.speed = e.loco.v;
       e.tok.intent = e.loco.intent;
