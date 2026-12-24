@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.11 — App 3D: parets i portes amb relleu
+- En 3D, les parets dels mapes de caselles tenen mitja casella d'alt, amb la seva textura, i les portes són fetes de cubets amb la forma del pixel art: s'obren i es tanquen girant. Al DM i a la pantalla de jugador
+- Si una paret o una porta tapa un terç del cos d'algú, es torna tramada només al davant d'aquell cos. Si no tapa ningú, es queda sencera
+- Una paret que els jugadors encara no han vist no té relleu: es veu plana i negra, com abans
+- Clicar una porta en 3D (la porta, no el terra de darrere) l'obre o la tanca
+- Corregit: en 3D, la pantalla de jugador podia no pintar les portes ni les torxes del mapa de caselles (no carregava els dibuixos)
+
 ### v7.10 — Tirades de salvació contra la mort
 - Un jugador a 0 de vida queda «Morint», no mort: conserva el torn i la visió, i al seu torn surt la targeta «Salvació contra la mort» (columna de combat, moll del mòbil i menú del token). El dau es tira a taula i el DM hi apunta èxit, fallada, 20 o 1 natural
 - Sota la barra de vida del token es veuen els èxits (verd) i les fallades (vermell), al DM i a la pantalla de jugador

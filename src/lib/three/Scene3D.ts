@@ -20,6 +20,8 @@
  * 2D, sense cap màscara nova). El tall de sostre és un pla de retall a `alçada + tallSostre`.
  */
 import * as THREE from 'three';
+import { Walls3D, type Body, type DoorView } from './walls3d';
+import type { TileLive } from '@/lib/tilemap/render';
 import { wake } from '@/lib/render/wake';
 import { cameraFromRect, frameForGrid, mapToWorld, worldToMap, modelScaleFor, screenScaleAt, rayHitsToken, rayAxis, type Cam3D, type MapFrame } from './coords';
 import { assetUrl, catalogNow, mapById, modelById, type Catalog, type CatalogMap, type Slot } from './catalog';
@@ -107,6 +109,8 @@ export interface FrameInput {
   cues?: readonly { key: string; slot: Slot }[];
   /** On anirà cada token que s'arrossega (centre, px de mapa, ja a la casella): s'hi pinta el model translúcid. */
   ghosts?: readonly { key: string; x: number; y: number }[];
+  /** Mapa de caselles amb relleu: parets i portes en 3D (`walls3d.ts`). */
+  relief?: { live: TileLive; doors: DoorView } | null;
 }
 
 /** Una màgia activa (`rActiveSpells`): d'on surt i on va, en px de mapa. */
@@ -199,6 +203,8 @@ export class Scene3D {
   private entries = new Map<string, Entry>();
   /** Previsualitzacions en arrossegar (`syncGhosts`). */
   private ghosts = new Map<string, { obj: THREE.Object3D; mats: THREE.Material[] }>();
+  /** Parets i portes del mapa de caselles. */
+  private walls: Walls3D | null = null;
   private lastT = performance.now();
   private dtAvg = 0;
   private camDist = 10;
@@ -426,6 +432,12 @@ export class Scene3D {
       const p = { x: best.e.input.x, y: best.e.input.y };
       return { mx: p.x, my: p.y, sc: this.scaleAt(p), key: best.e.input.key };
     }
+    // Una porta tancada fa gairebé una casella d'alt: clicar-la és clicar la seva casella, no el terra de darrere.
+    const door = groundOnly ? null : this.walls?.pickDoor(ray.ray);
+    if (door) {
+      const m = worldToMap(this.frame, door);
+      return { mx: m.x, my: m.y, sc: this.scaleAt(m), key: null };
+    }
     // Escenari 3D: el primer terra que toca el raig (una cara que mira amunt: ni parets ni sostres).
     // El raig no sap res del tall de sostre (és un pla de retall del shader) ni de les malles
     // amagades: sense filtrar-les, tocava la teulada o el pis de dalt, que no es veuen, i el token
@@ -487,7 +499,7 @@ export class Scene3D {
 
   /** Algun token fent una cosa que cal veure a ritme ple (caminar, atacar, caure…). */
   busy(): boolean {
-    if (this.vfx.busy) return true;
+    if (this.vfx.busy || this.walls?.busy()) return true;
     for (const e of this.entries.values()) {
       if (e.tok.isBusy() || (e.loco && (e.loco.v > 0 || e.loco.x !== e.loco.tx || e.loco.z !== e.loco.tz))) return true;
       // Qualitat alta: un model animat visible demana el ritme del monitor (a ~30 fps «ambient»
@@ -703,6 +715,33 @@ export class Scene3D {
     const order = this.mapLights.map((l, i) => ({ i, d: (l.x - t.x) ** 2 + (l.z - t.z) ** 2 })).sort((a, b) => a.d - b.d);
     const on = new Set(order.slice(0, max).map(o => o.i));
     this.mapLights.forEach((l, i) => { l.light.intensity = on.has(i) ? 14 : 0; });
+  }
+
+  /** El mapa obert té parets amb relleu (la capa 2D no hi ha de pintar les portes). */
+  hasWalls(live: TileLive | null | undefined): boolean { return !!live && !this.mapRoot && this.walls?.live === live; }
+
+  /** Parets i portes amb relleu: es refan en canviar el mapa i es posen al dia a cada fotograma. */
+  private syncWalls(f: FrameInput, dt: number): void {
+    const live = this.mapRoot || !f.relief?.live.relief ? null : f.relief.live;
+    if (this.walls && this.walls.live !== live) { this.walls.dispose(); this.walls = null; }
+    if (live && !this.walls) {
+      this.walls = Walls3D.build(live);
+      if (this.walls) { this.scene.add(this.walls.group); wake(); }
+    }
+    if (!this.walls || !f.relief) return;
+    const bodies: Body[] = [];
+    for (const e of this.entries.values()) {
+      const t = e.input;
+      if (!t || t.alpha < 0.2 || !e.tok.root.visible) continue;
+      const lying = t.defeated || (t.hp !== null && t.hp <= 0) || t.conditions.includes('unconscious') || t.conditions.includes('prone');
+      const h = Math.max(0.6, e.heightM * e.scale), p = e.tok.root.position;
+      bodies.push({ key: t.key, x: p.x, z: p.z, h: lying ? Math.min(h, 0.5) : h });
+    }
+    const cell = f.gridSize > 0 ? f.gridSize : 48;
+    this.walls.update({
+      dt, camera: this.camera.position, ov: this.ovTex, bg: this.bgTex, size: { cols: f.mw / cell, rows: f.mh / cell },
+      player: !f.isDM, doors: f.relief.doors, bodies, pixelRatio: this.renderer.getPixelRatio(),
+    });
   }
 
   /** El token té model 3D carregat (si no, és un cartell i la previsualització en arrossegar la fa el 2D). */
@@ -983,6 +1022,7 @@ export class Scene3D {
       } else e.tok.update(dt);
     }
     this.syncGhosts(f.ghosts, f.gridSize);
+    this.syncWalls(f, dt);
     this.vfx.update(dt);
     this.prevSnaps = snaps;
     for (const [k, e] of this.entries) {
@@ -1216,6 +1256,7 @@ export class Scene3D {
     this.warmer?.dispose();
     this.fxHdr.dispose();
     this.clearMap();
+    this.walls?.dispose();
     for (const e of this.entries.values()) e.tok.dispose();
     this.entries.clear();
     this.syncGhosts([], 0);

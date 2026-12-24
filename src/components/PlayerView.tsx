@@ -13,7 +13,7 @@ import { renderRooms, clearExploredAt, doorsShown, doorsLight, doorsGrey, itemsH
 import { advanceStrokeAnim as _advStroke, replayStroke as _replayStroke } from '@/lib/render/drawing';
 import { renderSpells, spellShake, followSpellPreview, spellsSettled } from '@/lib/render/spells';
 import { renderTokenScene, renderTokens, renderNameTags, blitLayer, renderDragGhost, nameScaleFor } from '@/lib/render/tokens';
-import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, loadCatalog3D, cutOf, cue3D, spellIn3D, ghostIn3D } from '@/lib/three/bridge';
+import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, loadCatalog3D, cutOf, cue3D, spellIn3D, ghostIn3D, flatLive } from '@/lib/three/bridge';
 import { perfRaf, perfFrameStart, perfFrameEnd } from '@/lib/three/perf';
 import type { Cam3D } from '@/lib/three/coords';
 import { renderGrid, renderDifficult, renderDMPointer, renderMeasureRuler, renderMoveRange } from '@/lib/render/grid';
@@ -584,9 +584,9 @@ export function PlayerView() {
       const msg = ev.data;
       wake();  // tot missatge pot canviar el que es pinta (veure `lib/render/wake.ts`)
       // Paquet de sprites (`public/sprites/`, ~720 KB en 15 fulls): només quan cal. Una partida
-      // en estil Clàssic no en pinta cap; el demanen l'estil Píxel, una fitxa, un diàleg o una
+      // en estil Clàssic no en pinta cap; el demanen l'estil Píxel, un mapa de caselles, una fitxa, un diàleg o una
       // cinemàtica. `ensurePack` és idempotent (un sol intent de càrrega).
-      if (!packAsked && (msg.appStyle === 'pixel' || msg.sheet || msg.dialog || msg.type === 'BOSS_INTRO')) {
+      if (!packAsked && (msg.appStyle === 'pixel' || msg.tileLive || msg.sheet || msg.dialog || msg.type === 'BOSS_INTRO')) {
         packAsked = true;
         void ensurePack().then(() => { if (!packReady()) packAsked = false; refreshTurnBanner(); });
       }
@@ -1185,7 +1185,7 @@ export function PlayerView() {
         // Visió a les fosques: el terreny que només es veu en gris, amb detall (sota de tot).
         setDarkvisionMap(media instanceof HTMLImageElement ? media : null);
         drawTileDarkGround(ctx, fc);
-        drawTileLive(ctx, rTileLive.current, doorOpenById(doors), performance.now(), doorsShown(fc, doors), tileStill(fc));
+        drawTileLive(ctx, s3 ? flatLive(rTileLive.current) : rTileLive.current, doorOpenById(doors), performance.now(), doorsShown(fc, doors), tileStill(fc));
         // El buit del mapa, gris fosc amb l'ombra del que hi ha pintat (abans de la foscor de les sales).
         drawTileVoid(ctx, rTileLive.current);
         // Torxes, objectes i estendards que sobresurten d'una sala fosca encara no descoberta: es tornen
@@ -1232,7 +1232,7 @@ export function PlayerView() {
       if (rTileLive.current) {
         const doors = rDoors.current;
         const shown = doorsShown(fc, doors), light = doorsLight(fc, doors), grey = doorsGrey(fc, doors);
-        drawTileDoorsOver(ctx, rTileLive.current, doorOpenById(doors), shown, light, grey);
+        drawTileDoorsOver(ctx, s3 ? flatLive(rTileLive.current) : rTileLive.current, doorOpenById(doors), shown, light, grey);
         if (scene.tokens) {
           const open = doorOpenById(doors);
           ctx.save();

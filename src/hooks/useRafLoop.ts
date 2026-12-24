@@ -4,7 +4,7 @@ import { renderPaintedZones, renderShapePreview } from '@/lib/render/zones';
 import { advanceStrokeAnim } from '@/lib/render/drawing';
 import { renderSpells, spellShake } from '@/lib/render/spells';
 import { renderTokenScene, renderTokens, renderNameTags } from '@/lib/render/tokens';
-import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, view3d, effectiveCam, cutOf, spellIn3D } from '@/lib/three/bridge';
+import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, view3d, effectiveCam, cutOf, spellIn3D, flatLive } from '@/lib/three/bridge';
 import { advanceTokenSpread } from '@/lib/render/token-geom';
 import { renderGrid, renderDifficult, renderGridCalib, renderMeasureRuler } from '@/lib/render/grid';
 import { renderRooms, renderWalls, renderWallDraft, renderDoorDraft, renderLightSources } from '@/lib/render/darkrooms';
@@ -287,7 +287,7 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
       // Parts vives del mapa de caselles (aigua, torxes, portes obertes o tancades).
       if (R.rTileLive.current) {
         const doors = R.rDoors.current;
-        drawTileLive(ctx, R.rTileLive.current, doorOpenById(doors), performance.now());
+        drawTileLive(ctx, s3 ? flatLive(R.rTileLive.current) : R.rTileLive.current, doorOpenById(doors), performance.now());
         // El buit del mapa, gris fosc amb l'ombra del que hi ha pintat (com al jugador). Mentre s'edita
         // amb l'eina Caselles no: el que es pinta no tindria ombra fins que es regeneri la geometria.
         if (!tileTool) drawTileVoid(ctx, R.rTileLive.current);
@@ -296,7 +296,7 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
       // Portes del mapa de caselles per sobre del vel de les sales fosques (com al jugador).
       if (R.rTileLive.current) {
         const doors = R.rDoors.current;
-        drawTileDoorsOver(ctx, R.rTileLive.current, doorOpenById(doors));
+        drawTileDoorsOver(ctx, s3 ? flatLive(R.rTileLive.current) : R.rTileLive.current, doorOpenById(doors));
       }
       renderWalls(ctx, fc);
       renderLightSources(ctx, fc);

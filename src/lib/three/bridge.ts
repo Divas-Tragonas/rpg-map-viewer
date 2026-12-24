@@ -10,7 +10,7 @@
  *      LERP i les opacitats amb la MATEIXA lògica que en 2D, i omple els noms.
  *   4. `finish3D()` pinta l'escena i els noms (a la pantalla 2D, damunt dels models).
  */
-import type { Scene3D, TokenInput } from './Scene3D';
+import type { FrameInput, Scene3D, TokenInput } from './Scene3D';
 import type { FrameContext } from '@/lib/render/types';
 import type { NameTag } from '@/lib/render/tokens';
 import { DEFAULT_CAM3D, clampPitch, type Cam3D } from './coords';
@@ -19,7 +19,8 @@ import { isLongSpell } from './events';
 import { enemySize3d, playerSize3d } from './size';
 import { AREA_SPELL_DATA, FORCED_PATH_SPEED, PERSISTENT_SPELLS, SPELL_BY_TYPE } from '@/constants';
 import type { HpHit, Spell } from '@/types';
-import { inDarkness } from '@/lib/render/darkrooms';
+import { doorsGrey, doorsLight, doorsShown, inDarkness } from '@/lib/render/darkrooms';
+import { doorOpenById, withoutDoors, type TileLive } from '@/lib/tilemap/render';
 import { isTurnToken } from '@/lib/turn';
 import { wake } from '@/lib/render/wake';
 
@@ -332,6 +333,21 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
   return out;
 }
 
+/** Parets i portes del mapa de caselles per a l'escena; les portes, com les veu aquesta pantalla. */
+function reliefOf(fc: FrameContext): FrameInput['relief'] {
+  const live = fc.rTileLive?.current, doors = fc.rDoors?.current ?? [];
+  if (!live?.relief) return null;
+  const open = doorOpenById(doors);
+  return { live, doors: fc.isDM
+    ? { open, shown: () => true, light: () => 1, grey: () => 0 }
+    : { open, shown: doorsShown(fc, doors), light: doorsLight(fc, doors), grey: doorsGrey(fc, doors) } };
+}
+
+/** El mapa de caselles tal com l'ha de pintar la capa 2D: sense les portes si l'escena ja les fa amb relleu. */
+export function flatLive(live: TileLive | null): TileLive | null {
+  return live && drawing?.hasWalls(live) ? withoutDoors(live) : live;
+}
+
 /** Clau del token que té el torn (el primer, si juguen en grup). */
 export function activeKeyOf(fc: FrameContext): string | null {
   const t = fc.rTurn?.current;
@@ -372,7 +388,7 @@ export function finish3D(s: Scene3D, screen: CanvasRenderingContext2D, fc: Frame
     combat: !!fc.rTurn?.current?.active, activeKey: activeKeyOf(fc), isDM: fc.isDM, map3d: o.map3d ?? null,
     cut: o.cut ?? null, lights: fc.rLights?.current ?? [],
     spells, soon: [aimed, hovered].filter((t): t is string => !!t), talkKey: o.talkKey ?? null, cues,
-    ghosts: ghostsOf(fc, tokens),
+    ghosts: ghostsOf(fc, tokens), relief: reliefOf(fc),
   });
   const tags = fc.nameTags;
   if (!tags?.length) return;

@@ -318,9 +318,33 @@ export interface TileLive {
    * jugador el pinten gris fosc amb l'ombra del que hi ha pintat, que hi sura (`drawTileVoid`).
    */
   out?: string;
+  /**
+   * Parets i portes per al relleu del mode 3D (`three/walls3d.ts`). `cells`: de tres en tres, casella,
+   * peça de dalt i peça dels costats. Portes: casella, orientació, peça de la porta de cara i si és reixa.
+   */
+  relief?: { cells: number[]; doors: { id: string; i: number; ax: 'h' | 'v'; tile: number; bars?: boolean }[] };
 }
 
 export interface HidePatch { x: number; y: number; rects: Box[]; cells: { c: number; r: number; l: CellLayer[] }[] }
+
+/** Peces d'una paret amb relleu: la de dalt (el centre del joc, sense la meitat de «cara») i la dels costats (la cara llisa). */
+function reliefTiles(m: TileMap, c: number, r: number): [number, number] {
+  const i = cellOf(m, c, r), set = WALL_BY_ID.get(m.wallSet[i]);
+  if (m.wallRaw[i] >= 0 || !set) return [m.wallRaw[i], m.wallRaw[i]];
+  const own = wallTileFor(m, c, r);
+  return [MID_COLS.some(col => wallPiece(set, col, 1) === own) ? own : wallPiece(set, 1 + hash(c, r) % 3, 1), wallPiece(set, 1, 2)];
+}
+
+/**
+ * El mateix mapa sense portes: en 3D amb relleu, les portes són models i la capa 2D (que es projecta a
+ * terra) no les ha de pintar.
+ */
+const _noDoors = new WeakMap<TileLive, TileLive>();
+export function withoutDoors(live: TileLive): TileLive {
+  let l = _noDoors.get(live);
+  if (!l) { l = { ...live, doors: [] }; _noDoors.set(live, l); }
+  return l;
+}
 
 export function tileLiveOf(m: TileMap): TileLive {
   const anims: TileLive['anims'] = [];
@@ -370,15 +394,21 @@ export function tileLiveOf(m: TileMap): TileLive {
       wall: doorAsWall(m, c, r, setId),
     });
   }
+  const relief: NonNullable<TileLive['relief']> = { cells: [], doors: [] };
+  for (const [k, setId] of Object.entries(m.doors)) {
+    const i = +k, set = WALL_BY_ID.get(setId) ?? WALL_BY_ID.get('dungeon')!;
+    relief.doors.push({ id: `td_${i}`, i, ax: doorAxis(m, i % m.cols, Math.floor(i / m.cols)), tile: wallPiece(set, 10, 1), ...(set.id === 'stone' ? { bars: true } : {}) });
+  }
   let cells = '', out = '', voids = 0;
   for (let i = 0; i < m.cols * m.rows; i++) {
     const c = i % m.cols, r = Math.floor(i / m.cols), v = isVoid(m, i);
     cells += !(i in m.doors) && (isWall(m, c, r) || v) ? '1' : '0';
     out += v ? '1' : '0'; if (v) voids++;
+    if (!(i in m.doors) && isWall(m, c, r)) relief.cells.push(i, ...reliefTiles(m, c, r));
   }
   // Un mapa tot buit (nou, encara per pintar) no fa ombra de res: es queda negre.
   const float = voids > 0 && voids < m.cols * m.rows;
-  return { anims, doors, ...(flies.length ? { flies } : {}), solid: { cols: m.cols, rows: m.rows, cells }, ...(float ? { out } : {}) };
+  return { anims, doors, ...(flies.length ? { flies } : {}), solid: { cols: m.cols, rows: m.rows, cells }, ...(float ? { out } : {}), relief };
 }
 
 /** Color del buit (una mica menys negre que el negre, perquè s'hi vegi l'ombra) i del voltant del mapa. */
