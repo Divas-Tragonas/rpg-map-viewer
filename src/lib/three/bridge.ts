@@ -348,6 +348,9 @@ export function flatLive(live: TileLive | null): TileLive | null {
   return live && drawing?.hasWalls(live) ? withoutDoors(live) : live;
 }
 
+/** L'escena pinta aquest mapa amb parets amb relleu. */
+export function relief3D(live: TileLive | null): boolean { return !!drawing?.hasWalls(live); }
+
 /** Clau del token que té el torn (el primer, si juguen en grup). */
 export function activeKeyOf(fc: FrameContext): string | null {
   const t = fc.rTurn?.current;

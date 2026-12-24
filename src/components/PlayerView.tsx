@@ -13,7 +13,7 @@ import { renderRooms, clearExploredAt, doorsShown, doorsLight, doorsGrey, itemsH
 import { advanceStrokeAnim as _advStroke, replayStroke as _replayStroke } from '@/lib/render/drawing';
 import { renderSpells, spellShake, followSpellPreview, spellsSettled } from '@/lib/render/spells';
 import { renderTokenScene, renderTokens, renderNameTags, blitLayer, renderDragGhost, nameScaleFor } from '@/lib/render/tokens';
-import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, loadCatalog3D, cutOf, cue3D, spellIn3D, ghostIn3D, flatLive } from '@/lib/three/bridge';
+import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, loadCatalog3D, cutOf, cue3D, spellIn3D, ghostIn3D, flatLive, relief3D } from '@/lib/three/bridge';
 import { perfRaf, perfFrameStart, perfFrameEnd } from '@/lib/three/perf';
 import type { Cam3D } from '@/lib/three/coords';
 import { renderGrid, renderDifficult, renderDMPointer, renderMeasureRuler, renderMoveRange } from '@/lib/render/grid';
@@ -1225,6 +1225,10 @@ export function PlayerView() {
 
       // La foscor de les sales fosques es pinta DAMUNT de tot: així qualsevol token,
       // dibuix o spell dins d'una sala fosca queda amagat als jugadors (fog of war).
+      // En 3D amb relleu, la graella va sota la foscor: sobre el negre d'una sala no vista, les línies
+      // semblaven surar darrere de les parets.
+      const relief = !!s3 && relief3D(rTileLive.current);
+      if (relief) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); renderGrid(ctx, fc, true); ctx.restore(); }
       renderRooms(ctx, fc);
       // Les portes del mapa de caselles es pinten per sobre de la foscor (la d'una sala en tapava la
       // meitat de la casella: cada meitat és d'una sala), però només les que tenen alguna banda a la
@@ -1273,7 +1277,7 @@ export function PlayerView() {
 
       ctx.restore();
 
-      renderGrid(ctx, fc);
+      if (!relief) renderGrid(ctx, fc);
       renderDifficult(ctx, rDifficult.current, fc);
       renderDMPointer(ctx, fc);
       renderMeasureRuler(ctx, fc);

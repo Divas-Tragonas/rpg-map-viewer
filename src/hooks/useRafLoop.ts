@@ -4,7 +4,7 @@ import { renderPaintedZones, renderShapePreview } from '@/lib/render/zones';
 import { advanceStrokeAnim } from '@/lib/render/drawing';
 import { renderSpells, spellShake } from '@/lib/render/spells';
 import { renderTokenScene, renderTokens, renderNameTags } from '@/lib/render/tokens';
-import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, view3d, effectiveCam, cutOf, spellIn3D, flatLive } from '@/lib/three/bridge';
+import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, view3d, effectiveCam, cutOf, spellIn3D, flatLive, relief3D } from '@/lib/three/bridge';
 import { advanceTokenSpread } from '@/lib/render/token-geom';
 import { renderGrid, renderDifficult, renderGridCalib, renderMeasureRuler } from '@/lib/render/grid';
 import { renderRooms, renderWalls, renderWallDraft, renderDoorDraft, renderLightSources } from '@/lib/render/darkrooms';
@@ -347,7 +347,7 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
         if (Math.abs(tgt - R.rGridDmAlpha.current) < 0.004) R.rGridDmAlpha.current = tgt;
       }
 
-      renderGrid(ctx, fc);
+      renderGrid(ctx, fc, !!s3 && relief3D(R.rTileLive.current));
       renderDifficult(ctx, R.rDifficult.current, fc);
       renderGridCalib(ctx, fc);
       // Figuretes físiques: rectangle del tauler i moviments rebutjats que esperen el DM.

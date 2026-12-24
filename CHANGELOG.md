@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.12 — App 3D: la graella, només al terra
+- En 3D, les línies de la graella ja no surten a les parets, a les portes ni al buit de fora del castell
+- A la pantalla de jugador tampoc no surten sobre el negre de les sales no vistes, on semblaven línies soltes darrere de les parets
+
 ### v7.11 — App 3D: parets i portes amb relleu
 - En 3D, les parets dels mapes de caselles tenen mitja casella d'alt, amb la seva textura, i les portes són fetes de cubets amb la forma del pixel art: s'obren i es tanquen girant. Al DM i a la pantalla de jugador
 - Si una paret o una porta tapa un terç del cos d'algú, es torna tramada només al davant d'aquell cos. Si no tapa ningú, es queda sencera

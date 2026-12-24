@@ -319,7 +319,7 @@ function wallGeometry(m: ReliefMap, cells: readonly number[], layer: (tile: numb
     const oz = south ? 0.5 : 1;
     quad(0, top, 1, null, [[0, 1, 1, 0, 0, 0, oz], [1, 1, 1, 1, 0, 1, oz], [1, 1, 0, 1, 1, 1, 0], [0, 1, 0, 0, 1, 0, 0]]);
     // Contra una paret que no s'ha vist, la foscor d'aquella paret: no ha de delatar que s'acaba.
-    const [sa, sb, s0, s1] = south ? [0, 1, 0.999, 0.5] : [0.5, 0.5, 1.25, 1.25];
+    const [sa, sb, s0, s1] = south ? [0.02, 0.98, 0.98, 0.5] : [0.5, 0.5, 1.25, 1.25];
     quad(south ? 1 : 2, side, 1, south ? null : [0, 1], [[0, 0, 1, 0, 0, sa, s0], [1, 0, 1, 1, 0, sb, s0], [1, 1, 1, 1, 0.5, sb, s1], [0, 1, 1, 0, 0.5, sa, s1]]);
     // La foscor d'aquestes cares és la del terra que tenen al davant; contra el buit, la de la mateixa paret.
     const out = (dc: number, dr: number): [number, number] => {
@@ -329,7 +329,9 @@ function wallGeometry(m: ReliefMap, cells: readonly number[], layer: (tile: numb
     };
     const flat = (dc: number, dr: number, shade: number, a: [number, number], b: [number, number]) => {
       const nb = wall(dc, dr), o = out(dc, dr), own = o[1] === 0.25;
-      const ov = (p: [number, number]): [number, number] => nb ? [0.5 + dc, 0.25 + dr] : own ? o : dc ? [o[0], p[1]] : [p[0], o[1]];
+      // Una mica cap endins: just a la junta s'hi colava la llum de la casella del costat (una ratlla fina).
+      const inn = (q: number) => 0.06 + q * 0.88;
+      const ov = (p: [number, number]): [number, number] => nb ? [0.5 + dc, 0.25 + dr] : own ? o : dc ? [o[0], inn(p[1])] : [inn(p[0]), o[1]];
       const oa = ov(a), ob = ov(b);
       quad(2, side, shade, nb ? [dc, dr] : null, [[a[0], 0, a[1], 0, 0, ...oa], [b[0], 0, b[1], 1, 0, ...ob], [b[0], 1, b[1], 1, 0.5, ...ob], [a[0], 1, a[1], 0, 0.5, ...oa]]);
     };

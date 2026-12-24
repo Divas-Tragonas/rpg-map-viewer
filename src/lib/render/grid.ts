@@ -76,7 +76,30 @@ function floorGridPath(solid: { cols: number; rows: number; cells: string }, gs:
   return p;
 }
 
-export function renderGrid(ctx: CanvasRenderingContext2D, fc: FrameContext): void {
+/**
+ * Terra d'un mapa amb relleu (3D), per retallar-hi la graella: les arestes que toquen una paret, una porta
+ * o el buit queden fora (`m` px), perquè la capa 2D també pinta les cares de les parets i la línia hi sortia.
+ */
+let _reliefKey: string | null = null, _reliefPath: Path2D | null = null;
+function reliefFloorPath(solid: { cols: number; rows: number; cells: string }, doors: readonly { x: number; y: number }[], m: number): Path2D {
+  const key = `${solid.cols}x${solid.rows}|${m}|${solid.cells}`;
+  if (_reliefPath && _reliefKey === key) return _reliefPath;
+  const door = new Set(doors.map(d => Math.round(d.y / TILE) * solid.cols + Math.round(d.x / TILE)));
+  const floor = (c: number, r: number) => c >= 0 && r >= 0 && c < solid.cols && r < solid.rows
+    && solid.cells.charCodeAt(r * solid.cols + c) !== 49 && !door.has(r * solid.cols + c);
+  const p = new Path2D();
+  for (let r = 0; r < solid.rows; r++) for (let c = 0; c < solid.cols; c++) {
+    if (!floor(c, r)) continue;
+    const x0 = c * TILE + (floor(c - 1, r) ? 0 : m), y0 = r * TILE + (floor(c, r - 1) ? 0 : m);
+    const x1 = (c + 1) * TILE - (floor(c + 1, r) ? 0 : m), y1 = (r + 1) * TILE - (floor(c, r + 1) ? 0 : m);
+    p.rect(x0, y0, x1 - x0, y1 - y0);
+  }
+  _reliefKey = key; _reliefPath = p;
+  return p;
+}
+
+/** `relief`: mapa de caselles amb parets en 3D: la graella només va al terra, mai a les parets ni al buit. */
+export function renderGrid(ctx: CanvasRenderingContext2D, fc: FrameContext, relief = false): void {
   const { sc, ox, oy, mw, mh, isDM, rGridVisible, rGridSize, rGridLineWidth, rGridOriginX, rGridOriginY, rGridDmAlpha, rGridCalibrating, rDrawTool } = fc;
   // The DM gets the grid as a reference while measuring (tool 4), even if it's not
   // toggled on for players.
@@ -90,13 +113,14 @@ export function renderGrid(ctx: CanvasRenderingContext2D, fc: FrameContext): voi
     ctx.strokeStyle = `rgba(255,255,255,${GRID_ALPHA * _gridAlpha})`;
     ctx.lineWidth = Math.max(0.5 / sc, lw / sc);
     // Mapa de caselles amb la graella de les caselles: només al terra de les sales.
-    const solid = fc.rTileLive?.current?.solid;
-    if (solid && gs === TILE && gox === 0 && goy === 0 && solid.cells.length === solid.cols * solid.rows) {
+    const live = fc.rTileLive?.current, solid = live?.solid;
+    if (relief && solid && solid.cells.length === solid.cols * solid.rows) ctx.clip(reliefFloorPath(solid, live.doors, Math.ceil(ctx.lineWidth / 2) + 2));
+    else if (solid && gs === TILE && gox === 0 && goy === 0 && solid.cells.length === solid.cols * solid.rows) {
       ctx.stroke(floorGridPath(solid, gs));
       ctx.restore();
       return;
     }
-    // Mapa d'imatge o vídeo: per tot el fons, començant per la primera línia (encara que quedi a fora).
+    // Mapa d'imatge o vídeo (o en relleu, ja retallat al terra): per tot el fons, començant per la primera línia (encara que quedi a fora).
     ctx.beginPath();
     for (let x = gox - (gox > 0 ? gs : 0); x <= mw; x += gs) { if (x >= 0) { ctx.moveTo(x, 0); ctx.lineTo(x, mh); } }
     for (let y = goy - (goy > 0 ? gs : 0); y <= mh; y += gs) { if (y >= 0) { ctx.moveTo(0, y); ctx.lineTo(mw, y); } }
