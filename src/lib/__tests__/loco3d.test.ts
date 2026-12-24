@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { LOCO, cruiseFor, gameGaits, locoRoute, locoStep, newLoco, pickGait, baseSlot, type Gait } from '../three/events';
+import { LOCO, credibleClipSpeeds, cruiseFor, gameGaits, locoRoute, locoStep, newLoco, pickGait, baseSlot, type Gait } from '../three/events';
 
 const DT = 1 / 60;
 
@@ -89,17 +89,21 @@ describe('pickGait', () => {
 });
 
 describe('velocitats del joc', () => {
-  it('fa servir les del joc, i completa la de córrer si falta', () => {
-    expect(gameGaits({ walk: 2, run: 3.75 }, { walk: 1.1, run: 3 }, 1.8)).toMatchObject({ walk: 2, run: 3.75, game: true });
-    expect(gameGaits({ walk: 2 }, null, 1.8).run).toBeCloseTo(3.75);
+  it('fa servir les del joc i, on no n\'hi ha, les del motor (humà)', () => {
+    expect(gameGaits(undefined)).toMatchObject({ walk: 2, run: 3.75, vola: false });
+    expect(gameGaits({ sprint: 8 })).toMatchObject({ walk: 2, run: 3.75, sprint: 8 });
+    expect(gameGaits({ run: 2.6, sprint: 10 })).toMatchObject({ walk: 2, run: 2.6, sprint: 10 });
+    expect(gameGaits({ walk: 1, run: 2, sprint: 3.75 })).toMatchObject({ walk: 1, run: 2, sprint: 3.75 });
+    expect(gameGaits({ vola: true })).toMatchObject({ walk: 2, run: 3.75, vola: true });
   });
 
-  it('sense dada del joc: la mesura dels peus si és creïble; si no (voladors), la d\'un humà a la seva mida', () => {
-    expect(gameGaits(undefined, { walk: 1.4, run: 3.2 }, 1.8)).toMatchObject({ walk: 1.4, run: 3.2, game: false });
-    const bat = gameGaits(undefined, { walk: 0.05, run: 0.1 }, 0.5);
-    expect(bat.walk).toBeGreaterThan(1);
-    expect(bat.run).toBeGreaterThan(bat.walk);
-    expect(gameGaits({ walk: 0.1 }, null, 1.8).walk).toBeCloseTo(2);
+  it('el ritme del clip només es refia de mesures creïbles', () => {
+    // nan: córrer més lent que caminar → el clip de córrer va al seu ritme
+    expect(credibleClipSpeeds({ walk: 1.84, run: 1.21, sprint: 1.54 }, false)).toEqual({ walk: 1.84, run: undefined, sprint: undefined });
+    // halfling: caminar 0,83 → no
+    expect(credibleClipSpeeds({ walk: 0.83 }, false).walk).toBeUndefined();
+    expect(credibleClipSpeeds({ walk: 2.08, run: 3.52, sprint: 7.34 }, false)).toEqual({ walk: 2.08, run: 3.52, sprint: 7.34 });
+    expect(credibleClipSpeeds({ walk: 1.5, run: 3 }, true)).toEqual({});
   });
 
   it('camina en desplaçaments curts i corre en els llargs (fora de combat, més tard)', () => {

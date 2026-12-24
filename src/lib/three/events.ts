@@ -209,29 +209,38 @@ export function locoStep(s: Loco, tx: number, tz: number, dt: number, vMax: numb
  */
 export interface Marxes { walk?: number; run?: number; sprint?: number; vola?: boolean; font?: string }
 
-/** Velocitats de caminar i córrer amb què es mou el model, i si són les del joc. */
-export interface Gaits extends GaitSpeeds { game: boolean }
-
-/** Humà de BG3 (m/s): la referència quan no hi ha dada del joc ni una mesura creïble. */
-export const HUMAN_GAITS = { walk: 2, run: 3.75 };
-/** Per sota d'això la dada (o la mesura dels peus) no és creïble: un ratpenat que vola no mou els peus. */
-const MIN_WALK = 0.8, MIN_RUN = 1.6;
+/** Velocitats de caminar i córrer amb què es mou el model; `vola`: els peus no diuen res. */
+export interface Gaits extends GaitSpeeds { vola: boolean }
 
 /**
- * Marxes del model: les del joc si n'hi ha; si no, les mesurades als peus del clip si són
- * creïbles; si no, les d'un humà a la mida del model. Mai cap criatura encallada a pas de formiga.
+ * Caminar i córrer del motor de BG3 (m/s): les plantilles del joc gairebé mai els porten (només
+ * Stroll i, algunes, Sprint) i els posa el motor. 2 i 3,75 són els d'un humà (dades de mods; no
+ * surten a cap fitxer extret).
  */
-export function gameGaits(m: Marxes | null | undefined, native: GaitSpeeds | null, heightM: number): Gaits {
-  if (m?.walk && m.walk >= MIN_WALK) {
-    const run = m.run && m.run > m.walk ? m.run : m.walk * (HUMAN_GAITS.run / HUMAN_GAITS.walk);
-    return { walk: m.walk, run, sprint: m.sprint && m.sprint > run ? m.sprint : undefined, game: true };
-  }
-  if (native && native.walk >= MIN_WALK) {
-    const run = native.run && native.run >= MIN_RUN && native.run > native.walk ? native.run : native.walk * (HUMAN_GAITS.run / HUMAN_GAITS.walk);
-    return { walk: native.walk, run, sprint: native.sprint && native.sprint > run ? native.sprint : undefined, game: false };
-  }
-  const k = Math.min(1.6, Math.max(0.6, (heightM || 1.8) / 1.8));
-  return { walk: HUMAN_GAITS.walk * k, run: HUMAN_GAITS.run * k, game: false };
+export const HUMAN_GAITS = { walk: 2, run: 3.75 };
+
+/**
+ * Marxes del model: les del joc (`marxes`) on n'hi ha, i les del motor (humà) on no. La mesura dels
+ * peus del clip NO decideix la velocitat (sortia a 0 en els voladors, córrer més lent que caminar
+ * en nans i elfs, 0,8 en halflings): només ajusta el ritme del clip (`credibleClipSpeeds`).
+ */
+export function gameGaits(m: Marxes | null | undefined): Gaits {
+  const walk = m?.walk && m.walk >= 0.5 ? m.walk : HUMAN_GAITS.walk;
+  const run = m?.run && m.run > walk ? m.run : Math.max(HUMAN_GAITS.run, walk * (HUMAN_GAITS.run / HUMAN_GAITS.walk));
+  return { walk, run, sprint: m?.sprint && m.sprint > run ? m.sprint : undefined, vola: !!m?.vola };
+}
+
+/**
+ * Velocitats natives dels clips (mesurades als peus) que es poden creure per ajustar-ne el ritme:
+ * caminar ≥ 0,9 m/s, córrer més ràpid que caminar (×1,2) i esprintar més que córrer. Les altres,
+ * absents (el clip va a ritme 1). Voladors: cap.
+ */
+export function credibleClipSpeeds(n: GaitSpeeds | null, vola: boolean): Partial<GaitSpeeds> {
+  if (!n || vola) return {};
+  const walk = n.walk >= 0.9 ? n.walk : undefined;
+  const run = n.run && n.run >= 1.6 && (!walk || n.run > walk * 1.2) ? n.run : undefined;
+  const sprint = n.sprint && run && n.sprint > run * 1.1 ? n.sprint : undefined;
+  return { walk, run, sprint };
 }
 
 /** Caselles a partir de les quals el model corre en lloc de caminar (en combat i fora). */

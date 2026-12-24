@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.02 — App 3D: velocitats del joc per a tothom, sense refiar-se de les animacions
+- Al joc, gairebé cap criatura porta escrita la velocitat de caminar i córrer: la posa el motor (la d'un humà, 2 i 3,75 m/s). Ara és la que fan servir totes, i on el joc en dona una de pròpia (córrer dels gòlems, el llot) mana la del joc
+- La velocitat mesurada a les animacions ja no la decideix: en Yunkerin i els nans, els elfs i els halflings (en Cigarramic hauria anat lentíssim), el ratpenat, l'imp, l'espectador i la granota sortien amb velocitats impossibles. Només serveix per ajustar el ritme de l'animació quan és creïble
+
 ### v7.01 — App 3D: els models es mouen a la velocitat del joc
 - La velocitat ja no surt dels peus del token (×1,75 quedava entre caminar i córrer): cada criatura camina i corre a la velocitat que li dona Baldur's Gate 3 (un humà, uns 2 m/s caminant i 3,75 corrent). Els peus del token només marquen fins on arriba
 - Camina en desplaçaments curts (menys de 3 caselles en combat, 5 fora) i corre en els llargs. L'animació va al ritme per al qual està feta
