@@ -19,6 +19,9 @@ import * as THREE from 'three';
 import { registerFamily, type FxMatInput, type FxMatSpec } from './contract';
 import { FX_LIGHT } from './light';
 
+/** proves: `?fxdbg=<nom>` pinta variables internes d'un shader (només a la pàgina de proves) */
+const DBG = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('fxdbg') ?? '' : '';
+
 // ─────────────────────────────────────────── ajudants TS ───────────────────────────────────────────
 
 /** nom GLSL: `u_`/`t_` + nom, caràcters no vàlids → `_`, sense `__` (com glslName del renderitzador) */
@@ -521,6 +524,7 @@ reg(FLIP, inp => ({
   // normal: Displace_NM del flipbook en espai tangent (66-84); sense tangents → normal de vèrtex [I]
   vec3 col = base * (1.0 - metal) * ao * fxLight(vNormal) + emi;
   gl_FragColor = vec4(max(col, 0.0), 1.0);
+  ${DBG === 'flip_e' ? 'gl_FragColor = vec4(emi, 1.0);' : DBG === 'flip_c' ? 'gl_FragColor = vec4(vColor.rgb * 0.1, 1.0);' : DBG === 'flip_l' ? 'gl_FragColor = vec4(base * (1.0 - metal) * ao * fxLight(vNormal), 1.0);' : ''}
 `),
   blend: 'alphatest',
   twoSided: false,

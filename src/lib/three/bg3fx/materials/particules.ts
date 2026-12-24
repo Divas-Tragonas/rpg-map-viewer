@@ -25,6 +25,9 @@ import * as THREE from 'three';
 import { registerFamily, type FxMatInput, type FxMatSpec } from './contract';
 import { FX_LIGHT } from './light';
 
+/** proves: `?fxdbg=<nom>` pinta variables internes d'un shader (només a la pàgina de proves) */
+const DBG = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('fxdbg') ?? '' : '';
+
 // ───────────────────────── ajudants TS ─────────────────────────
 
 /** Paràmetres d'una família (valors per defecte del material font, de params.json). */
@@ -571,6 +574,7 @@ void main() {
   vec3 Nw = normalize(nx * T + ny * U + sqrt(max(1.0 - nx * nx - ny * ny, 0.0)) * N);
   vec3 col = fxLit(base, Nw, u_Metalness, u_Reflectance, u_Roughness, 1.0) + emis;
   gl_FragColor = vec4(col, 1.0);
+  ${DBG === 'thresh' ? 'gl_FragColor = vec4(base * 2.0, 1.0);' : DBG === 'thresh_n' ? 'gl_FragColor = vec4(Nw * 0.5 + 0.5, 1.0);' : DBG === 'thresh_e' ? 'gl_FragColor = vec4(emis, 1.0);' : ''}
 }`, { blend: 'alphatest', depthWrite: true, font: 'VFX_ParticleSystem_AlphaTest_Unlit_Luminance_TwoSided_UvDistortion_MotionVector_Threshold_Normal_01_ST(I)_FOR_DX11.bshd · [V] erosió/emissiu, [I] llum (sol fix)' });
 
 // 8. Additive SubUV_FrameBlending_MotionVector (33) — l'alfa de la partícula és el progrés de l'animació.
