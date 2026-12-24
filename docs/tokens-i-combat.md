@@ -262,6 +262,14 @@
 - **Quin token es desplega** (`actionsPick` a `DMView`, prop `pickKey`): el triat a mà (fila o «Accions» del menú) → si no, el del torn → fora de combat, el seleccionat. Dura fins que canvia el torn.
 - **Acció armada**: com al panell flotant, es llegeix dels refs cada 150 ms (`getArmedAction`) per ressaltar-la; es desarma en aplicar.
 
+## Tirades de salvació contra la mort (v7.10)
+
+- **L'app no tira daus**: el jugador tira a taula i el DM ho apunta a `DeathSavesPanel` (columna, moll i menú del token). Regles pures a `src/lib/rules/death-saves.ts` (tests a `death-saves.test.ts`); estat a `Player.deathSaves {s,f}`, que viatja dins de `players`.
+- **Fases** (`deathPhase`): `dying` (estat «Morint»), `stable` (3 èxits, «Inconscient», se li salta el torn), `confirm` (3 fallades: espera el DM) i `dead`. **La X (`defeated`) d'un jugador vol dir mort confirmada**, no 0 de vida; als enemics no canvia res.
+- **Vida**: `adjustPlayerHp(id, delta, kind, by, w, crit)`. Només un atac o màgia (`kind`) compta com a cop: 1 fallada, 2 si és crític, 3 si el dany que sobra arriba a `hpMax`. Els botons ± no n'apunten mai. Curar esborra punts i estats.
+- **Torns**: `turnSkips` diu qui se salta (morts i estables; els que moren conserven el torn). `migrateDown` converteix, en carregar, els jugadors desats a 0 amb la X.
+- **Al mapa**: `NameTag.saves` / `drawSaves` a `render/tokens.ts`, tres punts verds i tres de vermells sota la vida.
+
 ## Sistema per torns (iniciativa) — a la columna de combat (escriptori) o al moll (mòbil)
 
 - **Afegir o treure amb el combat començat** (v5.82): menú del token → «+ Afegir al combat» / «Treure del combat» (`toggleInCombat` a `useTurnSystem`, primitives `addToTurn`/`removeFromTurn` de `lib/turn.ts`, amb tests a `lib/__tests__/turn.test.ts`). Els reforços van al final de la cua; el torn actual no canvia.

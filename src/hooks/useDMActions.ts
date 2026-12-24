@@ -9,6 +9,8 @@ import { pruneDoors } from '@/lib/rooms/doors';
 import { gapClosures } from '@/lib/rooms/gaps';
 import { addEnemyNumbered } from '@/lib/enemy-naming';
 import { removeFromTurn } from '@/lib/turn';
+import { applyDeathSave, applyHp, deathConditions, deathPhase, isDown, migrateDown, turnSkips, type DeathSaveAction } from '@/lib/rules/death-saves';
+import type { DeathSaves } from '@/types';
 import { nextHpHit } from '@/lib/sprites/hitfx';
 import { bgFingerprint } from '@/lib/autosave';
 import { DEFAULT_PARTY, DEFAULT_SPEED_FT, DEFAULT_PLAYER_SPRITE, ENEMY_IMAGES, partySprite, radiusFromFeet } from '@/constants';
@@ -445,7 +447,7 @@ export function useDMActions(R: DMRefs, S: Setters) {
       const exists = !!(s.pl || s.en);
       if (wasThere && !exists) {
         // Torna a desaparèixer (refer d'un «eliminar»): la mateixa neteja que en eliminar-lo.
-        const nt = removeFromTurn(turn, k, players, def); if (nt) turn = nt;
+        const nt = removeFromTurn(turn, k, players, turnSkips(def, players)); if (nt) turn = nt;
         if (R.rSelectedToken.current === k) R.rSelectedToken.current = null;
         R.rMultiSelected.current.delete(k);
       } else if (!wasThere && exists && turn.active && s.turnEl !== undefined && !turn.order.some(o => String(o) === k)) {
@@ -867,7 +869,7 @@ export function useDMActions(R: DMRefs, S: Setters) {
     // la barra (nom «?»), l'aro daurat no es pintava enlloc quan li arribava el torn i calia
     // passar-lo a mà. El camp `turn` és lleuger i sempre viatja al STATE, o sigui que el
     // `_broadcastState` que fan les funcions que criden aquesta ja el propaga.
-    const nt = removeFromTurn(rTurn.current, key, rPlayers.current, rDefeated.current);
+    const nt = removeFromTurn(rTurn.current, key, rPlayers.current, turnSkips(rDefeated.current, rPlayers.current));
     if (nt) { rTurn.current = nt; S.setTurn(nt); }
   }, []);
 
@@ -882,26 +884,44 @@ export function useDMActions(R: DMRefs, S: Setters) {
     _broadcastState({});
   }, [_broadcastState, _cleanupTokenKey, _recordTokens, _tokName]);
 
-  const adjustPlayerHp = useCallback((id: number, delta: number, kind?: import('@/types').HitKind, by?: string, w?: string | null) => {
-    // Clics seguits al mateix token (−1 cinc cops) = un sol desfer.
-    _recordTokens(`PV de ${_tokName(`pl_${id}`)}`, [`pl_${id}`], `hp:pl_${id}`);
-    const updated = rPlayers.current.map(pl =>
-      pl.id === id ? { ...pl, hp: Math.max(0, Math.min(pl.hpMax, (pl.hp ?? pl.hpMax) + delta)), hpHit: nextHpHit(pl.hpHit, delta, kind, by, w) } : pl
-    );
+  /** Desa un jugador amb la vida i les tirades de salvació noves, i hi quadra els estats i la X. */
+  const _putVitals = useCallback((id: number, next: { hp: number; deathSaves?: DeathSaves; dead?: boolean }, hit?: import('@/types').HpHit) => {
+    const key = `pl_${id}`;
+    const old = rPlayers.current.find(p => p.id === id);
+    if (!old) return;
+    const pl = { ...old, hp: next.hp, deathSaves: next.deathSaves, ...(hit ? { hpHit: hit } : {}) };
+    if (!pl.deathSaves) delete pl.deathSaves;
+    const updated = rPlayers.current.map(p => (p.id === id ? pl : p));
     rPlayers.current = updated; S.setPlayers(updated);
-    const changed = updated.find(pl => pl.id === id);
-    if (changed) {
-      const key = `pl_${id}`;
-      const isNowDefeated = changed.hp <= 0;
-      const wasDefeated = !!rDefeated.current[key];
-      if (isNowDefeated !== wasDefeated) {
-        const nd = { ...rDefeated.current };
-        if (isNowDefeated) nd[key] = true; else delete nd[key];
-        rDefeated.current = nd; S.setDefeated({ ...nd });
-      }
+    // La X d'un jugador és la mort confirmada: només la treu tornar a tenir vida.
+    const wasDead = !!rDefeated.current[key], dead = next.dead || (wasDead && isDown(pl));
+    if (dead !== wasDead) {
+      const nd = { ...rDefeated.current };
+      if (dead) nd[key] = true; else delete nd[key];
+      rDefeated.current = nd; S.setDefeated(nd);
+    }
+    if (isDown(old) || isDown(pl)) {
+      const nc = { ...rConditions.current, [key]: deathConditions(rConditions.current[key] ?? [], deathPhase(pl, dead)) };
+      rConditions.current = nc; S.setConditions(nc);
     }
     _broadcastState({});
-  }, [_broadcastState, _recordTokens, _tokName]);
+  }, [_broadcastState]);
+
+  const adjustPlayerHp = useCallback((id: number, delta: number, kind?: import('@/types').HitKind, by?: string, w?: string | null, crit?: boolean) => {
+    const pl = rPlayers.current.find(p => p.id === id);
+    if (!pl) return;
+    // Clics seguits al mateix token (−1 cinc cops) = un sol desfer.
+    _recordTokens(`PV de ${_tokName(`pl_${id}`)}`, [`pl_${id}`], `hp:pl_${id}`);
+    _putVitals(id, applyHp(pl, delta, { hit: !!(kind || by), crit }), nextHpHit(pl.hpHit, delta, kind, by, w));
+  }, [_putVitals, _recordTokens, _tokName]);
+
+  /** El DM apunta una tirada de salvació contra la mort (el dau es tira a taula). */
+  const recordDeathSave = useCallback((id: number, action: DeathSaveAction) => {
+    const pl = rPlayers.current.find(p => p.id === id);
+    if (!pl || !isDown(pl)) return;
+    _recordTokens(`salvació de ${_tokName(`pl_${id}`)}`, [`pl_${id}`]);
+    _putVitals(id, applyDeathSave(pl, action), action === 'nat20' ? nextHpHit(pl.hpHit, 1) : undefined);
+  }, [_putVitals, _recordTokens, _tokName]);
 
   const setPlayerHpMax = useCallback((id: number, hpMax: number) => {
     const max = Math.max(1, hpMax);
@@ -1155,8 +1175,9 @@ export function useDMActions(R: DMRefs, S: Setters) {
       if (state.zoom)          { rZoom.current = state.zoom;     S.setZoom(state.zoom); }
       if (state.panOffset)     { rPanOffset.current = state.panOffset; }
       if (normPlayers.length)  { rPlayers.current = normPlayers; S.setPlayers(normPlayers); }
-      if (state.conditions)    { rConditions.current = state.conditions; S.setConditions(state.conditions); }
-      if (state.defeated)      { rDefeated.current = state.defeated; S.setDefeated(state.defeated); }
+      const vit = migrateDown(normPlayers, state.defeated ?? {}, state.conditions ?? {});
+      if (state.conditions || vit.conditions !== state.conditions) { rConditions.current = vit.conditions; S.setConditions(vit.conditions); }
+      if (state.defeated)      { rDefeated.current = vit.defeated; S.setDefeated(vit.defeated); }
       if (state.paintedZones)  { rPaintedZones.current = state.paintedZones; S.setPaintedZones(state.paintedZones); }
       if (state.strokeHistory) strokeHistoryRef.current = state.strokeHistory;
       // La pila de desfer d'abans no té res a veure amb la partida que es carrega.
@@ -1618,7 +1639,7 @@ export function useDMActions(R: DMRefs, S: Setters) {
 
   return {
     _broadcastState, _sendFullState, loadBg, loadDemo, snapAllTokens, sizeAllTokens,
-    addPlayer, removePlayer, adjustPlayerHp, setPlayerHpMax, setPlayerSpeed, setPlayerCharacter, syncPlayersHpMax, setPlayerVision, setPlayerDarkvision, fillPlayersDarkvision, setPlayerCanMove, setPlayerLook, replaceBgImage, shiftWorld, extendLastUndo, renamePlayer, loadParty, clearDrawing, _capStrokeHistory,
+    addPlayer, removePlayer, adjustPlayerHp, recordDeathSave, setPlayerHpMax, setPlayerSpeed, setPlayerCharacter, syncPlayersHpMax, setPlayerVision, setPlayerDarkvision, fillPlayersDarkvision, setPlayerCanMove, setPlayerLook, replaceBgImage, shiftWorld, extendLastUndo, renamePlayer, loadParty, clearDrawing, _capStrokeHistory,
     saveSession, loadSession, serverSaveSession, serverLoadSession, addSpell,
     buildAutosaveRecord, applySessionState, _pushMapEdit,
     undo, redo, resetUndo, commitStroke, beginTokenDrag, beginMapGesture, beginTerrainGesture, beginZoneDrag, endUndoGesture,

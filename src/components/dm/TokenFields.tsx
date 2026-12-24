@@ -2,7 +2,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Switch } from '@/components/ui/Switch';
 import { C, FS, RADIUS, DEFAULT_SPEED_FT, DEFAULT_VISION_FT, feetFromRadius, FONT_SERIF, tint } from '@/constants';
-import type { LibEnemy, Player, TokenSizeMap } from '@/types';
+import type { LibEnemy, Player, TokenSizeMap, DefeatedMap } from '@/types';
+import type { DeathSaveAction } from '@/lib/rules/death-saves';
 import { Button } from '@/components/ui/Button';
 import { SpritePicker, PortraitBuilder } from '@/components/dm/PixelPickers';
 import { ForgeControls } from '@/components/dm/ForgePanel';
@@ -18,6 +19,9 @@ export interface TokenEditProps {
   gridSize: number;
   onRenamePlayer: (id: number, name: string) => void;
   onAdjustPlayerHp: (id: number, delta: number) => void;
+  /** Tirades de salvació contra la mort (`DeathSavesPanel`). */
+  defeated?: DefeatedMap;
+  onDeathSave?: (id: number, a: DeathSaveAction) => void;
   onSetPlayerHpMax: (id: number, hpMax: number) => void;
   onSetPlayerSpeed: (id: number, speed: number) => void;
   onSetPlayerVision: (id: number, visionFt: number) => void;

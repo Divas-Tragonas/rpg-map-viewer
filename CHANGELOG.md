@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.10 — Tirades de salvació contra la mort
+- Un jugador a 0 de vida queda «Morint», no mort: conserva el torn i la visió, i al seu torn surt la targeta «Salvació contra la mort» (columna de combat, moll del mòbil i menú del token). El dau es tira a taula i el DM hi apunta èxit, fallada, 20 o 1 natural
+- Sota la barra de vida del token es veuen els èxits (verd) i les fallades (vermell), al DM i a la pantalla de jugador
+- Un atac o màgia contra algú a 0 hi apunta la fallada sol (dues si és crític). Els botons − i + de vida no n'apunten mai cap
+- Amb tres èxits queda estable (inconscient, i el combat li salta el torn). Amb tres fallades, o si el dany que sobra arriba a la seva vida màxima, l'app demana al DM que confirmi la mort: només llavors surt la X i perd la visió. Curar-lo ho esborra tot. Tot es pot desfer amb Ctrl+Z
+- Les partides desades amb jugadors a 0 i amb la X es carreguen com a «Morint»
+
 ### v7.09 — App 3D: previsualització del model en arrossegar; visió a 0 PV; tramat de les sales al DM
 - En 3D, en arrossegar un token (pantalla del DM i de jugador), a la casella on anirà surt el seu model translúcid en lloc de la fitxa rodona. Al DM el model hi camina darrere i la còpia desapareix quan hi arriba
 - Un jugador a 0 de vida conserva la visió i encén les torxes de la seva sala: encara no és mort (tirades de salvació, de moment a mà)

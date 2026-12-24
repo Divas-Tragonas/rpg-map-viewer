@@ -27,6 +27,7 @@ const IMMOBILISING = new Set([
   'stunned',       // Atordit
   'incapacitated', // Incapacitat
   'unconscious',   // Inconscient
+  'dying',         // Morint
 ]);
 
 /** Estats que redueixen el moviment a la meitat (aixecar-se costa mig moviment). */

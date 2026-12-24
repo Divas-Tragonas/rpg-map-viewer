@@ -6,6 +6,7 @@ import { X, GripIcon, MoonIcon, Eye, EyeOff, DoorIcon, RotateCcw, Trash2, Unlink
 import { ConditionPicker } from '@/components/ui/ConditionPicker';
 import { useSwipeDismiss } from '@/hooks/useSwipe';
 import { ConditionChips } from '@/components/ui/ConditionChips';
+import { DeathSavesPanel } from '@/components/dm/DeathSavesPanel';
 import { useStoredFlag } from '@/hooks/useStoredFlag';
 import { Fold } from '@/components/ui/Fold';
 import { HpControl } from '@/components/ui/HpControl';
@@ -498,6 +499,7 @@ export function ContextMenuOverlay({
 
       {/* Menú curt (v5.91): a la vista, la vida, els estats amb nom, les accions ràpides i Parlar.
           La fitxa i els camps del token, plegats a «Fitxa i dades» (i també a la columna de la dreta). */}
+      {pl && edit.onDeathSave && <DeathSavesPanel player={pl} dead={isDefeated} onSave={edit.onDeathSave} />}
       <div style={{ padding: '7px 8px 8px', display: 'flex', flexDirection: 'column', gap: 7 }}>
         {t.hpMax > 0 && <div style={{ display: 'flex' }}><HpControl hp={t.hp} hpMax={t.hpMax} onAdjust={t.adjustHp} size="md" /></div>}
         <ConditionChips active={conditions[id] || []} onToggle={condId => onToggleCondition(id, condId)} />

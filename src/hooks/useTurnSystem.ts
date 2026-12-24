@@ -10,6 +10,7 @@ import { terrainCost } from '@/lib/rules/terrain';
 import { effectiveWalls } from '@/lib/rooms/doors';
 import { computeReachableCells, segmentBlocked, buildMovePath } from '@/lib/rooms/pathing';
 import { tileBlocker } from '@/lib/tilemap/render';
+import { turnSkips } from '@/lib/rules/death-saves';
 import { addToTurn, budgetFor, firstActive, isTurnToken, nextActive, removeFromTurn } from '@/lib/turn';
 import type { PosMap, TurnState } from '@/types';
 
@@ -35,6 +36,9 @@ export function useTurnSystem(R: DMRefs, deps: {
   // enemics no tenen límit des de /player, així que un sentinella gran fa de "sense límit".
   // La primitiva viu a `lib/turn.ts` perquè `useDMActions` la comparteix (veure removeFromTurn).
   const _budgetFor = useCallback((id: number | string): number => budgetFor(id, R.rPlayers.current), [R]);
+
+  // Un jugador morint conserva el torn (hi tira la salvació); els estables i els morts, no.
+  const _skips = useCallback(() => turnSkips(R.rDefeated.current, R.rPlayers.current), [R]);
 
   const _applyTurn = useCallback((t: TurnState) => {
     // Cada canvi de torn fa caducar els moviments de combat de la pila (tornaven els peus del torn).
@@ -73,14 +77,14 @@ export function useTurnSystem(R: DMRefs, deps: {
       }
       order.splice(0, order.length, ...sorted);
     }
-    const first = firstActive(order, R.rDefeated.current);
+    const first = firstActive(order, _skips());
     _applyTurn({
       active: true, order, turnIndex: first, round: 1, activeRemainingFt: _budgetFor(order[first]),
       ...(Object.keys(together).length ? { together, groupNames } : {}),
     });
     const nPl = order.filter(id => String(id).startsWith('pl_')).length;
     logJournal('combat', `Comença el combat: ${nPl} jugadors i ${order.length - nPl} enemics`, { data: { started: true, players: nPl, foes: order.length - nPl } });
-  }, [R, _applyTurn, _budgetFor]);
+  }, [_applyTurn, _budgetFor, _skips]);
 
   const endTurnCombat = useCallback(() => {
     _applyTurn({ active: false, order: [], turnIndex: 0, round: 1, activeRemainingFt: 0 });
@@ -91,20 +95,19 @@ export function useTurnSystem(R: DMRefs, deps: {
     if (!t.active || t.order.length === 0) return;
     // Desa el saldo amb què deixa el torn el token actual (per poder recuperar-lo després).
     const remaining = { ...(t.remaining ?? {}), [String(t.order[t.turnIndex])]: t.activeRemainingFt };
-    // Els tokens derrotats se salten: un enemic amb la X o un jugador a 0 de vida ja no
-    // juga, i abans calia passar-li el torn a mà (un clic buit per baixa i per ronda).
-    const { index: ni, wraps } = nextActive(t.order, t.turnIndex, R.rDefeated.current, t.together);
+    // Se salten els derrotats (la X) i els jugadors estables a 0 de vida; qui està morint, no.
+    const { index: ni, wraps } = nextActive(t.order, t.turnIndex, _skips(), t.together);
     const round = t.round + wraps;
     const rem = wraps > 0 ? {} : remaining;  // volta completa → nova ronda (neteja saldos)
     _applyTurn({ ...t, turnIndex: ni, round, remaining: rem, activeRemainingFt: _budgetFor(t.order[ni]) });
-  }, [R, _applyTurn, _budgetFor]);
+  }, [R, _applyTurn, _budgetFor, _skips]);
 
   const advanceRound = useCallback(() => {
     const t = R.rTurn.current;
     if (!t.active || t.order.length === 0) return;  // salta els que queden i comença ronda nova
-    const first = firstActive(t.order, R.rDefeated.current);
+    const first = firstActive(t.order, _skips());
     _applyTurn({ ...t, turnIndex: first, round: t.round + 1, remaining: {}, activeRemainingFt: _budgetFor(t.order[first]) });
-  }, [R, _applyTurn, _budgetFor]);
+  }, [R, _applyTurn, _budgetFor, _skips]);
 
   // Recupera el torn d'un token anterior tal com l'havia deixat (saldo de peus inclòs). Desa
   // abans el saldo del token actual perquè, en tornar cap endavant, es respecti el que li quedava.
@@ -124,10 +127,10 @@ export function useTurnSystem(R: DMRefs, deps: {
     if (!t.active) return;
     const id: number | string = key;
     const nt = t.order.some(o => String(o) === key)
-      ? removeFromTurn(t, key, R.rPlayers.current, R.rDefeated.current)
+      ? removeFromTurn(t, key, R.rPlayers.current, _skips())
       : addToTurn(t, id);
     if (nt) _applyTurn(nt);
-  }, [R, _applyTurn]);
+  }, [R, _applyTurn, _skips]);
 
   // Reordena la cua de torns (mode edició de la barra) mantenint actiu el mateix token.
   const reorderTurn = useCallback((newOrder: (number | string)[]) => {

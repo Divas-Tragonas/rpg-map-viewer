@@ -50,7 +50,7 @@ export function DamagePopup({ prompt, target, adv = [], dis = [], endInvis, onAp
   /** L'atacant és invisible: atacar acaba la Invisibilitat (no la superior ni la natural). */
   endInvis?: { name: string; defaultOn: boolean };
   /** Dany final total i els trossos (per a l'historial), i els estats que se li posen. */
-  onApply: (amount: number, info: { rolled: number; reasons: string[]; type?: DamageType; parts: DamagePart[]; endInvis?: boolean; addConditions: string[] }) => void;
+  onApply: (amount: number, info: { rolled: number; reasons: string[]; type?: DamageType; parts: DamagePart[]; endInvis?: boolean; addConditions: string[]; crit?: boolean }) => void;
   onClose: () => void;
 }) {
   const [parts, setParts] = useState<Part[]>(() => partsFrom(prompt));
@@ -72,7 +72,7 @@ export function DamagePopup({ prompt, target, adv = [], dis = [], endInvis, onAp
   const can = live.length > 0 || addConditions.length > 0;
   const apply = () => {
     if (!can) return;
-    onApply(total, { rolled: rolledTotal, reasons: results.flatMap(r => r.reasons), type: results[0]?.type, parts: results, endInvis: !!endInvis && endInv, addConditions });
+    onApply(total, { rolled: rolledTotal, reasons: results.flatMap(r => r.reasons), type: results[0]?.type, parts: results, endInvis: !!endInvis && endInv, addConditions, crit });
   };
 
   const fixed = parts.filter(p => !p.optional);

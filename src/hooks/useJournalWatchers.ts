@@ -8,6 +8,7 @@ import { useEffect, useRef } from 'react';
 import type { DefeatedMap, Player, Room } from '@/types';
 import type { DMRefs } from './useDMRefs';
 import { logJournal } from '@/lib/journal';
+import { isDown } from '@/lib/rules/death-saves';
 
 export function useJournalWatchers(R: DMRefs, o: { rooms: Room[]; defeated: DefeatedMap; players: Player[]; bgLoaded: boolean; bgName: string }) {
   const { rooms, defeated, players, bgLoaded, bgName } = o;
@@ -25,16 +26,18 @@ export function useJournalWatchers(R: DMRefs, o: { rooms: Room[]; defeated: Defe
     for (const r of rooms) if (r.revealed && prev.get(r.id) === false) logJournal('room', `Sala revelada: ${r.name || 'sense nom'}`);
   }, [rooms]);
 
-  // Jugadors que cauen (els enemics derrotats surten al resum del combat).
-  const prevDefeated = useRef<DefeatedMap | null>(null);
+  // Jugadors que cauen a 0 de vida i que moren (els enemics derrotats surten al resum del combat).
+  const prevDown = useRef<Map<number, { down: boolean; dead: boolean }> | null>(null);
   useEffect(() => {
-    const prev = prevDefeated.current;
-    prevDefeated.current = defeated;
+    const prev = prevDown.current;
+    const next = new Map(players.map(p => [p.id, { down: isDown(p), dead: !!defeated[`pl_${p.id}`] }]));
+    prevDown.current = next;
     if (!prev) return;
-    for (const [k, v] of Object.entries(defeated)) {
-      if (!v || prev[k] || !k.startsWith('pl_')) continue;
-      const pl = players.find(p => `pl_${p.id}` === k);
-      if (pl) logJournal('down', `${pl.name} cau`);
+    for (const p of players) {
+      const a = prev.get(p.id), b = next.get(p.id)!;
+      if (!a) continue;
+      if (b.dead && !a.dead) logJournal('down', isDown(p) ? `${p.name} mor` : `${p.name} cau`);
+      else if (b.down && !a.down) logJournal('down', `${p.name} cau`);
     }
   }, [defeated, players]);
 

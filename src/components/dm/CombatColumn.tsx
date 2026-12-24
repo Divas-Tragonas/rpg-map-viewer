@@ -13,6 +13,7 @@ import { CombatStartDialog } from '@/components/dm/CombatStartDialog';
 import { characterFor, monsterFromCharacter } from '@/lib/characters';
 import { monsterForEnemy } from '@/lib/db-enemies';
 import { ConditionChips } from '@/components/ui/ConditionChips';
+import { DeathSavesPanel } from '@/components/dm/DeathSavesPanel';
 import { movementLimit } from '@/lib/rules/conditions';
 import { budgetFor, isTurnToken } from '@/lib/turn';
 import { creatureThumb } from '@/lib/sprites/draw';
@@ -114,6 +115,7 @@ export function TokenDetail({ tokenKey, edit, conditions, onToggleCondition, arm
   const conds = conditions[t.key] ?? [];
   return (
     <div>
+      {t.player && edit.onDeathSave && <DeathSavesPanel player={t.player} dead={!!edit.defeated?.[t.key]} onSave={edit.onDeathSave} />}
       <div style={{ padding: '6px 8px', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         {t.hpMax > 0 && <HpControl hp={t.hp} hpMax={t.hpMax} onAdjust={t.adjustHp} size="md" />}
         {mo?.ac ? <span title="Classe d'armadura" style={{ color: C.text, fontSize: FS.sm, fontWeight: 700 }}>CA {mo.ac}</span> : null}

@@ -239,9 +239,9 @@ function collectLights(fc: FrameContext): Light[] {
     const pos = fc.visualPosRef.current[key] ?? fc.pp[key];
     if (!pos) continue;
     const blinded = (fc.rConditions.current[key] || []).includes('blinded');
-    // Un jugador a 0 PV no és mort (tirades de salvació, de moment a mà): conserva la visió (v7.09).
-    // Abans s'apagava en acabar l'animació de derrota. Si mor de debò, el DM l'amaga.
-    const targetI = 1;
+    // Un jugador a 0 PV no és mort (tirades de salvació): conserva la visió (v7.09). La perd quan el
+    // DM en confirma la mort (la X, `defeated`; v7.10).
+    const targetI = fc.rDefeated.current[key] ? 0 : 1;
     const push = (lkey: string, targetCells: number, dv: boolean) => {
       const targetR = targetCells * gs;
       let a = _lightAnim.get(lkey);
@@ -270,8 +270,8 @@ function collectLights(fc: FrameContext): Light[] {
     // Centres dels tokens de jugador visibles (també a 0 PV) (per comprovar "és dins de la sala").
     const tokenCenters: { x: number; y: number }[] = [];
     for (const pl of fc.rPlayers.current) {
-      if (!pl.visible) continue;
       const key = `pl_${pl.id}`;
+      if (!pl.visible || fc.rDefeated.current[key]) continue;
       const R = fc.rTokenSizeOverride.current[key] ?? 22;
       const pos = fc.visualPosRef.current[key] ?? fc.pp[key];
       if (!pos) continue;

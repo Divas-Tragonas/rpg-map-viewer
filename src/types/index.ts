@@ -21,6 +21,9 @@ export type HitKind = 'melee' | 'ranged' | 'spell';
 /** `w` (v6.45): amb què (arma de `lib/three/attackFx`, com «espasa» o «arc», o el tipus de la màgia): l'app 3D la posa a la mà. */
 export interface HpHit { d: number; n: number; k?: HitKind; a?: string; w?: string }
 
+/** Èxits i fallades (0–3) de les tirades de salvació contra la mort. */
+export interface DeathSaves { s: number; f: number }
+
 export interface Player {
   id: number;
   name: string;
@@ -31,6 +34,8 @@ export interface Player {
   hp: number;
   hpMax: number;
   hpHit?: HpHit;
+  /** Tirades de salvació contra la mort a 0 de vida (`lib/rules/death-saves.ts`). Absent → cap. */
+  deathSaves?: DeathSaves;
   /** Velocitat de moviment en peus (1 casella = 5 ft). Absent → DEFAULT_SPEED_FT. Limita el drag des de /player; el DM no té límit. */
   speed?: number;
   /** false → el token no es pot moure des de /player (el DM sempre pot). Absent → true. */

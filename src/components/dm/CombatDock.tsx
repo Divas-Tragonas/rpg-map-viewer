@@ -3,6 +3,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { SwordsIcon, StepForward, GearIcon, FastForwardIcon, ScrollIcon, CheckIcon, RotateCcw, ChevronDown, X, CrosshairIcon } from '@/components/icons';
 import { Button } from '@/components/ui/Button';
 import { hpColor } from '@/components/ui/HpControl';
+import { deathPhase } from '@/lib/rules/death-saves';
 import { C, FS, RADIUS, SHADOW, tint, BP } from '@/constants';
 import { useMediaQuery } from '@/hooks/useCompact';
 import { useSwipe as useBaseSwipe } from '@/hooks/useSwipe';
@@ -116,6 +117,11 @@ export function CombatDock(p: Props) {
   useEffect(() => {
     stripRef.current?.querySelector('[data-active="1"]')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
   }, [activeKey, turn.round]);
+  // Torn d'un jugador que està morint: el detall s'obre sol, que hi ha la tirada de salvació.
+  const dyingTurn = turn.active && players.some(pl => `pl_${pl.id}` === activeKey && deathPhase(pl, !!defeated[activeKey]) === 'dying');
+  const openDock = useRef(onOpenChange);
+  useEffect(() => { openDock.current = onOpenChange; });
+  useEffect(() => { if (dyingTurn) openDock.current(true); }, [dyingTurn, activeKey, turn.round]);
   const logRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (pop === 'log' && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight; }, [pop, log.length]);
 

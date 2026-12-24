@@ -1,3 +1,4 @@
+import { isDown } from '@/lib/rules/death-saves';
 import type { FrameContext } from './types';
 import type { HpHit } from '@/types';
 import { TOKEN_LERP, C } from '@/constants';
@@ -149,6 +150,8 @@ export interface NameTag {
   color: string; bg: string; alpha: number; pri: number;
   /** Barra de vida (només el DM): va enganxada sota el nom i es mou amb ell. */
   hp?: { hp: number; max: number };
+  /** Jugador a 0 de vida: èxits i fallades de les salvacions contra la mort (DM i jugadors). */
+  saves?: { s: number; f: number };
 }
 
 /** Tots els noms van en negreta (DM i jugador): a la TV, la lletra prima es perdia damunt del mapa. */
@@ -177,10 +180,10 @@ function nameWidth(ctx: CanvasRenderingContext2D, text: string, px: number): num
 /** Alçada de la barra de vida d'un nom (px de mapa). */
 const hpBarH = (t: NameTag, u: number) => Math.max(13 * u, t.r * 0.35);
 /** Alçada total del nom (px de mapa): la capsa i, al DM, la barra de vida de sota. */
-const tagH = (t: NameTag, u: number) => t.boxH * u + (t.hp ? u + hpBarH(t, u) : 0);
+const tagH = (t: NameTag, u: number) => t.boxH * u + (t.hp ? u + hpBarH(t, u) : 0) + (t.saves ? 9 * u : 0);
 /** Amplada total del nom (px de mapa): la capsa o, si és més ampla, la barra de vida. */
 const tagW = (ctx: CanvasRenderingContext2D, t: NameTag, u: number) =>
-  Math.max(nameWidth(ctx, t.text, t.size * u) + 8 * u, t.hp ? t.r * 2 : 0);
+  Math.max(nameWidth(ctx, t.text, t.size * u) + 8 * u, t.hp ? t.r * 2 : 0, t.saves ? 56 * u : 0);
 
 /** Pinta el nom centrat a `x` amb el fons a partir de `top` (px de mapa) i, al DM, la vida a sota. */
 function drawNameTag(ctx: CanvasRenderingContext2D, t: NameTag, u: number, x: number, top: number) {
@@ -190,7 +193,18 @@ function drawNameTag(ctx: CanvasRenderingContext2D, t: NameTag, u: number, x: nu
   ctx.fillStyle = t.bg; ctx.fillRect(x - tw / 2 - 4 * u, top, tw + 8 * u, t.boxH * u);
   ctx.fillStyle = t.color; ctx.fillText(t.text, x, top + (12 - t.gap) * u);
   if (t.hp && t.hp.max > 0) drawHpBar(ctx, x, top + t.boxH * u + u, t.r * 2, hpBarH(t, u), u, t.hp.hp, t.hp.max);
+  if (t.saves) drawSaves(ctx, x, top + tagH(t, u) - 8 * u, u, t.saves);
   ctx.globalAlpha = 1;
+}
+
+/** Tres quadrets d'èxit i tres de fallada sota el nom d'un jugador que està morint. */
+function drawSaves(ctx: CanvasRenderingContext2D, cx: number, y: number, u: number, d: { s: number; f: number }) {
+  ctx.fillStyle = 'rgba(8,12,18,.85)'; ctx.fillRect(cx - 28 * u, y, 56 * u, 8 * u);
+  for (let i = 0; i < 6; i++) {
+    const bad = i > 2, on = bad ? i - 3 < d.f : i < d.s;
+    ctx.fillStyle = on ? (bad ? C.enemy : C.hpHigh) : 'rgba(255,255,255,.28)';
+    ctx.fillRect(cx + ((bad ? 3 : -25) + (i % 3) * 8) * u, y + 1.5 * u, 6 * u, 5 * u);
+  }
 }
 
 /**
@@ -950,7 +964,8 @@ function renderPlayerTokens(ctx: CanvasRenderingContext2D, fc: FrameContext, onl
     // Invisible a la pantalla de jugador: sense nom (el rastre ja diu on és).
     if (plGhost === 1) nameTag(ctx, fc, { key: `pl_${pl.id}`, text: pl.name, cx: ppos.x + R, cy: ppos.y + R, r: R, fig: !!plSprite, head: !!plSprite && hasStatusFx(plCondIds), size: 10, gap: 3, boxH: 12,
       color: pl.color, bg: 'rgba(8,12,18,.8)', alpha: 1, pri: 0,
-      ...(isDM && pl.hpMax > 0 ? { hp: { hp: pl.hp ?? pl.hpMax, max: pl.hpMax } } : {}) });
+      ...(isDM && pl.hpMax > 0 ? { hp: { hp: pl.hp ?? pl.hpMax, max: pl.hpMax } } : {}),
+      ...(isDown(pl) && !isDefeated ? { saves: pl.deathSaves ?? { s: 0, f: 0 } } : {}) });
     ctx.textAlign = 'left';
     // Halos de dins a fora, i cada un per sobre de l'anterior: estats, color i (més avall) selecció.
     drawConditionRingFor(ctx, ppos.x + R, ppos.y + R, R, plCondIds, sc, plSprite ? footRing(ppos.y + R, R, sc) : undefined);

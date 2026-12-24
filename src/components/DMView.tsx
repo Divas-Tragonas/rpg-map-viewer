@@ -109,6 +109,7 @@ import type { CapsuleScene } from '@/lib/capsules';
 import { useStory } from '@/hooks/useStory';
 import { useJournalWatchers } from '@/hooks/useJournalWatchers';
 import { useMusic } from '@/hooks/useMusic';
+import { isDown, type DeathSaveAction } from '@/lib/rules/death-saves';
 import { logJournal, setJournalRemoveHook, takeEntries, restoreEntries } from '@/lib/journal';
 
 /** Amplada del panell «Mostrar als jugadors» (la mateixa per a les dues pestanyes: canviar
@@ -426,7 +427,7 @@ export function DMView() {
   // ── Actions ───────────────────────────────────────────────────────────────
   const {
     _broadcastState, _sendFullState, loadBg, loadDemo, snapAllTokens, sizeAllTokens,
-    addPlayer, removePlayer, adjustPlayerHp, setPlayerHpMax, setPlayerSpeed, setPlayerCharacter, syncPlayersHpMax, setPlayerVision, setPlayerDarkvision, fillPlayersDarkvision, setPlayerCanMove, setPlayerLook, replaceBgImage, shiftWorld, extendLastUndo, renamePlayer, loadParty, clearDrawing,
+    addPlayer, removePlayer, adjustPlayerHp, recordDeathSave, setPlayerHpMax, setPlayerSpeed, setPlayerCharacter, syncPlayersHpMax, setPlayerVision, setPlayerDarkvision, fillPlayersDarkvision, setPlayerCanMove, setPlayerLook, replaceBgImage, shiftWorld, extendLastUndo, renamePlayer, loadParty, clearDrawing,
     saveSession, serverSaveSession, serverLoadSession, addSpell,
     buildAutosaveRecord, applySessionState, _pushMapEdit,
     undo, redo, commitStroke, beginTokenDrag, beginMapGesture, beginTerrainGesture, beginZoneDrag, endUndoGesture,
@@ -1703,7 +1704,7 @@ export function DMView() {
         const pl = R.rPlayers.current.find(p => `pl_${p.id}` === String(id));
         if (!pl) return [];
         const c = characterFor(pl, chars.characters);
-        return [{ key: String(id), name: pl.name, characterId: c?.id ?? null, characterName: c?.name ?? null, defeated: !!R.rDefeated.current[String(id)] }];
+        return [{ key: String(id), name: pl.name, characterId: c?.id ?? null, characterName: c?.name ?? null, defeated: isDown(pl) || !!R.rDefeated.current[String(id)] }];
       });
       if (enemies.length && players.some(p => p.characterId)) {
         setXpAward({ awardId: `combat-${Date.now().toString(36)}`, enemies, players });
@@ -1713,7 +1714,8 @@ export function DMView() {
       const nameOf = (key: string) => key.startsWith('pl_')
         ? R.rPlayers.current.find(p => `pl_${p.id}` === key)?.name
         : R.rLibEnemies.current.find(e => `lib_${e.id}` === key)?.name;
-      const keys = t.order.map(String).filter(k => R.rDefeated.current[k]);
+      const down = new Set(R.rPlayers.current.filter(isDown).map(p => `pl_${p.id}`));
+      const keys = t.order.map(String).filter(k => R.rDefeated.current[k] || down.has(k));
       const foes = keys.filter(k => !k.startsWith('pl_')).flatMap(k => nameOf(k) ?? []);
       const fallen = keys.filter(k => k.startsWith('pl_')).flatMap(k => nameOf(k) ?? []);
       logJournal('combat',
@@ -1804,10 +1806,24 @@ export function DMView() {
     return { id: f.id, name: f.name, tokenPos: (pos[f.id] ?? null) as Point | null };
   }, [sceneFoes, players, cinemaId, pos]);
 
+  /** Tirada de salvació apuntada pel DM: canvia l'estat i deixa la línia a l'historial del combat. */
+  const handleDeathSave = (id: number, a: DeathSaveAction) => {
+    const name = tokNameOf(`pl_${id}`), at = Date.now();
+    recordDeathSave(id, a);
+    const pl = R.rPlayers.current.find(p => p.id === id);
+    const d = pl?.deathSaves;
+    const end = d && a !== 'die' && a !== 'spare' ? (d.f >= 3 ? ' · tres fallades' : d.s >= 3 ? ' · queda estable' : '') : '';
+    const text: Record<DeathSaveAction, string> = {
+      ok: 'èxit a la salvació contra la mort', ko: 'fallada a la salvació contra la mort', nat20: "20 natural, s'aixeca amb 1 PV",
+      nat1: '1 natural, dues fallades', stable: 'queda estable', die: 'mor', spare: 'encara resisteix',
+    };
+    attachUndoSide(undoLogSide(logCombat(`${name}: ${text[a]}${end}`, a === 'nat20' || a === 'stable' ? 'heal' : 'effect'), undefined, at));
+  };
+
   // Fitxa dels tokens (vida, camps): la fan servir el menú del clic dret i el panell d'accions.
   const tokenEdit = {
     players, libEnemies, tokenSizeOverride, gridSize,
-    onRenamePlayer: renamePlayer, onAdjustPlayerHp: adjustPlayerHp, onSetPlayerHpMax: setPlayerHpMaxAndSheet,
+    onRenamePlayer: renamePlayer, onAdjustPlayerHp: (id: number, d: number) => adjustPlayerHp(id, d), defeated, onDeathSave: handleDeathSave, onSetPlayerHpMax: setPlayerHpMaxAndSheet,
     onSetPlayerSpeed: setPlayerSpeed, onSetPlayerVision: setPlayerVision, onSetPlayerDarkvision: setPlayerDarkvision, onSetPlayerCanMove: setPlayerCanMove,
     onAdjustLibHp: adjustLibEnemyHp, onSetLibProps: setLibEnemyProps,
     onSetTokenSize: setTokenSize,
@@ -2388,7 +2404,7 @@ export function DMView() {
               if (amount > 0) {
                 // Amb quina arma (l'app 3D la posa a la mà): pel nom de l'atac.
                 const wpn = damagePrompt.hitKind === 'spell' ? null : weaponHint(damagePrompt.label, damagePrompt.hitKind, damagePrompt.damageType);
-                if (pl) adjustPlayerHp(pl.id, -amount, damagePrompt.hitKind, damagePrompt.attackerKey, wpn);
+                if (pl) adjustPlayerHp(pl.id, -amount, damagePrompt.hitKind, damagePrompt.attackerKey, wpn, info.crit);
                 else if (en) adjustLibEnemyHp(en.id, -amount, damagePrompt.hitKind, damagePrompt.attackerKey, wpn);
                 effectsOnDamage(k);
               }
