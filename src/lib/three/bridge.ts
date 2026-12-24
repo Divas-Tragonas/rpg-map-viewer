@@ -12,7 +12,7 @@
  */
 import type { Scene3D, TokenInput } from './Scene3D';
 import type { FrameContext } from '@/lib/render/types';
-import { tokenJumpPhase, type NameTag } from '@/lib/render/tokens';
+import type { NameTag } from '@/lib/render/tokens';
 import { DEFAULT_CAM3D, clampPitch, type Cam3D } from './coords';
 import { catalogNow, loadCatalog, resolveModelId, type Slot } from './catalog';
 import { isLongSpell } from './events';
@@ -244,8 +244,7 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
   const hl = fc.rHighlightAlpha.current;
   for (const en of fc.rLibEnemies.current) {
     const key = `lib_${en.id}`;
-    const jp = tokenJumpPhase(fc, key);
-    const p = (jp?.at ?? target3D(fc, key) ?? { x: 0, y: 0 }) as { x: number; y: number };
+    const p = (target3D(fc, key) ?? { x: 0, y: 0 }) as { x: number; y: number };
     const R = ov[key] ?? en.R;
     const cs = cond[key] ?? [];
     let alpha: number;
@@ -257,7 +256,7 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
       scale: en.model3dScale ?? 1, size: enemySize3d(en, ov[key], fc.rGridSize.current),
       color: en.color, image: en.imageData ?? null, side: en.ally ? 'ally' : 'enemy',
       hp: en.hpMax > 0 ? en.hp : null, hpMax: en.hpMax > 0 ? en.hpMax : null,
-      defeated: !!def[key], conditions: cs, alpha: jp ? alpha * jp.alpha : alpha, snap: !!jp,
+      defeated: !!def[key], conditions: cs, alpha,
       selected: sel === key || multi.has(key), activeTurn: isTurnToken(turn, key),
       // Halos com al 2D (`renderLibEnemyTokens`): el ressaltar enemics i el torn fan resplendir el color.
       glow: Math.max(
@@ -273,8 +272,10 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
   for (const pl of fc.rPlayers.current) {
     const key = `pl_${pl.id}`;
     const R = ov[key] ?? 22;
-    const jp = tokenJumpPhase(fc, key);
-    const corner = (jp?.at ?? target3D(fc, key) ?? { x: pl.x, y: pl.y }) as { x: number; y: number };
+    // Recol·locat pel DM a la pantalla de jugador (`rTokenJump`, v6.23): el 2D el fa saltar perquè la
+    // visió no destapi les sales del mig, però el model 3D hi camina (v7.07: saltava a cada moviment
+    // del DM). La visió continua sent la del 2D.
+    const corner = (target3D(fc, key) ?? { x: pl.x, y: pl.y }) as { x: number; y: number };
     const c = { x: corner.x + R, y: corner.y + R };
     const cs = cond[key] ?? [];
     let alpha = 1;
@@ -289,7 +290,7 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
       scale: pl.model3dScale ?? 1, size: playerSize3d(ov[key], fc.rGridSize.current),
       color: pl.color, image: pl.portrait ?? null, side: 'pl',
       hp: pl.hpMax > 0 ? pl.hp : null, hpMax: pl.hpMax > 0 ? pl.hpMax : null,
-      defeated: !!def[key], conditions: cs, alpha: jp ? alpha * jp.alpha : alpha, snap: !!jp,
+      defeated: !!def[key], conditions: cs, alpha,
       selected: sel === key || multi.has(key), activeTurn: isTurnToken(turn, key),
       glow: isTurnToken(turn, key) && !def[key] ? 1 : 0, phase: 0,
       invis: cs.includes('invisible'), showStates: true,

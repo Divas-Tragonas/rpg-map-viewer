@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.07 — App 3D: els tokens de jugador que mou el DM caminen a la pantalla de jugador
+- A la pantalla de jugador, quan el DM movia un token de jugador, el model 3D s'esvaïa i apareixia al destí (el salt de la v6.23, pensat perquè la visió del 2D no destapi les sales del mig). Ara el model hi camina o hi corre; la visió continua anant directa al destí com abans
+
 ### v7.06 — App 3D: el terra ja no surt negre en obrir l'app
 - En obrir l'app amb la partida desada, el mateix `<img>` del fons canvia d'adreça (primer una, després la del mapa recuperat). L'app només mirava si aquell element ja estava descodificat, no si ho estava l'adreça nova, i pujava a la targeta gràfica una imatge encara buida: el terra quedava negre per sempre. Ara s'espera que l'adreça nova estigui descodificada
 
