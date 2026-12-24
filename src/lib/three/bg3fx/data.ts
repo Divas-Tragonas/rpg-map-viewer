@@ -1,7 +1,7 @@
 /**
  * Dades dels efectes del joc exportades per tools/divas3d/export_fx.py a `assets3d/fx/` (v6.95):
  * `spells.json` (quins efectes té cada fase de cada màgia), `effects/<nom>.json` (components d'un .lsfx sencer),
- * `materials.json` (tots els paràmetres i textures de cada material), `tex/`, `mesh/`.
+ * `materials.json` (tots els paràmetres i textures de cada material), `lights.json` (plantilles de llum), `tex/`, `mesh/`.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -56,7 +56,8 @@ export interface FxSpellPhase {
    *  l'estat X», «Trajectories … TrailFX=…», «CreateSurface(…)») */
   camp: string;
   mei?: string[];
-  /** estat: qui el porta (diana | llancador); superfície: posicio */
+  /** estat: qui el porta, segons la funció del conjur (diana | llancador | arma: la de la mà de la diana | invocat: la
+   *  criatura que surt, no el personatge que hi hagi al lloc); superfície: posicio */
   qui?: string;
   efectes: FxSpellEffect[];
 }
@@ -65,7 +66,8 @@ export interface FxSpell {
   nota?: string;
   /** preparar, llancar, raig, raig_plantilla, projectil, impacte, cop, diana, posicio, terra, estat, superficie */
   fases: Record<string, FxSpellPhase>;
-  projectil?: Record<string, string | number>;
+  /** plantilla del projectil: InitialSpeed, Acceleration, CastBone, PathRadius, DetachBeam… (build_spells.flight_fields) */
+  projectil?: Record<string, string | number | boolean>;
   /** camps de l'Stats que fan servir el temps i el lloc (CastTextEvent, CastTargetHitDelay, AreaRadius…) */
   stats?: Record<string, string>;
   /** esquelet → claus de text */
@@ -103,6 +105,9 @@ export interface FxEffect {
   /** efecte sintètic d'una criatura invocada (SUMMON_*): plantilla, pose, ossos Dummy_* a la pose (m, espai de la
    *  criatura), caixa [min, max] de la malla posada, torns */
   invocacio?: FxSummon;
+  /** efectes que la superfície reparteix per les seves cel·les (FX i IntroFX de la plantilla: el fum d'un núvol, les
+   *  bombolles…): un a cada punt [x, y, z, escala, gir en graus], en metres des del centre */
+  repartits?: { nom: string; grup: string; punts: number[][] }[];
 }
 export interface FxSummon {
   plantilla: string; nom?: string | null; visual: string; pose?: string | null; aparicio?: string | null;
@@ -114,15 +119,47 @@ export interface FxMaterial {
   scalars: Record<string, number>;
   vectors: Record<string, number[]>;
   tex: Record<string, FxTex | null>;
+  /** canal de pintat (RenderChannel): 0 Default, 1 Background, 2 NearBackground, 3 Foreground, 4 NearForeground, 5 SeparateAlpha */
+  canal?: number;
+  /** estat de pintat del material font (BlendStateID, IsRefracting, LateAlpha…), per consultar-lo */
+  estat?: Record<string, number | boolean>;
+}
+
+/** Plantilla de llum del joc (RootTemplates, `Type` «light»), per UUID (`Appearance.Light UUID`): export_fx.light_templates */
+export interface FxLightTemplate {
+  /** nom de la plantilla */
+  n: string;
+  /** Intensity (la normal dels efectes, VFX_PointLight_Template_FXLight_01: 1000) */
+  I: number;
+  /** Radius (m) (la normal: 1) */
+  R: number;
+  /** Color [r, g, b] (gris si no hi és) */
+  c?: [number, number, number];
+  /** FlatFalloff: la llum no baixa amb el quadrat de la distància, només s'apaga al radi */
+  pla?: boolean;
+  /** PreExpose: la intensitat ja és en les unitats del buffer pre-exposat (no la toca l'exposició automàtica) */
+  pre?: boolean;
+  /** la resta de camps de la plantilla tal com són (Gain, Kelvin, UseTemperature…), per consultar-los */
+  mes?: Record<string, unknown>;
 }
 
 let spellsP: Promise<Record<string, FxSpell> | null> | null = null;
+let lightsP: Promise<Record<string, FxLightTemplate>> | null = null;
 let matsP: Promise<Record<string, FxMaterial>> | null = null;
 const effP = new Map<string, Promise<FxEffect | null>>();
 
+/**
+ * Baixa un fitxer. Si la connexió falla (una tauleta amb la wifi fluixa) hi torna un cop: el que no arriba es queda fora de la
+ * màgia fins que es torna a carregar la pàgina.
+ */
+async function get(rel: string, init?: RequestInit): Promise<Response> {
+  try { return await fetch(assetUrl(rel), init); }
+  catch { await new Promise(r => setTimeout(r, 400)); return fetch(assetUrl(rel), init); }
+}
+
 async function json<T>(rel: string): Promise<T | null> {
   try {
-    const r = await fetch(assetUrl(rel), { cache: 'no-cache' });
+    const r = await get(rel, { cache: 'no-cache' });
     return r.ok ? await r.json() as T : null;
   } catch { return null; }
 }
@@ -133,6 +170,10 @@ export function loadFxSpells(): Promise<Record<string, FxSpell> | null> {
 export function loadFxMaterials(): Promise<Record<string, FxMaterial>> {
   return matsP ??= json<Record<string, FxMaterial>>('fx/materials.json').then(m => m ?? {});
 }
+/** Plantilles de llum (`fx/lights.json`, export_fx.py --llums). Si el fitxer no hi és, totes són la normal. */
+export function loadFxLights(): Promise<Record<string, FxLightTemplate>> {
+  return lightsP ??= json<Record<string, FxLightTemplate>>('fx/lights.json').then(m => m ?? {});
+}
 export function loadFxEffect(name: string): Promise<FxEffect | null> {
   let p = effP.get(name);
   if (!p) { p = json<FxEffect>(`fx/effects/${name}.json`); effP.set(name, p); }
@@ -140,14 +181,59 @@ export function loadFxEffect(name: string): Promise<FxEffect | null> {
 }
 
 const texCache = new Map<string, THREE.Texture>();
+/** quan la imatge de cada textura ha arribat (o ha fallat) */
+const texReady = new Map<THREE.Texture, Promise<void>>();
 const texLoader = typeof window !== 'undefined' ? new THREE.TextureLoader() : null;
 const hdrLoader = typeof window !== 'undefined' ? new HDRLoader() : null;
 
+/**
+ * Les imatges es descodifiquen fora del fil principal (`createImageBitmap`, ja girades com amb `flipY`). Amb un `<img>`,
+ * el navegador torna a descodificar cada textura amb alfa en el moment de pujar-la, i una màgia en porta desenes: la
+ * imatge s'encallava al primer llançament. Safari abans del 17 no sap girar-les: allà, `TextureLoader`.
+ */
+const bitmaps = (() => {
+  if (typeof window === 'undefined' || typeof createImageBitmap === 'undefined') return false;
+  const ua = navigator.userAgent, safari = /^((?!chrome|android).)*safari/i.test(ua);
+  return !safari || Number(/Version\/(\d+)/.exec(ua)?.[1] ?? 0) >= 17;
+})();
+
+async function loadBitmap(rel: string, tx: THREE.Texture): Promise<void> {
+  const r = await get(rel);
+  if (!r.ok) throw new Error(`${r.status}`);
+  tx.image = await createImageBitmap(await r.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  tx.needsUpdate = true;
+}
+
+/** Espera que la imatge d'una textura hagi arribat; si falla no peta (la peça surt sense aquella textura, com sempre). */
+export function fxTextureLoaded(t: FxTex): Promise<void> {
+  return texReady.get(fxTexture(t)) ?? Promise.resolve();
+}
+
+/**
+ * BC4, BC5 i BC6H no tenen variant sRGB a la GPU: el joc els llegeix lineals encara que el banc hi posi `SRGB` (hi és en
+ * força sorolls i màscares de VFX) [V format DXGI]. Descodificar-los enfosquia el soroll (0,5 → 0,21) i s'enduia mitja forma:
+ * fum esclarissat, talls d'erosió massa grans, rampes torçades. El format és al nom del fitxer (`VFX_BC4_…`).
+ */
+export const texIsSrgb = (t: FxTex): boolean => t.srgb && !/(?:^|[/_])BC[456]H?_/i.test(t.f);
+
+/** la mateixa imatge llegida en lineal i en sRGB són dues textures */
+export const texKey = (t: FxTex): string => t.f + (texIsSrgb(t) ? '|s' : '');
+
+/** Treu una textura de la memòria. Si algú la torna a demanar, es torna a carregar (de la memòria cau del navegador). */
+export function freeFxTexture(t: FxTex): void {
+  const key = texKey(t), tx = texCache.get(key);
+  if (!tx) return;
+  texCache.delete(key);
+  texReady.delete(tx);
+  tx.dispose();
+}
+
 /** Textura del joc. Les dades (soroll, màscares, rampes) es llegeixen en lineal; el color (srgb) es descodifica. */
 export function fxTexture(t: FxTex): THREE.Texture {
-  const key = t.f + (t.srgb ? '|s' : '');
+  const srgb = texIsSrgb(t), key = texKey(t);
   let tx = texCache.get(key);
   if (tx) return tx;
+  let done: Promise<void>;
   if (t.f.endsWith('.f16')) {
     // textura VAT (export_fx.py): «FX16», amplada, alçada, RGBA float16 de dalt a baix; es llegeix amb texelFetch
     const dt = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -156,28 +242,40 @@ export function fxTexture(t: FxTex): THREE.Texture {
     dt.magFilter = dt.minFilter = THREE.NearestFilter;
     dt.generateMipmaps = false;
     dt.wrapS = dt.wrapT = THREE.ClampToEdgeWrapping;
-    void fetch(assetUrl(t.f)).then(r => r.ok ? r.arrayBuffer() : null).then(b => {
+    done = get(t.f).then(r => r.ok ? r.arrayBuffer() : null).then(b => {
       if (!b || b.byteLength < 12) return;
       const [w, h] = new Uint32Array(b, 4, 2);
       dt.image = { data: new Uint16Array(b, 12, w * h * 4), width: w, height: h };
       dt.needsUpdate = true;
-    }).catch(() => undefined);
+    });
     tx = dt;
   } else if (t.f.endsWith('.hdr')) {
-    tx = hdrLoader!.load(assetUrl(t.f));
+    done = new Promise((ok, no) => { tx = hdrLoader!.load(assetUrl(t.f), () => ok(), undefined, no); });
+    tx = tx!;
     tx.colorSpace = THREE.LinearSRGBColorSpace;
     tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping;
     tx.minFilter = THREE.LinearFilter;
     tx.generateMipmaps = false;
   } else {
-    tx = texLoader!.load(assetUrl(t.f));
-    tx.colorSpace = t.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    if (bitmaps) {
+      tx = new THREE.Texture();
+      done = loadBitmap(t.f, tx);
+    } else {
+      done = new Promise((ok, no) => { tx = texLoader!.load(assetUrl(t.f), () => ok(), undefined, no); });
+      tx = tx!;
+    }
+    tx.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     tx.wrapS = tx.wrapT = THREE.RepeatWrapping;
     tx.anisotropy = 4;
   }
+  tx.name = t.f;   // el format (BC5, DXT5nm…) és al nom: normalSwizzle
   texCache.set(key, tx);
+  texReady.set(tx, done.catch(() => undefined));
   return tx;
 }
+
+/** canals X i Y d'un mapa de normals del joc: BC5 els té a R i G; DXT5nm (i BC7), a A i G [V textures del joc] */
+export const normalSwizzle = (t: THREE.Texture | null | undefined): 'rg' | 'ag' => /(?:^|[/_])BC5_/i.test(t?.name ?? '') ? 'rg' : 'ag';
 
 const meshCache = new Map<string, Promise<THREE.BufferGeometry | null>>();
 const gltf = typeof window !== 'undefined' ? new GLTFLoader() : null;

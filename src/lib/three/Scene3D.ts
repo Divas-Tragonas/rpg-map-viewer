@@ -28,12 +28,13 @@ import { applyModelEnv, modelEnvMap } from './env';
 import { decodeHeightmap, heightAt, type HeightMap } from './heightmap';
 import { Token3D } from './Token3D';
 import { Vfx, type Anchor, type GameLook } from './vfx';
-import { preloadGameSpell } from './bg3fx/spell';
+import { GAME_FX_TYPES, gameSpellReady, hasSurface, preloadGameSpell, type SurfaceArea } from './bg3fx/spell';
+import { FxWarmer } from './bg3fx/warm';
 import { FxHdr } from './bg3fx/material';
-import { fxPostProcess } from './bg3fx/player';
+import { fxPostProcess, withFxShake } from './bg3fx/player';
 import { isWeaponKind, NO_WEAPON, spellLook, RANGED_WEAPONS, THROWN_WEAPONS, type WeaponKind } from './attackFx';
 import { makeProjectile } from './weapons';
-import { frameCues, locoStep, newLoco, type CueFrame, type Loco, type TokenSnap } from './events';
+import { frameCues, locoStep, newLoco, tokenAtPoint, type CueFrame, type CueToken, type Loco, type TokenSnap } from './events';
 import { perf3d, perfOverlayDone, knobs } from './perf';
 import { TokenHalo } from './halo';
 import { StatusFx3D, statusTint, type Anchors } from './statusFx3d';
@@ -90,13 +91,44 @@ export interface FrameInput {
   cut?: number | null;
   /** Fonts de llum de l'app (Preparar): centre en px de mapa i radi en peus. */
   lights?: readonly { x: number; y: number; radiusFt: number }[];
-  /** Efectes de màgia actius: origen en px de mapa i si són llargs (`cast_long`). */
-  spells?: readonly { id: string; x: number; y: number; long: boolean; type?: string; to?: { x: number; y: number }; color?: string }[];
+  spells?: readonly SpellInput[];
+  /** Màgies que poden sortir d'aquí a no res (la que el DM apunta, les del menú obert): es preparen abans (`bg3fx/warm.ts`). */
+  soon?: readonly string[];
   /** Token que parla ara mateix (diàleg). */
   talkKey?: string | null;
   /** Gestos demanats des de fora (cinemàtica de boss: `emote_taunt`). */
   cues?: readonly { key: string; slot: Slot }[];
 }
+
+/** Una màgia activa (`rActiveSpells`): d'on surt i on va, en px de mapa. */
+export interface SpellInput {
+  id: string;
+  x: number; y: number;
+  /** Àrea o concentració (`cast_long`). */
+  long: boolean;
+  type?: string;
+  to?: { x: number; y: number };
+  color?: string;
+  /** Es queda al mapa fins que el DM l'esborra (Greix, Son). */
+  keep?: boolean;
+  /** Radi de l'àrea, en peus. */
+  areaFt?: number;
+  /** Pantalla de jugador: comença i acaba en una sala fosca, no s'ha de veure. */
+  dark?: boolean;
+}
+
+/** D'on surt una màgia: el token que la llança o, si neix lluny de cap, el punt del mapa (`pointCaster`). */
+interface Caster {
+  hand: Anchor; handL: Anchor; feet: Anchor; mouth: Anchor;
+  facing: () => THREE.Vector3;
+  obj: () => THREE.Object3D | null;
+  rig?: string;
+  /** Alçada respecte dels 1,8 m d'un humà. */
+  k: number;
+}
+
+/** Una àrea del mapa que l'escena pinta amb la superfície del joc. */
+interface Area { at: THREE.Vector3; radius?: number; on: boolean; shown: boolean }
 
 /** Com a màxim tantes llums de l'escenari a la vegada (les més properes al centre de la vista). */
 const MAX_MAP_LIGHTS = 8;
@@ -115,9 +147,14 @@ interface Entry {
   scale: number;
   billboardSrc: string | null;
   input: TokenInput | null;
+  /** Quan arriba l'última màgia que ha llançat (s, rellotge de `performance.now`). */
+  lands: number;
 }
 
 const _head = new THREE.Vector3();
+
+/** Alçada d'un token respecte dels 1,8 m d'un humà. */
+const bodyK = (e: Entry) => Math.min(2.5, Math.max(0.5, ((e.tok.inst?.model.alcada || 1.6) * e.scale) / 1.8));
 
 /** Distància (m) de la càmera fins on es simula la roba dels models (v6.78). */
 const CLOTH_DIST = 25;
@@ -148,6 +185,11 @@ export class Scene3D {
   private viewH = 1;
   private prevSnaps = new Map<string, TokenSnap>();
   private prevCue: CueFrame | null = null;
+  /** Màgies actives: true = la pinta l'escena amb els efectes del joc; false = la dibuixa la capa 2D, a terra. */
+  private spells3d = new Map<string, boolean>();
+  /** Quan arriba cada màgia activa que ha llançat l'escena (ms, `performance.now`). */
+  private landing = new Map<string, number>();
+  private areas = new Map<string, Area>();
   /** Escenari 3D carregat (o carregant-se) i el seu mapa d'alçades. */
   private mapRoot: THREE.Object3D | null = null;
   private mapId: string | null = null;
@@ -171,6 +213,9 @@ export class Scene3D {
    * tonemapping (bg3fx/materials/hdr.ts). Sense efectes, pintat directe com sempre.
    */
   private fxHdr = new FxHdr();
+  private warmer: FxWarmer | null = null;
+  /** les que ja s'han demanat (`FrameInput.soon`), per no repetir-ho a cada fotograma */
+  private soon = '';
   quality: Quality = 'hi';
   k = 1;
 
@@ -190,6 +235,9 @@ export class Scene3D {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.localClippingEnabled = true;
     this.fxHdr.samples = knobs.aa ? 4 : 0;
+    // valor pintat d'una superfície blanca, per a les llums de les màgies: el mapa és una imatge sense llum (un terra clar hi
+    // fa ~0,5) i els models, amb el cel i el sol d'aquí sota, ~0,87; un de sol per a tots dos
+    this.fxHdr.whiteLevel = 0.6;
     this.scene.background = new THREE.Color(0x05070a);
 
     this.scene.add(new THREE.HemisphereLight(0xe8eeff, 0x40382c, 1.25));
@@ -419,14 +467,26 @@ export class Scene3D {
 
   /** Algun token fent una cosa que cal veure a ritme ple (caminar, atacar, caure…). */
   busy(): boolean {
+    if (this.vfx.busy) return true;
     for (const e of this.entries.values()) {
-      if (this.vfx.busy) return true;
       if (e.tok.isBusy() || (e.loco && (e.loco.v > 0 || e.loco.x !== e.loco.tx || e.loco.z !== e.loco.tz))) return true;
       // Qualitat alta: un model animat visible demana el ritme del monitor (a ~30 fps «ambient»
       // la respiració i la cua es veuen a salts). En baixa (tauletes), n'hi ha prou amb l'ambient.
       if (this.quality === 'hi' && e.tok.animating()) return true;
     }
     return false;
+  }
+
+  /**
+   * L'escena pinta aquesta màgia amb els efectes del joc: el dibuix 2D no hi ha de ser, que la capa 2D es projecta a terra i es
+   * veurien tots dos. Una que encara no ha vist (surt en aquest fotograma) compta com a seva: ho dirà quan pinti.
+   */
+  playsSpell(id: string): boolean { return this.spells3d.get(id) !== false; }
+
+  /** Segons que falten perquè arribi una màgia activa que ha llançat l'escena; null si no la fa ella. */
+  landsIn(id: string): number | null {
+    const t = this.landing.get(id);
+    return t === undefined ? null : Math.max(0, (t - performance.now()) / 1000);
   }
 
   /** Posició a pantalla dels peus d'un token i el seu radi en px (per als noms). */
@@ -582,7 +642,7 @@ export class Scene3D {
       tok.root.add(halo.mesh);
       const fx = new StatusFx3D();
       this.scene.add(tok.root, fx.group);
-      e = { tok, halo, fx, modelId: null, loadingId: null, loco: null, heightM: 1.8, scale: 1, billboardSrc: null, input: null };
+      e = { tok, halo, fx, modelId: null, loadingId: null, loco: null, heightM: 1.8, scale: 1, billboardSrc: null, input: null, lands: -Infinity };
       this.entries.set(t.key, e);
     }
     return e;
@@ -685,21 +745,42 @@ export class Scene3D {
       })),
       spells: (f.spells ?? []).map(s => ({ id: s.id, x: s.x / ppm, z: s.y / ppm, long: s.long })),
     };
-    // efectes del joc (bg3fx): es carreguen en veure la màgia; fins que no són a punt, la forma antiga
-    for (const sp of f.spells ?? []) if (sp.type) void preloadGameSpell(sp.type);
+    // efectes del joc (bg3fx): la màgia que s'apunta es prepara abans que surti
+    const soon = (f.soon ?? []).join();
+    if (soon !== this.soon) { this.soon = soon; for (const type of f.soon ?? []) this.warm(type); }
     const cues = frameCues(this.prevCue, cueNow);
     this.prevCue = cueNow;
     const pos = new Map(f.tokens.map(t => [t.key, t]));
+    const spells = new Map((f.spells ?? []).map(s => [s.id, s]));
+    this.syncAreas(f);
     for (const a of cues.attacks) {
-      const ae = this.entries.get(a.attacker), at = pos.get(a.attacker), vt = a.victim ? pos.get(a.victim) : undefined;
+      const ae = this.entries.get(a.attacker), at = pos.get(a.attacker);
       if (!ae || !at) continue;
-      if (vt) ae.tok.faceTowards((vt.x - at.x) / ppm, (vt.y - at.y) / ppm);
+      const cast = a.spell ? spells.get(a.spell) : undefined;
+      // Qui rep la màgia: el token on l'ha llançada el DM (els efectes de la diana van als seus ossos i al seu cos).
+      const onTok = cast?.to ? tokenAtPoint(cueNow.tokens, cast.to.x / ppm, cast.to.y / ppm) : null;
+      const victim = a.victim ?? (onTok !== a.attacker ? onTok : null);
+      const aim = (victim ? pos.get(victim) : undefined) ?? cast?.to;
+      if (aim && Math.hypot(aim.x - at.x, aim.y - at.y) > at.R * 0.5) ae.tok.faceTowards((aim.x - at.x) / ppm, (aim.y - at.y) / ppm);
       const weapon = isWeaponKind(a.weapon) ? a.weapon : null;
-      const spellType = a.spell ? f.spells?.find(s => s.id === a.spell)?.type : a.weapon && !weapon && a.weapon !== NO_WEAPON ? a.weapon : undefined;
-      let d = ae.tok.attack(a.kind, a.weapon === NO_WEAPON ? NO_WEAPON : weapon, spellType);
-      if (ae.tok.lastAttackNew) d = this.attackFx(ae, a, d, f, weapon);
+      const spellType = a.spell ? cast?.type : a.weapon && !weapon && a.weapon !== NO_WEAPON ? a.weapon : undefined;
+      // El dany de la màgia que acaba de llançar li arriba quan l'efecte hi toca, que pot ser força després: ni gest ni efecte nous.
+      const ofCast = !cast && a.kind === 'cast' && now / 1000 < ae.lands + 2;
+      let d = ofCast ? Math.max(0, ae.lands - now / 1000) : ae.tok.attack(a.kind, a.weapon === NO_WEAPON ? NO_WEAPON : weapon, spellType);
+      // Una màgia nova surt encara que el token no tingui el gest (sense model, o a mig d'un altre conjur). Un atac entre dos que
+      // aquesta pantalla no veu (una sala fosca) no ha de delatar-los.
+      const vt = victim ? pos.get(victim) : undefined, unseen = at.alpha <= 0.02 && !!vt && vt.alpha <= 0.02;
+      if (cast ? !cast.dark : !ofCast && ae.tok.lastAttackNew && !unseen) {
+        d = this.attackFx(ae, { ...a, victim }, d, cast, weapon, f.tokens);
+        if (a.kind === 'cast' || a.kind === 'cast_long') ae.lands = now / 1000 + d;
+      }
       if (a.victim) delays.set(a.victim, d);
     }
+    for (const id of cues.loose) {
+      const cast = spells.get(id);
+      if (cast && !cast.dark) this.looseFx(cast, cueNow.tokens);
+    }
+    this.settleSpells(f.spells ?? []);
     for (const c of [...cues.ones, ...(f.cues ?? [])]) this.entries.get(c.key)?.tok.cue(c.slot);
     for (const t of f.tokens) {
       const e = this.entry(t);
@@ -754,12 +835,13 @@ export class Scene3D {
     }
     // postprocés dels efectes del joc (Darken Environment, Radial Blur, Color Grading…), a la composició HDR
     this.fxHdr.post = fxPostProcess(this.scene);
-    if (!pc) { this.fxHdr.renderScene(this.renderer, this.scene, this.camera); return; }
+    const draw = () => withFxShake(this.scene, this.camera, reducedMotion(), () => this.fxHdr.renderScene(this.renderer, this.scene, this.camera));
+    if (!pc) { draw(); return; }
     pc.dt = dt;
     const tR = performance.now();
     pc.scene = tR - tScene;
     const qq = knobs.gpuTimer ? this.gpuBegin() : null;
-    this.fxHdr.renderScene(this.renderer, this.scene, this.camera);
+    draw();
     if (qq) {
       const gl = this.renderer.getContext() as WebGL2RenderingContext;
       gl.endQuery(this.gpuQ!.ext!.TIME_ELAPSED_EXT);
@@ -795,9 +877,9 @@ export class Scene3D {
    * llum a la mà i el projectil, el raig, l'alè o l'aura. Torna el retard del cop de la víctima, que
    * espera que el projectil arribi.
    */
-  private attackFx(ae: Entry, a: { victim: string | null; kind: string; weapon?: string; spell?: string }, d: number, f: FrameInput, weapon: WeaponKind | null): number {
+  private attackFx(ae: Entry, a: { victim: string | null; kind: string; weapon?: string }, d: number, sp: SpellInput | undefined, weapon: WeaponKind | null, tokens: readonly TokenInput[]): number {
     const tok = ae.tok;
-    const k = Math.min(2.5, Math.max(0.5, ((tok.inst?.model.alcada || 1.6) * ae.scale) / 1.8));
+    const k = bodyK(ae);
     const victim = a.victim ? this.entries.get(a.victim) : undefined;
     const vChest: Anchor | null = victim ? () => victim.tok.chestWorld(new THREE.Vector3(), 0, 0.55) : null;
     if (a.kind === 'ranged') {
@@ -810,37 +892,135 @@ export class Scene3D {
       return Math.max(d, d - 0.1 + flight);
     }
     if (a.kind !== 'cast' && a.kind !== 'cast_long') return d;
-    const sp = a.spell ? f.spells?.find(s => s.id === a.spell) : undefined;
     const type = sp?.type ?? (a.weapon && !isWeaponKind(a.weapon) ? a.weapon : undefined);
     const look: GameLook = { ...spellLook(type, sp?.color), game: type ? catalogNow()?.vfx?.[type] ?? null : null };
     const hand: Anchor = () => tok.handWorld('dreta');
     const feetA: Anchor = () => tok.root.getWorldPosition(new THREE.Vector3());
     const lead = Math.max(0.25, d);
     tok.root.updateMatrixWorld(true);
-    // Destí: la víctima, o el punt on s'ha llançat l'efecte (a l'alçada del pit).
+    // Destí: el pit de qui la rep, o el punt on s'ha llançat l'efecte (a l'alçada del pit). Una àrea (Bola de foc) cau on
+    // s'ha clicat encara que hi hagi algú; la resta s'enganxa al centre del token (`spellAimPoint`).
     let to: Anchor | null = vChest;
     const pt = sp?.to;
-    if (!to && pt) {
-      const w = mapToWorld(this.frame, pt);
-      const y = this.groundY(w.x, w.z) + 0.9 * k;
-      const v = new THREE.Vector3(w.x, y, w.z);
+    const vPos = a.victim ? tokens.find(t => t.key === a.victim) : undefined;
+    if (pt && (!to || !vPos || Math.hypot(vPos.x - pt.x, vPos.y - pt.y) > 0.2 * ppm0(this.frame))) {
+      const v = this.chestAt(pt, k);
       // Un efecte que acaba on comença (sobre el mateix que el llança) no viatja.
       const me = tok.root.getWorldPosition(new THREE.Vector3());
       if (Math.hypot(v.x - me.x, v.z - me.z) > 1.2 * k) to = () => v;
     }
-    // Màgies amb els efectes del joc sencers (bg3fx, v6.95): preparar, llançar, raig/projectil, impacte i capes.
-    if (type) {
-      void preloadGameSpell(type);
-      const facing = () => new THREE.Vector3(Math.sin(tok.heading), 0, Math.cos(tok.heading));
-      const arrive = this.vfx.gameSpell(type, {
+    if (type && GAME_FX_TYPES.has(type)) {
+      const by: Caster = {
         hand, handL: () => tok.handWorld('esquerra'), feet: feetA, mouth: () => tok.mouthWorld(),
-        // aura (v6.96): amb víctima (zona, p. ex. ona de tro; o beneir un aliat) la diana és ella; sense, qui llança
-        // (desaparèixer, escut…), perquè la fase `diana` (TargetEffect) s'engegui com al joc
-        to: look.shape === 'aura' ? (vChest ?? (() => tok.chestWorld(new THREE.Vector3()))) : to, facing,
-        casterObj: () => tok.root, targetObj: () => (look.shape === 'aura' && !victim ? tok.root : victim?.tok.root ?? null), rig: tok.inst?.rig?.id,
-      }, lead, k, look.count);
-      if (arrive !== null) return Math.max(d, arrive + 0.1);
+        facing: () => new THREE.Vector3(Math.sin(tok.heading), 0, Math.cos(tok.heading)), obj: () => tok.root, rig: tok.inst?.rig?.id, k,
+      };
+      return Math.max(d, this.gameCast(type, by, to, victim ?? null, lead, look.count, sp, left => this.plainSpell(ae, look, type, hand, feetA, to, left, k, d)));
     }
+    return this.plainSpell(ae, look, type, hand, feetA, to, lead, k, d);
+  }
+
+  /** Un punt del mapa a l'alçada del pit. */
+  private chestAt(p: { x: number; y: number }, k: number): THREE.Vector3 {
+    const w = mapToWorld(this.frame, p);
+    return new THREE.Vector3(w.x, this.groundY(w.x, w.z) + 0.9 * k, w.z);
+  }
+
+  /**
+   * Màgies amb els efectes del joc sencers (bg3fx, v6.95): preparar, llançar, raig/projectil, impacte i capes. Torna quan
+   * arriba (s). El primer cop s'ha de carregar (sense apuntar no s'ha pogut fer abans): el gest ja comença i els efectes s'hi
+   * afegeixen quan arriben. Si els fitxers del joc no hi són, `plain`: les formes d'abans, i el dibuix 2D a terra.
+   */
+  private gameCast(type: string, by: Caster, to: Anchor | null, victim: Entry | null, lead: number, count: number, sp: SpellInput | undefined, plain: (left: number) => void): number {
+    const area = sp ? this.areas.get(sp.id) : undefined;
+    if (area) area.shown = true;
+    const cast = (left: number) => this.vfx.gameSpell(type, {
+      hand: by.hand, handL: by.handL, feet: by.feet, mouth: by.mouth, to, facing: by.facing,
+      casterObj: by.obj, targetObj: () => victim?.tok.root ?? null, rig: by.rig, targetK: victim ? bodyK(victim) : 1,
+      near: sp?.to && (() => this.chestAt(sp.to!, by.k)),
+    }, left, by.k, count, area ? surfaceOf(area) : { radius: this.areaRadius(sp) });
+    // El dibuix 2D es queda a les àrees que segueixen al mapa sense superfície al joc (Son) i a la Mà de mag, que encara no té la mà
+    // (al joc és una criatura invocada).
+    const mine = (ok: boolean) => { if (sp) this.spells3d.set(sp.id, ok && type !== 'mage_hand' && (!sp.keep || hasSurface(type))); };
+    const t0 = performance.now();
+    const land = (s: number) => { if (sp) this.landing.set(sp.id, performance.now() + s * 1000); return s; };
+    const arrive = cast(lead);
+    if (arrive !== null) { mine(true); return land(arrive) + 0.1; }
+    if (sp) this.spells3d.set(sp.id, type !== 'mage_hand');
+    this.warm(type);
+    void preloadGameSpell(type).then(ok => {
+      if (this.dead) return;
+      const left = Math.max(0.1, lead - (performance.now() - t0) / 1000);
+      const late = ok ? cast(left) : null;
+      mine(late !== null);
+      if (late !== null) land(late);
+      else { if (sp) this.landing.delete(sp.id); plain(left); }
+      wake();
+    });
+    const from = by.hand(), at = to?.();
+    return land(lead + (from && at ? from.distanceTo(at) / 14 : 0));
+  }
+
+  /** Una màgia que no surt de cap token (un parany, un traç lliure del DM): neix sobre el punt, a l'alçada d'una mà. */
+  private looseFx(sp: SpellInput, tokens: readonly CueToken[]): void {
+    const type = sp.type;
+    if (!type || !GAME_FX_TYPES.has(type)) return;
+    const w = mapToWorld(this.frame, sp), ppm = ppm0(this.frame);
+    const feet = new THREE.Vector3(w.x, this.groundY(w.x, w.z), w.z), hand = feet.clone().add(new THREE.Vector3(0, 1.2, 0));
+    const end = sp.to && Math.hypot(sp.to.x - sp.x, sp.to.y - sp.y) > 0.5 * ppm ? this.chestAt(sp.to, 1) : null;
+    const dir = end ? end.clone().sub(hand).setY(0).normalize() : new THREE.Vector3(0, 0, 1);
+    const onTok = sp.to ? tokenAtPoint(tokens, sp.to.x / ppm, sp.to.y / ppm) : null;
+    const victim = (onTok && this.entries.get(onTok)) || null;
+    const by: Caster = { hand: () => hand.clone(), handL: () => hand.clone(), feet: () => feet.clone(), mouth: () => hand.clone(), facing: () => dir.clone(), obj: () => null, k: 1 };
+    this.gameCast(type, by, end && (() => end.clone()), victim, 0.4, spellLook(type, sp.color).count, sp, () => {});
+  }
+
+  /** Radi (m) de l'àrea d'una màgia a l'app. */
+  private areaRadius(sp: SpellInput | undefined): number | undefined {
+    return sp?.areaFt ? sp.areaFt / 5 * (this.lastView?.gridSize ?? 0) / ppm0(this.frame) || undefined : undefined;
+  }
+
+  /** Les àrees que es queden al mapa: on és cada una (el DM les arrossega) i si encara hi és. */
+  private syncAreas(f: FrameInput): void {
+    const here = new Set<string>();
+    for (const s of f.spells ?? []) {
+      if (!s.keep || s.dark) continue;
+      here.add(s.id);
+      const w = mapToWorld(this.frame, s.to ?? s), y = this.groundY(w.x, w.z);
+      const a = this.areas.get(s.id);
+      if (a) a.at.set(w.x, y, w.z);
+      else this.areas.set(s.id, { at: new THREE.Vector3(w.x, y, w.z), radius: this.areaRadius(s), on: true, shown: false });
+    }
+    for (const [id, a] of this.areas) if (!here.has(id)) { a.on = false; this.areas.delete(id); }
+  }
+
+  /**
+   * Després dels conjurs d'aquest fotograma: les àrees que ningú ha llançat (ja eren al mapa en obrir l'escena, o s'acaben
+   * d'il·luminar) hi surten soles, i les màgies que l'escena no ha pogut fer queden per a la capa 2D.
+   */
+  private settleSpells(spells: readonly SpellInput[]): void {
+    for (const s of spells) {
+      const a = this.areas.get(s.id), type = s.type;
+      if (a && !a.shown && type && GAME_FX_TYPES.has(type)) {
+        a.shown = true;
+        const put = () => a.on && this.vfx.gameSurface(type, surfaceOf(a));
+        if (gameSpellReady(type)) this.spells3d.set(s.id, put());
+        else {
+          this.spells3d.set(s.id, true);
+          void preloadGameSpell(type).then(ok => {
+            if (this.dead || !this.spells3d.has(s.id)) return;
+            this.spells3d.set(s.id, ok && put());
+            wake();
+          });
+        }
+      } else if (!this.spells3d.has(s.id)) this.spells3d.set(s.id, false);
+    }
+    const here = new Set(spells.map(s => s.id));
+    for (const id of this.spells3d.keys()) if (!here.has(id)) { this.spells3d.delete(id); this.landing.delete(id); }
+  }
+
+  /** Una màgia sense els efectes del joc: llum a la mà i una forma (projectil, raig, alè, aura). Torna quan arriba. */
+  private plainSpell(ae: Entry, look: GameLook, type: string | undefined, hand: Anchor, feetA: Anchor, to: Anchor | null, lead: number, k: number, d: number): number {
+    const tok = ae.tok;
     // Flaix del joc a la mà quan surt el conjur (el `CastEffect`), sigui quina sigui la forma.
     this.vfx.castFlash(hand, look, lead, k, feetA);
     if (look.shape === 'aura') {
@@ -867,8 +1047,18 @@ export class Scene3D {
     return Math.max(d, arrive);
   }
 
+  /** que una màgia estigui a punt abans de sortir */
+  private warm(type: string): void {
+    if (!GAME_FX_TYPES.has(type)) return;
+    this.warmer ??= new FxWarmer(this.renderer, this.fxHdr, this.scene, this.camera);
+    this.warmer.add(type, () => [...this.entries.values()].find(e => e.tok.inst)?.tok.root ?? null);
+  }
+
+  private dead = false;
   dispose(): void {
+    this.dead = true;
     this.vfx.dispose();
+    this.warmer?.dispose();
     this.fxHdr.dispose();
     this.clearMap();
     for (const e of this.entries.values()) e.tok.dispose();
@@ -881,6 +1071,8 @@ export class Scene3D {
 }
 
 const ppm0 = (f: MapFrame) => f.pxPerMetre > 0 ? f.pxPerMetre : 1;
+
+const surfaceOf = (a: Area): SurfaceArea => ({ at: () => a.at, radius: a.radius, stay: () => a.on });
 
 /**
  * Material de l'escenari amb la capa 2D. Terres (normal amunt): la capa es barreja amb el color,

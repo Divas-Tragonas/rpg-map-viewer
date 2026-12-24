@@ -26,6 +26,9 @@
  *   uniform float uTime;      // segons des de l'inici de l'efecte (el temps «global» dels shaders del joc)
  *   uniform float uCompTime;  // segons des de l'inici del component
  *   uniform vec2  uFlipbook;  // columnes, files del flipbook (del component; si no, del material)
+ *   // escena sota l'efecte (només dins la passada HDR):
+ *   float fxSceneGap();       // m entre el fragment i l'escena del darrere (t30 del joc); −1 si no se sap
+ *   vec3  fxSceneAt(vec2 o);  // color de l'escena a la UV de pantalla + o (t29 del joc), si uFxHasScene > 0,5
  * Paràmetres del material: cada ScalarParameter → `uniform float u_<ParameterName>`; Vector2/3/4 → `vec2/3/4
  * u_<ParameterName>`; Texture2DParameter → `uniform sampler2D t_<ParameterName>` (ParameterName buit → `t_<n>` amb
  * n = registre tN del shader del joc). Els noms amb caràcters no vàlids es passen a `_`. Els valors són els del
@@ -33,9 +36,12 @@
  * Les textures arriben tal com les dona el joc descomprimides (BC4: el valor és al canal R; BC5: R i G; BC7/BC1:
  * RGBA). Rampes (GradientMap, BC6H) com a textura flotant lineal.
  *
+ *   // material il·luminat (materials/light.ts FX_PBR_GLSL): amb una crida a fxPbr ja s'hi afegeix sol
+ *   vec3  fxPbr(vec3 base, float metall, float rugositat, float reflectance, float oclusio, vec3 N);
+ *
  * ── Sortida ──
  * El fragment shader escriu `gl_FragColor` = (color LINEAL, alfa). El renderitzador fa la mescla segons `blend`.
- * No fer boira, ombres ni llum de l'escena (el joc les fa en altres passades; aquí no).
+ * No fer boira. La llum de l'escena, només amb fxPbr (materials il·luminats del joc).
  */
 import type * as THREE from 'three';
 
@@ -61,6 +67,17 @@ export interface FxMatSpec {
   depthWrite: boolean;
   /** sense partícules toves (p. ex. superfícies: al joc són decals diferits projectats sobre la profunditat) */
   noSoft?: boolean;
+  /**
+   * refracció: pinta el color de l'escena desplaçat (`fxSceneAt`), opac. Es pinta abans que els altres efectes: la còpia de
+   * l'escena no els inclou, i si anés després els esborraria (BlendStateID 7, IsRefracting al joc)
+   */
+  refracts?: boolean;
+  /**
+   * es pinta amb l'escena, no a la passada d'efectes: els materials del GBuffer del joc (superfícies, decals diferits i malles
+   * AlphaTest il·luminats). Així reben les llums i l'enfosquiment dels altres efectes com el terra, el fum s'hi esvaeix a
+   * tocar i la refracció els veu [V: al joc són a la passada diferida]
+   */
+  scene?: boolean;
   /** uniforms extra que la família vulgui afegir (a part dels u_/t_ de paràmetres) */
   uniforms?: Record<string, THREE.IUniform>;
   /** text curt: d'on surt (fitxer .bshd, [V]/[I]) */

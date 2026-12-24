@@ -63,10 +63,10 @@ export function aimSpell(
     // Alè (con o línia de llargada fixa): es pinta la forma, que sempre arriba on diu el llibre.
     const shape = pend.power?.fx?.shape;
     if (pend.power?.lineFt && (shape === 'cone' || shape === 'line')) {
-      return { mode: 'line', start: pend.origin, end: cursor, rangeFt, outOfRange: false, hover: hover ? { ...hover, out: false } : undefined, ft,
+      return { mode: 'line', start: pend.origin, end: cursor, spellType: pend.type, rangeFt, outOfRange: false, hover: hover ? { ...hover, out: false } : undefined, ft,
         breath: { shape, lengthFt: pend.power.lineFt, color: SPELL_BY_TYPE.get(pend.type)?.color ?? '#84cc16' } };
     }
-    return { mode: 'line', start: pend.origin, end: cursor, rangeFt, outOfRange: out, hover, ft };
+    return { mode: 'line', start: pend.origin, end: cursor, spellType: pend.type, rangeFt, outOfRange: out, hover, ft };
   }
   const out = isOutOfRange(distTo(cursor, 0), rangeFt);
   return { mode: 'area_place', origin: pend.origin, center: cursor, spellType: pend.type, outOfRange: out, hover,

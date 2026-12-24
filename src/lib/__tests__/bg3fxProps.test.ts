@@ -16,8 +16,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const PROVA = 'D:/DIVAS/DIVASRPG3D_prova_magies/assets3d/fx';
-const FX = process.env.BG3FX_DIR ?? (process.env.DIVAS_ASSETS_DIR ? `${process.env.DIVAS_ASSETS_DIR}/fx` : fs.existsSync(PROVA) ? PROVA : '');
+const FX = process.env.BG3FX_DIR ?? (process.env.DIVAS_ASSETS_DIR ? `${process.env.DIVAS_ASSETS_DIR}/fx` : '');
 const PLAYER = path.resolve(__dirname, '../three/bg3fx/player.ts');
 const SPELL = path.resolve(__dirname, '../three/bg3fx/spell.ts');
 const has = fs.existsSync(path.join(FX, 'spells.json'));
@@ -57,7 +56,6 @@ const IGNORADES: Record<string, string> = {
   'OverlayMaterial|Render Channel': 'canal de render del joc (2 casos), sense equivalent',
   'Decal|Appearance.Layer': 'ordre entre decals del joc; a l\'app no se\'n superposen',
   'Decal|Ignore Parent Rotation': 'el decal ja només pren el gir horitzontal del marc',
-  'Light|Appearance.Light UUID': 'plantilla de llum: totes es tracten com VFX_PointLight_Template_FXLight_01 (1000, radi 1)',
   'Light|Behavior.Animate Manually': 'sense efecte conegut sobre la llum [I]',
   'Light|Name': 'nom',
   'Light|BoundingSphere': 'volum per descartar la llum fora de càmera, no canvia la il·luminació',

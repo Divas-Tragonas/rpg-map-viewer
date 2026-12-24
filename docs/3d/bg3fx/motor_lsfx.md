@@ -51,6 +51,9 @@ Mètode: per a cada número, quins paràmetres de forma tenen un valor diferent 
   formes, però BG3 les numera diferent i hi afegeix el con.
 - `Emitter.Emit On Surface` = true només apareix amb Sphere (2.542), Cylinder (965) i Box (192) [V]. Per tant: si és
   true, s'emet a la superfície de la forma; si no, a dins del volum [I fort, pel nom].
+- **A dins del volum el radi és uniforme, no l'àrea** [V per al cilindre; esfera i con, per analogia]: `r = R · aleatori`, o
+  sigui més espès al centre. Mesurat a les flames de terra de Fireball (cilindre de 3,7 m): a la vora n'hi ha 1/7 de les del
+  centre; repartides per àrea (√aleatori) n'hi hauria la meitat, i a l'app feien una corona.
 - Fixed Line i Fixed Circle reparteixen `Emit Position Count` punts fixos (la llista de DOS2 diu «equally spaced
   points»). Random Line, punts aleatoris al llarg de la línia [I fort].
 - Unitats: metres [V, §6]. Mesures: el radi és radi (no diàmetre) i `Box Dimensions` és la mida total, centrada a
@@ -88,7 +91,7 @@ Mètode: per a cada número, quins paràmetres de forma tenen un valor diferent 
 | `Emit Velocity Axis` (vec3) | eix de la direcció (per defecte `0 1 0`) | [V] |
 | `Emit Velocity Angles` (2 corbes, graus) | angle polar respecte de l'eix, entre la corba 2 i la corba 1. Casos: (0,0) = recte per l'eix (17.860); **(180,0) = totes direccions** (13.189); (30,0) = con de 30°; (90,90) = anell en el pla perpendicular (501); (45,15) = corona entre 15° i 45°. L'azimut és uniforme de 0 a 360° | [I fort]: és l'única lectura en què tots els casos tenen sentit |
 | `Emit Velocity Axis Rotation` (3 corbes, graus X/Y/Z) | gira l'eix al llarg del temps del component | [I] |
-| `Particle.Appearance.Velocity Offset` (corba sobre la vida de la partícula) | velocitat afegida (m/s) en la direcció d'emissió al llarg de la vida. Típic: 10 → 0 (espurnes que surten disparades i frenen). Sovint és més gran que `Initial Velocity` | [I] (és el mòdul «Velocity Over Time» de DOS2) |
+| `Particle.Appearance.Velocity Offset` (corba sobre la vida de la partícula) | velocitat afegida (m/s) **cap on va la partícula en aquell moment** (les forces la giren); quieta, en la direcció d'emissió. Típic: 10 → 0 (espurnes que surten disparades i frenen). Sovint és més gran que `Initial Velocity` | [V]: a Detectar pensaments cada espurna es mou al llarg del seu traç (±6°, fotogrames 20–23); amb l'empenta fixa en la direcció d'emissió se'n desviaria 13–15° |
 | `Inherit Velocity` + `Inherit Velocity Percent` | la partícula hereta un % de la velocitat de l'emissor (projectils). Només 134 sistemes | [I fort] |
 | `Particle.Appearance.Local Origin` (3 corbes) | desplaça el pivot del quad (en fraccions de la mida: −0,5 = vora) | [I fort], es veu als rajos (§7) |
 
@@ -117,11 +120,14 @@ freqüents + quines opcions tenen tocades + bg3se, on `RenderStyle1` és una est
 | 2 | **Billboard vertical**: gira sobre l'eix vertical per mirar la càmera, però queda dret | noms flame, fire, aura, vertical, directional; el 86 % estàtiques; `Axis Scale` X 0,25 (llengües primes) |
 | 3 | **Quad pla fix** (normal = `Orientation`) | noms ring, shockwave, horizontal(e), portal, underglow, distortion; el 95 % estàtiques |
 
-Opcions de l'estil 1 [I]: `Orientation` (vec3) és l'eix del quad (l'eix «llarg», Y local del quad) o el de la
-malla. Amb `Align To Velocity` = true, aquest eix segueix la velocitat (espurnes allargades). Amb
-`Align To Camera` = true, el quad gira al voltant d'aquest eix per mirar la càmera (sprite cilíndric). Amb les
-dues a false, orientació fixa (és el cas de la malla del raig). `Use Random Yaw`/`Use Random Orientation`
-afegeixen un gir aleatori en néixer.
+Orientació (v6.98; causes i fórmula a `docs/3d-bg3-lsfx.md` §7.3) [V als vídeos de Cloud, Ray of Frost, Vanish i Cure Wounds]:
+- `Orientation` (vec3) gira la peça **dins del seu marc**: −Z → `Orientation` a les malles, +Z → `Orientation` als quads
+  plans (estil 3). L'estil 1 alineat a la velocitat no en fa cas.
+- `Align To Velocity`: l'**eix Y** de la peça va en la direcció de la velocitat o, si està quieta, en la d'emissió. Per això els
+  raigs de llum de Bless i Cloud (v = 0, emissió 0 1 0, `Orientation` 0 0 −1) queden drets.
+- `Align To Camera`: el quad gira al voltant del seu eix per mirar la càmera (sprite cilíndric).
+- `Use Random Yaw` = gir a l'atzar sobre l'eix Y; `Use Random Orientation`, sense alinear = gir 3D a l'atzar.
+- Les peces al món (`Coordinate Space` 0 i 2) es queden amb el gir de l'emissor de quan van néixer.
 
 Mida i escala:
 - `Particle.Appearance.Uniform Scale` (2 corbes, sobre la vida de la partícula): mida en metres. Mediana 1, p10 0,1,
@@ -182,7 +188,9 @@ Altres:
 |---|---|
 | `Particle.*` (Color, Alpha, Brightness, Uniform Scale, Axis Scale, Rotation…, Velocity Offset, Local Origin, Image Controller) | edat / vida de la partícula |
 | `Emitter.*` (Emit Rate, Lifespan, Initial Velocity, Emit Velocity Angles, radis de forma…) | (temps − StartTime) / (EndTime − StartTime) del component, mostrejat en el moment d'emetre |
-| `System.*`, i tot el Billboard, Model, Light, Decal, forces i CameraShake | vida del component |
+| `System.*`, i tot el Billboard, Model, Light, Decal i CameraShake | vida del component |
+| Forces: `Acceleration`, `Lock Distance`, `Spin Velocity`, `Damping` | **edat / vida de la partícula** que mouen [V, §4] |
+| Forces: `Keyframed Offset` (centre) i `Influence Radius` | vida del component [I fort] |
 | Ribbon `Color.*`/`Scale.Value` | vida de cada punt de la cinta [I] |
 
 El `Time` de les claus sempre va de 0 a 1 (3,4 M de corbes lineals: la primera clau sempre és a t=0 i l'última
@@ -208,7 +216,8 @@ Lineals (`FrameType 0`): interpolació lineal entre `{Time, Value}` [I fort].
 ### 2.3 Propietats amb dues corbes (mín./màx.)
 
 Tenen 2 jocs de claus: `Lifespan`, `Initial Velocity`, `Emit Velocity Angles`, `Uniform Scale`, `Initial Rotation`,
-`Initial Rotation Speed`, `Rotation Speed` (partícules) i `Appearance.Size` (billboard) [V].
+`Initial Rotation Speed`, `Rotation Speed` (partícules) [V]. **No** ho són `Appearance.Size` (billboard) ni `Dimensions`
+(decal): dues corbes = amplada i alçada (§3).
 3 jocs = X/Y/Z (Axis Scale, Box Dimensions, Keyframed Offset…); 4 jocs = X/Y/Z/W (Dynamic Value) [V].
 
 Relació entre la corba 1 (a) i la 2 (b) a les 41.222 partícules [V]:
@@ -254,8 +263,10 @@ Count`, `Frame Range` o `Falloff Start-End` del CameraShake.
 ## 3. Billboard, Model, Light, Ribbon
 
 ### Billboard (un sol quad per component)
-- `Appearance.Size` (2 corbes, sobre la vida del component; iguals en el 86 %): mida del costat en m (mediana 5,
-  p90 13) [V valors]. Quan són diferents, rang mín./màx. (com §2.3) [I].
+- `Appearance.Size` (2 corbes, sobre la vida del component): **amplada i alçada** del quadre en m (mediana 5, p90 13),
+  no mínim i màxim (v6.98) [V]. Dades: la segona no és mai 0 als 5.241 billboards (a les propietats mín./màx. ho és
+  gairebé la meitat de les vegades, §2.3) i al 86 % és igual que la primera (quadrats). Vídeo de Grease: els raigs que
+  pugen del terra són un quadre estret i alt (5 × ~30 m); fent-ne la mitjana (17 m, quadrat) omplien la pantalla.
 - `Uniform Scale` i `Modifier X/Y/Z/W`: multipliquen [I].
 - **`Appearance.Facing`**: 0 = de cara a la càmera (4.742; `Orientation` 0). 1 = orientació fixa segons
   `Behavior.Orientation` (3 corbes, graus Euler XYZ): el més freqüent és X=90 → estirat a terra (336) [I fort].
@@ -299,6 +310,17 @@ Count`, `Frame Range` o `Falloff Start-End` del CameraShake.
 
 ---
 
+### CameraShake (v6.98)
+Falloff (`Falloff Start-End`, rang en m de la càmera a l'efecte), força i freqüència al llarg del component (bg3se,
+`AspkCameraShakeComponent`: `ShakeStrengthProperty`, `ShakeVibrationFrequencyProperty`). Al vídeo del joc [V]: tota la imatge es
+desplaça junta (la càmera es mou, no gira), amb soroll a l'atzar de 20–35 Hz, exactament mentre dura el component. A l'app,
+`Shake` i `withFxShake` (player.ts): soroll interpolat, `strength` en metres [I], canvis per segon = `frequency` [I].
+
+### Ordre de pintat (v6.98)
+`RenderChannel` del material [V, enum de bg3se]: 1 Background, 2 NearBackground, 0 Default, 4 NearForeground, 3 Foreground, en
+aquest ordre de darrere cap endavant [I fort, pels noms dels materials]; la refracció, abans que tots. Dins d'un canal, `Render
+Order` de l'emissor (0–255) i després la distància.
+
 ## 4. Forces
 
 **A quins sistemes s'apliquen** [V]: el wiki de DOS2 diu «Forces affect only particle systems in the same track
@@ -310,13 +332,19 @@ Paràmetres comuns:
 - `Offset` (vec3) i `Keyframed Offset` (3 corbes): centre.
 - `Behavior.Influence Radius` (corba, sempre 50): abast. Només compta si `Influence Radius Applied` = true, cosa que
   passa gairebé mai [V].
-- Totes les corbes van sobre la vida del component [I].
+- **El valor de la força (`Acceleration`, `Lock Distance`, `Spin Velocity`, `Damping`) va sobre l'edat de cada
+  partícula**, no sobre la vida del component [V]. Mesurat a Detectar pensaments (RadialForce del `ShoutSelf_BodyFX`:
+  la força dura 2,46 s i les espurnes en viuen 0,75): al joc s'obren, s'aturen als 0,45 s i tornen cap al cos; amb la corba
+  sobre la vida del component (v6.95) no tornaven mai. La mateixa corba, recta de ≈ +13 a ≈ −35 m/s², explica els dos vídeos
+  (el del joc i el nostre) només si al joc va sobre l'edat. El motor també ho deixa veure: per a aquests valors no guarda cap
+  número per component (bg3se només en té la propietat), i sí per a `InfluenceRadius` i `KeyframedPosition`.
+- El centre (`Keyframed Offset`) i l'abast (`Influence Radius`) van sobre la vida del component [I fort].
 
 | Força | Paràmetres (valors típics) | Fórmula proposada |
 |---|---|---|
-| GravityForce (4.172) | `Acceleration` (mediana 3; **9,81** al p75–p90 [V]), `Direction` (`0 -1 0` el 70 %, `0 1 0` per pujar) | `a = Acceleration(t_c) · Direction` (m/s²); `Direction` sense normalitzar (hi ha `0 -0.5 0`) [I] |
+| GravityForce (4.172) | `Acceleration` (mediana 3; **9,81** al p75–p90 [V]), `Direction` (`0 -1 0` el 70 %, `0 1 0` per pujar) | `a = Acceleration(t_p) · Direction` (m/s²); `Direction` sense normalitzar (hi ha `0 -0.5 0`) [I] |
 | TurbulenceForce (3.157) | `Acceleration` (mediana 5, p90 16) | `a = Acceleration · soroll3D(posició, temps)`, de mitjana 0 i amplitud 1 [I] |
-| RadialForce (701) | `Acceleration` (−50..50), `Lock Distance` (+ `Applied`) | `a = Acceleration · normalitzar(p − centre)`: positiu cap enfora, negatiu cap endins [I]. Amb `Lock Distance Applied`, la partícula queda a aquesta distància (òrbita) |
+| RadialForce (701) | `Acceleration` (−50..50), `Lock Distance` (+ `Applied`) | `a = Acceleration · normalitzar(p − centre)`: positiu cap enfora, negatiu cap endins [V, el mateix vídeo]. Amb `Lock Distance Applied`, la partícula queda a aquesta distància (òrbita) |
 | VortexForce (1.198) | `Spin Velocity` (−0,45..3), `Rotation Axis` | gira la posició al voltant de l'eix que passa pel centre: `ω = Spin Velocity` voltes/s [I] |
 | SpinForce (348) | `Spin Velocity` (1–3), `Spin Axis` | igual, però per a «fulles que cauen»: pot ser que giri la orientació de la partícula [I] |
 | DragForce (256) | `Damping` (3 corbes X/Y/Z, 0–3,5) | `v *= exp(−Damping · dt)` per eix [I] |
@@ -381,6 +409,8 @@ Paràmetres comuns:
    - Alguns valen 1, 9,5, 20 o 25 en lloc de 10. Possibles lectures [I]: el valor es substitueix pel de
      l'entrada (i el que hi ha escrit només serveix de prova), o es multiplica per distància/10. **Recomanació:
      substituir**, perquè els casos de 10 (la gran majoria) llavors fan la distància exacta.
+   - Confirmat [V, docs.baldursgate3.game, «VFX – Part 4»]: el model d'un raig de la columna `BeamEffect` fa 1 m cap a −Z i porta
+     `Scale Modifier Z` = «Distance to Target»; el `Beam Effect` d'una plantilla de projectil en fa 10 i l'estira el motor.
 2. **El destí és a −Z local de l'efecte** [V]: 82 BoundingSphere dels rajos tenen centre `0 0 -5` (radi 5 = la
    meitat de 10). Les BoundingBox fan `Center 0 0 -6, Size 2 2 10`. La malla
    `VFX_Static_Curve_Trail_Spell_012` (ray_of_frost) va de z = 0 a z = −1,07 (GLB).
@@ -411,7 +441,8 @@ Paràmetres comuns:
      - Es llança un projectil invisible des de `CastBone` a `InitialSpeed`.
      - El `BeamFX` s'estén de l'os de llançament **fins al projectil** (la distància creix a 200 m/s, és a dir,
        el raig «surt» en ~0,05 s per a 10 m). Quan arriba, salta l'`ImpactFX` al destí.
-     - `DetachBeam` = el raig no segueix l'os quan el personatge es mou [I].
+     - `DetachBeam` = el raig no segueix l'os quan el personatge es mou [I]. L'app ho fa així des de la v6.98 (`spell.ts`: el
+       punt de sortida es fixa en llançar; sense, segueix la mà).
      - `TrailFX` és l'efecte que viatja amb el projectil.
    - Trajectòria: `ProjectilePath`/`TrajectoryType`, `ShiftB*_Bezier4` (0,25 en 183 casos) i
      `Offset*_Bezier3` (alçada de l'arc: 0,5–3 m) defineixen una corba de Bézier entre origen i destí [I]. Ray of
@@ -441,7 +472,7 @@ uniforme 0..1 per partícula, fixat en néixer; `R(a,b)` = `lerp(a, b, r)` si b 
    Line, 6 Fixed Circle, 7 Mesh, 8 Cone; al volum, o a la superfície si `Emit On Surface`; + `Offset`. [V número / I mesura]
 9. Direcció: `θ = lerp(Angles_b, Angles_a, r)` graus des d'`Emit Velocity Axis` (girat per `Axis Rotation`),
    φ uniforme 0..360°. Velocitat: `|v| = R(InitialVelocity_a, _b)(t_c)` m/s. [I fort]
-10. Moviment: `v_total = v + dir_inicial × VelocityOffset(t_p)`, més les forces del mateix `Track` (§4); si
+10. Moviment: `v_total = v + dir(v) × VelocityOffset(t_p)` (quieta: la direcció d'emissió), amb `v` moguda per les forces del mateix `Track` (§4, valors a `t_p`); si
     `Inherit Velocity` → `+ v_emissor × InheritPercent`. [I]
 11. `Coordinate Space` 1 → simular en l'espai de l'emissor (segueix l'os); 0 i 2 → món (néixer al transform
     actual de l'emissor i quedar-s'hi). [V 1 local / 0,2 món; I 0 vs 2]
@@ -460,7 +491,7 @@ uniforme 0..1 per partícula, fixat en néixer; `R(a,b)` = `lerp(a, b, r)` si b 
 17. `Spawn Fx` en morir, amb probabilitat `Spawn Chance` %. [I fort]
 
 **Altres components**
-18. Billboard: un quad de costat `R(Size_a, Size_b)(t_c) × UniformScale` m; Facing 0 → càmera; 1 → Euler
+18. Billboard: un quad de `Size_a(t_c) × Size_b(t_c)` m (amplada × alçada), per `UniformScale`; Facing 0 → càmera; 1 → Euler
     `Behavior.Orientation` (graus). [I fort]
 19. Model: malla del VisualBank × `UniformScale(t_c)` × `AxisScale(t_c)` × `ScaleModifier`; gir
     `InitialRotation` + `Rotation/Life`; color/alfa/brillantor sobre `t_c`; animació només si n'hi ha

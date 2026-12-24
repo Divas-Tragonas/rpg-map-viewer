@@ -68,7 +68,7 @@ import { useAutosave } from '@/hooks/useAutosave';
 import { useStoredFlag, useStoredString } from '@/hooks/useStoredFlag';
 import { useBoardFollow } from '@/hooks/useBoardFollow';
 import type { BoardView, AppStyle } from '@/types';
-import { check3D, view3d } from '@/lib/three/bridge';
+import { check3D, landsIn3D, view3d } from '@/lib/three/bridge';
 import { assetUrl, loadCatalog, mapById } from '@/lib/three/catalog';
 import { wake } from '@/lib/render/wake';
 import type { PhysPending } from '@/lib/board';
@@ -1091,7 +1091,7 @@ export function DMView() {
     R.rAreaPlacementPending.current = { type: def.anim, origin, mode, power: cast };
     R.rSpellPreview.current = mode === 'area'
       ? { mode: 'area_place', origin, center: origin, spellType: def.anim, aoeFt: def.aoeFt ?? 2.5, rangeFt: def.rangeFt }
-      : { mode: 'line', start: origin, end: origin, rangeFt: def.rangeFt };
+      : { mode: 'line', start: origin, end: origin, spellType: def.anim, rangeFt: def.rangeFt };
   }, [R, onSpellCast, addSpell]);
 
   const mouseSetters = useMemo(() => ({
@@ -1149,7 +1149,7 @@ export function DMView() {
     R.rAreaPlacementPending.current = { type, origin, mode };
     R.rSpellPreview.current = mode === 'area'
       ? { mode: 'area_place', origin, center: origin, spellType: type }
-      : { mode: 'line', start: origin, end: origin, rangeFt: spellRangeFt(type) };
+      : { mode: 'line', start: origin, end: origin, spellType: type, rangeFt: spellRangeFt(type) };
   }, [addSpell, onSpellCast]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Atacs del menú d'un token: el ratolí apunta l'objectiu (abast vora a vora, només avís) ──
@@ -2309,7 +2309,7 @@ export function DMView() {
               // Ara sí: l'animació, i el dany i els estats quan l'efecte arriba als afectats.
               const { type: st, points: pts } = spellPrompt;
               if (spCasterInvis && spCaster) { invisRipple(spCaster); if (opts?.endInvis) endInvisibility(spCaster); }
-              addSpell(st, pts, () => {}, spellPrompt.power?.aoeFt);
+              const spellId = addSpell(st, pts, () => {}, spellPrompt.power?.aoeFt);
               markPowerUsed(spellPrompt.power);
               setSpellPrompt(null);
               const fx = spellPrompt.power ? spellPrompt.power.fx : SPELL_EFFECTS[st];
@@ -2330,7 +2330,7 @@ export function DMView() {
               });
               const spellAt = Date.now();
               const spellLog = logCombat(`${caster ? tokNameOf(caster) : 'Algú'} llança ${title}${spellPrompt.outOfRange ? " (fora d'abast)" : ''}: ${parts.join('; ') || 'ningú'}`, fx?.heal ? 'heal' : 'spell');
-              window.setTimeout(() => {
+              const land = () => {
                 for (const o of outs) {
                   if (o.delta !== 0) {
                     if (o.key.startsWith('pl_')) adjustPlayerHp(parseInt(o.key.slice(3)), -o.delta, 'spell', caster, st);
@@ -2359,7 +2359,10 @@ export function DMView() {
                   if (rs) applyForced(rs, `${title}: ${fx.push.ft > 0 ? 'empènyer' : 'estirar'}`);
                   else notify("Per empènyer cal la graella (les distàncies es mesuren en caselles).", 'warn');
                 }
-              }, spellImpactS(st, pts, R.rGridSize.current, R.rAppStyle.current === 'pixel', fx?.impactS ?? 0.4) * 1000);
+              };
+              // El dany arriba amb la màgia: la del 2D té el seu temps; la del mode 3D surt al fotograma següent i ho diu l'escena.
+              const flat = spellImpactS(st, pts, R.rGridSize.current, R.rAppStyle.current === 'pixel', fx?.impactS ?? 0.4);
+              window.setTimeout(() => window.setTimeout(land, (landsIn3D(spellId) ?? Math.max(0, flat - 0.1)) * 1000), Math.min(0.1, flat) * 1000);
             }} />
         );
       })()}

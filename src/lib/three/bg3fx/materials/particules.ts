@@ -17,16 +17,15 @@
  *   material font a `uniforms`). Els vectors van amb el prefix propi `pv_<Param>` (declarats aquí) perquè el
  *   renderitzador declararia com a `float` un vector que el material concret no porti. Textures `t_<Param>` (buit → `t_t<n>`).
  * - S'ometen (=1): profunditat suau contra l'escena (t30), boira volumètrica (t24/t25), ombres, `cb13[0].y` (interruptor
- *   del motor). La llum de l'escena (materials «Lit»/4DLighting) es fa amb una llum fixa `uFxSunDir/uFxSunColor/uFxAmbient` [I].
- * - Refracció: si el renderitzador dona una còpia de l'escena (`uFxSceneColor`, `uFxHasScene = 1`, `uFxViewport` en px)
- *   es fa com el joc; si no, una lluentor tènue proporcional al desplaçament [I].
+ *   del motor). Els materials «Lit» es pinten amb l'escena i fan el PBR amb la seva llum (light.ts `fxPbr`); el fum 4DLighting,
+ *   amb la llum compartida `uFxSunDir/uFxSunColor/uFxAmbient` [I].
+ * - Refracció: dins la passada HDR es llegeix el color de l'escena desplaçat (`fxSceneAt`, material.ts), com el joc; sense
+ *   ella (pintat directe), una lluentor tènue proporcional al desplaçament [I].
  */
 import * as THREE from 'three';
 import { registerFamily, type FxMatInput, type FxMatSpec } from './contract';
-import { FX_LIGHT } from './light';
-
-/** proves: `?fxdbg=<nom>` pinta variables internes d'un shader (només a la pàgina de proves) */
-const DBG = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('fxdbg') ?? '' : '';
+import { FX_BLACKBODY_GLSL, FX_LIGHT } from './light';
+import { FX_SEAM_GLSL } from './sample';
 
 // ───────────────────────── ajudants TS ─────────────────────────
 
@@ -69,7 +68,6 @@ function uniformsOf(inp: FxMatInput, d: Defs, c: Common): Record<string, THREE.I
     const got = inp.vectors[k];
     u[`pv_${san(k)}`] = { value: vecVal(def.map((x, i) => (got && Number.isFinite(got[i]) ? got[i] : x))) };
   }
-  u.uFxFogColor = { value: new THREE.Vector3(1, 1, 1) };
   // llum compartida (material.ts FX_LIGHT): compensada per l'escala de l'emissiu
   u.uFxSunDir = FX_LIGHT.sunDir;
   u.uFxSunColor = FX_LIGHT.sunColor;
@@ -77,9 +75,6 @@ function uniformsOf(inp: FxMatInput, d: Defs, c: Common): Record<string, THREE.I
   u.uFxUnit = { value: 1 };
   u.uFxAddUseAlpha = { value: 1 };
   if (c.refr) {
-    u.uFxSceneColor = { value: null };
-    u.uFxHasScene = { value: 0 };
-    u.uFxViewport = { value: new THREE.Vector2(1920, 1080) };
     u.uFxRefrScale = { value: new THREE.Vector2(0.01, 0.01) };
     u.uFxRefrFallback = { value: 4 };
     u.uFxInscatter = { value: new THREE.Vector3(0.02, 0.02, 0.025) };
@@ -90,6 +85,7 @@ function uniformsOf(inp: FxMatInput, d: Defs, c: Common): Record<string, THREE.I
 interface FamOpts extends Common {
   blend: FxMatSpec['blend'];
   depthWrite?: boolean;
+  scene?: boolean;
   font: string;
 }
 
@@ -101,6 +97,8 @@ function fam(name: string, d: Defs, body: string, o: FamOpts): void {
     // que el CPU gira cap a la càmera → sempre a dues cares [I].
     twoSided: true,
     depthWrite: o.depthWrite ?? false,
+    refracts: o.refr,
+    scene: o.scene,
     uniforms: uniformsOf(inp, d, o),
     font: o.font,
   }));
@@ -118,7 +116,6 @@ varying vec3 vWorldPos;
 varying vec3 vNormal;
 varying vec3 vViewDir;
 varying float vRandom;
-uniform vec3 uFxFogColor;   // color de boira/cel del motor (neutre = 1)
 uniform vec3 uFxSunDir;     // cap a la llum (cb12[0])
 uniform vec3 uFxSunColor;   // cb12[1]
 uniform vec3 uFxAmbient;
@@ -178,57 +175,18 @@ vec4 fxRand4() {
   vec4 s = (vec4(vRandom * 4093.0) + vec4(0.0, 682.0, 1367.0, 2039.0)) * 0.000488;
   return fract(fract(s * 2047.1416) * fract(s * 3312.3447) * 113.17);
 }
-// LUT de cos negre del motor (t124, x = K/12000) → aproximació de Kelvin a RGB lineal [I]
-vec3 fxBlackbody(float K) {
-  K = clamp(K, 0.0, 12000.0);
-  float t = max(K / 100.0, 1.0);
-  vec3 c;
-  c.r = t <= 66.0 ? 1.0 : clamp(1.29293618 * pow(t - 60.0, -0.1332047592), 0.0, 1.0);
-  c.g = t <= 66.0 ? clamp(0.39008158 * log(t) - 0.63184144, 0.0, 1.0) : clamp(1.12989086 * pow(t - 60.0, -0.0755148492), 0.0, 1.0);
-  c.b = t >= 66.0 ? 1.0 : (t <= 19.0 ? 0.0 : clamp(0.54320679 * log(t - 10.0) - 1.19625409, 0.0, 1.0));
-  return pow(c, vec3(2.2)) * smoothstep(400.0, 1500.0, K);
-}
-// base tangent del quadre per derivades (el joc la treu del qtangent NORMAL del VS): T = +u, Up = −v(DX), N = cap a la càmera
-void fxTBN(vec2 uv, out vec3 T, out vec3 U, out vec3 N) {
-  N = normalize(vNormal);
-  if (dot(N, vViewDir) < 0.0) N = -N;
-  vec3 dp1 = dFdx(vWorldPos), dp2 = dFdy(vWorldPos);
-  vec2 du1 = dFdx(uv), du2 = dFdy(uv);
-  vec3 p2 = cross(dp2, N), p1 = cross(N, dp1);
-  vec3 t = p2 * du1.x + p1 * du2.x;
-  vec3 b = p2 * du1.y + p1 * du2.y;
-  T = normalize(t + vec3(1e-6));
-  U = -normalize(b + vec3(1e-6));
-}
-// llum fixa per als materials il·luminats [I] (el joc: cubemaps + sol + llums locals)
-vec3 fxLit(vec3 base, vec3 N, float metal, float refl, float rough, float occ) {
-  vec3 L = normalize(uFxSunDir), V = normalize(vViewDir), H = normalize(L + V);
-  vec3 albedo = base * (1.0 - metal);
-  vec3 F0 = mix(vec3(0.16 * refl * refl), base, metal);
-  float a = max(rough * rough, 0.02);
-  float nh = max(dot(N, H), 0.0);
-  float dd = nh * nh * (a * a - 1.0) + 1.0;
-  float D = a * a / (FX_PI * dd * dd);
-  float nl = max(dot(N, L), 0.0);
-  return albedo * (uFxAmbient * occ + uFxSunColor * nl) + F0 * uFxSunColor * D * nl * 0.25 + F0 * uFxAmbient * occ * 0.5;
-}
+${FX_SEAM_GLSL}${FX_BLACKBODY_GLSL}// normal del quadre, cap a la càmera (dues cares)
+vec3 fxFaceN() { vec3 N = normalize(vNormal); return dot(N, vViewDir) < 0.0 ? -N : N; }
 `;
 
 const REFR = /* glsl */ `
-uniform sampler2D uFxSceneColor;
-uniform float uFxHasScene;
-uniform vec2 uFxViewport;
 uniform vec2 uFxRefrScale;   // cb9[10].xy del motor (desconegut) [I]
 uniform float uFxRefrFallback;
 uniform vec3 uFxInscatter;
 // desplaçament del joc (o.x·alt/ample, −o.y)·cb9[10] en UV DX de pantalla → UV GL (y amunt)
 vec2 fxRefrOff(vec2 o) { return vec2(o.x * uFxViewport.y / uFxViewport.x, o.y) * uFxRefrScale; }
 // color de l'escena desplaçat, amb repetició en mirall dins del viewport (com el joc)
-vec3 fxScene(vec2 off) {
-  vec2 s = gl_FragCoord.xy / uFxViewport + off;
-  s = 1.0 - abs(1.0 - mod(s, 2.0));
-  return texture2D(uFxSceneColor, s).rgb;
-}
+vec3 fxScene(vec2 off) { return fxSceneAt(off); }
 // sense còpia de l'escena: lluentor tènue proporcional al desplaçament [I]
 vec4 fxRefrFallback(vec2 off) {
   return vec4(vec3(0.85, 0.92, 1.0) * 0.6, clamp(length(off / max(uFxRefrScale, vec2(1e-6))) * uFxRefrFallback * 0.05, 0.0, 0.25));
@@ -374,7 +332,8 @@ void main() {
   vec3 tc = mix(vec3(fxPow(tx.r, u_EmissivePower)), fxPow3(tx.rgb, u_EmissivePower), u_UseRGBA) * pulse;
   vec3 c2 = mix(vColor.rgb, tc * vColor.rgb, u_TextureToEmissiveColor);
   vec3 c3 = mix(c2, pv_V3_Colour, u_Use_V3_Col);
-  vec3 col = mix(c3, (fxPow3(uFxFogColor, u_FogColor_Power) + u_FogColor_AddValues) * c2, u_Use_FogColor);
+  vec3 col = c3;
+  if (u_Use_FogColor > 0.0) col = mix(c3, (fxPow3(fxEnvLight(), u_FogColor_Power) + u_FogColor_AddValues) * c2, u_Use_FogColor);
   gl_FragColor = vec4(col, op);
 }`, { blend: 'alpha', font: 'VFX_ParticleSystem_AlphaBlend_Unlit_Emissive_TwoSided_Default_01_ST(I)_FOR_DX11.bshd · [V] PS l30-138; sense profunditat suau' });
 
@@ -410,11 +369,11 @@ void main() {
   float r = length(p);
   float radial = 1.0 - fxPow(1.0 - r, u_PolarUVExp);
   float ang = fxAngle(p);
-  float d = fxS(t_DistortionTexture, vec2(r, ang) * pv_DistortionTiling + scrollP(pv_DistortionScrollingSpeed)).r;
-  float m = fxS(t_MaskTexture, (vec2(radial, ang) + u_Use_DistortionMapOnMaskToo * d * u_DistortionIntensity) * pv_MaskTiling + scrollP(pv_MaskScrollingSpeed)).r;
+  float d = fxSeamDX(t_DistortionTexture, vec2(r, ang), pv_DistortionTiling, scrollP(pv_DistortionScrollingSpeed)).r;
+  float m = fxSeamDX(t_MaskTexture, vec2(radial, ang) + u_Use_DistortionMapOnMaskToo * d * u_DistortionIntensity, pv_MaskTiling, scrollP(pv_MaskScrollingSpeed)).r;
   float mk = clamp(1.0 - clamp(u_MaskIntensity, 0.0, 1.0) + m, 0.0, 1.0);
   vec2 base = mix(vec2(radial, ang), vec2(ang, radial), u_ToggleInvertUV);
-  vec4 mt = fxS(t_MainTexture, (base + d * u_DistortionIntensity) * pv_Tiling + scrollP(pv_ScrollingSpeed));
+  vec4 mt = fxSeamDX(t_MainTexture, base + d * u_DistortionIntensity, pv_Tiling, scrollP(pv_ScrollingSpeed));
   vec3 c = mix(mt.rrr, mt.rgb, u_Use_RGBFromMainTexture) * mk;
   float rr = min(r, 1.0);
   float fo = max(1.0 - rr, 1e-4);
@@ -442,14 +401,14 @@ void main() {
   vec2 p = uv.yx * 2.0 - 1.0;
   float r = length(p);
   float ang = fxAngle(p);
-  float mk = clamp(fxS(t_MaskTexture, vec2(r, ang) * pv_MaskTiling + uTime * pv_MaskScrollingSpeed).r + 1.0 - clamp(u_MaskIntensity, 0.0, 1.0), 0.0, 1.0);
+  float mk = clamp(fxSeamDX(t_MaskTexture, vec2(r, ang), pv_MaskTiling, uTime * pv_MaskScrollingSpeed).r + 1.0 - clamp(u_MaskIntensity, 0.0, 1.0), 0.0, 1.0);
   float e = 1.0 - vColor.a;
   float k = mix(e * e, vDyn.x, vDyn.y);
   float rw = r * (1.0 + 8.0 * k) - 8.0 * k;
   vec2 sc = fract(uTime * pv_ScrollingSpeed);
-  float n1 = fxS(t_MainTexture, vec2(rw, ang) * pv_Tiling * 2.0 + sc).r;
+  float n1 = fxSeamDX(t_MainTexture, vec2(rw, ang), pv_Tiling * 2.0, sc).r;
   float w = (1.0 - n1) * fxPow(r, 4.0) + rw;
-  float n2 = fxS(t_MainTexture, vec2(rw, ang) * pv_Tiling + sc).r;
+  float n2 = fxSeamDX(t_MainTexture, vec2(rw, ang), pv_Tiling, sc).r;
   w = fract(clamp(w - 0.5 * (1.0 - n2), 0.0, 1.0));
   float mid = u_ColorGradientMask_MidPosition;
   float a = fxPow(fxSm(clamp(w / mid, 0.0, 1.0)), 2.0);
@@ -506,10 +465,10 @@ const BB_POLAR_CORE = /* glsl */ `
   float r = length(p);
   float radial = 1.0 - fxPow(1.0 - r, u_PolarUVExp);
   float ang = fxAngle(p);
-  float m = fxS(t_MaskTexture, vec2(radial, ang) * pv_MaskTiling + uTime * pv_MaskScrollingSpeed).r;
+  float m = fxSeamDX(t_MaskTexture, vec2(radial, ang), pv_MaskTiling, uTime * pv_MaskScrollingSpeed).r;
   float mk = clamp(1.0 - clamp(u_MaskIntensity, 0.0, 1.0) + m, 0.0, 1.0);
-  float d = fxS(t_DistortionTexture, vec2(r, ang) * pv_DistortionTiling + uTime * pv_DistortionScrollingSpeed).r;
-  float mn = fxS(t_MainTexture, (vec2(radial, ang) + d * u_DistortionIntensity) * pv_Tiling + uTime * pv_ScrollingSpeed).r;
+  float d = fxSeamDX(t_DistortionTexture, vec2(r, ang), pv_DistortionTiling, uTime * pv_DistortionScrollingSpeed).r;
+  float mn = fxSeamDX(t_MainTexture, vec2(radial, ang) + d * u_DistortionIntensity, pv_Tiling, uTime * pv_ScrollingSpeed).r;
   float rr = min(r, 1.0);
   float A = fxPow(max(1.0 - rr, 1e-4), u_MaskFadeOutExp);
   float fade = mix(A, A * smoothstep(pv_FadeInMiddle_SmoothStep.x, pv_FadeInMiddle_SmoothStep.y, rr), u_Switch_UseFadeInMiddle);
@@ -550,7 +509,7 @@ void main() {
   gl_FragColor = vec4(col, alpha);
 }`, { blend: 'alpha', font: 'VFX_ParticleSystem_AlphaBlend_Unlit_SubUV_FrameBlending_GradientMap_MotionVector_01_ST(I)_FOR_DX11.bshd · [V] PS l29-112; cos negre aproximat [I]' });
 
-// 7. AlphaTest Threshold_Normal (37) — erosió per llindar + llum PBR (aproximada) [V] material / [I] llum.
+// 7. AlphaTest Threshold_Normal (37) — erosió per llindar [V] + PBR amb la llum de l'escena [I].
 fam('VFX_ParticleSystem_AlphaTest_Unlit_Luminance_TwoSided_UvDistortion_MotionVector_Threshold_Normal_01', P_THRESH, /* glsl */ `
 void main() {
   vec2 uv = fxCpuCell(fxUvDX());
@@ -568,14 +527,9 @@ void main() {
   vec2 n = fxS(t_NormalMap, uv2).rg;
   n = mix(1.0 - n, n, -w);
   n = mix(n, vec2(0.5), clamp(x, 0.0, 1.0));
-  vec3 T, U, N;
-  fxTBN(uv, T, U, N);
-  float nx = n.x * 2.0 - 1.0, ny = 1.0 - n.y * 2.0;
-  vec3 Nw = normalize(nx * T + ny * U + sqrt(max(1.0 - nx * nx - ny * ny, 0.0)) * N);
-  vec3 col = fxLit(base, Nw, u_Metalness, u_Reflectance, u_Roughness, 1.0) + emis;
+  vec3 col = fxPbr(base, u_Metalness, u_Roughness, u_Reflectance, 1.0, fxNormalMap(fxFaceN(), vUv, n, 1.0)) + emis;
   gl_FragColor = vec4(col, 1.0);
-  ${DBG === 'thresh' ? 'gl_FragColor = vec4(base * 2.0, 1.0);' : DBG === 'thresh_n' ? 'gl_FragColor = vec4(Nw * 0.5 + 0.5, 1.0);' : DBG === 'thresh_e' ? 'gl_FragColor = vec4(emis, 1.0);' : ''}
-}`, { blend: 'alphatest', depthWrite: true, font: 'VFX_ParticleSystem_AlphaTest_Unlit_Luminance_TwoSided_UvDistortion_MotionVector_Threshold_Normal_01_ST(I)_FOR_DX11.bshd · [V] erosió/emissiu, [I] llum (sol fix)' });
+}`, { blend: 'alphatest', depthWrite: true, scene: true, font: 'VFX_ParticleSystem_AlphaTest_Unlit_Luminance_TwoSided_UvDistortion_MotionVector_Threshold_Normal_01_ST(I)_FOR_DX11.bshd · [V] erosió/emissiu; PBR amb la llum de l\'escena [I]' });
 
 // 8. Additive SubUV_FrameBlending_MotionVector (33) — l'alfa de la partícula és el progrés de l'animació.
 fam('VFX_ParticleSystem_Additive_Unlit_SubUV_FrameBlending_MotionVector_01', P_ADDSUB, /* glsl */ `
@@ -622,13 +576,14 @@ void main() {
   alpha = clamp(mix(alpha, alpha * af, u_Use_AngleFade), 0.0, 1.0);
   if (alpha < u_ClipTest) discard;
   float base = mix(R, R * (1.0 + u_G_Shadow_Intensity * (G - 1.0)), floor(u_Use_G_Shadow));
-  vec3 smoke = mix(pv_Smoke_Color, pv_Smoke_Color * uFxFogColor, u_Use_FogColor) * (1.0 - u_Emissive_Use_Ramp);
+  vec3 fog = max(u_Use_FogColor, u_Use_FogAtTheEnd) > 0.0 ? fxEnvLight() : vec3(1.0);
+  vec3 smoke = mix(pv_Smoke_Color, pv_Smoke_Color * fog, u_Use_FogColor) * (1.0 - u_Emissive_Use_Ramp);
   float e = fxPow(G, mix(u_Emissive_Contrast, vDyn.z, floor(u_Dyp_Z_Emissive_Contrast)));
   vec3 ramp = fxPow3(fxRamp(t_ColorRamp, e * u_PreRamp_Intensity).rgb * u_PostRamp_Intensity, u_PostRamp_EXP);
   vec3 em = mix(vec3(e), ramp, u_Emissive_Use_Ramp);
   vec3 col = mix(base * vColor.rgb, em * vColor.rgb + smoke, floor(u_Use_G_Emissive));
   col = mix(col, max(col, vec3(fxPow(R, u_Emissive_Power_R))), u_Emissive_Add_R);
-  col = mix(col, col * mix(vec3(1.0), uFxFogColor, u_FogColorAmount), u_Use_FogAtTheEnd);
+  col = mix(col, col * mix(vec3(1.0), fog, u_FogColorAmount), u_Use_FogAtTheEnd);
   gl_FragColor = vec4(col, alpha);
 }`, { blend: 'alpha', font: 'VFX_ParticleSystem_AlphaBlend_Unlit_Emissive_SubUV_FrameBlending_MotionVector_01_ST(I)_FOR_DX11.bshd · [V] PS sencer' });
 
@@ -715,9 +670,11 @@ void main() {
   heat = mix(heat, fxRamp(t_ColorRamp, fxLum(fxPow3(G * vColor.rgb * u_PreRamp_Intensity, u_PreRamp_Power))).rgb, u_Switch_UseColorRamp);
   vec3 h2 = mix(heat, fxPow(G, u_Emissive_Power) * vColor.rgb, u_Heat_use_PColor) * u_HeatIntensity;
   h2 = mix(h2, fxBlackbody(u_TemperatureMin + fxPow(G * vColor.r, u_Blackbody_PreRamp_Power) * (u_TemperatureMax - u_TemperatureMin)) * u_PostBlackbody_Intensity, u_Switch_UseBlackbody);
-  // llum: direcció del sol en l'espai del quadre (T = +u, Up, N), mapa RGBA = llum des de ±x, ±y
-  vec3 T, U, N;
-  fxTBN(uv, T, U, N);
+  // llum: direcció del sol en l'espai del quadre (T = +u, U = amunt, N; el joc els treu del qtangent del VS), mapa RGBA =
+  // llum des de ±x, ±y
+  vec3 N = fxFaceN(), p1 = cross(dFdy(vWorldPos), N), p2 = cross(N, dFdx(vWorldPos));
+  vec2 d1 = dFdx(vUv), d2 = dFdy(vUv);
+  vec3 T = normalize(p1 * d1.x + p2 * d2.x + 1e-6), U = normalize(p1 * d1.y + p2 * d2.y + 1e-6);
   vec3 L = normalize(uFxSunDir);
   vec3 Lt = normalize(vec3(dot(L, T), dot(L, U), dot(L, N)));
   vec3 sel = ceil(clamp(Lt, 0.0, 1.0));
@@ -728,9 +685,9 @@ void main() {
   l = clamp(Lt.z * Lt.z * mix(back * 0.25, front, sel.z) + l, 0.0, 1.0);
   l = fxPow(l * (1.0 - u_IndirectLightIntensity) + u_IndirectLightIntensity, u_Contrast);
   vec3 smoke = mix(pv_SmokeColor, vColor.rgb, u_SmokeColor_use_PColor) * l;
-  vec3 col = uFxSunColor * u_FogColorAmount * smoke + h2 + pv_PointLightColor * u_PointLightIntensity * fxPow(B, u_PointLightMapExp) * vDyn.x;
+  vec3 col = fxEnvLight() * u_FogColorAmount * smoke + h2 + pv_PointLightColor * u_PointLightIntensity * fxPow(B, u_PointLightMapExp) * vDyn.x;
   gl_FragColor = vec4(col, alpha);
-}`, { blend: 'alpha', font: 'VFX_ParticleSystem_AlphaBlend_Unlit_Luminance_4DLighting_01_ST(I)_FOR_DX11.bshd · [V] PS; llum del cel/sol del motor → uFxSunColor [I]' });
+}`, { blend: 'alpha', font: 'VFX_ParticleSystem_AlphaBlend_Unlit_Luminance_4DLighting_01_ST(I)_FOR_DX11.bshd · [V] PS; llum del motor → fxEnvLight [I]' });
 
 // 14. TwoSided_GradientMap_UvDistortion (16).
 fam('VFX_ParticleSystem_AlphaBlend_Unlit_Emissive_TwoSided_GradientMap_UvDistortion_01', P_GMDIST, /* glsl */ `
@@ -779,12 +736,11 @@ void main() {
   float ang = fxAngle(p);
   vec2 base = mix(uv + vDyn.w, vec2(radial, ang), u_Switch_UsePolarUV);
   base = mix(base, base.yx, u_RotateTexture);
-  vec2 du = mix(uv * vDyn.w, vec2(r - vDyn.w * uv.x, ang - vDyn.w * uv.y), u_Switch_UsePolarUV) * pv_DistortionTiling
-          + mix(fract(uTime * pv_DistortionScrollingSpeed + wpo), vDyn.xy, u_Switch_UseDynParam);
-  float d = fxS(t_DistortionTexture, du).r;
+  vec2 du = mix(uv * vDyn.w, vec2(r - vDyn.w * uv.x, ang - vDyn.w * uv.y), u_Switch_UsePolarUV);
+  float d = fxSeamDX(t_DistortionTexture, du, pv_DistortionTiling, mix(fract(uTime * pv_DistortionScrollingSpeed + wpo), vDyn.xy, u_Switch_UseDynParam)).r;
   base += d * u_DistortionIntensity;
-  float L1 = fxS(t_MainTexture, base * pv_Tiling_01 + mix(fract(uTime * pv_ScrollingSpeed_01 + wpo), vDyn.xy, u_Switch_UseDynParam)).r;
-  float L2 = fxS(t_MainTexture, base * pv_Tiling_02 + mix(fract(uTime * pv_ScrollingSpeed_02 + wpo), vDyn.xy * vec2(0.51, 0.77), u_Switch_UseDynParam)).r;
+  float L1 = fxSeamDX(t_MainTexture, base, pv_Tiling_01, mix(fract(uTime * pv_ScrollingSpeed_01 + wpo), vDyn.xy, u_Switch_UseDynParam)).r;
+  float L2 = fxSeamDX(t_MainTexture, base, pv_Tiling_02, mix(fract(uTime * pv_ScrollingSpeed_02 + wpo), vDyn.xy * vec2(0.51, 0.77), u_Switch_UseDynParam)).r;
   float v = fxPow(L1 * L2 * mask, u_MainTextureEXP);
   float rr = min(r, 1.0);
   float fo = max(1.0 - rr, 1e-4);
@@ -803,11 +759,11 @@ void main() {
   vec3 pc = vColor.rgb;
   vec3 lin = mix(pre * pc, vec3(pre), u_Use_MultRampWithEffectColor);
   vec3 ramp = fxPow3(fxRamp(t_ColorRamp, fxLum(lin)).rgb * u_PostRamp_Intensity, u_PostRamp_EXP);
-  vec3 col = mix(ramp, ramp * pc, u_Use_MultRampWithEffectColor) + u_Switch_UseSkySunColors * pre * pc * uFxFogColor;
+  vec3 col = mix(ramp, ramp * pc, u_Use_MultRampWithEffectColor) + (u_Switch_UseSkySunColors > 0.0 ? u_Switch_UseSkySunColors * pre * pc * fxEnvLight() : vec3(0.0));
   gl_FragColor = vec4(col, clamp(r3 * u_Opacity, 0.0, 1.0) * vColor.a);
 }`, { blend: 'alpha', font: 'VFX_ParticleSystem_AlphaBlend_Unlit_Emissive_GradientMap_CustomMask_3Layers_PolarUV_UVDistortion_01_ST(I)_FOR_DX11.bshd · parcial: [V] forma/alfa, [I] color de cel/sol i Rotation_Angle en graus' });
 
-// 17. AlphaTest DefaultLit (7) — runes/trossos il·luminats (llum aproximada [I]).
+// 17. AlphaTest DefaultLit (7) — runes/trossos il·luminats (PBR amb la llum de l'escena [I]).
 fam('VFX_ParticleSystem_AlphaTest_DefaultLit_Luminance_TwoSided_Default_01', P_LIT, /* glsl */ `
 void main() {
   vec2 uv = fxCpuCell(fxUvDX());
@@ -819,18 +775,15 @@ void main() {
   if (src < 0.5) discard;
   vec3 base = fxPow3(bma.rgb, 0.75);
   vec4 nm = fxS(t_NM, uv2);
-  vec3 T, U, N;
-  fxTBN(uv, T, U, N);
-  float nx = nm.a * 2.0 - 1.0, ny = 1.0 - nm.g * 2.0;
-  vec3 Nw = normalize(nx * T + ny * U + sqrt(max(1.0 - nx * nx - ny * ny, 0.0)) * N);
+  vec3 Nw = fxNormalMap(fxFaceN(), vUv, nm.ag, 1.0);
   float fr = fxPow(1.0 - clamp(dot(Nw, normalize(vViewDir)), 0.0, 1.0), u_FresnelPower);
   base = mix(base, mix(pv_BaseColor_FresnelMaxColor, pv_BaseColor_FresnelMinColor, fr), u_Use_Fresnel2ColorGradient);
   vec3 pm = fxS(t_PM, uv2).rgb;
   float metal = mix(pm.r, u_Physical_MetalMask, u_Use_ValuesInsteadPM);
   float rough = mix(pm.g, u_Physical_Roughness, u_Use_ValuesInsteadPM);
   float occ = mix(1.0, pm.b, u_Use_PhysicalMapBlue_Occlusion);
-  gl_FragColor = vec4(fxLit(base, Nw, metal, u_Physical_Reflectance, rough, occ), 1.0);
-}`, { blend: 'alphatest', depthWrite: true, font: 'VFX_ParticleSystem_AlphaTest_DefaultLit_Luminance_TwoSided_Default_01_ST(I)_FOR_DX11.bshd · [V] material l42-112, [I] llum (sol fix) i normal' });
+  gl_FragColor = vec4(fxPbr(base, metal, rough, u_Physical_Reflectance, occ, Nw), 1.0);
+}`, { blend: 'alphatest', depthWrite: true, scene: true, font: 'VFX_ParticleSystem_AlphaTest_DefaultLit_Luminance_TwoSided_Default_01_ST(I)_FOR_DX11.bshd · [V] material l42-112; PBR amb la llum de l\'escena [I]' });
 
 // 18. Billboard TwoSided_Refraction (6) — Billboard Default sobre l'escena refractada.
 fam('VFX_Billboard_AlphaBlend_Unlit_Emissive_TwoSided_Refraction_01', P_BBREFR, /* glsl */ `

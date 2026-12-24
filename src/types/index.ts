@@ -171,7 +171,7 @@ export type SpellPreview =
    * `rangeFt`: abast màxim (es pinta un cercle d'abast al voltant de `start`). `outOfRange`:
    * el cursor és fora de l'abast → tot es pinta en vermell, però el clic s'accepta igualment.
    */
-  | { mode: 'line'; start: Point; end: Point; rangeFt?: number; outOfRange?: boolean; hover?: ReachHover; /** Peus mesurats (per caselles si hi ha graella). */ ft?: number | null;
+  | { mode: 'line'; start: Point; end: Point; /** Màgia que s'apunta (el mode 3D la prepara abans que surti). */ spellType?: string; rangeFt?: number; outOfRange?: boolean; hover?: ReachHover; /** Peus mesurats (per caselles si hi ha graella). */ ft?: number | null;
       /** Alè d'una criatura: la forma que es pinta (con o línia de llargada fixa cap al cursor). */ breath?: { shape: 'cone' | 'line'; lengthFt: number; color: string } }
   | { mode: 'area_place'; origin: Point; center: Point; spellType: string; outOfRange?: boolean; hover?: ReachHover; /** Poders de criatures: radi i abast propis. */ aoeFt?: number; rangeFt?: number }
   /**

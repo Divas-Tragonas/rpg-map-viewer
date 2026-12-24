@@ -10,7 +10,7 @@ Estats de mescla llegits del `.lsj` (`build\shaders\raw\lsj\<Mat>.lsf.lsj`), amb
 Convencions comunes: les de malles.md §0 (temps `cb13[0].x` → `uTime`; `_MeshVertexColor`/COLOR4 d'instància →
 `vColor`; `DynamicParameter`/COLOR5 d'instància → `vDyn`/`iDyn`; el color de vèrtex de la malla NO multiplica el del
 component → `meshChunk`, igual que malles.ts). Omesos a tot arreu: boira (t24), soft depth (t30 → 1), il·luminació PBR
-del joc (IBL, sol, ombres, llums): els materials «Lit» fan servir `fxLight` (cel + sol fix) **[I]**. El desplaçament
+del joc (IBL, sol, ombres, llums): els materials «Lit» fan servir `fxPbr` (la llum de l'escena de l'app, v6.98) **[I]**. El desplaçament
 temporal del soroll de tramat (cb13.zw, TAA) s'omet.
 
 **No he pogut compilar els shaders a WebGL** (no hi ha validador GLSL i no s'havia d'engegar servidor). `tsc` net.
@@ -52,7 +52,7 @@ mirat: mateixes fórmules amb COLOR5 = paràmetre dinàmic i COLOR4 = color d'in
 
 ## 3. VFX_Model_VAT_RBD_01 — fireball (trossos de terra, «Ground_Slam»)
 Material `VFX_Model_VAT_RBD_Fireball_Ground_Slam_01` (Model). FOR_0_vs llegit sencer **[V]**; FOR_1_ps línies 1-340
-(material) llegides **[V]**, la resta (340-1109) és il·luminació PBR/boira i s'ha substituït per `fxLight` **[I]**.
+(material) llegides **[V]**, la resta (340-1109) és il·luminació PBR/boira i s'ha substituït per `fxPbr` **[I]**.
 
 **Com llegeix el VAT (FOR_0_vs.asm):**
 - Entrades: `TEXCOORD0` (v0), **`TEXCOORD1` (v1) = UV del tros al VAT**, TEXCOORD2 (v2, si `UV1_or_UV2 = 1`),
@@ -81,7 +81,7 @@ aproximada **[I]**). Base = `mix(outside (× Outside_ColorMult opcional), inside
 
 ## 4. VFX_Model_VAT_AlphaTest_Fluid_01 — acid_arrow i el seu esquitx
 Materials `VFX_VAT_Fluid_AlphaTest_Acid_Arrow_01`, `…_Impact_Splash_01`, **ParticleSystem amb malla** (STI).
-STI_FOR_0_vs llegit sencer **[V]**, FOR_0_vs (Model) comparat **[V]**; STI_FOR_1_ps 1-160 (material) **[V]**, resta = PBR → `fxLight` **[I]**.
+STI_FOR_0_vs llegit sencer **[V]**, FOR_0_vs (Model) comparat **[V]**; STI_FOR_1_ps 1-160 (material) **[V]**, resta = PBR → `fxPbr` **[I]**.
 - El cb1 de l'STI és el del ST sense els dos primers vec4 (DynamicParameter i _MeshVertexColor): comprovat paràmetre a
   paràmetre.
 - **VAT** (STI_FOR_0_vs 30-67): fa servir **TEXCOORD0** (v0), no l'UV1. `r = mix(Padded, Active, 6_Pad_To_Power2)/Padded`;
@@ -99,7 +99,7 @@ STI_FOR_0_vs llegit sencer **[V]**, FOR_0_vs (Model) comparat **[V]**; STI_FOR_1
 - VS→PS: COLOR4 (color), COLOR5 (Dyn: x per al fotograma, y per a l'opacitat), uv0, normal/tangents, posició.
 
 ## 5. VFX_Model_AlphaTest_DefaultLit_PBR_Emissive_WPO_AlphaErosion_Flipbook_01 — greix (Grease_Explode)
-FOR_0_vs 25-111 **[V]**, FOR_1_ps 13-95 **[V]**, resta PBR → `fxLight` **[I]**.
+FOR_0_vs 25-111 **[V]**, FOR_1_ps 13-95 **[V]**, resta PBR → `fxPbr` **[I]**.
 - `F = mix(T·Displace_AnimSpeed, Dyn.x, UseDyn_X)` (el desfasament aleatori per instància es multiplica per 0, línia 47);
   cel·la = `trunc(fmod(F+1e-5, X), fmod((F+1e-5)/X, Y))`, `uv = (cel·la + uv0)/XY`; fotogrames F i F+1 barrejats.
 - **VS**: desplaçament `(Displace_Map.rgb − 0,5)·2 · Dyn.y` en espai d'objecte.
@@ -125,12 +125,15 @@ FOR_0_vs 2-60 i FOR_1_ps 1-99 **[V]**; resta PBR **[I]**. No hi ha .lsj: BlendSt
 - Soroll triplanar sobre la **posició LOCAL** (o7 = POSITION) amb pesos `|n|^BlendContrast` normalitzats; cada
   projecció distorsionada pel seu `DistortionTexture`; `t = smoothstep(0,1, sat(0,8·Σ))`.
 - Color = `(sat(max((1−|N·V|)^Emissive_Fresnel_Power, t, contacte) + escena))^Emissive_Power · Emissive_Color ·
-  Brightness · vColor.rgb`. **Omesos**: color d'escena refractat (t29) → 0 i ressaltat de contacte (t30) → 0.
+  Brightness · vColor.rgb`. L'escena refractada (t29) i el ressaltat de
+  contacte (t30) hi són des de la v6.98 (`fxSceneAt`, `fxSceneGap`) [I la fórmula del contacte].
 - Mescla: AlphaBlend, una cara, sense profunditat **[V .lsj]**.
+v6.98 [I]: el desplaçament de la vora (`DepthBlendHighlight`) empeny la cúpula al llarg de la normal i no cap amunt; falta llegir la
+fórmula a l'asm.
 
 ## 10. BASE_AlphaTest_FX_VT — fulles i runa (no VFX_)
 No té passada FOR; el joc el pinta deferred (ST_DEF/ST_DEP). Tall a 0,5 per l'alfa de BaseColor (llegit per capes,
-capes.md) + `fxLight` **[I]**. **Conflicte**: capes.ts ja el registra (sense llum); guanya l'últim mòdul importat a
+capes.md) + `fxPbr` **[I]**. **Conflicte**: capes.ts ja el registra (sense llum); guanya l'últim mòdul importat a
 index.ts. Tria tu quin vols (o esborra el d'un dels dos).
 
 ## 7 i 9. No fets
@@ -173,8 +176,8 @@ index.ts. Tria tu quin vols (o esborra el d'un dels dos).
 |---|---|---|
 | …WPO_UVDistortion_GradientMap_AlphaErosion_Projectile_01 | llegit [V] | FadeOpacity = vColor.a [I] |
 | …UvDistortion_AlphaErosion_GradientMap_WPO_01 | llegit [V] | STI mirat; normal local sense girar (com el joc) |
-| VFX_Model_VAT_RBD_01 | VS [V], PS parcial | PBR → fxLight; cal UV3, PNG 16 bits, Dyn.y |
-| VFX_Model_VAT_AlphaTest_Fluid_01 | VS [V], PS parcial | STI; PBR → fxLight; posició de repòs descartada |
+| VFX_Model_VAT_RBD_01 | VS [V], PS parcial | PBR → fxPbr; cal UV3, PNG 16 bits, Dyn.y |
+| VFX_Model_VAT_AlphaTest_Fluid_01 | VS [V], PS parcial | STI; PBR → fxPbr; posició de repòs descartada |
 | …PBR_Emissive_WPO_AlphaErosion_Flipbook_01 | VS [V], PS parcial | tramat; normal de vèrtex [I] |
 | …PBR_Emissive_WPO_Vertex_AlphaErosion_UVDistortion_01 | VS [V], PS parcial | triplanar aproximat; .lsj no trobat |
 | …Lit_TwoSided_…_Normal_Curve_Splash_01 | no llegit | opac, una cara |

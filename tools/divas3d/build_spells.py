@@ -363,6 +363,25 @@ def tget(tm, k, f, depth=0):
     return e.get(f) or tget(tm, e.get('ParentTemplateId'), f, depth + 1)
 
 
+FLIGHT_RE = re.compile(r'Path|Bezier|Trajector|Beam|FX|Speed|Accel|Velocity|LifeTime|Rotat|Curve|Shift|Offset|Distance|'
+                       r'MovingObject|CastBone|DefaultBehaviour')
+
+
+def flight_fields(tm, t):
+    """tots els camps d'una plantilla de projectil que diuen com vola i què deixa anar, amb els heretats. Un False o un 0 de la
+    filla és seu: no s'hi posa el de la mare (tget sí que ho fa)"""
+    out = {}
+    for _ in range(10):
+        e = tm.get(t)
+        if not e:
+            break
+        for k, v in e.items():
+            if v not in (None, '') and FLIGHT_RE.search(k):
+                out.setdefault(k, v)
+        t = e.get('ParentTemplateId')
+    return out
+
+
 # ── .lsfx
 def lsfx(src):
     """.lsfx → {Duration, phases, components[{Type, Name, Start, End, Track, props{FullName: valor}}]}."""
@@ -926,20 +945,71 @@ def statuses():
     return parse_entries([bg3x.local(p) for p in paths])
 
 
+def _split(text, sep):
+    """parteix per `sep` fora de parèntesis i claudàtors"""
+    out, d, cur = [], 0, ''
+    for c in text:
+        d += (c in '([') - (c in ')]')
+        if c == sep and d == 0:
+            out.append(cur); cur = ''
+        else:
+            cur += c
+    return [x.strip() for x in out + [cur]]
+
+
+def functors(text):
+    """les funcions d'un camp de l'Stats (`AI_IGNORE:IF(Item()):ApplyStatus(LIGHT,100,20);…`):
+    [(prefixos, condicions, funció, arguments)]"""
+    out = []
+    for f in _split(text or '', ';'):
+        pre, conds = [], []
+        while f:
+            m = re.match(r'(IF|[A-Z][A-Z_]+)(?=[:(])', f)
+            if m and f[m.end()] == ':':
+                pre.append(m.group(1)); f = f[m.end() + 1:].strip()
+            elif m and m.group(1) == 'IF':
+                cond = _split(f[m.end():], ':')[0]
+                conds.append(cond[1:-1]); f = f[m.end() + len(cond) + 1:].strip()
+            else:
+                break
+        m = re.match(r'(\w+)\((.*)\)\W*$', f, re.S)
+        if m:
+            out.append((pre, conds, m.group(1), _split(m.group(2), ',')))
+    return out
+
+
+def applied_statuses(E, entry):
+    """[(estat, qui)] que posa el conjur, segons les seves funcions. `qui`: `diana`; `llancador` (SELF, o un crit que només es
+    toca a si mateix); `arma` (ApplyEquipmentStatus: Light encén l'arma, no el cos); `invocat` (els estats de Summon: la
+    il·lusió, no el personatge que hi hagi al lloc). No compten les que només són per a objectes (`IF(Item())`: l'alè de foc
+    encén torxes i barrils, no criatures), les d'una aptitud de classe (`IF(HasPassive(…))`) ni les de la IA. El text de la
+    descripció (TooltipStatusApply), només si no n'hi ha cap."""
+    propi = entry.startswith('Shout_') and re.search(r'(?<!not )\bSelf\(\)', field(E, entry, 'TargetConditions') or 'Self()')
+    base = 'llancador' if propi else 'diana'
+    out = []
+    for k in ('SpellProperties', 'SpellSuccess', 'SpellFail', 'TooltipStatusApply'):
+        if k == 'TooltipStatusApply' and out:
+            break
+        for pre, conds, fn, args in functors(field(E, entry, k)):
+            if 'AI_ONLY' in pre or any(re.search(r'(?<!not )\b(Item\(\)|HasPassive\()', c) and not re.search(r'\bor\b', c) for c in conds):
+                continue
+            if fn == 'ApplyStatus':
+                who = args[0] if re.match(r'(SELF|TARGET|SOURCE|SWAP|OBSERVER_\w+)$', args[0]) else ''
+                out.append((args[1 if who else 0], 'llancador' if who in ('SELF', 'SOURCE') else base))
+            elif fn == 'ApplyEquipmentStatus' and len(args) > 1:
+                out.append((args[1], 'arma'))
+            elif fn == 'Summon':
+                out += [(a.strip("' "), 'invocat') for a in args[5:] if a.strip("' ")]
+    return out
+
+
 def spell_status(E, S, entry):
-    """el primer estat que aplica el conjur (ApplyStatus(X,…) a qualsevol camp) i el seu StatusEffect. Els camps
-    Tooltip* només són el text del consell (Minor Illusion hi diu MINOR_ILLUSION, que en realitat va a la invocació)."""
-    for k, v in (E.get(entry) or {}).items():
-        if k.startswith('Tooltip'):
-            continue
-        for m in re.finditer(r'ApplyStatus\((?:(?:SELF|TARGET|SOURCE|SWAP|OBSERVER_\w+),)?([A-Z][A-Z0-9_]*)', v or ''):
-            st = m.group(1)
-            se = field(S, st, 'StatusEffect')
-            if se:
-                return st, se
-    if E.get(entry, {}).get('using'):
-        return spell_status(E, S, E[entry]['using'])
-    return None, None
+    """el primer estat del conjur que té efecte: (estat, el seu StatusEffect, qui el porta)"""
+    for st, qui in applied_statuses(E, entry):
+        se = field(S, st, 'StatusEffect')
+        if se:
+            return st, se, qui
+    return None, None, None
 
 
 def spell_vfx(fx, E, entry, typ, meis, tm, S):
@@ -980,7 +1050,7 @@ def spell_vfx(fx, E, entry, typ, meis, tm, S):
             roles['aura'] = (ce, 'CastEffect')
         elif 'llancar' not in roles:
             roles['llancar'] = (ce, 'CastEffect')
-    st, se = spell_status(E, S, entry)
+    st, se, _ = spell_status(E, S, entry)
     ids = effect_ids(fx, se, meis) if se else []
     dmg = 'Damage' in (f('HitAnimationType') or '')
     if ids and (not dmg or 'aura' not in roles):   # l'efecte que queda posat (estat): és l'aura de debò
@@ -1066,7 +1136,7 @@ def main(argv):
             if not entry:
                 continue
             v = spell_vfx(fx, E, entry, typ, meis, tm, S)
-            st, se = spell_status(E, S, entry)
+            st, se, _ = spell_status(E, S, entry)
             if st:
                 conj[typ]['efectes'][f'StatusEffect({st})'] = se
             res['vfx'][typ] = v

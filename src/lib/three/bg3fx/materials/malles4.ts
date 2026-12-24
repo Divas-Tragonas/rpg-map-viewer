@@ -3,14 +3,13 @@
  * (`build/shaders/<família>/FOR_0_vs.asm` i `FOR_1_ps.asm`, DX11):
  *  1. VFX_Model_AlphaBlend_DefaultLit_Emissive_DirectionalOnly_Displace_Animated_Vine_01 — lianes d'Entangle.
  *  2. VFX_Model_AlphaTest_Lit_TwoSided_UvDistortion_MotionVector_Threshold_Normal_Curve_Splash_01 — esquitx d'Acid Arrow.
- * Totes dues són il·luminades (llegeixen t26, l'exposició del joc, per a la llum): aquí la llum és la compartida
- * `FX_LIGHT` (materials/light.ts: cel + sol fix, compensada per l'exposició dels efectes) [I]. S'ometen l'IBL, l'especular
- * PBR, les ombres, la boira (t24), el mapa de normals (sense tangents a l'app: normal de vèrtex) [I] i el cos negre de
- * Splash (t124, `_Use_Blackbody` = 0 a l'únic material que el fa servir).
+ * Totes dues són il·luminades: es pinten amb l'escena i fan el PBR amb la seva llum (materials/light.ts `fxPbr`) [I els
+ * cubemaps]. S'ometen la boira (t24) i el cos negre de Splash (t124, `_Use_Blackbody` = 0 a l'únic material que el fa servir).
  */
 import * as THREE from 'three';
 import { registerFamily, type FxMatInput, type FxMatSpec } from './contract';
 import { FX_LIGHT } from './light';
+import { nrmAt, physAt } from './maps';
 
 export const COMMON = /* glsl */`
 varying vec2 vUv;
@@ -25,8 +24,6 @@ float fxSat(float x) { return clamp(x, 0.0, 1.0); }
 // pow com fxc: exp2(log2(max(|x|, 1e-4)) · e)
 float fxPw(float x, float e) { return exp2(log2(max(abs(x), 1e-4)) * e); }
 float fxSm(float x) { x = fxSat(x); return x * x * (3.0 - 2.0 * x); }
-// difús amb la llum compartida (cel + sol) [I: el joc fa PBR complet amb IBL i les llums de l'escena]
-vec3 fxDiffuse(vec3 albedo, vec3 N) { return albedo * (uFxAmbient + uFxSunColor * max(dot(N, normalize(uFxSunDir)), 0.0)); }
 `;
 
 type V = number[];
@@ -66,13 +63,14 @@ vec3 fxPosition(vec3 p) {
   return p + normalize(normal) * (u_WPO_Min_Position - m * u_WPO_Min_Position);
 }`;
 
-const VINE_FS = /* glsl */`${COMMON}
+const VINE_FS = (inp: FxMatInput) => /* glsl */`${COMMON}
 void main() {
   // visibilitat (ps l.64-74): -0,5 ≤ w < 0,5, w = remap(Dyn.x) + v; alfa = _MeshVertexColor.w × alfa del component
   float w = mix(u_TEST_RemapDynamicPara.x, u_TEST_RemapDynamicPara.y, vDyn.x) + vUv.y;
   float a = (w >= -0.5 && w < 0.5) ? u_MeshVertexColor.w * vColor.a : 0.0;
   if (a - 0.5 * vColor.a < 0.0) discard;
-  vec3 N = normalize(vNormal);
+  vec2 tuv = vUv * u_Texture_Tiling;
+  vec3 N = fxNormalMap(normalize(vNormal), tuv, ${nrmAt(inp, 'NrmlMap', 'tuv')}, 1.0);
   vec3 V = normalize(vViewDir);
   // emissiu (l.84-97): rampa Med → Hi al llarg de v (MeshsEndsMask) × Dyn.y
   float sd = fxSm((vUv.y - u_MeshsEndsMask_Start_End.x) / (u_MeshsEndsMask_Start_End.y - u_MeshsEndsMask_Start_End.x)) * vDyn.y;
@@ -82,20 +80,19 @@ void main() {
   float pulse = fxPw(max(sin(uTime * u_GradientSine + vUv.y), 1e-4), 40.0);
   vec3 fr = fxPw(1.0 - fxSat(dot(N, V)), u_FresnelPower) * u_MeshVertexColor.rgb;
   E = mix(E, max(fr * vDyn.y, fr * pulse), u_Use_MeshVertexColor);
-  // albedo PBR (l.130-136): BaseColor × (1 − metall)
-  vec2 tuv = vUv * u_Texture_Tiling;
-  vec3 base = texture2D(t_BaseColor, tuv).rgb;
-  float metal = u_fxHas_PhysicalMap > 0.5 ? texture2D(t_PhysicalMap, tuv).r : 0.0;
-  vec3 col = fxDiffuse(base * (1.0 - metal), N) + E;
-  gl_FragColor = vec4(max(col, 0.0), a);
+  // PBR (l.130-136)
+  vec3 pm = ${physAt(inp, 'PhysicalMap', 'tuv')};
+  vec3 col = fxPbr(texture2D(t_BaseColor, tuv).rgb, pm.x, pm.y, u_Reflectance, pm.z, N) + E;
+  gl_FragColor = vec4(max(col, 0.0), 1.0);
 }`;
 
 registerFamily(VINE, (inp): FxMatSpec => ({
-  fragmentShader: VINE_FS,
+  fragmentShader: VINE_FS(inp),
   vertexChunk: VINE_VS,
   uniforms: uni(inp, VINE_S, VINE_V, VINE_T),
-  blend: 'alpha', twoSided: false, depthWrite: false,
-  font: `${VINE} FOR_0_vs/FOR_1_ps [V]; llum: FX_LIGHT difusa [I]; mapa de normals omès [I]`,
+  // opaca malgrat el nom: BlendStateID 7, una cara, escriu profunditat [V .lsj, malles3.md §7 i 9]
+  blend: 'alphatest', twoSided: false, depthWrite: true, scene: true,
+  font: `${VINE} FOR_0_vs/FOR_1_ps [V]; PBR amb la llum de l'escena [I]`,
 }));
 
 // ═══════════ 2. Splash_01 (esquitx d'Acid Arrow) ═══════════
@@ -125,7 +122,7 @@ vec3 fxPosition(vec3 p) {
   return p + normalize(normal) * (t - 0.5) * 2.0 * u_WPO_Strenght * m * iDyn.y;
 }`;
 
-const SPLASH_FS = /* glsl */`${COMMON}
+const SPLASH_FS = (inp: FxMatInput) => /* glsl */`${COMMON}
 void main() {
   // llindar en v (ps l.69-106): v^UV_Y_Stretch (invertit), dues vores suaus, ^ (3 × alfa de vèrtex)
   float Y = fxPw(vUv.y, u_UV_Y_Stretch);
@@ -155,13 +152,16 @@ void main() {
   // color del líquid (l.205-211): FluidColor → FluidColor_Light amb (−vora)^FluidColor_ShadowContrast
   vec3 albedo = mix(u_FluidColor, u_FluidColor_Light, fxPw(max(-sv, 1e-4), u_FluidColor_ShadowContrast));
   vec3 N = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);   // dues cares
-  gl_FragColor = vec4(max(fxDiffuse(albedo, N) + E, 0.0), 1.0);
+  // relleu del líquid: s'aplana cap endins, com a les altres famílies Threshold_Normal
+  vec2 n = ${nrmAt(inp, 'NormalMap', 'uv2')};
+  N = fxNormalMap(N, uvT, mix(mix(1.0 - n, n, -sv), vec2(0.5), v), 1.0);
+  gl_FragColor = vec4(max(fxPbr(albedo, 0.0, u_Roughness, u_Reflectance, 1.0, N) + E, 0.0), 1.0);
 }`;
 
 registerFamily(SPLASH, (inp): FxMatSpec => ({
-  fragmentShader: SPLASH_FS,
+  fragmentShader: SPLASH_FS(inp),
   vertexChunk: SPLASH_VS,
   uniforms: uni(inp, SPLASH_S, SPLASH_V, SPLASH_T),
-  blend: 'alphatest', twoSided: true, depthWrite: true,
-  font: `${SPLASH} FOR_0_vs/FOR_1_ps [V]; llum: FX_LIGHT difusa [I]; normal de vèrtex [I]; cos negre omès`,
+  blend: 'alphatest', twoSided: true, depthWrite: true, scene: true,
+  font: `${SPLASH} FOR_0_vs/FOR_1_ps [V]; PBR amb la llum de l'escena [I]; cos negre omès`,
 }));

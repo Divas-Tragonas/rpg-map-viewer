@@ -174,8 +174,8 @@ VS → PS [V]: o1.xy UV0, o1.z profunditat; o2 = normal de món; o3/o4 tangents;
 Tots els exemples tenen `_Use_WPO = 0`.
 
 **Pixel** — cb1: [0] DynamicParameter, [1] Color, [2..4] BonePos/WPO, [5] Color_Min/Pulse_Speed, [6] Color_Mid, [7] Color_Max, [8] WPO_PulseSineMinMax/Pulse_SineMinMax, [9] Fresnel_Pow_Pulse_MinMax,UseVT,Fresnel_Pow_Pulse_Sharp, [10] Fresnel_Pow_Pulse,Fresnel_Power,OneMinus_Fresnel,SmoothStep_Max, [11] Opacity_Pulse_Invert,Opacity_Pulse,Basemap_Step,_Use_BasemapStep, [12] SphereMask_*, _Use_OpacitySphereMask, [13] ClipTest,Fresnel_Power_Emissive,OneMinus_Fresnel_Emissive,_Use_DyP_Z, [14] Use_EmissiveMultByOpacityValues,Min_Mid_Exponent,Mid_Max_Exponent,Mid_Position, [15] _VertexColor_x_Fresnel,_Mult_by_VertexColor,_Use_ColorGradient,_Use_GradientMapInstead, [16].x EmissiveMult.
-1. Normal: de `normalmap` (A, B, −G a l'espai de tangent; ps l.102-107) o de la textura virtual [V]. **A l'app: `vNormal`**
-   (no hi ha tangents) [I].
+1. Normal: de `normalmap` (A, B, −G a l'espai de tangent; ps l.102-107) o de la textura virtual [V]. **A l'app: `fxCosN()`** (v6.98):
+   el mateix mapa sobre la tangent de la malla, o la que surt de les UV si no en porta.
 2. `pulse = lerp(Pulse_SineMinMax, sin(t·Pulse_Speed)·0,5+0,5)`; `powMul = lerp(1, lerp(Fresnel_Pow_Pulse_MinMax, pulse^Sharp), Fresnel_Pow_Pulse)` (l.109-121).
 3. **Exponent del Fresnel = powMul · Fresnel_Power · Dyn.x** (l.122-123) [V]; `fr = (1 − sat(N·V))^exp`;
    `fr = lerp(fr, 1−fr, OneMinus_Fresnel)`; `op = smoothstep(Dyn.y, SmoothStep_Max, fr)·Color.a·lerp(1, pulse o 1−pulse, Opacity_Pulse)` (l.124-144).
@@ -258,7 +258,7 @@ cb1: [0] Dyn, [1] Color (`1 1 1 0`!), [2] BonePosition_Offset/SphereMask_Radius,
 4. Alfa del personatge: discard si `A·A < 0,001`; `alfa = sat(a·A)·FadeOpacity` (l.213-221).
 5. Color (l.289-314): `e = min(o0·sph, 1)^GradientMap_Contrast`; `col = lerp(Color.rgb, GradientMap_Texture(e, 0), _Use_GradientMap)·lerp(EmissiveMult, Dyn.y, …)`.
    [V] Les dues lectures del normal map fan servir canals diferents (A,B,−G a l.120-125; B,G,−R a l.282-287); a l'app totes dues
-   són `vNormal` [I].
+   són `fxCosN()` (v6.98) [I].
 
 ## 6. `VFX_Decal_Deferred_AlphaBlend_Unlit_Emissive_PolarUV_UVDistortion_Ramp_Shockwave_01` — 9 usos · **kind `decal`**
 Llegit `ST_FOR_1_ps.asm` l.1-215. UV com al §3. Raster 0 (dues cares). [V]
@@ -324,7 +324,7 @@ com a alfa × `vColor`). Les famílies exactes registrades a dalt tenen priorita
 | # | família (usos) | kind | llegit | notes |
 |---|---|---|---|---|
 | 1 | Overlay Preskinned_Mask_01 (149) | overlay | **[V]** vs+ps FOR | cal `vRestPos` (bind pose); Color = component [I]; VT, boira i VertexColor_MSK omesos |
-| 2 | Overlay Fresnel_Default_01 (27) | overlay | **[V]** vs+ps FOR | exponent Fresnel = ·Dyn.x → amb Dyn 0 és un tint pla; WPO per normal al vertexChunk; normal map → vNormal |
+| 2 | Overlay Fresnel_Default_01 (27) | overlay | **[V]** vs+ps FOR | exponent Fresnel = ·Dyn.x → amb Dyn 0 és un tint pla; WPO per normal al vertexChunk; normal map → `fxCosN` (v6.98) |
 | 3 | Decal PolarUV_UVDistortion_01 (24) | decal | **[V]** ps FOR (+DEF/EMI comparats) | UV de la caixa documentada; cal Dyn.w > 0 |
 | 4 | Decal Default_01 (16) | decal | **[V]** ps FOR | sense rampa, color = component |
 | 5 | Overlay FresnelScroll_GradientMap_Preskinned_SphereMask_01 (11) | overlay | **[V]** ps FOR (vs = el de l'1) | Color material alfa 0 → cal color del component; fade de càmera mantingut |
@@ -336,12 +336,12 @@ com a alfa × `vColor`). Les famílies exactes registrades a dalt tenen priorita
 | 11 | Decal AlphaTest_Unlit_Emissive_UvDistortion_MotionVector_Threshold_Normal_01 (1) | decal | no llegit | reserva genèrica |
 | 12 | Decal AlphaBlend_Base_Burning (1) | decal | no llegit | reserva genèrica |
 | 13 | Decal GradientMap_SubUV_FrameBlending_MotionVector_01 (1) | decal | no llegit | reserva genèrica |
-| 14 | Overlay SceneColor_Fresnel_DepthBlend_WPO_01 (2) | overlay | no llegit | reserva genèrica |
-| 15 | Overlay Triplannar_DynamicParamWPO_01 (1) | overlay | no llegit | reserva genèrica |
-| 16 | Overlay PreskinnedUV_PolarUV_MultiLayerTexture_01 (1) | overlay | no llegit | reserva genèrica |
-| 17 | Overlay AlphaErosion_SphereMask_GradientMap_01 (1) | overlay | no llegit | reserva genèrica |
-| 18 | Overlay AlphaErosion_ScreenSpaceUV_GradientMap_TargetHeight_Panning_01 (1) | overlay | no llegit | reserva genèrica |
-| 19 | Overlay Emissive_Unlit_SphereMask_GradientMap_MultiTexture_Panning_01 (1) | overlay | no llegit | reserva genèrica |
-| 20 | Overlay DefaultLit_AlphaErosion_UVDist_Glow_Preskinned_Decal_01 (1) | overlay | no llegit | reserva genèrica |
-| 21 | Overlay AlphaErosion_ScreenSpaceUV_MultiLayerTexture_Panning_Electricity_01 (1) | overlay | no llegit | reserva genèrica |
-| 22 | Overlay Fresnel_WPO_InvisibleStatus_01 (1) | overlay | no llegit | reserva genèrica |
+| 14 | Overlay SceneColor_Fresnel_DepthBlend_WPO_01 (2) | overlay | **[V]** | `capes2.md` §8–10 |
+| 15 | Overlay Triplannar_DynamicParamWPO_01 (1) | overlay | no llegit | esborrany [I]: `capes3.md` §taula, fila 3 |
+| 16 | Overlay PreskinnedUV_PolarUV_MultiLayerTexture_01 (1) | overlay | **[V]** | `capes2.md` §8–10 |
+| 17 | Overlay AlphaErosion_SphereMask_GradientMap_01 (1) | overlay | no llegit | esborrany [I]: `capes3.md` §taula, fila 6 |
+| 18 | Overlay AlphaErosion_ScreenSpaceUV_GradientMap_TargetHeight_Panning_01 (1) | overlay | no llegit | esborrany [I]: `capes3.md` §taula, fila 1 |
+| 19 | Overlay Emissive_Unlit_SphereMask_GradientMap_MultiTexture_Panning_01 (1) | overlay | no llegit | esborrany [I]: `capes3.md` §taula, fila 2 |
+| 20 | Overlay DefaultLit_AlphaErosion_UVDist_Glow_Preskinned_Decal_01 (1) | overlay | no llegit | esborrany [I]: `capes3.md` §taula, fila 4 |
+| 21 | Overlay AlphaErosion_ScreenSpaceUV_MultiLayerTexture_Panning_Electricity_01 (1) | overlay | no llegit | esborrany [I]: `capes3.md` §taula, fila 5 |
+| 22 | Overlay Fresnel_WPO_InvisibleStatus_01 (1) | overlay | **[V]** | `capes2.md` §8–10 |

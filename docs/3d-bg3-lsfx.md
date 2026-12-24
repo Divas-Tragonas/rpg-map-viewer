@@ -245,7 +245,15 @@ GLSL. Llegenda: **[V]** llegit al shader compilat (`.bshd` → asm DX11) o a les
   amb `InitialSpeed`/`Acceleration` de la plantilla **[V]**, salves (Magic Missile) amb desplaçament lateral **[I]**,
   impacte quan arriba, cada efecte al seu os (`Dummy_*`) **[V MultiEffectInfo]**.
 - **Proves**: `/dev/models3d?magia=<tipus>&view=magia&diana=<model>` (diana per als impactes) i `rec=1` (rellotge pas
-  a pas per gravar vídeos). Vídeos i estat de cada màgia: `D:\DIVAS\magies-out\export\` (fora del repositori).
+  a pas per gravar vídeos: `capture_fx.mjs`, §7.6). Vídeos i estat de cada màgia: `D:\DIVAS\magies-out\export\` (fora del
+  repositori).
+
+- **Primera vegada (v6.96)**: els fitxers d'una màgia (efectes, malles i textures) es demanen quan pot sortir d'aquí a no res:
+  la que el DM apunta (`SpellPreview.spellType`, també a la pantalla de jugador) o la que té sota el ratolí al menú d'un token
+  (`soon3D`, per a les personals, que surten a l'instant) → `FrameInput.soon` → `preloadGameSpell`, que no diu que és a punt fins
+  que han arribat totes les textures (8 s com a molt). Si es llança abans, `Scene3D.attackFx` comença el gest i els efectes s'hi
+  afegeixen quan arriben. Les formes de la §6 només surten si el WORK no té els fitxers del joc. Fins a la v6.95, el primer
+  llançament de cada màgia després d'obrir la pàgina es feia sencer amb les formes antigues.
 
 ### 7.1 Correccions del motor (v6.95, ronda de comparació amb els vídeos del joc)
 
@@ -314,8 +322,8 @@ GLSL. Llegenda: **[V]** llegit al shader compilat (`.bshd` → asm DX11) o a les
   Velocity Axis Rotation`, `Inherit Velocity`, `Emit Stutter` [I], malla d'emissor (`c.emissor`, cal a l'exportador).
   `Scale By Particle/Effect Distance` = distància a la càmera [I fort]; `Local Origin` X/Z (i XYZ de les malles);
   `Pivot Rotation`; billboards `Facing` 1; efectes enganxats (`c.adjunt`) i de mort (`c.mort`). Llums: fons de 8,
-  intensitat = Intensity × 1000 (plantilla) × 2/90.000 (sol app / sol joc) [I unitats] — de dia gairebé no es veuen,
-  com al joc; `?fxlight=<k>` per provar. PostProcess: `fxPostProcess(scene)` → {darken, radialBlur, grading,
+  intensitat = Intensity × 1000 (plantilla) × 2/90.000 (sol app / sol joc): **error**, 600–1.000 cops massa fluixes; la
+  bona és a §7.2. PostProcess: `fxPostProcess(scene)` → {darken, radialBlur, grading,
   chromatic} per al renderitzador. `orient` (quaternió de l'os) mana sobre `forward`. Test B8:
   `src/lib/__tests__/bg3fxProps.test.ts` (propietats no per defecte llegides o justificades).
 - **Passada HDR única i superfícies (agent C, ronda 2).** `materials/hdr.ts` (`FxHdr`): els materials d'efecte (capa 29)
@@ -323,7 +331,7 @@ GLSL. Llegenda: **[V]** llegit al shader compilat (`.bshd` → asm DX11) o a les
   (personatges inclosos): prova de profunditat i partícules toves al shader amb la `DepthDifferenceBlendDistance`/`EXP`
   de cada material (asm Billboard_TwoSided PS l.92-97 [V]); composició escena × T + fx, postprocés dels components
   (`fxPostProcess`: darken, radial blur, grading, cromàtica) i un sol ACES + sRGB. Demo: `outputBufferType` HalfFloat +
-  `setEffects`; Scene3D: objectiu propi només si hi ha efectes. Exposició única `FX_TONE` = 1,4, calibrada així: mitjana
+  `setEffects`; Scene3D: objectiu propi només si hi ha efectes. Exposició única `FX_TONE` = 1,4 (**després 0,6, §7.2**), calibrada així: mitjana
   logarítmica de l'escena de prova (`__m3dLum`, 0,23) contra la del joc pre-exposat (1/(1,2·2^EV100), ≈ 0,104) i
   escombrat 0,4–2,2 de la signatura de la taula E (`firma.py`, % de píxels cremats) als 6 vídeos: 1,4 deixa fireball,
   hold i burning_hands a ±30 %; ray_of_frost/lightning/cure cremen més a qualsevol exposició (altres causes). El Fresnel
@@ -383,3 +391,126 @@ GLSL. Llegenda: **[V]** llegit al shader compilat (`.bshd` → asm DX11) o a les
   invocada; l'exportador els afegeix a la fase `invocacio` (`invocacio: 'estat'`, als ossos de la criatura, tota la vida).
   `spell_status` ja no llegeix els camps `Tooltip*` (només text del consell): Il·lusió menor posava MINOR_ILLUSION
   (el vel fosc) al bandit en lloc de al gat il·lusori. **[V]** Spell_Target.txt.
+
+### 7.2 Color, llums i escena: el que feia que sortissin blanques (v6.98, ronda 3)
+Mesurat sobre els 15 vídeos propis de bg3.wiki, fotograma a fotograma contra els de l'app (mateix índex), passant els
+píxels a l'entrada del tonemapping (invers sRGB + invers ACES de Hill). [V] = mesurat o llegit a l'asm; [I] = suposat.
+
+1. **Els colors dels components són de pantalla** [V]: el joc interpola el gradient i després el passa a lineal, x^2,2,
+   només rgb. Els hi passàvem com a lineals: tot sortia rentat. `curves.ts` `grad()`; `gradRaw()` dona el de l'editor. Els
+   vectors dels materials NO: els shaders ja els reben tal com són [V asm].
+2. **L'emissiu és el que entra a l'ACES** [V]: `FX_TONE` = 0,6 (three divideix per 0,6), no 1,4. L'escena de proves s'ha
+   d'exposar com la del joc de dia (`__m3dLum().logMean` ≈ 0,104: llums i fons × 0,452 a `view=magia*`).
+3. **Llums dels efectes** (component Light) [V mesurat a fire_bolt, ray_of_frost, cure_wounds i lightning]: una paret
+   blanca encarada a la llum, a 1 m, torna J = 4,5 (lineal de three) per unitat d'`Appearance.Intensity` amb la plantilla
+   normal (`VFX_PointLight_Template_FXLight_01`, Intensity 1000, Radius 1); Lambert, 1/d² × (1 − (d/R)⁴)². No depèn de
+   l'exposició de l'escena [I fort: `PreExpose` de la plantilla]: de dia es veuen igual que de nit. Fireball (impacte) surt
+   5–6 cops més fort per unitat: té una altra plantilla. `export_fx.py --llums` escriu `fx/lights.json` (Intensity, Radius,
+   Color, FlatFalloff, PreExpose per UUID); sense el fitxer, totes són la normal.
+   L'app les posa a la composició (`hdr.ts` RELIGHT_FS), no com a llums de three.js: posició i normal surten de la
+   profunditat i l'albedo del que ja és pintat (÷ la llum fixa que hi arriba, amb l'ombra del sol si tot és il·luminat).
+   Així il·luminen també el mapa, que és una imatge sense llum (`FxHdr.whiteLevel` a Scene3D), n'hi pot haver 16 alhora
+   i no es recompila cap material. A les vores el píxel barreja dues cares: es calcula cada cara i es reparteix pel color.
+4. **«Darken Environment» multiplica** l'escena (no els efectes) pel color, amb pes `Opacity`; no la barreja cap al color
+   [V ray_of_frost: 0,74/0,75/0,78 contra 0,752/0,757/0,776]. Sense `Falloff` a les dades, arriba a tot el que es veu.
+5. **«Radial Blur»**: amb 8 mostres es veien 8 còpies (traços repetits). 24 mostres amb soroll per píxel.
+6. **Talls rectes amb el terra**: la distància de «Depth Difference Blend» té 8 noms diferents segons el material
+   (`material.ts` SOFT_DIST); només en llegíem dos.
+7. **Refracció (t29)**: el joc hi llegeix el color de l'escena desplaçat i la torna a pintar; sense ella les famílies
+   pintaven un vel blanquinós (20 màgies). Ara `fxSceneAt(off)` (COMMON_FRAG) dona l'escena ja il·luminada, en mirall fora
+   de la pantalla i sense portar endavant el que és davant [V asm]. Els materials que refracten es pinten primer.
+8. **Fum, pols i roques** (materials «Lit» i 4DLighting): tenen la llum de l'escena (`setFxSceneLight`), no una de fixa que
+   els feia fins a 2,6 cops més clars que el terra, i hi sumen la dels efectes (`litByEffects`): el fum d'una explosió agafa
+   el color de la flama [I fort].
+
+Proves: `?fxlight=<k>` (força de les llums), `?fxexp=<k>` (FX_TONE), `?fxonly=<re>`.
+
+### 7.3 Temps, mides, girs i qui rep cada peça (v6.98, ronda 3)
+[V] = mesurat als vídeos o llegit a les dades; [I] = suposat.
+
+1. **Fases d'un efecte** [V]: entrada, bucle i sortida (`fases`; `PlayCount` −1 = bucle fins que l'aturen, en trossos de ~0,1 s).
+   En deixar-lo anar es fa la sortida sencera. El rellotge dels materials no torna mai enrere: els bucles no reinicien
+   el soroll. Les partícules d'un emissor en bucle no neixen totes de cop al primer tomb.
+2. **Un efecte dura el que diu el fitxer** (8–60 s): el tall fix de 8 s deixava la cremada de Sacred Flame a mitges.
+3. **EndTextKey** atura l'efecte; `MinDistance`/`MaxDistance` només compten si l'EffectInfo porta `UseDistance`.
+4. **Mida** [V]: la del fitxer, en metres, la llanci qui la llanci. Només `UseScaleOverride` l'escala amb el cos.
+   «Distance to Target» = metres de l'origen al destí: un raig del camp `BeamEffect` fa 1 m de llarg cap a −Z i s'estira; el
+   `Beam Effect` d'una plantilla de projectil en fa 10 i l'estira el motor [V docs.baldursgate3.game, «VFX – Part 4»].
+5. **Girs** [V als vídeos de Cloud, Ray of Frost, Vanish i Cure Wounds]. `Orientation` gira la peça dins del seu marc
+   (les malles, de −Z a l'eix; els quads plans, de +Z; els «axis aligned» no en fan cas). «Align To Velocity» posa l'**eix Y**
+   de la peça en la direcció en què va o, si està quieta, en la que l'han emès: q = Q · rotTo(Y, direcció) · gir a l'atzar sobre Y
+   · rotTo(ref, Orientation). Sense alinear, «Use Random Orientation» és un gir 3D a l'atzar. Les peces d'espai món es
+   queden amb el gir que tenien en néixer. Abans els raigs de llum de Bless i Cloud s'ajeien i l'anell de Ray of Frost anava de cara.
+6. **Ordre de pintat** (`drawOrder`): refracció, i després `RenderChannel` (Background, NearBackground, Default,
+   NearForeground, Foreground). `materials.json` porta `canal`; sense, es mira el nom del material.
+7. **Rampes i coordenades polars**: les rampes es llegeixen a mig texel de la vora (la textura es repeteix i l'extrem es
+   barrejava amb l'altre). El soroll en polars tenia una costura i puntets on l'angle salta de π a −π: `FX_SEAM_GLSL`
+   (`materials/sample.ts`) tria bé el nivell de mip. El joc llegeix el nivell 0 i el suavitza amb TAA, que aquí no hi és.
+8. **Capes del cos** [V a Cure Wounds]: segueixen el relleu de la roba (mapa de normals del personatge, `fxCosN`) i respecten
+   els forats del cabell i les fulles (`basemap_RGBA`). Hi ha sis famílies noves, escrites pel nom i els paràmetres
+   (`capes3.ts`), que encara s'han de comparar amb l'asm: `docs/3d/bg3fx/capes3.md`.
+9. **Qui rep la màgia** (`spell.ts`). `Shout_*` no té diana; `Target_*` sense diana es fa sobre qui la llança (Invisibility,
+   Mage Armor, Bless); `Zone_*` no toca mai qui la llança. Abans, sense diana, no sortia ni `HitEffect` ni `TargetEffect`.
+   L'estat el porta qui diu l'Stats (`estat.qui`, de `build_spells.spell_status`): la diana, qui llança (`ApplyStatus(SELF,…)`,
+   reaccions, Shout), l'arma (Light: `HasWeaponInMainHand()`) o la criatura invocada (Mage Hand, Minor Illusion): surt al lloc
+   sense pintar el token que hi hagi. El BURNING de `breath_fire` només és per a objectes.
+10. **Sacsejada de càmera** (`CameraShake`) [V]: és a 30 de les 36 i es veu a 14 dels 15 vídeos; l'exportador la llençava. Tota
+   la imatge es desplaça amb soroll de 20–35 Hz, fins a 0,18 m a la càmera (Fireball) i menys a la resta (Lightning, 0,03).
+   `withFxShake` mou la càmera només mentre es pinta: ni els noms ni el ratolí tremolen. Amb «reduir el moviment», no es fa.
+   Per confirmar al PC: els noms de les propietats (el codi busca `strength`, `frequency` i `falloff`) i que siguin metres [I].
+11. **Projectils** (`spell.ts`): surten del punt on era la mà en llançar (abans se n'anaven amb ella) i arriben a la diana just quan
+   toca, encara que es mogui. Un projectil amb `BeamFX` porta el raig de la mà al cap del projectil mentre vola; amb
+   `DetachBeam`, el raig surt del punt de llançament i no segueix la mà [I]. Una màgia `Projectile_*` llançada sobre un token
+   enganxat a qui llança (o a ell mateix) va al seu pit (`SpellAnchors.near`), no al terra. La plantilla s'exporta amb tots els
+   camps de vol (`build_spells.flight_fields`: `ProjectilePath`, `Offset*`/`Shift*` Min/Max `_Bezier3`/`_Bezier4`, `VelocityMode`…).
+   L'app encara no dibuixa els arcs Bezier: la bola de foc del vídeo va recta, a ~45 m/s [V].
+12. **Una dècima del servidor** [V, a 30 fps]: `CastEffect`, `TargetEffect`, `BeamEffect` i `PositionEffect` comencen a la seva
+   TextKey; el projectil, `HitEffect`, l'estat i la superfície, 0,10–0,15 s després (`SERVER_LAG` = 0,12 a `spell.ts`). Fotogrames
+   dels vídeos (flaix de la mà → sortida o raig → impacte): Ray of Frost 34 → 37 → 41, Fireball 47 → 51,5 → 59, Fire Bolt
+   40 → 45 → 48, Magic Missile 85 → 90 i cada 0,1 s → 93, Hold 50 (l'estat, 52–53). Abans tot sortia alhora.
+13. **Un `Billboard` fa amplada × alçada** [V a Grease i a les 5.241 peces del joc]: les dues corbes de `Appearance.Size` (i de
+   `Appearance.Dimensions` d'un `Decal`) no són mínim i màxim (`num2`). Els raigs que pugen de Grease fan ≈ 5 × 30 m → 0 en
+   0,31 s; amb la mitjana omplien la pantalla. I un quad de cara a la càmera **s'escala i després es gira**: al revés, tota
+   resplendor allargada quedava torçada i sempre horitzontal.
+14. **Forces i empenta de sortida** [V a Detectar pensaments]: el valor d'una força va sobre l'edat de cada partícula, no sobre
+   la durada de la força, i `Velocity Offset` empeny cap on va la partícula en aquell moment (`motor_lsfx.md` §1.4 i §4). Al joc
+   les espurnes s'obren, s'aturen i tornen al cos; aquí pujaven rectes i no tornaven. Toca gairebé totes les espurnes i fums.
+15. **Emissors rodons** [V al cilindre de Fireball; I a l'esfera i el con]: el radi on neix una partícula és uniforme (`R · atzar`), no
+   l'àrea. Al joc les flames omplen el cercle i són més espesses al mig; aquí feien una corona.
+16. **Pendent, trobat i NO corregit: la V de les malles.** `dae_glb.py` deixa `uv.y = 1 − v` del joc i les textures es carreguen amb
+   `flipY`: una mostra fixa surt bé, però `malles.ts`, `malles2.ts` i `malles3.ts` hi copien les fórmules del joc (v = 0 a dalt) i els
+   queden cap per avall les màscares i els desplaçaments en V, els gradients verticals i els centres polars. `particules.ts` i
+   `capes2.ts` ja ho fan bé (`fxUvDX`, `fxS`). Prova: la cúpula de Ray of Frost al joc neix petita a la punta i creix fins a la vora
+   (fotogrames 44 → 54); aquí comença sencera per la vora. Per això cúpules, anells i cintes surten massa grossos.
+
+### 7.4 Superfícies (v6.98)
+- `superficie` porta la forma, el creixement i les velocitats d'aparèixer i desaparèixer (`FadeInSpeed`, `FadeOutSpeed`); el
+  disc es deforma amb soroll i creix, no és una el·lipse. Els efectes que la superfície escampa (`repartits`: grup, i un punt
+  `[x, y, z, escala, gir]` per cel·la) surten un a cada lloc i duren el mateix.
+- A l'app, la superfície és l'àrea del DM (`SurfaceArea`): té el seu radi, la segueix quan l'arrossega i, quan l'esborra, fa la
+  sortida (`surfaceTime`: s'espera sencera just abans d'esvair-se). Les que l'app no guarda com a àrea (Cloud, Entangle)
+  s'hi queden 10 s (`SURFACE_STAY`).
+- Lianes i fulles d'Entangle: textura virtual del joc (GTex). `tex_index.vt_build()` troba el fitxer de cada GTex i
+  `export_fx.vt_files()` en treu tres mapes: color + alfa, normal i físic (`VT_*`). **No s'ha executat mai amb dades de veritat.**
+
+### 7.5 Que no s'encalli el primer cop (v6.98)
+`FxWarmer` (`warm.ts`): mentre el DM apunta (`FrameInput.soon`, a les dues pantalles) es descodifiquen les textures fora del fil
+principal, es pugen, i es compilen tots els programes de la màgia, també els de l'escena quan passa a HDR. A trossos de
+10 ms, a les estones mortes. Mesurat amb les 36: abans, fins a 23 programes en ple llançament; ara, 0. Es queden preparades
+les 10 últimes màgies (`MAX_READY`); de les que fa 90 s que no surten se n'alliberen les textures que ningú més fa servir (mai les
+d'una màgia que encara s'està carregant). Un fitxer que no arriba (xarxa) es torna a demanar un cop, al cap de 0,4 s.
+
+### 7.6 Revisió automàtica i exportador (v6.98)
+- `BG3FX_DIR=<WORK>/assets3d/fx npx vitest run src/lib/__tests__/bg3fxDades.test.ts` toca les 36 sense pantalla i diu què
+  falla: fitxers que falten, materials sense traduir, peces que no surten, que no s'acaben o que se'n van lluny, textures buides.
+  `BG3FX_INFORME=<fitxer.md>` escriu l'informe; `BG3FX_MAGIA=<tipus>` en mira una. Els errors fan fallar la prova; els avisos («!») no.
+- `materials.json`: `canal` (RenderChannel) i `estat` (barreja, cares, passades). `tex[].srgb` ja no es posa als formats que la
+  targeta llegeix sempre lineals (BC4, BC5): `dds_format`, `srgb_ok`.
+- **Gravar i comparar amb el joc**: `node tools/divas3d/capture_fx.mjs --out <dir> --model <qui llança> --diana <qui la rep>`
+  grava les 36 (vídeo, portada i full de quadres; `--nomes`, `--extra fxbloom=0`, `--llavor` perquè els daus siguin els mateixos)
+  i `python tools/divas3d/compare_fx.py --joc <vídeos de bg3.wiki> --app <dir>/videos --abans <gravació anterior> --out <dir>` fa
+  els fulls joc/app/abans amb els mateixos instants (comptats des del moment de més llum) i **els mateixos metres**, i
+  `compara.md`: temps, color, mida i zones cremades, amb avisos. Els avisos diuen on mirar; si s'hi assembla ho diu qui mira els
+  fulls. Les escales de cada vídeo del joc (píxels per metre a qui llança i a la diana) són a la taula `JOC` de l'script.
+- `export_fx.py --llums` → `fx/lights.json`. Tots els camps nous són opcionals: una app més vella els ignora i aquesta
+  funciona amb les dades d'abans.

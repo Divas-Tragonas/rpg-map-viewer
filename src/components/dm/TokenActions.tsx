@@ -4,6 +4,7 @@ import { SparklesIcon, SwordsIcon } from '@/components/icons';
 import { PixelIcon } from '@/components/ui/PixelIcon';
 import { attackIcon, isUiIcon } from '@/lib/sprites/uiicon';
 import { Button } from '@/components/ui/Button';
+import { soon3D } from '@/lib/three/bridge';
 import { useCoarsePointer } from '@/hooks/useCompact';
 import { C, FS, RADIUS, SPELL_BY_TYPE, SPELL_MODES, AREA_SPELL_DATA, spellRangeFt, spellbookFor } from '@/constants';
 import type { AttackPending, Player, LibEnemy, SpellType } from '@/types';
@@ -122,6 +123,7 @@ function PowerList({ powers, spent, onCast, title = 'Poders i conjurs', armed }:
               return (
                 <Button key={p.id} size="sm" variant="tint" color={meta?.color ?? C.magic} active={armed === `pow:${p.id}`}
                   title={`${powerName(p)} · ${reach}${tags ? ` · ${tags}` : ''}${used ? (byRest ? `\nGastat: torna amb un descans ${used === REST_SPENT.short ? 'curt' : 'llarg'} (es pot fer servir igualment)` : `\nGastat: es recarrega amb ${used}–6 a l'inici del seu torn`) : ''}\n${d.mode === 'self' ? 'Surt de la criatura' : 'Clic al mapa per triar el destí · Esc o clic dret cancel·la'}`}
+                  onMouseEnter={() => soon3D(d.anim)}
                   onMouseDown={e => { e.stopPropagation(); onCast(p); }}
                   style={{ justifyContent: 'flex-start', minWidth: 0, gap: 4, height: 'auto', minHeight: ACTION_H, padding: '3px 6px', lineHeight: 1.15, opacity: used ? 0.45 : 1 }}>
                   {isUiIcon(d.anim) ? <PixelIcon name={d.anim} /> : <span style={{ flexShrink: 0 }}>{meta?.emoji}</span>}
@@ -170,6 +172,7 @@ function Spellbook({ playerName, onCast, armed }: { playerName: string; onCast: 
               return (
                 <Button key={b.type} size="sm" variant="tint" color={meta?.color ?? C.magic} active={armed === `spell:${b.type}`}
                   title={`${meta?.title ?? b.name} · ${b.level === 0 ? 'truc' : 'nivell 1'}${b.item ? ' · per un objecte' : ''}${reach ? ` · ${reach}` : ''}\n${g === 'self' ? 'Surt del token' : 'Clic al mapa per triar el destí · Esc o clic dret cancel·la'}`}
+                  onMouseEnter={() => soon3D(b.type)}
                   onMouseDown={e => { e.stopPropagation(); onCast(b.type); }}
                   style={{ justifyContent: 'flex-start', minWidth: 0, gap: 4, height: 'auto', minHeight: ACTION_H, padding: '3px 6px', lineHeight: 1.15 }}>
                   {isUiIcon(b.type) ? <PixelIcon name={b.type} /> : <span style={{ flexShrink: 0 }}>{meta?.emoji}</span>}

@@ -122,6 +122,30 @@ def params(src_lsf):
     return out
 
 
+STATE_RE = re.compile(r'Alpha|Refract|Channel|BlendState|DepthState|Raster|SceneColor|Order|Priority|Pass')
+
+
+def state(src_lsf):
+    """estat de pintat del material font: els atributs solts del node que porta `BlendStateID` (canal, passada, mescla)"""
+    out = {}
+
+    def walk(n):
+        if isinstance(n, dict):
+            if 'ParameterName' in n:
+                return
+            if 'BlendStateID' in n:
+                for k, v in n.items():
+                    if isinstance(v, dict) and STATE_RE.search(k) and isinstance(v.get('value'), (bool, int, float)):
+                        out[k] = v['value']
+            for v in n.values():
+                walk(v)
+        elif isinstance(n, list):
+            for x in n:
+                walk(x)
+    walk(lsj(src_lsf))
+    return out
+
+
 def passes_of(src):
     base = src[:-4]
     rows = bg3x.find("path LIKE ?", (base + '_ST_%_DX11.bshd',))

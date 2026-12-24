@@ -7,8 +7,8 @@ import * as THREE from 'three';
 import { familyFor, type FxKind, type FxMatSpec } from './materials/contract';
 import { fxTexture, whiteTexture, type FxMaterial } from './data';
 import './materials';
-import { FX_TONE, FX_CURVE } from './materials/light';
-import { FX_HDR, FX_DEPTH, FX_DEPTH_INFO, FX_DEPTH_ON } from './materials/hdr';
+import { FX_TONE, FX_COS_GLSL, FX_CURVE, FX_ENV_GLSL, FX_LIGHT, FX_LIT, FX_LIT_GLSL, FX_PBR_GLSL, FX_SUN_GLSL, FX_TANGENT_GLSL } from './materials/light';
+import { FX_HDR, FX_DEPTH, FX_DEPTH_INFO, FX_DEPTH_ON, FX_HAS_SCENE, FX_SCENE_COLOR, FX_VIEWPORT } from './materials/hdr';
 
 const GLSL_TYPES = ['float', 'vec2', 'vec3', 'vec4'];
 // GLSL ES (ANGLE) no accepta «__» en cap identificador: es col·lapsen (també al codi de les famílies)
@@ -39,6 +39,7 @@ varying float vRandom;
 uniform float uTime;
 uniform float uCompTime;
 uniform vec2 uFlipbook;
+uniform float uFxCamOffset;
 FX_VERTEX_CHUNK
 vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void main() {
@@ -54,8 +55,10 @@ void main() {
   float mode = iScale.w;
   float c = cos(iPos.w), s = sin(iPos.w);
   if (mode < 0.5) {
-    // quadre cap a la càmera, girat iPos.w
-    vec2 q = vec2(p.x * c - p.y * s, p.x * s + p.y * c) * iScale.xy;
+    // quadre cap a la càmera, girat iPos.w. Primer la mida i després el gir: un reflex allargat («Axis Scale» 5 × 1) girat
+    // 160° és una ratlla inclinada. Al revés quedava sempre horitzontal i deformat (rombe)
+    vec2 q = p.xy * iScale.xy;
+    q = vec2(q.x * c - q.y * s, q.x * s + q.y * c);
     vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
     vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
     wp = iPos.xyz + right * q.x + up * q.y;
@@ -85,6 +88,8 @@ void main() {
   vLife = iMisc.y;
   vRandom = iMisc.z;
   vDyn = iDyn;
+  // «CameraOffset» del material: metres que la peça s'allunya de la càmera (negatiu: s'hi acosta) [V vs]
+  wp += normalize(wp - cameraPosition) * uFxCamOffset;
   vWorldPos = wp;
   vNormal = normalize(n);
   vViewDir = normalize(cameraPosition - wp);
@@ -156,9 +161,10 @@ varying float vRandom;
 uniform float uTime;
 uniform float uCompTime;
 uniform vec2 uFlipbook;
+uniform float uFxCamOffset;
 FX_VERTEX_CHUNK
 void main() {
-  vec3 wp = position;
+  vec3 wp = position + normalize(position - cameraPosition) * uFxCamOffset;
   vUv = uv; vUv1 = uv;
   vColor = rColor;
   vFrame = 0.0;
@@ -205,12 +211,68 @@ const COMMON_FRAG = /* glsl */`
 uniform float uTime;
 uniform float uCompTime;
 uniform vec2 uFlipbook;
+uniform float uFxExposure;
+uniform float uFxHdr;
+uniform sampler2D uFxDepth;
+uniform vec4 uFxDepthInfo;
+uniform float uFxDepthOn;
+uniform sampler2D uFxSceneColor;
+uniform float uFxHasScene;
+uniform vec2 uFxViewport;
+// distància a la càmera (m) d'una profunditat 0..1 de la càmera en perspectiva (perspectiveDepthToViewZ de three)
+float fxDepthDist(float d) { float n = uFxDepthInfo.x, f = uFxDepthInfo.y; return (n * f) / (f - (f - n) * d); }
+// metres entre aquest fragment i l'escena que té al darrere (z_escena − z_fragment, com el t30 dels PS del joc); −1 si no
+// hi ha profunditat (pintat directe). Per a les famílies que fan alguna cosa on toquen la geometria
+float fxSceneGap() {
+  if (uFxHdr < 0.5 || uFxDepthOn < 0.5) return -1.0;
+  return max(0.0, fxDepthDist(texture2D(uFxDepth, gl_FragCoord.xy * uFxDepthInfo.zw).x) - fxDepthDist(gl_FragCoord.z));
+}
+// color de l'escena sense efectes (còpia t29 del joc) a la UV de pantalla del fragment + off, en les unitats de l'emissiu (la
+// sortida es torna a multiplicar per uFxExposure). Fora de la pantalla, en mirall, com el joc [V asm]; si el que hi ha allà és
+// davant del fragment, es llegeix sense desplaçar (el joc ho comprova amb t30). Només val si uFxHasScene > 0,5
+vec3 fxSceneAt(vec2 off) {
+  vec2 uv = gl_FragCoord.xy / uFxViewport, s = uv + off;
+  s = 1.0 - abs(1.0 - mod(s, 2.0));
+  if (uFxDepthOn > 0.5 && fxDepthDist(texture2D(uFxDepth, s).x) < fxDepthDist(gl_FragCoord.z)) s = uv;
+  return texture2D(uFxSceneColor, s).rgb / max(uFxExposure, 1e-3);
+}
 `;
 
 /** Treu del codi de la família les declaracions que ja posa el renderitzador. */
 function strip(src: string): string {
   src = src.replace(/__+/g, '_');
-  return src.replace(/^\s*uniform\s+\w+\s+(u_\w+|t_\w+|pv_\w+|uTime|uCompTime|uFlipbook)\s*;\s*$/gm, '');
+  return src.replace(/^\s*uniform\s+\w+\s+(u_\w+|t_\w+|pv_\w+|uTime|uCompTime|uFlipbook|uFxSceneColor|uFxHasScene|uFxViewport)\s*;.*$/gm, '');
+}
+
+/** Codi de la família amb el que demana de materials/light.ts: PBR sencer (`fxPbr`), la llum que escampa l'aire
+ *  (`fxEnvLight`) o la normal del personatge (`fxCosN`). */
+export function withLight(src: string): string {
+  const pbr = /\bfxPbr\s*\(/.test(src), env = /\bfxEnvLight\s*\(/.test(src), cos = /\bfxCosN\s*\(/.test(src);
+  if (!pbr && !env && !cos) return src;
+  const vars = ['vec3 vWorldPos', ...(cos ? ['vec3 vNormal', 'vec2 vUv'] : [])];
+  return vars.map(v => `varying ${v};\n`).join('') + (pbr || cos ? FX_TANGENT_GLSL : '') + (pbr || env ? FX_LIT_GLSL + FX_SUN_GLSL : '') +
+    (env ? FX_ENV_GLSL : '') + (pbr ? FX_PBR_GLSL : '') + (cos ? FX_COS_GLSL : '') +
+    vars.reduce((s, v) => s.replace(new RegExp(`varying\\s+${v.replace(' ', '\\s+')}\\s*;`), ''), src);
+}
+
+/**
+ * Sortida dels materials que es pinten amb l'escena (contract.ts `scene`): color lineal com el dels altres objectes, amb el
+ * tonemapping de three (només quan es pinta directe al llenç) i, al final, premultiplicat (la mescla és la de sempre).
+ */
+function sceneTone(src: string): string {
+  if (!/void\s+main\s*\(\s*(void)?\s*\)/.test(src)) return src;
+  return src.replace(/void\s+main\s*\(\s*(void)?\s*\)/, 'void fxMain()') + `
+void main() {
+  fxMain();
+  vec4 c = gl_FragColor;
+  if (any(isnan(c)) || any(isinf(c))) c = vec4(0.0);
+  gl_FragColor = vec4(clamp(c.rgb * uFxExposure, 0.0, 30000.0), clamp(c.a, 0.0, 1.0));
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+#ifdef FX_PREMUL_OUT
+  gl_FragColor.rgb *= gl_FragColor.a;
+#endif
+}`;
 }
 
 /**
@@ -224,12 +286,7 @@ function tone(src: string): string {
   if (!/void\s+main\s*\(\s*(void)?\s*\)/.test(src)) return src;
   const wpos = /varying\s+vec3\s+vWorldPos\s*;/.test(src) ? '' : 'varying vec3 vWorldPos;\n';
   return src.replace(/void\s+main\s*\(\s*(void)?\s*\)/, 'void fxMain()') + wpos + `
-uniform float uFxExposure;
 uniform float uFxCurve;
-uniform float uFxHdr;
-uniform sampler2D uFxDepth;
-uniform vec4 uFxDepthInfo;
-uniform float uFxDepthOn;
 uniform float uFxSoftDist;
 uniform float uFxSoftExp;
 uniform float uFxOccBias;
@@ -247,8 +304,6 @@ vec3 fxAces(vec3 x) {
   return uFxCurve > 1.5 ? fxSrgbOut(c) : c;
 }
 uniform vec2 uFxSoft;
-// distància a la càmera (m) d'una profunditat 0..1 de la càmera en perspectiva (perspectiveDepthToViewZ de three)
-float fxDepthDist(float d) { float n = uFxDepthInfo.x, f = uFxDepthInfo.y; return (n * f) / (f - (f - n) * d); }
 void main() {
   fxMain();
   // NaN/inf (pow de negatius, divisions per 0 a les corbes) es pintarien negres amb la mescla additiva
@@ -287,10 +342,23 @@ void main() {
 }`;
 }
 
-export { FX_TONE, FX_CURVE, FX_LIGHT, FX_LIGHT_BASE, setFxExposure, setFxLightScale } from './materials/light';
-export { FxHdr, FX_LAYER } from './materials/hdr';
+export { FX_TONE, FX_CURVE, FX_LIGHT, FX_LIGHT_BASE, setFxExposure } from './materials/light';
+export { FxHdr, FX_BLOOM, FX_LAYER, FX_MAX_LIGHTS } from './materials/hdr';
 /** terra per a les partícules toves: (alçada del terra, distància de fosa) en unitats de l'escena [I] */
 export const FX_SOFT: THREE.IUniform<THREE.Vector2> = { value: new THREE.Vector2(0, 0.3) };
+
+/**
+ * Noms que els materials del joc donen a la distància (m) de les partícules toves: soft = sat((z_escena − z_fragment) /
+ * distància) [V asm Billboard_TwoSided]; 0 = no en fan. Amb un nom que no es reconeixia, la malla quedava tallada en recte
+ * on toca el terra. `_Use_DepthDifferenceBlend` (Slash_GradientMap) l'apaga.
+ */
+export const SOFT_DIST = /^(?:Opacity_)?(?:DepthDifferenceBlendDistance|DDB_Distance|DepthDifferenceBlend|DepthBlendDistance|DepthBlend_Distance|DepthDistanceBlend|DepthDifference_Distance|DepthBlend)$/;
+const SOFT_EXP = /^(?:Opacity_)?DepthDifferenceBlendEXP$/;
+const SOFT_USE = /^_*Use_DepthDifferenceBlend$/;
+export function softDistance(sc: Record<string, number>): number {
+  for (const [k, v] of Object.entries(sc)) if (SOFT_USE.test(k) && !Number(v)) return 0;
+  return softParam(sc, SOFT_DIST);
+}
 
 /** valor del primer paràmetre escalar que casa amb `re` (0 si no n'hi ha) */
 function softParam(sc: Record<string, number>, re: RegExp): number {
@@ -298,11 +366,16 @@ function softParam(sc: Record<string, number>, re: RegExp): number {
   return 0;
 }
 
-const SOFT_DIST_RX = /^(?:Opacity_)?(?:DepthDifferenceBlendDistance|DDB_Distance|DepthBlendDistance|DepthBlend_Distance|DepthDifference_Distance|DepthDistanceBlend|DepthDifferenceBlend)$/;
-function softDist(sc: Record<string, number>): number {
-  for (const sw of ['_Use_DepthDifferenceBlend', 'USE_Depth']) if (sw in sc && !Number(sc[sw])) return 0;
-  if (Number(sc.InvertDepthBlend) > 0) return 0;
-  return softParam(sc, SOFT_DIST_RX);
+/**
+ * Textures sense nom al material del joc: la clau és el registre (`t7`), però el número que en diu el material no sempre és
+ * el que llegeix el shader compilat (RBD: `t6` i `t7`). Si el shader en demana una que el material no té i el material en té
+ * exactament una que el shader no demana, és aquella: [la que demana, la que hi ha].
+ */
+export function unnamedAlias(tex: Record<string, unknown>, shader: string): [string, string] | null {
+  const te = Object.keys(tex).filter(k => /^t\d+$/.test(k) && tex[k]);
+  const demana = [...new Set([...shader.matchAll(/\bt_(t\d+)\b/g)].map(m => m[1]))];
+  const sobren = te.filter(k => !demana.includes(k)), falten = demana.filter(k => !te.includes(k));
+  return sobren.length === 1 && falten.length === 1 ? [falten[0], sobren[0]] : null;
 }
 
 export interface FxMat { mat: THREE.ShaderMaterial; spec: FxMatSpec; generic: boolean }
@@ -316,7 +389,10 @@ export function makeMaterial(name: string, m: FxMaterial | undefined, kind: FxKi
   let spec: FxMatSpec;
   let generic = !fam;
   try {
-    spec = fam ? fam({ family: mat0.font!, kind, scalars: mat0.scalars, vectors: mat0.vectors, textures }) : fallback(mat0);
+    const inp = { family: mat0.font ?? '', kind, scalars: mat0.scalars, vectors: mat0.vectors, textures };
+    spec = fam ? fam(inp) : fallback(mat0);
+    const alias = fam && unnamedAlias(textures, spec.fragmentShader + (spec.vertexChunk ?? ''));
+    if (fam && alias) { textures[alias[0]] = textures[alias[1]]; spec = fam(inp); }
   } catch (e) {
     console.warn('[bg3fx] família', mat0.font, e);
     spec = fallback(mat0); generic = true;
@@ -325,16 +401,19 @@ export function makeMaterial(name: string, m: FxMaterial | undefined, kind: FxKi
     uOvColor: { value: new THREE.Vector4(1, 1, 1, 1) }, uOvDyn: { value: new THREE.Vector4() }, uOvLife: { value: 0 },
     uTime: { value: 0 }, uCompTime: { value: 0 }, uFlipbook: { value: new THREE.Vector2(1, 1) }, uFxExposure: FX_TONE, uFxCurve: FX_CURVE, uFxSoft: FX_SOFT,
     uFxHdr: FX_HDR, uFxDepth: FX_DEPTH, uFxDepthInfo: FX_DEPTH_INFO, uFxDepthOn: FX_DEPTH_ON,
-    // distància de les partícules toves: el paràmetre «Depth Difference Blend» del material (0 = el material no en fa) [V].
-    // Ronda 3: cada família el diu d'una manera (DepthBlendDistance, Opacity_DepthBlendDistance, DepthBlend_Distance,
-    // Opacity_DepthDifference_Distance, DepthDistanceBlend, DepthDifferenceBlend…); abans només se'n llegien dues i les
-    // altres feien la prova de profunditat dura (resplendors tallades en recte a ran de terra) [I fort pel nom].
-    // Interruptor del material (_Use_DepthDifferenceBlend, USE_Depth) a 0 o InvertDepthBlend → sense.
-    uFxSoftDist: { value: softDist(mat0.scalars) },
-    uFxSoftExp: { value: softParam(mat0.scalars, /^(?:Opacity_)?DepthDifferenceBlendEXP$/) || 1 },
+    // distància de les partícules toves: el paràmetre «Depth Difference Blend» del material (0 = el material no en fa) [V]
+    uFxSoftDist: { value: softDistance(mat0.scalars) },
+    uFxSoftExp: { value: softParam(mat0.scalars, SOFT_EXP) || 1 },
+    uFxLitP: FX_LIT.pos, uFxLitC: FX_LIT.col, uFxLitN: FX_LIT.n,
+    uFxPbrSky: FX_LIGHT.sky, uFxPbrGround: FX_LIGHT.ground, uFxPbrSun: FX_LIGHT.sunColor, uFxPbrDir: FX_LIGHT.sunDir,
+    uFxSunMap: FX_LIGHT.sunMap, uFxSunMat: FX_LIGHT.sunMat, uFxSunSh: FX_LIGHT.sunSh,
     // marge de la prova de profunditat: les capes i els decals són damunt mateix de la superfície que tapen
     uFxOccBias: { value: kind === 'overlay' || kind === 'decal' ? 0.06 : 0.01 },
   };
+  // les famílies de malla ja el llegeixen al seu vertexChunk
+  if (kind !== 'overlay') uniforms.uFxCamOffset = { value: /CameraOffset/.test(spec.vertexChunk ?? '') ? 0 : mat0.scalars.CameraOffset ?? 0 };
+  // relleu del personatge (`fxCosN`): el posa la capa
+  if (kind === 'overlay') { uniforms.uFxCosNrm = { value: null }; uniforms.uFxCosK = { value: new THREE.Vector2() }; }
   let decl = '';
   for (const [k, v] of Object.entries(mat0.scalars)) {
     const n = 'u_' + glslName(k);
@@ -378,30 +457,37 @@ export function makeMaterial(name: string, m: FxMaterial | undefined, kind: FxKi
   }
   for (const [k, v] of Object.entries(famU)) if (!uniforms[k]) { uniforms[k] = v; if (/^(?:[ut]|pv)_/.test(k)) decl += `uniform ${typeOf(v)} ${k};\n`; }
   Object.assign(uniforms, famU);
+  // color de l'escena per a la refracció: el posa la passada d'efectes (materials/hdr.ts renderFx)
+  Object.assign(uniforms, { uFxSceneColor: FX_SCENE_COLOR, uFxHasScene: FX_HAS_SCENE, uFxViewport: FX_VIEWPORT });
   const defines: Record<string, string> = {};
   if (mesh) defines.FX_MESH = '';
   if (mesh && uv3) defines.FX_UV3 = '';
   // (abans un «else if»: les malles amb uv3 es quedaven sense partícules toves)
   // partícules toves: additiu → color, AlphaBlend → alfa, premultiplicat → tots dos. Les capes i els decals són damunt
   // la superfície (no se'n fan)
-  if (kind !== 'decal' && kind !== 'overlay' && !spec.noSoft) defines.FX_SOFT = spec.blend === 'add' ? '1' : spec.blend === 'premul' ? '3' : '2';
+  const inScene = !!spec.scene;
+  if (inScene) defines.FX_IN_SCENE = '';
+  if (kind !== 'decal' && kind !== 'overlay' && !spec.noSoft && !inScene) defines.FX_SOFT = spec.blend === 'add' ? '1' : spec.blend === 'premul' ? '3' : '2';
   if (spec.vertexChunk) defines.FX_HAS_VCHUNK = '';
   // mescles amb el color sense premultiplicar: el tonemapping es fa sobre rgb × alfa (vegeu tone())
   if (spec.blend === 'alpha' || spec.blend === 'add') defines.FX_PREMUL_OUT = '';
+  const src = strip(spec.fragmentShader);
   const mat = new THREE.ShaderMaterial({
     name: `bg3fx:${name}`,
     uniforms,
     defines,
     vertexShader: (kind === 'overlay' ? OVERLAY_VERTEX : kind === 'ribbon' ? RIBBON_VERTEX : VERTEX).replace('FX_VERTEX_CHUNK', spec.vertexChunk ? decl + strip(spec.vertexChunk) : ''),
-    fragmentShader: COMMON_FRAG + decl + tone(strip(spec.fragmentShader)),
+    fragmentShader: COMMON_FRAG + decl + (inScene ? sceneTone : tone)(withLight(src)),
     transparent: spec.blend !== 'alphatest',
     depthWrite: spec.depthWrite || spec.blend === 'alphatest',
     depthTest: true,
     side: spec.twoSided ? THREE.DoubleSide : THREE.FrontSide,
-    toneMapped: false,
+    toneMapped: inScene,
   });
   // materials/hdr.ts: els objectes amb aquest material van a la passada d'efectes
-  mat.userData.bg3fx = true;
+  mat.userData.bg3fx = !inScene;
+  // damunt mateix del terra: sense z-fighting (la passada d'efectes té el seu marge, uFxOccBias)
+  if (inScene && spec.blend !== 'alphatest') { mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -8; }
   // capa damunt la mateixa malla: sense z-fighting (capes.md §0.5.7) [I]
   if (kind === 'overlay') { mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -4; mat.depthWrite = false; }
   // Mescla. Al target HDR dels efectes (materials/hdr.ts) l'alfa del framebuffer és la TRANSMITÀNCIA de l'escena
@@ -421,5 +507,7 @@ export function makeMaterial(name: string, m: FxMaterial | undefined, kind: FxKi
     mat.blendSrc = THREE.OneFactor; mat.blendDst = THREE.OneMinusSrcAlphaFactor;
     mat.blendSrcAlpha = THREE.ZeroFactor; mat.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
   }
+  // a la passada de l'escena l'alfa és la del llenç (opac): no es toca, que la pàgina s'hi veuria a través
+  if (inScene) { mat.blendSrcAlpha = THREE.ZeroFactor; mat.blendDstAlpha = THREE.OneFactor; }
   return { mat, spec, generic };
 }

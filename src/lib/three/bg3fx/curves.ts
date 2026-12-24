@@ -5,7 +5,7 @@
  *   { c: [[t, A, B, C, D]] }      corba cúbica (FrameType 1): cada clau tanca un tram que comença a la clau anterior
  *                                 (o a t = 0); valor = A·dt³ + B·dt² + C·dt + D, dt en unitats de t des de l'inici del
  *                                 tram [C] (cada tram acaba al D de la clau següent)
- *   { g: [[t, r, g, b, a]] }      gradient de color, lineal entre claus [I]
+ *   { g: [[t, r, g, b, a]] }      gradient de color, lineal entre claus [I]; rgb de pantalla (grad() el passa a lineal)
  *   { r: [min, max] }             rang: valor aleatori uniforme (fix per partícula/instància) [I]
  *   { mm: [corba1, corba2] }      dues corbes: mínim i màxim, interpolades amb l'aleatori de la partícula [V]
  * t va de 0 a 1 (vida de la partícula o del component, segons la propietat).
@@ -79,8 +79,27 @@ export function numMax(v: FxValue | undefined, def = 0): number {
   return def;
 }
 
-/** Color d'un gradient a t → out [r, g, b, a] (lineal; rgb pot ser > 1). */
+/**
+ * Els colors dels components (gradients i colors fixos dels .lsfx) són de pantalla: el joc els passa a lineal, x^2,2,
+ * un cop interpolats i abans de multiplicar-los per la brillantor. L'alfa no es toca [V mesurat als vídeos del joc: el
+ * color de les llums de fireball, burning_hands i cloud, el multiplicador de «Darken Environment» de ray_of_frost i el
+ * resplendor #3c205a de cure_wounds només quadren així, docs/3d-bg3-lsfx.md §7.2]. Els vectors dels MATERIALS no hi
+ * passen: els shaders ja els reben tal com són [V asm].
+ */
+export const FX_COLOR_GAMMA = 2.2;
+export function fxColorToLinear(v: number): number {
+  return v > 0 ? Math.pow(v, FX_COLOR_GAMMA) : 0;
+}
+
+/** Color d'un gradient a t → out [r, g, b, a] (rgb LINEAL, ja descodificat; pot ser > 1). */
 export function grad(v: FxValue | undefined, t: number, out: number[]): number[] {
+  gradRaw(v, t, out);
+  for (let i = 0; i < 3; i++) out[i] = fxColorToLinear(out[i]);
+  return out;
+}
+
+/** El mateix gradient amb els valors de l'editor del joc (de pantalla), sense descodificar. */
+export function gradRaw(v: FxValue | undefined, t: number, out: number[]): number[] {
   out[0] = out[1] = out[2] = out[3] = 1;
   if (!v || typeof v !== 'object' || Array.isArray(v) || !('g' in v)) {
     if (Array.isArray(v)) { for (let i = 0; i < Math.min(4, v.length); i++) out[i] = v[i]; }
@@ -116,6 +135,14 @@ export function num3(v: FxValue | undefined, t: number, def: number, rnd = 0.5):
   if (v && typeof v === 'object' && !Array.isArray(v) && 'xyz' in v) return [num(v.xyz[0], t, def, rnd), num(v.xyz[1], t, def, rnd), num(v.xyz[2], t, def, rnd)];
   const x = num(v, t, def, rnd);
   return [x, x, x];
+}
+
+/** Propietat de dues corbes que són amplada i alçada (mida d'un Billboard o d'un Decal), no mínim i màxim; amb una de sola, quadrat. */
+export function num2(v: FxValue | undefined, t: number, def: number): [number, number] {
+  if (v && typeof v === 'object' && !Array.isArray(v) && 'mm' in v) return [num(v.mm[0], t, def), num(v.mm[1], t, def)];
+  if (Array.isArray(v) && v.length === 2) return [v[0], v[1]];
+  const x = num(v, t, def);
+  return [x, x];
 }
 
 /** Interval [mín, màx] d'una propietat de dues corbes (o [0, valor] si només n'hi ha una) a t. */

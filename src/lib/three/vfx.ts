@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import type { SpellLook } from './attackFx';
 import { assetUrl, type CatalogFx, type CatalogFxPart } from './catalog';
 import { GamePieces, hasPieces } from './gameFx';
-import { playGameSpell, gameSpellReady, type SpellAnchors } from './bg3fx/spell';
+import { playGameSpell, playGameSurface, gameSpellReady, type SpellAnchors, type SurfaceArea } from './bg3fx/spell';
 
 /** Una màgia amb les parts del joc (`catalog.vfx`, v6.68): on n'hi ha, mana la textura i el color del joc. */
 export type GameLook = SpellLook & { game?: CatalogFx | null };
@@ -84,6 +84,8 @@ function spriteMat(color: THREE.ColorRepresentation, opacity = 1): THREE.SpriteM
 interface Fx {
   /** Avança; false = s'ha acabat (s'esborra). */
   update(dt: number): boolean;
+  /** S'està quiet (un toll que es queda a terra): no demana el ritme ple. */
+  readonly calm?: boolean;
   dispose(): void;
 }
 
@@ -494,16 +496,18 @@ export class Vfx {
   private list: Fx[] = [];
   constructor(private scene: THREE.Object3D) {}
 
-  get busy(): boolean { return this.list.length > 0; }
+  get busy(): boolean { return this.list.some(f => !f.calm); }
 
   /**
    * Màgia amb els efectes del joc sencers (bg3fx, v6.95), si està a punt: torna els segons fins que arriba al destí
    * (o null → el que la crida fa servir les formes d'aquí).
    */
-  gameSpell(type: string | undefined | null, a: SpellAnchors, lead: number, k = 1, count = 1): number | null {
+  gameSpell(type: string | undefined | null, a: SpellAnchors, lead: number, k = 1, count = 1, area?: Partial<SurfaceArea>): number | null {
     if (!type || !gameSpellReady(type)) return null;
-    return playGameSpell(this.scene, type, a, lead, k, this.list, count);
+    return playGameSpell(this.scene, type, a, lead, k, this.list, count, area);
   }
+  /** La superfície del joc d'una àrea del mapa (el toll de Greix), sense ningú que la llanci; false si no en té. */
+  gameSurface(type: string, area: SurfaceArea): boolean { return playGameSurface(this.scene, type, area, 0, this.list); }
 
   /** Preparar: a la mà (i als peus les peces del joc que van a l'arrel) fins que es llança, al cap de `dur` s. */
   handGlow(at: Anchor, look: GameLook, dur: number, k = 1, feet?: Anchor): void {

@@ -17,8 +17,8 @@ import { DEFAULT_CAM3D, clampPitch, type Cam3D } from './coords';
 import { catalogNow, loadCatalog, resolveModelId, type Slot } from './catalog';
 import { isLongSpell } from './events';
 import { enemySize3d, playerSize3d } from './size';
-import { FORCED_PATH_SPEED, SPELL_BY_TYPE } from '@/constants';
-import type { HpHit } from '@/types';
+import { AREA_SPELL_DATA, FORCED_PATH_SPEED, PERSISTENT_SPELLS, SPELL_BY_TYPE } from '@/constants';
+import type { HpHit, Spell } from '@/types';
 import { inDarkness } from '@/lib/render/darkrooms';
 import { isTurnToken } from '@/lib/turn';
 import { wake } from '@/lib/render/wake';
@@ -155,6 +155,15 @@ export { cutOf } from './scene3dState';
 /** Hi ha alguna cosa animant-se en 3D (per a `wake.ts`: ritme ple). */
 export function busy3D(): boolean { return !!drawing && drawing.busy(); }
 
+/**
+ * L'escena 3D pinta aquesta màgia amb els efectes del joc: la capa 2D, que es projecta a terra, no la dibuixa (`FrameContext.spellIn3D`)
+ * i la seva sacsejada tampoc no compta (el joc porta la seva). Fora del 3D, mai.
+ */
+export function spellIn3D(sp: Spell): boolean { return !!drawing && drawing.playsSpell(sp.id); }
+
+/** Segons que falten perquè arribi una màgia que l'escena 3D ha llançat (la veu al fotograma següent de sortir); null si no la fa ella. */
+export function landsIn3D(id: string): number | null { return drawing?.landsIn(id) ?? null; }
+
 let _sink: CanvasRenderingContext2D | null = null;
 /** Llenç d'1 px on els tokens 2D «es pinten» només perquè avanci la seva lògica. */
 export function sinkCtx(): CanvasRenderingContext2D | null {
@@ -210,6 +219,14 @@ export function cue3D(key: string | number, slot: Slot): void {
   if (!k.startsWith('pl_') && !k.startsWith('lib_')) return;
   pendingCues.push({ key: k, slot });
   if (pendingCues.length > 16) pendingCues = pendingCues.slice(-16);
+  wake();
+}
+
+/** El ratolí és damunt d'aquesta màgia al menú d'un token: que estigui a punt si la llancen (les personals surten a l'instant). */
+let hovered: string | null = null;
+export function soon3D(type: string): void {
+  if (type === hovered) return;
+  hovered = type;
   wake();
 }
 
@@ -305,14 +322,19 @@ export function finish3D(s: Scene3D, screen: CanvasRenderingContext2D, fc: Frame
     .map(sp => ({
       id: sp.id, x: sp.points[0].x, y: sp.points[0].y, long: isLongSpell(sp.type, sp.aoeFt),
       type: sp.type, to: sp.points[sp.points.length - 1], color: SPELL_BY_TYPE.get(sp.type)?.color,
+      keep: PERSISTENT_SPELLS.has(sp.type), areaFt: sp.aoeFt ?? AREA_SPELL_DATA[sp.type]?.aoeRadiusFt,
+      // Al 2D la foscor tapa les màgies d'una sala fosca; els efectes 3D no els taparia, i delatarien qui hi ha a dins.
+      dark: !fc.isDM && inDarkness(fc, sp.points[0].x, sp.points[0].y) && inDarkness(fc, sp.points[sp.points.length - 1].x, sp.points[sp.points.length - 1].y),
     }));
   const cues = pendingCues; pendingCues = [];
+  const pv = fc.rSpellPreview?.current;
+  const aimed = pv && pv.mode !== 'attack' ? pv.spellType : null;
   s.render({
     W: o.W, H: o.H, rect: { cx: 0, cy: 0, w: 1, h: 1 }, cam: view3d.cam, mw: o.mw, mh: o.mh,
     gridSize: o.gridSize, media: o.media, tokens,
     combat: !!fc.rTurn?.current?.active, activeKey: activeKeyOf(fc), isDM: fc.isDM, map3d: o.map3d ?? null,
     cut: o.cut ?? null, lights: fc.rLights?.current ?? [],
-    spells, talkKey: o.talkKey ?? null, cues,
+    spells, soon: [aimed, hovered].filter((t): t is string => !!t), talkKey: o.talkKey ?? null, cues,
   });
   const tags = fc.nameTags;
   if (!tags?.length) return;

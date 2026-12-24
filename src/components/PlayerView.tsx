@@ -13,7 +13,7 @@ import { renderRooms, clearExploredAt, doorsShown, doorsLight, doorsGrey, itemsH
 import { advanceStrokeAnim as _advStroke, replayStroke as _replayStroke } from '@/lib/render/drawing';
 import { renderSpells, spellShake, followSpellPreview, spellsSettled } from '@/lib/render/spells';
 import { renderTokenScene, renderTokens, renderNameTags, blitLayer, renderDragGhost, nameScaleFor } from '@/lib/render/tokens';
-import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, loadCatalog3D, cutOf, cue3D } from '@/lib/three/bridge';
+import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, loadCatalog3D, cutOf, cue3D, spellIn3D } from '@/lib/three/bridge';
 import { perfRaf, perfFrameStart, perfFrameEnd } from '@/lib/three/perf';
 import type { Cam3D } from '@/lib/three/coords';
 import { renderGrid, renderDifficult, renderDMPointer, renderMeasureRuler, renderMoveRange } from '@/lib/render/grid';
@@ -1104,7 +1104,7 @@ export function PlayerView() {
       const z = visualZoomRef.current, pan = visualPanRef.current;
       let sc = Math.min(W / mw, H / mh) * z;
       // Sacsejada de càmera dels spells (explosió de la bola de foc, llamp): mou fons, mapa i tokens junts.
-      const shake = spellShake(rActiveSpells.current, performance.now(), rAppStyle.current === 'pixel');
+      const shake = spellShake(rActiveSpells.current.filter(sp => !spellIn3D(sp)), performance.now(), rAppStyle.current === 'pixel');
       let ox = (W - mw * sc) / 2 + pan.x + shake.x, oy = (H - mh * sc) / 2 + pan.y + shake.y;
 
       if (media) {
@@ -1172,6 +1172,7 @@ export function PlayerView() {
         rSpellPreview,
         mediaEl: media,
         rAppStyle: isTableRef.current ? classicStyleRef : rAppStyle, rTileLive,
+        spellIn3D: s3 ? spellIn3D : undefined,
         rHiddenTokens,
       };
       if (rHiddenTokens.current.size > 0 && Date.now() - hiddenAtRef.current > 3000) rHiddenTokens.current = new Set();

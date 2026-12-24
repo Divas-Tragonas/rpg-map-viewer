@@ -275,19 +275,38 @@ export function isLongSpell(type: string, aoeFt?: number): boolean {
   return (aoeFt ?? 0) > 0 || LONG_SPELLS.has(type) || type.startsWith('breath_');
 }
 
+/** El token que hi ha en un punt (m): dels que el tenen a dins, el més proper; null si no n'hi ha cap. */
+export function tokenAtPoint(tokens: readonly Pick<CueToken, 'key' | 'x' | 'z' | 'r'>[], x: number, z: number, reach: (r: number) => number = r => r): string | null {
+  let best: string | null = null, bd = Infinity;
+  for (const t of tokens) {
+    const d = Math.hypot(t.x - x, t.z - z);
+    if (d <= reach(t.r) && d < bd) { best = t.key; bd = d; }
+  }
+  return best;
+}
+
 /**
  * Què ha passat entre dos fotogrames (taula `events.json`): atacs (qui, a qui, de quin tipus),
  * conjurs llançats, gest d'inici de torn, empentes i victòria. Pur: es prova sense three.js.
  */
-export function frameCues(prev: CueFrame | null, cur: CueFrame): { attacks: CueAttack[]; ones: CueOne[] } {
-  const attacks: CueAttack[] = [], ones: CueOne[] = [];
-  if (!prev) return { attacks, ones };
+export function frameCues(prev: CueFrame | null, cur: CueFrame): { attacks: CueAttack[]; ones: CueOne[]; loose: string[] } {
+  const attacks: CueAttack[] = [], ones: CueOne[] = [], loose: string[] = [];
+  if (!prev) return { attacks, ones, loose };
   const before = new Map(prev.tokens.map(t => [t.key, t]));
   const byKey = new Map(cur.tokens.map(t => [t.key, t]));
   // Torn nou.
   if (cur.combat && cur.activeKey && cur.activeKey !== prev.activeKey) {
     const t = byKey.get(cur.activeKey);
     if (t && !t.down) ones.push({ key: t.key, slot: 'emote_ready' });
+  }
+  // Conjurs: un efecte nou que neix damunt d'un token → aquest el llança; lluny de cap (un parany, un traç lliure) → `loose`.
+  // Van abans que els cops: si el conjur i el seu dany arriben al mateix fotograma, el cop és d'aquest conjur i no un altre.
+  const seen = new Set(prev.spells.map(s => s.id));
+  for (const s of cur.spells) {
+    if (seen.has(s.id)) continue;
+    const by = tokenAtPoint(cur.tokens.filter(t => !t.down), s.x, s.z, r => Math.max(r * 1.3, 0.8));
+    if (by) attacks.push({ attacker: by, victim: null, kind: s.long ? 'cast_long' : 'cast', spell: s.id });
+    else loose.push(s.id);
   }
   // Cops: la vida baixa. Qui ataca: el que diu el cop del DM; si no, el token del torn.
   for (const t of cur.tokens) {
@@ -301,18 +320,6 @@ export function frameCues(prev: CueFrame | null, cur: CueFrame): { attacks: CueA
     if (kind === 'melee' && Math.hypot(t.x - a.x, t.z - a.z) - t.r - a.r > MELEE_REACH_M) kind = 'ranged';
     attacks.push({ attacker: a.key, victim: t.key, kind, ...(fresh && t.hitW ? { weapon: t.hitW } : {}) });
   }
-  // Conjurs: un efecte nou que neix damunt d'un token → aquest el llança.
-  const seen = new Set(prev.spells.map(s => s.id));
-  for (const s of cur.spells) {
-    if (seen.has(s.id)) continue;
-    let best: CueToken | null = null, bd = Infinity;
-    for (const t of cur.tokens) {
-      if (t.down) continue;
-      const d = Math.hypot(t.x - s.x, t.z - s.z);
-      if (d <= Math.max(t.r * 1.3, 0.8) && d < bd) { best = t; bd = d; }
-    }
-    if (best) attacks.push({ attacker: best.key, victim: null, kind: s.long ? 'cast_long' : 'cast', spell: s.id });
-  }
   // Empentes: en començar el moviment forçat, el cop.
   for (const t of cur.tokens) if (t.forced && !before.get(t.key)?.forced && !t.down) ones.push({ key: t.key, slot: 'hit' });
   // Victòria: s'acaba el combat amb tots els enemics a terra → els jugadors drets celebren.
@@ -321,7 +328,7 @@ export function frameCues(prev: CueFrame | null, cur: CueFrame): { attacks: CueA
     if (foes.length && foes.every(t => t.down))
       for (const t of cur.tokens) if (t.side === 'pl' && !t.down) ones.push({ key: t.key, slot: 'emote_victory' });
   }
-  return { attacks, ones };
+  return { attacks, ones, loose };
 }
 
 /**

@@ -381,6 +381,7 @@ export function renderSpells(ctx: CanvasRenderingContext2D, fc: FrameContext, la
     const isArea = PERSISTENT_SPELLS.has(sp.type);
     if (elapsed > dur && !isArea) continue;  // non-area spells expire
     alive.push(sp);
+    if (fc.spellIn3D?.(sp)) continue;
     const seed = hash32(sp.id);
     // App Píxel: els efectes del paquet Oryx (les àrees persistents es queden com sempre).
     if (pixel && !isArea && hasPixelSpell(sp.type)) {

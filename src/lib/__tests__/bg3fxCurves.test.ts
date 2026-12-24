@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { num, num4 } from '@/lib/three/bg3fx/curves';
+import { grad, gradRaw, num, num4 } from '@/lib/three/bg3fx/curves';
 
 describe('corbes dels efectes del joc (bg3fx)', () => {
   it('lineal: interpola entre claus i s’aguanta als extrems', () => {
@@ -22,5 +22,17 @@ describe('corbes dels efectes del joc (bg3fx)', () => {
   it('quatre corbes (Dynamic Value) → quatre canals', () => {
     const c = (x: number) => ({ k: [[0, x], [1, x]] as [number, number][] });
     expect(num4({ xyzw: [c(1), c(2), c(3), c(4)] }, 0.5)).toEqual([1, 2, 3, 4]);
+  });
+  it('gradients: s’interpolen en pantalla i després passen a lineal (x^2,2); l’alfa no es toca', () => {
+    const g = { g: [[0, 0, 1, 0.5, 0], [1, 1, 1, 0.5, 1]] as [number, number, number, number, number][] };
+    const raw = gradRaw(g, 0.5, [0, 0, 0, 0]), lin = grad(g, 0.5, [0, 0, 0, 0]);
+    expect(raw).toEqual([0.5, 1, 0.5, 0.5]);
+    expect(lin[0]).toBeCloseTo(0.5 ** 2.2);
+    expect(lin[1]).toBeCloseTo(1);
+    expect(lin[3]).toBeCloseTo(0.5);
+  });
+  it('gradients HDR (> 1) i sense dades', () => {
+    expect(grad({ g: [[0, 4, 0, 0, 1]] }, 0, [0, 0, 0, 0])[0]).toBeCloseTo(4 ** 2.2);
+    expect(grad(undefined, 0, [0, 0, 0, 0])).toEqual([1, 1, 1, 1]);
   });
 });

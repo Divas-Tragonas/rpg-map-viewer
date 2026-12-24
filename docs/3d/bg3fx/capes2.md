@@ -195,7 +195,7 @@ Exemple: FresnelPower 0 → fr = 1.
 
 ## 10. `VFX_OverlayMaterial_AlphaBlend_Unlit_Emissive_Fresnel_WPO_InvisibleStatus_01` — Invisible · **overlay**
 Llegit: ps l.29-37, 99-111, 167-175, 243-257; vs l.38-54. [V]
-`fr = (1 − sat(Nmap·V))^FresnelPower` (normal del normal map del personatge; a l'app `vNormal`); discard A < 0,001;
+`fr = (1 − sat(Nmap·V))^FresnelPower` (normal del normal map del personatge: `fxCosN()`, v6.98); discard A < 0,001;
 **alfa = fr·A·FadeOpacity** (Color.a no hi entra: el material té Color.a = 0); brillantor `c = x·(3 − 0,5y) + 0,5y`
 amb `y = min(5fr,1)`, `x = sat((fr−0,2)·1,25)`; `col = lerp(c, c·Color.rgb, _Use_MultColor)`. VS: ona d'alçada sempre activa
 amb `WPO_Strenght` (com §8).
@@ -213,7 +213,7 @@ amb `WPO_Strenght` (com §8).
 4. Capes: `vRestPos` via `fxPosition` (posició abans del skinning), `vColor` = color/alfa del component; alfa del
    personatge `basemap_RGBA`/`basemap_A` (si no, 1).
 5. SceneColor: còpia de l'escena `uFxSceneColor` + `uFxHasScene` + `uFxViewport` (opcional).
-6. Llum fixa `uFxSunDir/uFxSunColor/uFxAmbient` per a Burning i els decals de fluid (valors per defecte posats).
+6. Burning i els decals de fluid: la llum de l'escena de l'app (`fxPbr`, v6.98).
 
 ## 12. Taula final
 | família | usos | estat | notes |
@@ -221,16 +221,16 @@ amb `WPO_Strenght` (com §8).
 | Ribbon_Additive_SubUV_FrameBlending_MotionVector_CameraAligned_01 | 1 (magic_missile) | **[V]** vs+ps | refracció omesa; additiu; 24 fotogrames fixos, sense barreja |
 | Ribbon_AlphaBlend_…_3Layers_PolarUV_UVDistortion_01 | 1 (2 efectes) | **[V]** vs+ps | cel/sol [I]; ColorRamp per defecte = blanc [I] |
 | Ribbon_Fixed_AlphaBlend_01 | 1 | **[V]** forma/emissiu | especular del motor omès |
-| Decal_Deferred_AlphaBlend_Base_Burning | 1 (fireball) | **[V]** màscara/brasa, parcial llum | llum PBR → fixa; cos negre omès |
+| Decal_Deferred_AlphaBlend_Base_Burning | 1 (fireball) | **[V]** màscara/brasa, [I] llum | llum PBR de l'escena (v6.98) |
 | Decal_…_GradientMap_SubUV_FrameBlending_MotionVector_01 | 1 | **[V]** ps sencer | cal Dyn.w |
 | Decal_AlphaTest_…_UvDistortion_MotionVector_Threshold_Normal_01 | 1 | **[V]** forma, parcial llum | opac; cal Dyn.w < 1 |
 | Decal_AlphaBlend_FX_MotionVector_Threshold_Normal_01 | 1 | **[V]** forma, parcial llum | corba t2 |
 | Overlay_SceneColor_Fresnel_DepthBlend_WPO_01 | 2 | **parcial** | escena opcional; paral·laxi [I]; DepthBlend omès |
 | Overlay_PreskinnedUV_PolarUV_MultiLayerTexture_01 | 1 | **[V]** ps | |
-| Overlay_Fresnel_WPO_InvisibleStatus_01 | 1 | **[V]** ps/vs | normal map → vNormal |
-| Overlay_AlphaErosion_ScreenSpaceUV_GradientMap_TargetHeight_Panning_01 | 1 | no llegit | cau a la reserva `VFX_OverlayMaterial_*` de capes.ts |
-| Overlay_AlphaErosion_ScreenSpaceUV_MultiLayerTexture_Panning_Electricity_01 | 1 | no llegit | ídem |
-| Overlay_Emissive_Unlit_SphereMask_GradientMap_MultiTexture_Panning_01 | 1 | no llegit | ídem |
-| Overlay_Triplannar_DynamicParamWPO_01 | 1 | no llegit | ídem |
-| Overlay_DefaultLit_AlphaErosion_UVDist_Glow_Preskinned_Decal_01 | 1 | no llegit (2308 l., il·luminat) | ídem; sembla germà de Burning (mateixos paràmetres Glow/Rim/Mask) |
-| Overlay_AlphaErosion_SphereMask_GradientMap_01 | 1 | no llegit | ídem |
+| Overlay_Fresnel_WPO_InvisibleStatus_01 | 1 | **[V]** ps/vs | normal map → `fxCosN` (v6.98) |
+| Overlay_AlphaErosion_ScreenSpaceUV_GradientMap_TargetHeight_Panning_01 | 1 | no llegit | esborrany [I]: `capes3.md`, fila 1 |
+| Overlay_AlphaErosion_ScreenSpaceUV_MultiLayerTexture_Panning_Electricity_01 | 1 | no llegit | esborrany [I]: `capes3.md`, fila 5 |
+| Overlay_Emissive_Unlit_SphereMask_GradientMap_MultiTexture_Panning_01 | 1 | no llegit | esborrany [I]: `capes3.md`, fila 2 |
+| Overlay_Triplannar_DynamicParamWPO_01 | 1 | no llegit | esborrany [I]: `capes3.md`, fila 3 |
+| Overlay_DefaultLit_AlphaErosion_UVDist_Glow_Preskinned_Decal_01 | 1 | no llegit | esborrany [I]: `capes3.md`, fila 4 |
+| Overlay_AlphaErosion_SphereMask_GradientMap_01 | 1 | no llegit | esborrany [I]: `capes3.md`, fila 6 |
