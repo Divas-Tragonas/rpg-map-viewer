@@ -30,6 +30,7 @@ import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.j
 import { applyModelEnv, modelEnvMap } from './env';
 import { decodeHeightmap, heightAt, type HeightMap } from './heightmap';
 import { Token3D } from './Token3D';
+import { Miniature, MINI_BASE_H } from './miniature';
 import { Vfx, type Anchor, type GameLook } from './vfx';
 import { GAME_FX_TYPES, gameSpellReady, hasSurface, preloadGameSpell, type SurfaceArea } from './bg3fx/spell';
 import { FxWarmer } from './bg3fx/warm';
@@ -59,6 +60,8 @@ export interface TokenInput {
   size?: string | null;
   color: string;
   image: string | null;
+  /** Figureta de l'app Píxel (criatura coneguda): sense model, la miniatura de taula la porta dreta (v7.13). */
+  sprite?: string | null;
   side: 'pl' | 'enemy' | 'ally';
   hp: number | null; hpMax: number | null;
   defeated: boolean;
@@ -160,7 +163,8 @@ interface Entry {
   route: LocoRoute | null;
   heightM: number;
   scale: number;
-  billboardSrc: string | null;
+  /** De què està feta la miniatura que porta ara (figureta, imatge, color), per refer-la si canvia. */
+  miniSrc: string | null;
   input: TokenInput | null;
   /** Quan arriba l'última màgia que ha llançat (s, rellotge de `performance.now`). */
   lands: number;
@@ -805,7 +809,7 @@ export class Scene3D {
       tok.root.add(halo.mesh);
       const fx = new StatusFx3D();
       this.scene.add(tok.root, fx.group);
-      e = { tok, halo, fx, modelId: null, loadingId: null, loco: null, route: null, heightM: 1.8, scale: 1, billboardSrc: null, input: null, lands: -Infinity };
+      e = { tok, halo, fx, modelId: null, loadingId: null, loco: null, route: null, heightM: 1.8, scale: 1, miniSrc: null, input: null, lands: -Infinity };
       this.entries.set(t.key, e);
     }
     return e;
@@ -824,16 +828,17 @@ export class Scene3D {
         e.tok.attach(inst);
         e.modelId = want; e.loadingId = null;
         e.heightM = inst.model.alcada || 1.8;
-        e.billboardSrc = null;
+        e.miniSrc = null;
       }).catch(() => { if (e.loadingId === want) e.loadingId = null; });
     }
-    // Sense model (o mentre carrega): cartell amb la imatge del token.
+    // Sense model (o mentre carrega): miniatura de taula, base i figureta de l'app Píxel (`miniature.ts`).
     if (!e.tok.inst) {
-      const src = t.image ?? `color:${t.color}`;
-      if (src !== e.billboardSrc) {
-        e.billboardSrc = src;
-        e.tok.setBillboard(makeBillboard(t.image, t.color));
-        e.heightM = 1;
+      const src = `${t.sprite ?? ''}|${t.sprite ? '' : t.image ?? ''}|${t.color}`;
+      if (src !== e.miniSrc) {
+        e.miniSrc = src;
+        let seed = 0;
+        for (let i = 0; i < t.key.length; i++) seed = (seed * 31 + t.key.charCodeAt(i)) % 997;
+        e.tok.setMini(new Miniature({ sprite: t.sprite ?? null, image: t.image, color: t.color, seed: seed / 97 }));
       }
     }
   }
@@ -994,14 +999,17 @@ export class Scene3D {
       e.tok.intent = e.loco.intent;
       e.tok.root.position.set(e.loco.x, this.groundY(e.loco.x, e.loco.z), e.loco.z);
       if (e.tok.inst) e.tok.inst.root.scale.setScalar(e.scale);
-      if (e.tok.billboard) {
-        const d = rM * 2;
-        e.tok.billboard.scale.set(d, d, 1);
-        e.tok.billboard.position.y = d / 2 + 0.02;
+      const mini = e.tok.mini;
+      if (mini) {
+        const p = e.tok.root.position, cp = this.camera.position;
+        const down = t.defeated || (t.hp !== null && t.hp <= 0) || t.conditions.includes('unconscious') || t.conditions.includes('prone');
+        mini.update(dt, rM, e.tok.root.rotation.y, Math.atan2(cp.x - p.x, cp.z - p.z), e.tok.heading, down, e.loco?.v ?? 0, now);
+        e.heightM = mini.height() * rM;
       }
-      // Halos a terra com al 2D: estats, color (torn, ressaltar enemics) i selecció del DM.
+      // Halos a terra com al 2D: estats, color (torn, ressaltar enemics) i selecció del DM. Amb miniatura,
+      // a la cara de dalt de la base (la base els tapava).
       e.halo.mesh.rotation.y = -e.tok.root.rotation.y;
-      e.halo.mesh.position.y = 0.03;
+      e.halo.mesh.position.y = mini ? MINI_BASE_H * rM + 0.006 : 0.03;
       e.halo.update({ ...t, selected: t.selected && f.isDM }, ppm, t.alpha, now);
       e.tok.root.visible = t.alpha > 0.02;
       e.tok.setOpacity(Math.min(1, t.alpha));
@@ -1058,7 +1066,9 @@ export class Scene3D {
   private statusLook(e: Entry, t: TokenInput, rM: number): void {
     const show = !t.defeated && !t.invis && t.alpha > 0.02;
     const tt = reducedMotion() ? 0.4 : performance.now() / 1000;
-    e.tok.setTint(t.alpha > 0.02 ? statusTint(t.conditions, tt) : null);
+    const tint = t.alpha > 0.02 ? statusTint(t.conditions, tt) : null;
+    e.tok.setTint(tint);
+    e.tok.mini?.setTint(tint, t.defeated);
     if (!show && !e.fx.group.visible) return;
     const feet = e.tok.root.position;
     const h = e.heightM * e.scale;
@@ -1345,38 +1355,6 @@ function loadHeightmap(m: CatalogMap): Promise<HeightMap | null> {
     img.onerror = () => resolve(null);
     img.src = assetUrl(m.alcades!);
   });
-}
-
-const _bbCache = new Map<string, THREE.Texture>();
-/** Cartell rodó (com el disc 2D): la imatge del token o un cercle del seu color. */
-function makeBillboard(image: string | null, color: string): THREE.Sprite {
-  const key = image ?? `c:${color}`;
-  let tex = _bbCache.get(key);
-  if (!tex) {
-    const n = 128;
-    const cv = document.createElement('canvas'); cv.width = cv.height = n;
-    const c = cv.getContext('2d')!;
-    const paint = (img?: HTMLImageElement) => {
-      c.clearRect(0, 0, n, n);
-      c.save(); c.beginPath(); c.arc(n / 2, n / 2, n / 2 - 3, 0, Math.PI * 2); c.clip();
-      c.fillStyle = color; c.fillRect(0, 0, n, n);
-      if (img) c.drawImage(img, 0, 0, n, n);
-      c.restore();
-      c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.6)';
-      c.beginPath(); c.arc(n / 2, n / 2, n / 2 - 3, 0, Math.PI * 2); c.stroke();
-    };
-    paint();
-    const t = new THREE.CanvasTexture(cv);
-    t.colorSpace = THREE.SRGBColorSpace;
-    if (image) {
-      const img = new Image();
-      img.onload = () => { paint(img); t.needsUpdate = true; };
-      img.src = image;
-    }
-    tex = t;
-    _bbCache.set(key, tex);
-  }
-  return new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
 }
 
 /** L'objecte i tots els seus pares són visibles (el raycaster de three.js no ho mira). */

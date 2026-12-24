@@ -149,8 +149,14 @@ export function assetUrl(rel: string): string {
 let cached: Promise<Catalog | null> | null = null;
 let current: Catalog | null = null;
 
+/** Quan ha fallat l'últim intent (ms): sense carpeta d'assets, no es torna a demanar a cada missatge. */
+let failedAt = -Infinity;
+const RETRY_MS = 20000;
+
 export function loadCatalog(force = false): Promise<Catalog | null> {
   if (cached && !force) return cached;
+  // Sense models (v7.13: el 3D funciona igual, amb miniatures): es torna a mirar cada 20 s, no a cada crida.
+  if (!force && performance.now() - failedAt < RETRY_MS) return Promise.resolve(null);
   cached = fetch(assetUrl('catalog.json'), { cache: 'no-cache' })
     .then(r => (r.ok ? r.json() : null))
     .then((c: Catalog | null) => {
@@ -160,7 +166,7 @@ export function loadCatalog(force = false): Promise<Catalog | null> {
     .catch(() => { current = null; return null; })
     // Un error no es desa: si el servidor encara arrencava (o s'ha reiniciat), el pròxim intent
     // ho torna a provar en lloc de deixar el 3D bloquejat fins a recarregar la pàgina.
-    .then(c => { if (!c) cached = null; return c; });
+    .then(c => { if (!c) { cached = null; failedAt = performance.now(); } else failedAt = -Infinity; return c; });
   return cached;
 }
 

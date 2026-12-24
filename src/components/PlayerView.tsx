@@ -584,9 +584,9 @@ export function PlayerView() {
       const msg = ev.data;
       wake();  // tot missatge pot canviar el que es pinta (veure `lib/render/wake.ts`)
       // Paquet de sprites (`public/sprites/`, ~720 KB en 15 fulls): només quan cal. Una partida
-      // en estil Clàssic no en pinta cap; el demanen l'estil Píxel, un mapa de caselles, una fitxa, un diàleg o una
+      // en estil Clàssic no en pinta cap; el demanen l'estil Píxel, el 3D (les miniatures, v7.13), un mapa de caselles, una fitxa, un diàleg o una
       // cinemàtica. `ensurePack` és idempotent (un sol intent de càrrega).
-      if (!packAsked && (msg.appStyle === 'pixel' || msg.tileLive || msg.sheet || msg.dialog || msg.type === 'BOSS_INTRO')) {
+      if (!packAsked && (msg.appStyle === 'pixel' || msg.appStyle === '3d' || msg.tileLive || msg.sheet || msg.dialog || msg.type === 'BOSS_INTRO')) {
         packAsked = true;
         void ensurePack().then(() => { if (!packReady()) packAsked = false; refreshTurnBanner(); });
       }

@@ -68,7 +68,7 @@ import { useAutosave } from '@/hooks/useAutosave';
 import { useStoredFlag, useStoredString } from '@/hooks/useStoredFlag';
 import { useBoardFollow } from '@/hooks/useBoardFollow';
 import type { BoardView, AppStyle } from '@/types';
-import { check3D, landsIn3D, view3d } from '@/lib/three/bridge';
+import { check3D, landsIn3D, models3DFound, view3d } from '@/lib/three/bridge';
 import { assetUrl, loadCatalog, mapById } from '@/lib/three/catalog';
 import { wake } from '@/lib/render/wake';
 import type { PhysPending } from '@/lib/board';
@@ -465,8 +465,9 @@ export function DMView() {
     if ((!pixel || three) && R.rDrawTool.current === 'tiles') setDrawTool('none');
   }, [pixel, three, _broadcastState]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // App 3D: abans d'entrar-hi (i en obrir l'app amb el 3D desat) es comprova que hi ha WebGL i el
-  // catàleg d'assets; si no, avís i tornada a Clàssica (el 2D és sempre el pla B).
+  // App 3D (v7.13): s'hi pot entrar sempre que hi hagi WebGL, sigui quin sigui el dispositiu. Els models i
+  // les animacions es busquen a la carpeta d'assets; si no hi són, els tokens surten com a miniatures de
+  // taula (base i figureta de l'app Píxel) i se n'avisa un cop. Sense WebGL, avís i tornada a Clàssica.
   const setAppStyle = useCallback((s: AppStyle) => {
     if (s !== '3d') { setThree(false); setPixel(s === 'pixel'); return; }
     void check3D().then(err => {
@@ -476,7 +477,12 @@ export function DMView() {
   }, [setThree, setPixel, notify]);
   useEffect(() => {
     if (!three) return;
-    void check3D().then(err => { if (err) { notify(err); setThree(false); setPixel(false); } });
+    let live = true;
+    void check3D().then(async err => {
+      if (err) { notify(err); setThree(false); setPixel(false); return; }
+      if (!(await models3DFound()) && live) notify('No s\'han trobat els models 3D en aquest ordinador: els tokens surten com a miniatures.', 'info');
+    });
+    return () => { live = false; };
   }, [three]); // eslint-disable-line react-hooks/exhaustive-deps
   // El 3D no arrossega res de l'app Píxel (els dos indicadors es guarden per separat).
   useEffect(() => { if (three && pixel) setPixel(false); }, [three, pixel, setPixel]);

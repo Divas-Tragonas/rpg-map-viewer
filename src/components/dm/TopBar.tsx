@@ -515,7 +515,7 @@ function AppSwitch({ value, onChange }: { value: AppStyle; onChange: (v: AppStyl
   const opts: [AppStyle, string, string][] = [
     ['classic', 'Clàssica', 'Mapes d\'imatge i tokens rodons'],
     ['pixel', 'Píxel', 'Sprites de pixel art i mapes de caselles (també a les pantalles de jugador)'],
-    ['3d', '3D', 'Models 3D animats sobre el mapa (només amb els assets 3D al PC del DM)'],
+    ['3d', '3D', 'Vista 3D: models animats si l\'ordinador té els assets 3D; si no, miniatures (base i figureta píxel)'],
   ];
   return (
     <div role="radiogroup" aria-label="App" className="ui-seg" style={{ display: 'flex', gap: 2, padding: 2, borderRadius: RADIUS.md + 2, background: C.bg, border: `1px solid ${C.border}`, flexShrink: 0 }}>

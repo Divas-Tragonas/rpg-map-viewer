@@ -5,7 +5,7 @@ import { safeAssetPath, assetContentType, assetIsHashed } from '@/lib/three/asse
 /**
  * Assets del mode 3D (models, animacions, mapes, miniatures i `catalog.json`). Viuen FORA del repo,
  * a la carpeta `DIVAS_ASSETS_DIR` (`.env.local` del PC del DM). Sense la variable (Vercel) → 404 i
- * l'app torna a la Clàssica. Pública com `/player` (veure `isPublicPath`): la tablet la llegeix.
+ * el 3D surt amb miniatures (v7.13). Pública com `/player` (veure `isPublicPath`): la tablet la llegeix.
  */
 export const dynamic = 'force-dynamic';
 

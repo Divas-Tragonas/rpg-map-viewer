@@ -1,5 +1,5 @@
 ﻿/**
- * Mode 3D: un token al món 3D. Té el model (o un disc-billboard si no n'hi ha) i un
+ * Mode 3D: un token al món 3D. Té el model (o una miniatura de taula si no n'hi ha, `miniature.ts`) i un
  * AnimationMixer amb una màquina d'estats senzilla:
  *   - una animació de fons en bucle (baseSlot: idle, walk, death…),
  *   - una cua d'animacions puntuals (atacs, cops, caigudes) que la tapen mentre duren.
@@ -11,6 +11,7 @@ import type { ModelInstance } from './loader';
 import { findGrip, handFor, makeWeapon, type Grip, type Hand } from './weapons';
 import { isWeaponKind, type WeaponKind } from './attackFx';
 import type { CatalogWeapon } from './catalog';
+import type { Miniature } from './miniature';
 import { ATTACK_MERGE_S, baseSlot, credibleClipSpeeds, diffEvents, gameGaits, locomotionTimeScale, mergeQueued, pickGait, resolveSlot, type Gait, type Gaits, type GaitSpeeds, type OneShot, type TokenSnap } from './events';
 
 /** Marges del timeScale de walk/run (fora d'aquí els peus rellisquen massa a la vista). */
@@ -57,7 +58,8 @@ export class Token3D {
   private gait: Gait = 'idle';
   heading = 0;         // radians (0 = mirant cap a +Z)
   private headingTarget = 0;
-  billboard: THREE.Sprite | null = null;
+  /** Sense model (o mentre carrega): base de figureta amb la figureta de l'app Píxel (v7.13). */
+  mini: Miniature | null = null;
   opacity = 1;
   frozen = false;
   /** Puny de cada mà (v6.45), calculat a la posa de repòs en carregar el model; null = no en té. */
@@ -89,7 +91,7 @@ export class Token3D {
   }
 
   attach(inst: ModelInstance): void {
-    if (this.billboard) { this.billboard.removeFromParent(); this.billboard = null; }
+    if (this.mini) { this.mini.dispose(); this.mini = null; }
     this.inst = inst;
     this.root.add(inst.root);
     this.tintKey = '-';
@@ -107,10 +109,10 @@ export class Token3D {
     this.playBase(true);
   }
 
-  setBillboard(sprite: THREE.Sprite): void {
-    if (this.billboard) this.billboard.removeFromParent();
-    this.billboard = sprite;
-    this.root.add(sprite);
+  setMini(mini: Miniature): void {
+    if (this.mini) this.mini.dispose();
+    this.mini = mini;
+    this.root.add(mini.group);
   }
 
   /** Fa alguna animació puntual (atac, cop, caiguda) o en té de pendents. */
@@ -754,6 +756,7 @@ export class Token3D {
   dispose(): void {
     this.mixer?.stopAllAction();
     this.inst?.cloth?.dispose();
+    this.mini?.dispose();
     this.root.removeFromParent();
   }
 }

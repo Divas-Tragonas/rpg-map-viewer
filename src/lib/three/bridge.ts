@@ -23,6 +23,7 @@ import { doorsGrey, doorsLight, doorsShown, inDarkness } from '@/lib/render/dark
 import { doorOpenById, withoutDoors, type TileLive } from '@/lib/tilemap/render';
 import { isTurnToken } from '@/lib/turn';
 import { wake } from '@/lib/render/wake';
+import { hasCreature } from '@/lib/sprites/draw';
 
 type SceneMod = typeof import('./Scene3D');
 let mod: SceneMod | null = null;
@@ -92,22 +93,25 @@ export function webglAvailable(): boolean {
 }
 
 /**
- * Comprova que el 3D pot arrencar: WebGL i catàleg d'assets. Torna el motiu si no (per avisar i
- * tornar a Clàssica).
+ * Comprova que el 3D pot arrencar (v7.13): només cal WebGL i el motor. Els models i les animacions es
+ * busquen a la carpeta d'assets (`catalog.json` del servidor local); si no hi són, el 3D funciona igual
+ * amb **miniatures de taula** (base i figureta de l'app Píxel, `miniature.ts`), sigui quin sigui el
+ * dispositiu. Torna el motiu si no pot arrencar (per avisar i tornar a Clàssica).
  */
 export async function check3D(): Promise<string | null> {
   if (!webglAvailable()) return 'Aquest navegador no té WebGL: el mode 3D no hi pot funcionar.';
-  let c = await loadCatalog();
-  // Un segon intent: el servidor local pot estar compilant o acabant d'arrencar.
-  if (!c) { await new Promise(r => setTimeout(r, 1500)); c = await loadCatalog(); }
-  if (!c || !c.models.length) {
-    const h = location.hostname, local = h === 'localhost' || h === '127.0.0.1' || h === '[::1]';
-    return local
-      ? 'No s\'ha pogut llegir la llista de models 3D del servidor local. Comprova que la finestra «Divas - servidor» és oberta i torna-ho a provar.'
-      : 'Els assets 3D només estan disponibles al PC del DM (obre l\'app des de DivasRPG).';
-  }
   if (!mod) { try { mod = await import('./Scene3D'); } catch { return 'No s\'ha pogut carregar el motor 3D.'; } }
   return null;
+}
+
+/**
+ * Busca els models 3D (el catàleg de la carpeta d'assets), amb un segon intent per si el servidor local
+ * encara arrencava. Torna true si n'hi ha; false → el 3D anirà amb miniatures.
+ */
+export async function models3DFound(): Promise<boolean> {
+  let c = await loadCatalog();
+  if (!c) { await new Promise(r => setTimeout(r, 1500)); c = await loadCatalog(true); }
+  return !!c && c.models.length > 0;
 }
 
 /** Escena 3D d'aquest escenari (creada el primer cop); null mentre es carrega el mòdul o si falla. */
@@ -268,6 +272,9 @@ function ghostsOf(fc: FrameContext, tokens: readonly TokenInput[]): { key: strin
 /** Tokens de l'estat 2D (mateixa posició visual, opacitat i visibilitat que el pintat 2D). */
 export function tokensFrom(fc: FrameContext): TokenInput[] {
   const cat = catalogNow();
+  // Sense models (miniatures): si la carpeta d'assets apareix més tard (servidor que arrenca), es torna a
+  // mirar (`loadCatalog` no ho fa més d'un cop cada 20 s).
+  if (!cat) void loadCatalog();
   const out: TokenInput[] = [];
   const cond = fc.rConditions.current, def = fc.rDefeated.current;
   const turn = fc.rTurn?.current;
@@ -286,7 +293,7 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
       key, x: p.x, y: p.y, R,
       modelId: resolveModelId(cat, { model3d: en.model3d, key, templateId: en.templateId }),
       scale: en.model3dScale ?? 1, size: enemySize3d(en, ov[key], fc.rGridSize.current),
-      color: en.color, image: en.imageData ?? null, side: en.ally ? 'ally' : 'enemy',
+      color: en.color, image: en.imageData ?? null, sprite: hasCreature(en.sprite) ? en.sprite : null, side: en.ally ? 'ally' : 'enemy',
       hp: en.hpMax > 0 ? en.hp : null, hpMax: en.hpMax > 0 ? en.hpMax : null,
       defeated: !!def[key], conditions: cs, alpha,
       selected: sel === key || multi.has(key), activeTurn: isTurnToken(turn, key),
@@ -320,7 +327,7 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
       key, x: c.x, y: c.y, R,
       modelId: resolveModelId(cat, { model3d: pl.model3d, key, name: pl.name }),
       scale: pl.model3dScale ?? 1, size: playerSize3d(ov[key], fc.rGridSize.current),
-      color: pl.color, image: pl.portrait ?? null, side: 'pl',
+      color: pl.color, image: pl.portrait ?? null, sprite: hasCreature(pl.sprite) ? pl.sprite : null, side: 'pl',
       hp: pl.hpMax > 0 ? pl.hp : null, hpMax: pl.hpMax > 0 ? pl.hpMax : null,
       defeated: !!def[key], conditions: cs, alpha,
       selected: sel === key || multi.has(key), activeTurn: isTurnToken(turn, key),

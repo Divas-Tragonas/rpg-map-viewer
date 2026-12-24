@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.13 — App 3D a qualsevol ordinador: miniatures sense models
+- El mode 3D es pot fer servir sempre (amb WebGL), sigui quin sigui l'ordinador. L'app busca els models i les animacions a la carpeta d'assets 3D; si no els troba, avisa un cop i els tokens surten com a miniatures
+- Miniatura: una base rodona de pedra fosca (com la d'una figureta de D&D) amb la figureta de l'app Píxel dreta a sobre, girada sempre cap a la càmera, amb el seu cicle d'espera i en mirall quan camina cap a l'esquerra. Fa uns saltirons quan es mou
+- Els halos (color del token, estats, torn, selecció) van a la cara de dalt de la base. A 0 de vida, derrotat, inconscient o tombat, la figureta s'estira sobre la base
+- Un token sense figureta de Píxel porta la seva imatge pintada a la base. Un token amb model que encara carrega o no es pot llegir també surt com a miniatura
+- Sense assets, l'app no torna a demanar el catàleg a cada missatge (un cop cada 20 s, per si el servidor arrenca tard)
+
 ### v7.12 — App 3D: la graella, només al terra
 - En 3D, les línies de la graella ja no surten a les parets, a les portes ni al buit de fora del castell
 - A la pantalla de jugador tampoc no surten sobre el negre de les sales no vistes, on semblaven línies soltes darrere de les parets
