@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.14 — Miniatures: estirades damunt de la base
+- A 0 de vida (o derrotada, inconscient o tombada) la figureta s'estira centrada damunt de la base, en lloc de penjar-ne per darrere
+
 ### v7.13 — App 3D a qualsevol ordinador: miniatures sense models
 - El mode 3D es pot fer servir sempre (amb WebGL), sigui quin sigui l'ordinador. L'app busca els models i les animacions a la carpeta d'assets 3D; si no els troba, avisa un cop i els tokens surten com a miniatures
 - Miniatura: una base rodona de pedra fosca (com la d'una figureta de D&D) amb la figureta de l'app Píxel dreta a sobre, girada sempre cap a la càmera, amb el seu cicle d'espera i en mirall quan camina cap a l'esquerra. Fa uns saltirons quan es mou

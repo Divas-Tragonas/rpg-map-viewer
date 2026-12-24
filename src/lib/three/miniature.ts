@@ -171,7 +171,8 @@ export class Miniature {
       this.fig.rotateX(-a);
       const h = (b.bottom - 0.5) * S;
       this.fig.position.y = footUp + Math.cos(a) * h + 0.005;
-      const back = Math.sin(a) * h;
+      // Centrada a la base: els peus avancen cap a la càmera mig cos (si no, el cap penjava per darrere).
+      const back = Math.sin(a) * h - this.lie * (b.bottom - b.top) * S / 2;
       this.fig.position.x -= back * sa;
       this.fig.position.z -= back * ca;
     }
