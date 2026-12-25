@@ -1,0 +1,335 @@
+{
+ "5874a588-b4ad-4a78-a823-8f5f739555be": {
+  "n": "VFX_PointLight_Template_FXLight_01",
+  "I": 1000.0,
+  "R": 1.0,
+  "c": [
+   0.49803922,
+   0.49803922,
+   0.49803922
+  ],
+  "mes": {
+   "Angle": "35 45",
+   "LightChannelFlag": 191
+  }
+ },
+ "7fda79bd-c13f-4d2d-949b-548dfeb1a927": {
+  "n": "VFX_Cinematic_PointLight_Template_FXFillLight_Flicker_01",
+  "I": 25.0,
+  "R": 1.0,
+  "c": [
+   0.49803922,
+   0.49803922,
+   0.49803922
+  ],
+  "pla": true,
+  "mes": {
+   "Gain": 1.5,
+   "Kelvin": 6445.8965,
+   "IsFlickering": true,
+   "Amount": 0.5,
+   "Speed": 5.0,
+   "ScatteringScale": 1.0,
+   "Angle": "1 179",
+   "LightChannelFlag": 191
+  }
+ },
+ "a1e5d1bd-213f-432a-84f1-cb05f3405471": {
+  "n": "VFX_Cinematic_PointLight_Template_FXFillLight_01",
+  "I": 25.0,
+  "R": 1.0,
+  "c": [
+   0.49803922,
+   0.49803922,
+   0.49803922
+  ],
+  "pla": true,
+  "mes": {
+   "Gain": 0.5,
+   "Kelvin": 6445.8965,
+   "ScatteringScale": 1.0,
+   "Angle": "1 179",
+   "LightChannelFlag": 191
+  }
+ },
+ "43c62e81-4445-42dd-90c3-f90ebb82b140": {
+  "n": "LightSources_Lanterns_WPN_Torch_Lantern_A",
+  "I": 12000.0,
+  "R": 6.0,
+  "c": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "pre": true,
+  "mes": {
+   "Gain": 0.5,
+   "UseTemperature": true,
+   "Kelvin": 2200.0,
+   "IsFlickering": true,
+   "Amount": 750.0,
+   "Speed": 6.0,
+   "ScatteringScale": 1.0,
+   "Angle": "35 45",
+   "LightChannelFlag": 191
+  }
+ },
+ "377eb77a-608e-4825-9b8e-cbfef0526210": {
+  "n": "LightSources_Torches_WPN_Torch_A_Revocation",
+  "I": 42000.0,
+  "R": 7.5,
+  "c": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "pre": true,
+  "mes": {
+   "Gain": 0.5,
+   "Kelvin": 6400.0,
+   "Shadow": true,
+   "IsFlickering": true,
+   "Amount": 1000.0,
+   "Speed": 6.0,
+   "ScatteringScale": 0.5,
+   "Angle": "35 45",
+   "LightChannelFlag": 191
+  }
+ },
+ "d2cd6a86-0eb1-4857-a3b0-264ba409123b": {
+  "n": "LightSources_Torches_WPN_Torch_A",
+  "I": 32000.0,
+  "R": 7.5,
+  "c": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "pre": true,
+  "mes": {
+   "Gain": 0.5,
+   "UseTemperature": true,
+   "Kelvin": 2600.0,
+   "Shadow": true,
+   "IsFlickering": true,
+   "Amount": 1000.0,
+   "Speed": 6.0,
+   "ScatteringScale": 0.5,
+   "Angle": "35 45",
+   "LightChannelFlag": 191
+  }
+ },
+ "e1d6089f-d454-4d30-96c5-e9fe49307248": {
+  "n": "LightSources_Torches_WPN_Torch_A_Blue",
+  "I": 30000.0,
+  "R": 7.5,
+  "c": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "pre": true,
+  "mes": {
+   "Gain": 0.5,
+   "Kelvin": 6400.0,
+   "Shadow": true,
+   "IsFlickering": true,
+   "Amount": 1000.0,
+   "Speed": 6.0,
+   "ScatteringScale": 0.5,
+   "Angle": "35 45",
+   "LightChannelFlag": 191
+  }
+ },
+ "144031f8-06d0-4b76-8e25-1967f31c3c08": {
+  "n": "LightSources_Torches_WPN_Torch_A_Cursed",
+  "I": 28000.0,
+  "R": 7.5,
+  "c": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "pre": true,
+  "mes": {
+   "Gain": 0.5,
+   "Kelvin": 6400.0,
+   "Shadow": true,
+   "IsFlickering": true,
+   "Amount": 1000.0,
+   "Speed": 6.0,
+   "ScatteringScale": 0.5,
+   "Angle": "35 45",
+   "LightChannelFlag": 191
+  }
+ },
+ "c26d5ab9-d39c-4019-8ba5-9352d501701c": {
+  "n": "LightSources_Torches_WPN_Torch_A_Green",
+  "I": 32000.0,
+  "R": 7.5,
+  "c": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "pre": true,
+  "mes": {
+   "Gain": 0.5,
+   "Kelvin": 6400.0,
+   "Shadow": true,
+   "IsFlickering": true,
+   "Amount": 1000.0,
+   "Speed": 6.0,
+   "ScatteringScale": 0.5,
+   "Angle": "35 45",
+   "LightChannelFlag": 191
+  }
+ },
+ "3b87202f-286a-4410-9b6d-c63043e9c803": {
+  "n": "LightSources_Torches_WPN_Torch_A_Purple",
+  "I": 38000.0,
+  "R": 7.5,
+  "c": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "pre": true,
+  "mes": {
+   "Gain": 0.5,
+   "Kelvin": 6400.0,
+   "Shadow": true,
+   "IsFlickering": true,
+   "Amount": 1000.0,
+   "Speed": 6.0,
+   "ScatteringScale": 0.5,
+   "Angle": "35 45",
+   "LightChannelFlag": 191
+  }
+ },
+ "d986d981-70b8-472e-a8d4-54c1dd3067ff": {
+  "n": "LightSources_Torches_WPN_Torch_A_True",
+  "I": 18000.0,
+  "R": 7.5,
+  "c": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "pre": true,
+  "mes": {
+   "Gain": 0.5,
+   "Kelvin": 6400.0,
+   "Shadow": true,
+   "IsFlickering": true,
+   "Amount": 1000.0,
+   "Speed": 6.0,
+   "ScatteringScale": 0.5,
+   "Angle": "35 45",
+   "LightChannelFlag": 191
+  }
+ },
+ "3fa3be48-0bc3-4d84-88d3-d26540a29e13": {
+  "n": "VFX_PointLight_Template_FXLight_01_Flickering",
+  "I": 1000.0,
+  "R": 1.0,
+  "c": [
+   0.49803922,
+   0.49803922,
+   0.49803922
+  ],
+  "mes": {
+   "Kelvin": 6445.8965,
+   "IsFlickering": true,
+   "Amount": 1.0,
+   "Speed": 2.0,
+   "ScatteringScale": 1.0,
+   "Angle": "35 45",
+   "LightChannelFlag": 191
+  }
+ },
+ "47e4b5c4-f871-456c-acea-69d73ad5f191": {
+  "n": "VFX_PointLight_Template_Fireball_FXLight_01",
+  "I": 1000.0,
+  "R": 1.0,
+  "c": [
+   0.49803922,
+   0.49803922,
+   0.49803922
+  ],
+  "pla": true,
+  "mes": {
+   "Gain": 1.0,
+   "UseTemperature": true,
+   "Kelvin": 2000.0,
+   "ScatteringScale": 1.0,
+   "Angle": "35 45",
+   "LightChannelFlag": 191
+  }
+ },
+ "f3526aa8-2bcc-4d02-b7e8-e647e099962c": {
+  "n": "VFX_PointLight_Template_FXFillLight_StinkingCloud_01",
+  "I": 25.0,
+  "R": 1.0,
+  "c": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "pla": true,
+  "mes": {
+   "Gain": 0.5,
+   "Kelvin": 6445.8965,
+   "ScatteringScale": 8.0,
+   "Angle": "1 179",
+   "LightChannelFlag": 191
+  }
+ },
+ "a52db6fd-f006-4408-8320-32bf4834e7bb": {
+  "n": "VFX_PointLight_Template_FXLight_Shadow_01",
+  "I": 1000.0,
+  "R": 1.0,
+  "c": [
+   0.49803922,
+   0.49803922,
+   0.49803922
+  ],
+  "mes": {
+   "Shadow": true,
+   "Angle": "35 45",
+   "LightChannelFlag": 191
+  }
+ },
+ "4b277c0f-856a-431a-840f-59a614a2cdfb": {
+  "n": "VFX_PointLight_Template_500Lumens_White_01",
+  "I": 500.0,
+  "R": 1.0,
+  "c": [
+   0.49803922,
+   0.49803922,
+   0.49803922
+  ],
+  "pre": true,
+  "mes": {
+   "Angle": "35 45",
+   "LightChannelFlag": 191
+  }
+ },
+ "ebfbf452-11ae-460a-96e5-5d1afaae10c3": {
+  "n": "VFX_PointLight_Template_FXLight_FillLight_01",
+  "I": 1000.0,
+  "R": 1.0,
+  "c": [
+   0.49803922,
+   0.49803922,
+   0.49803922
+  ],
+  "pla": true,
+  "mes": {
+   "Kelvin": 6445.8965,
+   "ScatteringScale": 1.0,
+   "Angle": "35 45",
+   "LightChannelFlag": 191
+  }
+ }
+}

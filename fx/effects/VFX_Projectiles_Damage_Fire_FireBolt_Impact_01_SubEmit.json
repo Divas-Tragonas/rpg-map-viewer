@@ -1,0 +1,1 @@
+{"nom":"VFX_Projectiles_Damage_Fire_FireBolt_Impact_01_SubEmit","lsfx":"Public/Shared/Assets/Effects/Effects_Banks/Projectiles/VFX_Projectiles_Damage_Fire_FireBolt_Impact_01_SubEmit.lsfx","durada":1.0,"bucle":true,"fases":[{"d":0.1,"n":1},{"d":0.1,"n":-1},{"d":0.8,"n":1}],"comps":[]}
