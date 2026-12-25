@@ -20,7 +20,8 @@ export const SITE_SESSION_DAYS = 30;
 export function isPublicPath(pathname: string): boolean {
   return pathname === '/player' || pathname.startsWith('/player/')
     || pathname === '/login' || pathname === '/api/site-login'
-    // assets del mode 3D: la pantalla de jugador (tablet) els carrega sense contrasenya
+    // assets del mode 3D: la pantalla de jugador (tablet) els carrega sense contrasenya. Des d'un
+    // repositori privat (Vercel, v7.15) la mateixa ruta comprova la sessió.
     || pathname.startsWith('/api/a3d/');
 }
 
