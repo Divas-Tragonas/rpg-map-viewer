@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.16 — App 3D a la web: models des del repositori públic
+- La branca `models-mobil` (models, animacions i màgies comprimits) ja és a GitHub
+- Sense `DIVAS_ASSETS_DIR` (Vercel), els assets 3D es redirigeixen directament a `raw.githubusercontent.com`: ja no cal cap token de GitHub
+- El token (`DIVAS_ASSETS_GITHUB_TOKEN`) només serveix si els models es mouen a un repositori privat
+
 ### v7.15 — App 3D a la web: models d'un repositori de GitHub
 - Si la web no té la carpeta d'assets 3D però sí un token de GitHub (`DIVAS_ASSETS_GITHUB_TOKEN`), llegeix els models, les animacions i les màgies d'una branca del repositori (per defecte `models-mobil`)
 - El fitxer es baixa directament de GitHub amb un enllaç que caduca als pocs minuts: el token no surt mai del servidor
