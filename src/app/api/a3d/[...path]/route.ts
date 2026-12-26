@@ -1,21 +1,18 @@
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { cookies } from 'next/headers';
 import { safeAssetPath, assetContentType, assetIsHashed } from '@/lib/three/assetPath';
-import { SITE_COOKIE, siteAuthEnabled, verifySessionToken } from '@/lib/site-auth';
 import { githubAssetsConfig, githubContentsUrl } from '@/lib/three/githubAssets';
 
 /**
  * Assets del mode 3D (models, animacions, mapes, miniatures i `catalog.json`). Dues fonts:
  *
- * 1. `DIVAS_ASSETS_DIR` (`.env.local` del PC del DM): la carpeta local. Pública com `/player`
- *    (veure `isPublicPath`): la tablet de la LAN la llegeix sense contrasenya.
+ * 1. `DIVAS_ASSETS_DIR` (`.env.local` del PC del DM): la carpeta local.
  * 2. Si no hi ha carpeta però sí `DIVAS_ASSETS_GITHUB_TOKEN` (Vercel, v7.15): els fitxers són en una
- *    branca d'un repositori PRIVAT de GitHub. Aquí la ruta demana la sessió de la web (`SITE_PASSWORD`):
- *    sense contrasenya configurada no se serveix res, perquè els models no han de quedar oberts a
- *    internet. Es redirigeix a l'enllaç temporal que dona GitHub (`download_url`, amb un `token=` que
- *    caduca als pocs minuts): així el fitxer no passa per la funció de Vercel (límit de 4,5 MB per
- *    resposta) i el token de GitHub no surt mai del servidor.
+ *    branca d'un repositori de GitHub. Es redirigeix a l'enllaç temporal que dona GitHub
+ *    (`download_url`, amb un `token=` que caduca als pocs minuts): així el fitxer no passa per la
+ *    funció de Vercel (límit de 4,5 MB per resposta) i el token de GitHub no surt mai del servidor.
+ *
+ * Pública com `/player` (veure `isPublicPath`): la pantalla de jugador la llegeix directament.
  *
  * Sense cap de les dues → 404 i el 3D surt amb miniatures (v7.13).
  */
@@ -55,11 +52,6 @@ async function serveLocal(root: string, rel: string, type: string): Promise<Resp
 }
 
 async function serveGithub(gh: NonNullable<ReturnType<typeof githubAssetsConfig>>, rel: string): Promise<Response> {
-  // Sense contrasenya a la web, la porta seria oberta: no se serveixen.
-  if (!siteAuthEnabled()) return Response.json({ error: 'needs-site-password' }, { status: 403 });
-  const token = (await cookies()).get(SITE_COOKIE)?.value;
-  if (!(await verifySessionToken(token))) return Response.json({ error: 'login' }, { status: 401 });
-
   const res = await fetch(githubContentsUrl(gh, rel), {
     headers: {
       Authorization: `Bearer ${gh.token}`,
