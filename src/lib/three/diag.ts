@@ -4,6 +4,7 @@
  * catàleg, el model que es resol per a cada token i els errors de càrrega. Sense el paràmetre no fa res.
  */
 const on = typeof location !== 'undefined' && new URLSearchParams(location.search).has('diag3d');
+export const diag3dOn = on;
 const lines: string[] = [];
 let box: HTMLDivElement | null = null;
 const seen = new Map<string, string>();
@@ -12,7 +13,7 @@ export function diag3d(msg: string): void {
   if (!on || typeof document === 'undefined') return;
   const t = new Date();
   lines.push(`${String(t.getMinutes()).padStart(2, '0')}:${String(t.getSeconds()).padStart(2, '0')} ${msg}`);
-  if (lines.length > 40) lines.shift();
+  if (lines.length > 120) lines.shift();
   if (!box) {
     box = document.createElement('div');
     Object.assign(box.style, {

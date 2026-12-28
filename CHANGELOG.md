@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.18 — App 3D: el diagnòstic mostra la baixada dels models
+- Amb `?diag3d=1`, cada fitxer 3D diu quan comença a baixar-se, el percentatge (per quarts) i quants segons triga a carregar-se o a fallar
+
 ### v7.17 — App 3D: diagnòstic a la pantalla (`?diag3d=1`)
 - Amb `?diag3d=1` a l'URL, la pantalla del DM o de jugador mostra a baix de tot l'estat del catàleg 3D, el model que surt per a cada token (o per què surt la miniatura) i els errors en carregar models
 - Pensat per a l'iPhone i la tablet, que no tenen consola

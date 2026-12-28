@@ -8,7 +8,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { knobs } from './perf';
-import { diag3d, errText } from './diag';
+import { diag3d, diag3dOn, diag3dOnce, errText } from './diag';
 import { ClothRig, loadClothData } from './clothRender';
 import { closeLoop, isLoopClip, seamReport } from './loopSeam.mjs';
 import { assetUrl, type Catalog, type CatalogModel, type CatalogRig, type CatalogWeapon, modelById, rigById } from './catalog';
@@ -28,10 +28,17 @@ export function loadGLB(rel: string): Promise<GLTF> {
   const url = assetUrl(rel);
   let p = gltfCache.get(url);
   if (!p) {
-    p = getLoader().loadAsync(url);
-    p.then(() => diag3d(`ok ${rel}`), err => {
+    const t0 = performance.now();
+    const secs = () => `${((performance.now() - t0) / 1000).toFixed(1)} s`;
+    diag3d(`baixant ${rel}`);
+    // Diagnòstic (`?diag3d=1`): progrés de la baixada per quarts.
+    const onProgress = diag3dOn ? (ev: ProgressEvent) => {
+      if (ev.total) diag3dOnce(`dl:${rel}`, `  ${rel.split('/').pop()}: ${Math.floor((ev.loaded / ev.total) * 4) * 25}% de ${(ev.total / 1e6).toFixed(1)} MB (${secs()})`);
+    } : undefined;
+    p = getLoader().loadAsync(url, onProgress);
+    p.then(() => diag3d(`ok ${rel} (${secs()})`), err => {
       gltfCache.delete(url); console.error('[3D] no s\'ha pogut carregar', rel, err);
-      diag3d(`ERROR ${rel}: ${errText(err)}`);
+      diag3d(`ERROR ${rel} (${secs()}): ${errText(err)}`);
     });
     gltfCache.set(url, p);
   }
