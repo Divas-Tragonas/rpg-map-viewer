@@ -3,6 +3,7 @@
  * `/api/a3d/`). És l'única porta d'entrada: l'app no coneix noms de fitxer, només ids de model.
  * Sense catàleg (servidor sense DIVAS_ASSETS_DIR, xarxa caiguda…) → `null` i el mode 3D torna a 2D.
  */
+import { diag3d, errText } from './diag';
 export const ASSET_BASE = '/api/a3d/';
 
 export type Slot =
@@ -158,12 +159,16 @@ export function loadCatalog(force = false): Promise<Catalog | null> {
   // Sense models (v7.13: el 3D funciona igual, amb miniatures): es torna a mirar cada 20 s, no a cada crida.
   if (!force && performance.now() - failedAt < RETRY_MS) return Promise.resolve(null);
   cached = fetch(assetUrl('catalog.json'), { cache: 'no-cache' })
-    .then(r => (r.ok ? r.json() : null))
+    .then(r => {
+      diag3d(`catàleg: HTTP ${r.status} ${r.url}`);
+      return r.ok ? r.json() : null;
+    })
     .then((c: Catalog | null) => {
       current = c && Array.isArray(c.models) ? c : null;
+      diag3d(current ? `catàleg: ${current.models.length} models` : 'catàleg: sense models');
       return current;
     })
-    .catch(() => { current = null; return null; })
+    .catch(err => { diag3d(`catàleg: ERROR ${errText(err)}`); current = null; return null; })
     // Un error no es desa: si el servidor encara arrencava (o s'ha reiniciat), el pròxim intent
     // ho torna a provar en lloc de deixar el 3D bloquejat fins a recarregar la pàgina.
     .then(c => { if (!c) { cached = null; failedAt = performance.now(); } else failedAt = -Infinity; return c; });

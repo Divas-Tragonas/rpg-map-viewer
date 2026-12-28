@@ -10,11 +10,12 @@
  *      LERP i les opacitats amb la MATEIXA lògica que en 2D, i omple els noms.
  *   4. `finish3D()` pinta l'escena i els noms (a la pantalla 2D, damunt dels models).
  */
+import { diag3d, diag3dOnce } from './diag';
 import type { FrameInput, Scene3D, TokenInput } from './Scene3D';
 import type { FrameContext } from '@/lib/render/types';
 import type { NameTag } from '@/lib/render/tokens';
 import { DEFAULT_CAM3D, clampPitch, type Cam3D } from './coords';
-import { catalogNow, loadCatalog, resolveModelId, type Slot } from './catalog';
+import { catalogNow, loadCatalog, resolveModelId, type Catalog, type Slot } from './catalog';
 import { isLongSpell } from './events';
 import { enemySize3d, playerSize3d } from './size';
 import { AREA_SPELL_DATA, FORCED_PATH_SPEED, PERSISTENT_SPELLS, SPELL_BY_TYPE } from '@/constants';
@@ -99,8 +100,9 @@ export function webglAvailable(): boolean {
  * dispositiu. Torna el motiu si no pot arrencar (per avisar i tornar a Clàssica).
  */
 export async function check3D(): Promise<string | null> {
-  if (!webglAvailable()) return 'Aquest navegador no té WebGL: el mode 3D no hi pot funcionar.';
-  if (!mod) { try { mod = await import('./Scene3D'); } catch { return 'No s\'ha pogut carregar el motor 3D.'; } }
+  if (!webglAvailable()) { diag3d('sense WebGL'); return 'Aquest navegador no té WebGL: el mode 3D no hi pot funcionar.'; }
+  if (!mod) { try { mod = await import('./Scene3D'); } catch { diag3d('motor 3D: no carrega'); return 'No s\'ha pogut carregar el motor 3D.'; } }
+  diag3d(`3D a punt · ${navigator.userAgent}`);
   return null;
 }
 
@@ -269,6 +271,12 @@ function ghostsOf(fc: FrameContext, tokens: readonly TokenInput[]): { key: strin
   return out;
 }
 
+/** Diagnòstic (`?diag3d=1`): quin model surt per a cada token, i per què cap. */
+function diagModel(key: string, name: string | undefined, cat: Catalog | null, id: string | null, why: string): string | null {
+  diag3dOnce(`tok:${key}`, `${name ?? key}: ${id ?? `MINIATURA (${cat ? why : 'sense catàleg'})`}`);
+  return id;
+}
+
 /** Tokens de l'estat 2D (mateixa posició visual, opacitat i visibilitat que el pintat 2D). */
 export function tokensFrom(fc: FrameContext): TokenInput[] {
   const cat = catalogNow();
@@ -291,7 +299,7 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
     else alpha = (fc.invisAlphaRef.current[key] as number | undefined) ?? (en.visible === false ? 0 : 1);
     out.push({
       key, x: p.x, y: p.y, R,
-      modelId: resolveModelId(cat, { model3d: en.model3d, key, templateId: en.templateId }),
+      modelId: diagModel(key, en.name, cat, resolveModelId(cat, { model3d: en.model3d, key, templateId: en.templateId }), `model3d=${en.model3d ?? '-'} plantilla=${en.templateId ?? '-'}`),
       scale: en.model3dScale ?? 1, size: enemySize3d(en, ov[key], fc.rGridSize.current),
       color: en.color, image: en.imageData ?? null, sprite: hasCreature(en.sprite) ? en.sprite : null, side: en.ally ? 'ally' : 'enemy',
       hp: en.hpMax > 0 ? en.hp : null, hpMax: en.hpMax > 0 ? en.hpMax : null,
@@ -325,7 +333,7 @@ export function tokensFrom(fc: FrameContext): TokenInput[] {
     }
     out.push({
       key, x: c.x, y: c.y, R,
-      modelId: resolveModelId(cat, { model3d: pl.model3d, key, name: pl.name }),
+      modelId: diagModel(key, pl.name, cat, resolveModelId(cat, { model3d: pl.model3d, key, name: pl.name }), `model3d=${pl.model3d ?? '-'}`),
       scale: pl.model3dScale ?? 1, size: playerSize3d(ov[key], fc.rGridSize.current),
       color: pl.color, image: pl.portrait ?? null, sprite: hasCreature(pl.sprite) ? pl.sprite : null, side: 'pl',
       hp: pl.hpMax > 0 ? pl.hp : null, hpMax: pl.hpMax > 0 ? pl.hpMax : null,

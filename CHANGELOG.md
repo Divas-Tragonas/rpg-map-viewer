@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.17 — App 3D: diagnòstic a la pantalla (`?diag3d=1`)
+- Amb `?diag3d=1` a l'URL, la pantalla del DM o de jugador mostra a baix de tot l'estat del catàleg 3D, el model que surt per a cada token (o per què surt la miniatura) i els errors en carregar models
+- Pensat per a l'iPhone i la tablet, que no tenen consola
+
 ### v7.16 — App 3D a la web: models des del repositori públic
 - La branca `models-mobil` (models, animacions i màgies comprimits) ja és a GitHub
 - Sense `DIVAS_ASSETS_DIR` (Vercel), els assets 3D es redirigeixen directament a `raw.githubusercontent.com`: ja no cal cap token de GitHub

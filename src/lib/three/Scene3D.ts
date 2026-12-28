@@ -31,6 +31,7 @@ import { applyModelEnv, modelEnvMap } from './env';
 import { decodeHeightmap, heightAt, type HeightMap } from './heightmap';
 import { Token3D } from './Token3D';
 import { Miniature, MINI_BASE_H } from './miniature';
+import { diag3d, errText } from './diag';
 import { Vfx, type Anchor, type GameLook } from './vfx';
 import { GAME_FX_TYPES, gameSpellReady, hasSurface, preloadGameSpell, type SurfaceArea } from './bg3fx/spell';
 import { FxWarmer } from './bg3fx/warm';
@@ -829,7 +830,7 @@ export class Scene3D {
         e.modelId = want; e.loadingId = null;
         e.heightM = inst.model.alcada || 1.8;
         e.miniSrc = null;
-      }).catch(() => { if (e.loadingId === want) e.loadingId = null; });
+      }).catch(err => { diag3d(`ERROR model ${want}: ${errText(err)}`); if (e.loadingId === want) e.loadingId = null; });
     }
     // Sense model (o mentre carrega): miniatura de taula, base i figureta de l'app Píxel (`miniature.ts`).
     if (!e.tok.inst) {
