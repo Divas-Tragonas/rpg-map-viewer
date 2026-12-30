@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { syncHairEdges, upgradeHair } from './hair';
 import { upgradeCharMaterials } from './charMaterials';
+import { applyContactAo } from './aoContact';
 
 /** Pes de l'entorn als models: prou per al metall, sense aclarir els models a les zones fosques. */
 export const MODEL_ENV_INTENSITY = 0.15;
@@ -72,5 +73,7 @@ export function applyModelEnv(root: THREE.Object3D, env: THREE.Texture | null, i
   upgradeHair(root);
   // pell amb dispersió i ulls amb vernís (charMaterials.ts, v7.21)
   upgradeCharMaterials(root);
+  // ombres de contacte cuites (aoContact.ts, v7.37): després dels materials nous, que copien l'aoMap
+  applyContactAo(root);
   syncHairEdges(root);
 }

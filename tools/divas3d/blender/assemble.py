@@ -924,6 +924,12 @@ if glasses:
     print('ULLERES', glasses)
 
 os.makedirs(os.path.dirname(cfg['out']), exist_ok=True)
+# ombres de contacte cuites (bake_ao.py, v7.37): cfg «ao» = mida de l'atles (0 = sense)
+if cfg.get('ao', 0):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import bake_ao
+    print('AO_BAKE', bake_ao.bake(int(cfg['ao']), samples=int(cfg.get('ao_samples', 64)),
+                                  png=os.path.splitext(cfg['out'])[0] + '_ao.png'))
 if cfg.get('blend'):
     bpy.ops.wm.save_as_mainfile(filepath=cfg['blend'])
 bpy.ops.export_scene.gltf(filepath=cfg['out'], export_format='GLB', export_animations=False,

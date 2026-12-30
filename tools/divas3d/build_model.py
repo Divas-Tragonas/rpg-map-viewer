@@ -94,6 +94,10 @@ def build(mid, q=None):
                'sense_bigoti': (plan.get('compose') or {}).get('sense_bigoti'),
                # compose «barba_fosca»: pell més fosca sota la barba (assemble.beard_darken), 0,16 o false
                'barba_fosca': (plan.get('compose') or {}).get('barba_fosca', 0.16),
+               # ombres de contacte cuites (blender/bake_ao.py, v7.37): mida de l'atles (0 = sense; DIVAS_NO_AO=1)
+               'ao': 0 if os.environ.get('DIVAS_NO_AO') else
+                     (plan.get('compose') or {}).get('ao', 2048 if q_ == 'hi' else 1024),
+               'ao_samples': 64 if q_ == 'hi' else 32,
                'out': os.path.join(work, f'{mid}.{q_}.raw.glb'),
                'blend': os.path.join(work, f'{mid}.{q_}.blend') if q_ == 'hi' else None}
         cp = os.path.join(work, f'assemble_{q_}.json')

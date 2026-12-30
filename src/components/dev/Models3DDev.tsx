@@ -195,6 +195,13 @@ export function Models3DDev() {
         camera.position.set(0.18, y + 0.02, 0.55);   // els caps fan gairebé la mateixa mida a totes les races
         camera.lookAt(0, y, 0);
       }
+      // &cam=x,y,z&at=x,y,z[&fov=35]: càmera lliure (primers plans de detall, p. ex. les dents de l'espectador)
+      const camQ = params.get('cam')?.split(',').map(Number), atQ = params.get('at')?.split(',').map(Number);
+      if (camQ?.length === 3 && atQ?.length === 3 && [...camQ, ...atQ].every(Number.isFinite)) {
+        if (params.get('fov')) { camera.fov = Number(params.get('fov')) || camera.fov; camera.updateProjectionMatrix(); }
+        camera.position.set(camQ[0], camQ[1], camQ[2]);
+        camera.lookAt(atQ[0], atQ[1], atQ[2]);
+      }
       const problems = auditModel(modelId, inst.inner);
       const have = slotsOf(cat, modelId);
       const missing = MANDATORY_SLOTS.filter(s => !have.includes(s));

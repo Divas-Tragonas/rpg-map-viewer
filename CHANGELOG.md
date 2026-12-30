@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.37 — App 3D: ombres de contacte als models
+- Les peces que es toquen (dents a la geniva, roba sobre el cos, tentacles) ja fan ombra on s'ajunten: abans semblaven enganxades a sobre. El joc ho fa en pantalla i les seves textures no ho porten
+- El pipeline cou l'oclusió de cada model amb Blender (una textura més, mateixos vèrtexs) i l'app l'aplica a la llum de l'entorn i a una part de la directa. Cost en temps real: gairebé res (sense passades en pantalla)
+- De moment només l'ull gegant (espectador) en porta; la resta de models en tindran quan es refacin. `?ao=0` per comparar, `?aoDirect` per graduar-la
+
 ### v7.36 — App 3D: menys llum per sota als models
 - L'entorn que dona reflexos i llum suau als models (la sala de three.js) tenia el terra blanc i tornava ~1/3 de la llum de dalt cap amunt: barbetes, sota els braços i el metall quedaven massa il·luminats per sota
 - Ara l'entorn té un terra fosc i càlid als peus: la llum de sota baixa a ~1/9 de la de dalt i fa de rebot de color de terra; el metall reflecteix terra en lloc de blanc
