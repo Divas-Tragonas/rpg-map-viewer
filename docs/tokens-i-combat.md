@@ -71,7 +71,7 @@
 
 ## Nom i vida al canvas (`render/tokens.ts`, v4.96)
 - **Nom**: jugadors i enemics amb la mateixa etiqueta (negreta 10 px, fons fosc); només canvia el color (el del jugador, `#ffaaaa` als enemics).
-- **Vida (només el DM)**: `drawHpBar`, la mateixa per a tots: barra gruixuda sota el nom amb els punts a dins (abans les DIVAS tenien una barra prima amb el text a sota).
+- **Vida (només el DM)**: `drawHpBar`, la mateixa per a tots: barra gruixuda sota el nom amb els punts a dins (abans les DIVAS tenien una barra prima amb el text a sota). A l'app 3D és la barra del BG3 i hi ha els números del cop (v7.50, `docs/3d.md`, «Vida»).
 
 ## Hit-test i tokens apilats (`render/token-geom.ts`, v4.79)
 - **Un sol hit-test**: `tokenAt(R, mx, my, sc)` per al clic (seleccionar/arrossegar), el Ctrl+arrossegar de l'eina de formes, el clic dret i el doble clic. Abans eren quatre bucles copiats (enemics primer, després jugadors) que no seguien l'ordre de pintura: amb un jugador damunt d'un enemic, el clic agafava l'enemic de sota.

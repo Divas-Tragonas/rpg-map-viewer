@@ -79,7 +79,10 @@ export interface TokenInput {
   /** Recol·locat pel DM (salt, no camina): el model s'hi posa sense locomoció. */
   snap?: boolean;
   /** Últim cop del DM (`HpHit`): comptador, tipus i qui l'ha fet. */
-  hitN?: number; hitK?: 'melee' | 'ranged' | 'spell'; hitA?: string;
+  hitN?: number;
+  /** Punts del cop o de la curació que ha demanat el DM (`HpHit.d`): només per al número (`hpFx3d.ts`). */
+  hitD?: number;
+  hitK?: 'melee' | 'ranged' | 'spell'; hitA?: string;
   /** Amb què (v6.45): arma o tipus de màgia (`HpHit.w`). */
   hitW?: string;
   /** Empès o estirat: llisca seguint el 2D, sense caminar. */

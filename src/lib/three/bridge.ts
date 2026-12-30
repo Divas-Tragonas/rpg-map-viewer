@@ -11,6 +11,7 @@
  *   4. `finish3D()` pinta l'escena i els noms (a la pantalla 2D, damunt dels models).
  */
 import { diag3d, diag3dOnce } from './diag';
+import { drawHpNumbers3D, hpFxBusy, noteHp3D } from './hpFx3d';
 import type { FrameInput, Scene3D, TokenInput } from './Scene3D';
 import type { FrameContext } from '@/lib/render/types';
 import type { NameTag } from '@/lib/render/tokens';
@@ -77,7 +78,7 @@ export function groundPoint3D(sx: number, sy: number, groundOnly = true): { x: n
 
 /**
  * El pan que deixa el punt de mapa `P` (a l'alçada `P.h`) just al píxel (sx, sy), amb el zoom de `v` i
- * el gir `cam` (v7.48). Exacte: desplaçar el centre de la vista d px de mapa desplaça d tot el que hi ha
+ * el gir `cam` (v7.50). Exacte: desplaçar el centre de la vista d px de mapa desplaça d tot el que hi ha
  * sota qualsevol píxel. És la base del gir al voltant d'un punt, del desplaçament amb el botó del mig
  * (el punt agafat segueix el cursor) i de la roda (el punt de sota el ratolí no es mou), com a Houdini.
  */
@@ -249,7 +250,7 @@ let remoteFaces: Record<string, number | null> | null = null;
 /** Pantalla de jugador: `face3d` rebut del DM (es fusiona: el DM només n'envia dels models que té). */
 export function setFaces3D(f: Record<string, number | null>): void { remoteFaces = { ...remoteFaces, ...f }; }
 
-export function busy3D(): boolean { return !!drawing && drawing.busy(); }
+export function busy3D(): boolean { return !!drawing && (drawing.busy() || hpFxBusy()); }
 
 /**
  * L'escena 3D pinta aquesta màgia amb els efectes del joc: la capa 2D, que es projecta a terra, no la dibuixa (`FrameContext.spellIn3D`)
@@ -309,9 +310,9 @@ function path3D(fc: FrameContext, key: string, off: number): { x: number; y: num
 }
 
 /** Camps del cop del DM i de l'empenta que l'escena 3D fa servir per als esdeveniments. */
-function hitOf(fc: FrameContext, key: string, h: HpHit | undefined): Pick<TokenInput, 'hitN' | 'hitK' | 'hitA' | 'hitW' | 'forced'> {
+function hitOf(fc: FrameContext, key: string, h: HpHit | undefined): Pick<TokenInput, 'hitN' | 'hitD' | 'hitK' | 'hitA' | 'hitW' | 'forced'> {
   return {
-    hitN: h?.n, hitK: h?.k, hitA: h?.a, hitW: h?.w,
+    hitN: h?.n, hitD: h?.d, hitK: h?.k, hitA: h?.a, hitW: h?.w,
     forced: fc.rMovePath?.current[key]?.speed === FORCED_PATH_SPEED,
   };
 }
@@ -474,19 +475,36 @@ export function finish3D(s: Scene3D, screen: CanvasRenderingContext2D, fc: Frame
     spells, soon: [aimed, hovered].filter((t): t is string => !!t), talkKey: o.talkKey ?? null, cues,
     relief: reliefOf(fc), faces: fc.isDM ? null : remoteFaces,
   });
+  // Vida (v7.50, `hpFx3d.ts`): els números del cop damunt del cap i, al DM, la barra del BG3 sota el nom.
+  const now = performance.now();
+  noteHp3D(tokens, now);
   const tags = fc.nameTags;
-  if (!tags?.length) return;
-  const moved: NameTag[] = [];
-  for (const t of tags) {
-    const sp = s.screenOf(t.key);
-    if (!sp) continue;
-    moved.push({ ...t, cx: sp.x, cy: sp.y, r: Math.max(6, sp.r), fig: false, head: true });
-  }
-  const sfc = { ...fc, sc: 1, ox: 0, oy: 0, nameTags: moved } as FrameContext;
   screen.save();
   screen.setTransform(1, 0, 0, 1, 0, 0);
-  o.renderNames(screen, sfc);
+  if (tags?.length) {
+    const moved: NameTag[] = [];
+    for (const t of tags) {
+      const sp = s.screenOf(t.key);
+      if (!sp) continue;
+      moved.push({ ...t, cx: sp.x, cy: sp.y, r: Math.max(6, sp.r), fig: false, head: true, bg3: true });
+    }
+    const sfc = { ...fc, sc: 1, ox: 0, oy: 0, nameTags: moved } as FrameContext;
+    o.renderNames(screen, sfc);
+  }
+  const shown = new Set(tokens.filter(t => t.alpha > 0.01).map(t => t.key));
+  drawHpNumbers3D(screen, key => {
+    if (!shown.has(key)) return null;
+    const sp = s.screenOf(key);
+    return sp ? { x: sp.x, y: sp.headY, r: sp.r } : null;
+  }, now, (fc.labelScale ?? 1) * Math.min(1, Math.max(0.6, o.W / 1100)), reducedMotion());  // al mòbil, més petits
   screen.restore();
+}
+
+let _calm: MediaQueryList | null = null;
+function reducedMotion(): boolean {
+  if (typeof matchMedia === 'undefined') return false;
+  _calm ??= matchMedia('(prefers-reduced-motion: reduce)');
+  return _calm.matches;
 }
 
 /**
