@@ -14,7 +14,8 @@ import { WALL_BY_ID, objectDef, groundAnim, wallPiece, packPieceOf } from './pal
 import { PACK_COLS, PACK2_OFF } from './packs';
 import { t } from './model';
 import { flySpotsOf, drawFlies, type FlySpot } from './flies';
-import { placedParts, objectCells, objectDrawOrder, quarter } from './objects';
+import { placedParts, objectCells, objectDrawOrder, anchorCenter, quarter } from './objects';
+import { propOf } from './props';
 import { darkvisionCanvas } from '@/lib/render/darkvision';
 
 /** D'on surt una peça codificada (veure `model.ts`): full i retall (quadrat de costat `s`). */
@@ -319,10 +320,59 @@ export interface TileLive {
    */
   out?: string;
   /**
-   * Parets i portes per al relleu del mode 3D (`three/walls3d.ts`). `cells`: de tres en tres, casella,
+   * Parets, portes i objectes per al relleu del mode 3D (`three/walls3d.ts`). `cells`: de tres en tres, casella,
    * peça de dalt i peça dels costats. Portes: casella, orientació, peça de la porta de cara i si és reixa.
    */
-  relief?: { cells: number[]; doors: { id: string; i: number; ax: 'h' | 'v'; tile: number; bars?: boolean }[] };
+  relief?: { cells: number[]; doors: { id: string; i: number; ax: 'h' | 'v'; tile: number; bars?: boolean }[]; props?: LiveProps };
+}
+
+/**
+ * Objectes amb volum del mode 3D (`three/props3d.ts`, v7.26). El fons que rep el jugador ja els porta
+ * pintats: `cells` són les caselles que toquen, amb les capes que hi ha a sota, per tornar-les a pintar
+ * sense ells (`drawWithoutProps`). `objs`: en ordre de pintat, els que s'aixequen (`up`) i els que es queden
+ * plans però toquen alguna d'aquestes caselles. `w`: la primera capa de `l` que és paret (els `under` van a sota).
+ */
+export interface LiveProps { objs: (TileObject & { up?: 1 })[]; cells: { c: number; r: number; l: CellLayer[]; w?: 1 }[] }
+
+/** L'objecte s'aixeca al 3D? No, si la peça no té forma o si és penjada d'una paret (hi queda pintada). */
+function standsUp(m: TileMap, o: TileObject): boolean {
+  const s = propOf(o.k); if (!s) return false;
+  if (s.s !== 'lie' && s.s !== 'round') return true;
+  const a = anchorCenter(o), c = Math.floor(a.x / TILE), r = Math.floor(a.y / TILE);
+  return !!o.under || !inMap(m, c, r) || !isWall(m, c, r);
+}
+
+function livePropsOf(m: TileMap): LiveProps | undefined {
+  const up = new Set(m.objects.filter(o => standsUp(m, o)));
+  if (!up.size) return undefined;
+  const touched = new Set<number>();
+  for (const o of up) for (const i of objectCells(m, o, 'overlap')) touched.add(i);
+  const objs = objectDrawOrder(m.objects).map(k => m.objects[k])
+    .filter(o => up.has(o) || objectCells(m, o, 'overlap').some(i => touched.has(i)))
+    .map(o => (up.has(o) ? { ...o, up: 1 as const } : { ...o }));
+  return { objs, cells: [...touched].map(i => {
+    const c = i % m.cols, r = Math.floor(i / m.cols);
+    return { c, r, l: cellLayers(m, c, r), ...(isWall(m, c, r) ? { w: 1 as const } : {}) };
+  }) };
+}
+
+/** Torna a pintar, damunt del fons ja cuinat, les caselles dels objectes amb volum: sense ells. */
+export function drawWithoutProps(ctx: CanvasRenderingContext2D, p: LiveProps): void {
+  if (!p.cells.length) return;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.beginPath();
+  for (const { c, r } of p.cells) ctx.rect(c * TILE, r * TILE, TILE, TILE);
+  ctx.clip();
+  for (const { c, r, l, w } of p.cells) {
+    ctx.fillStyle = '#000'; ctx.fillRect(c * TILE, r * TILE, TILE, TILE);
+    drawCellLayers(ctx, w ? l.slice(0, -1) : l, c * TILE, r * TILE);
+  }
+  const flat = p.objs.filter(o => !o.up);
+  for (const o of flat) if (o.under) drawObject(ctx, o, 'static');
+  for (const { c, r, l, w } of p.cells) if (w) drawCellLayers(ctx, l.slice(-1), c * TILE, r * TILE);
+  for (const o of flat) if (!o.under) drawObject(ctx, o, 'static');
+  ctx.restore();
 }
 
 export interface HidePatch { x: number; y: number; rects: Box[]; cells: { c: number; r: number; l: CellLayer[] }[] }
@@ -406,6 +456,8 @@ export function tileLiveOf(m: TileMap): TileLive {
     out += v ? '1' : '0'; if (v) voids++;
     if (!(i in m.doors) && isWall(m, c, r)) relief.cells.push(i, ...reliefTiles(m, c, r));
   }
+  const props = livePropsOf(m);
+  if (props) relief.props = props;
   // Un mapa tot buit (nou, encara per pintar) no fa ombra de res: es queda negre.
   const float = voids > 0 && voids < m.cols * m.rows;
   return { anims, doors, ...(flies.length ? { flies } : {}), solid: { cols: m.cols, rows: m.rows, cells }, ...(float ? { out } : {}), relief };

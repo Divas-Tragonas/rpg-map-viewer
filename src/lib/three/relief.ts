@@ -30,17 +30,35 @@ export function reliefMap(live: TileLive): ReliefMap | null {
   return { cols: s.cols, rows: s.rows, wall, empty, door };
 }
 
+/** Objecte amb volum que pot tapar algú: centre, mitges mides, base i dalt. */
+export interface CoverBox { x: number; z: number; hw: number; hd: number; y0: number; y1: number }
+
 /**
  * Quina part del cos (0–1) queda tapada per parets i portes tancades mirant-lo des de la càmera.
  * `p`: peus del token; `body`: alçada del cos; `cam`: càmera. Tot en caselles (x, z del mapa, y amunt).
  */
-export function coverOf(m: ReliefMap, closed: (id: string) => boolean, p: { x: number; z: number }, body: number, cam: { x: number; y: number; z: number }): number {
+export function coverOf(m: ReliefMap, closed: (id: string) => boolean, p: { x: number; z: number }, body: number, cam: { x: number; y: number; z: number }, boxes: readonly CoverBox[] = []): number {
   const vx = cam.x - p.x, vz = cam.z - p.z, L = Math.hypot(vx, vz);
   if (L < 1e-3 || body <= 0) return 0;
   const top = m.door.size ? Math.max(WALL_H, DOOR_H) : WALL_H;
   let hid = 0;
+  // Només els objectes que són a prop de la línia de visió, i el camí que hi fa.
+  const near = boxes.filter(b => {
+    const t = Math.max(0, Math.min(1, ((b.x - p.x) * vx + (b.z - p.z) * vz) / (L * L)));
+    return Math.hypot(b.x - p.x - vx * t, b.z - p.z - vz * t) < b.hw + b.hd;
+  });
+  const crosses = (y: number, b: CoverBox) => {
+    let a = 0.12 / L, e = 1;
+    for (const [o, d, lo, hi] of [[p.x, vx, b.x - b.hw, b.x + b.hw], [y, cam.y - y, b.y0, b.y1], [p.z, vz, b.z - b.hd, b.z + b.hd]]) {
+      if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) return false; continue; }
+      const q = (lo - o) / d, r = (hi - o) / d;
+      a = Math.max(a, Math.min(q, r)); e = Math.min(e, Math.max(q, r));
+    }
+    return a < e;
+  };
   for (let n = 0; n < POINTS; n++) {
     const y = body * (n + 0.5) / POINTS, slope = (cam.y - y) / L;
+    if (near.some(b => crosses(y, b))) { hid++; continue; }
     if (slope <= 0) continue;
     for (let s = STEP; s < L; s += STEP) {
       const h = y + slope * s;

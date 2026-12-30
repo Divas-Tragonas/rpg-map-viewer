@@ -21,7 +21,9 @@
  */
 import * as THREE from 'three';
 import { Walls3D, type Body, type DoorView } from './walls3d';
+import { Props3D, patchedGround } from './props3d';
 import type { TileLive } from '@/lib/tilemap/render';
+import { sheet } from '@/lib/sprites/pack';
 import { wake } from '@/lib/render/wake';
 import { cameraFromRect, frameForGrid, mapToWorld, worldToMap, modelScaleFor, screenScaleAt, rayHitsToken, rayAxis, type Cam3D, type MapFrame } from './coords';
 import { assetUrl, catalogNow, mapById, modelById, type Catalog, type CatalogMap, type Slot } from './catalog';
@@ -201,6 +203,8 @@ export class Scene3D {
   private bgBitmap: { img: HTMLImageElement; src: string; bmp: ImageBitmap } | null = null;
   /** Píxels de la imatge per casella amb què es va decidir el filtre (pixel art = sense interpolar). */
   private bgPixelArt = false;
+  /** Mapa els objectes amb volum del qual s'han esborrat del fons (`patchedGround`). */
+  private bgLive: TileLive | null = null;
   private bgEl: HTMLElement | null = null;
   private ovTex: THREE.CanvasTexture;
   private groundSig = '';
@@ -210,6 +214,7 @@ export class Scene3D {
   private ghosts = new Map<string, { obj: THREE.Object3D; mats: THREE.Material[] }>();
   /** Parets i portes del mapa de caselles. */
   private walls: Walls3D | null = null;
+  private props: Props3D | null = null;
   private lastT = performance.now();
   private dtAvg = 0;
   private camDist = 10;
@@ -538,7 +543,7 @@ export class Scene3D {
     return { x: s.x, y: s.y, r: e.input.R * this.scaleAt(p), headY: head.y };
   }
 
-  private syncGround(mw: number, mh: number, media: FrameInput['media'], gridSize: number): void {
+  private syncGround(mw: number, mh: number, media: FrameInput['media'], gridSize: number, live: TileLive | null): void {
     const ppm = this.frame.pxPerMetre;
     const sig = `${mw}x${mh}@${ppm}`;
     if (sig !== this.groundSig) {
@@ -562,11 +567,11 @@ export class Scene3D {
         return; // es torna a provar quan el bitmap sigui a punt
       }
       const pixelArt = this.isPixelArt(bm.bmp.width, mw, gridSize);
-      if (img === this.bgEl && src === this.bgSrc && pixelArt === this.bgPixelArt) return;
-      this.bgEl = img; this.bgSrc = src; this.bgPixelArt = pixelArt;
+      if (img === this.bgEl && src === this.bgSrc && pixelArt === this.bgPixelArt && live === this.bgLive) return;
+      this.bgEl = img; this.bgSrc = src; this.bgPixelArt = pixelArt; this.bgLive = live;
       this.bgTex?.dispose();
       // `imageOrientation: 'flipY'` al bitmap + `flipY = false`: el mateix sentit que la textura del `<img>`.
-      const tex = new THREE.Texture(bm.bmp);
+      const tex = new THREE.Texture((live && patchedGround(bm.bmp, live)) ?? bm.bmp);
       tex.flipY = false;
       this.setGroundFilter(tex, pixelArt);
       tex.needsUpdate = true;
@@ -725,13 +730,24 @@ export class Scene3D {
   /** El mapa obert té parets amb relleu (la capa 2D no hi ha de pintar les portes). */
   hasWalls(live: TileLive | null | undefined): boolean { return !!live && !this.mapRoot && this.walls?.live === live; }
 
+  /** El mapa amb objectes amb volum, si aquest fotograma en pinta. */
+  private propsLive(f: FrameInput): TileLive | null {
+    const live = this.mapRoot ? null : f.relief?.live;
+    return live?.relief?.props && live.solid && sheet('terrain') ? live : null;
+  }
+
   /** Parets i portes amb relleu: es refan en canviar el mapa i es posen al dia a cada fotograma. */
   private syncWalls(f: FrameInput, dt: number): void {
     const live = this.mapRoot || !f.relief?.live.relief ? null : f.relief.live;
-    if (this.walls && this.walls.live !== live) { this.walls.dispose(); this.walls = null; }
+    if (this.walls && this.walls.live !== live) { this.walls.dispose(); this.walls = null; this.props?.dispose(); this.props = null; }
     if (live && !this.walls) {
       this.walls = Walls3D.build(live);
-      if (this.walls) { this.scene.add(this.walls.group); wake(); }
+      if (this.walls) {
+        this.scene.add(this.walls.group);
+        this.props = Props3D.build(live, this.walls);
+        if (this.props) this.scene.add(this.props.group);
+        wake();
+      }
     }
     if (!this.walls || !f.relief) return;
     const bodies: Body[] = [];
@@ -743,10 +759,12 @@ export class Scene3D {
       bodies.push({ key: t.key, x: p.x, z: p.z, h: lying ? Math.min(h, 0.5) : h });
     }
     const cell = f.gridSize > 0 ? f.gridSize : 48;
+    const size = { cols: f.mw / cell, rows: f.mh / cell };
     this.walls.update({
-      dt, camera: this.camera.position, ov: this.ovTex, bg: this.bgTex, size: { cols: f.mw / cell, rows: f.mh / cell },
-      player: !f.isDM, doors: f.relief.doors, bodies, pixelRatio: this.renderer.getPixelRatio(),
+      dt, camera: this.camera.position, ov: this.ovTex, bg: this.bgTex, size,
+      player: !f.isDM, doors: f.relief.doors, bodies, pixelRatio: this.renderer.getPixelRatio(), boxes: this.props?.boxes,
     });
+    this.props?.update({ ov: this.ovTex, size, player: !f.isDM });
   }
 
   /** El token té model 3D carregat (si no, és un cartell i la previsualització en arrossegar la fa el 2D). */
@@ -885,7 +903,7 @@ export class Scene3D {
     this.dtAvg = this.dtAvg > 0 ? this.dtAvg + (raw - this.dtAvg) * 0.05 : raw;
     const dt = Math.abs(raw - this.dtAvg) < this.dtAvg * 0.2 ? this.dtAvg : raw;
     this.lastT = now;
-    this.syncGround(f.mw, f.mh, f.media, f.gridSize);
+    this.syncGround(f.mw, f.mh, f.media, f.gridSize, this.propsLive(f));
     const cat0 = catalogNow();
     this.syncMap(f.map3d, cat0);
     this.syncAppLights(f.lights);
@@ -1268,6 +1286,7 @@ export class Scene3D {
     this.fxHdr.dispose();
     this.clearMap();
     this.walls?.dispose();
+    this.props?.dispose();
     for (const e of this.entries.values()) e.tok.dispose();
     this.entries.clear();
     this.syncGhosts([], 0);

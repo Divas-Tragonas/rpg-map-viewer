@@ -17,7 +17,7 @@ import { TILE } from '@/lib/tilemap/model';
 import { drawTile, type TileLive } from '@/lib/tilemap/render';
 import { sheet } from '@/lib/sprites/pack';
 import { CELL_M } from './coords';
-import { COVER_OFF, COVER_ON, DOOR_H, WALL_H, coverOf, doorVoxels, reliefMap, type ReliefMap, type Voxels } from './relief';
+import { COVER_OFF, COVER_ON, DOOR_H, WALL_H, coverOf, doorVoxels, reliefMap, type CoverBox, type ReliefMap, type Voxels } from './relief';
 
 /** Com es veu cada porta a la pantalla de jugador (`doorsShown`, `doorsLight`, `doorsGrey`). */
 export interface DoorView { open: (id: string) => boolean; shown: (id: string) => boolean; light: (id: string) => number; grey: (id: string) => number }
@@ -25,9 +25,9 @@ export interface DoorView { open: (id: string) => boolean; shown: (id: string) =
 export interface Body { key: string; x: number; z: number; h: number }
 
 /** Cossos amb tramat alhora, com a molt. */
-const MAX_BODIES = 8;
+export const MAX_BODIES = 8;
 
-const DITHER = `
+export const DITHER = `
 uniform vec4 uBody[${MAX_BODIES}];
 uniform float uOn[${MAX_BODIES}];
 uniform float uPx;
@@ -146,7 +146,8 @@ export class Walls3D {
   private held = new Set<string>();
   private moving = false;
   private trash: { dispose(): void }[] = [];
-  private shared = {
+  /** Uniforms del tramat: també els fan servir els objectes (`props3d.ts`). */
+  readonly shared = {
     uBody: { value: Array.from({ length: MAX_BODIES }, () => new THREE.Vector4()) },
     uOn: { value: new Array<number>(MAX_BODIES).fill(0) },
     uPx: { value: 2 },
@@ -222,6 +223,8 @@ export class Walls3D {
     dt: number; camera: THREE.Vector3; ov: THREE.Texture; bg: THREE.Texture | null; size: { cols: number; rows: number };
     /** Pantalla de jugador: les parets no vistes no tenen relleu. */
     player: boolean; doors: DoorView; bodies: readonly Body[]; pixelRatio: number;
+    /** Objectes amb volum que poden tapar algú (caselles). */
+    boxes?: readonly CoverBox[];
   }): void {
     const u = this.u;
     u.uOv.value = o.ov;
@@ -249,7 +252,7 @@ export class Walls3D {
     const seen = new Set<string>();
     for (const b of o.bodies) {
       seen.add(b.key);
-      const cov = coverOf(this.map, isClosed, { x: b.x / CELL_M, z: b.z / CELL_M }, b.h / CELL_M, cam);
+      const cov = coverOf(this.map, isClosed, { x: b.x / CELL_M, z: b.z / CELL_M }, b.h / CELL_M, cam, o.boxes);
       const want = cov >= (this.held.has(b.key) ? COVER_OFF : COVER_ON) ? 1 : 0;
       if (want) this.held.add(b.key); else this.held.delete(b.key);
       let v = this.on.get(b.key) ?? 0;

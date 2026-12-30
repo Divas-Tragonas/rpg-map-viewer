@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.26 — App 3D: decoracions i objectes amb volum
+- Als mapes de caselles, les caixes, barrils, taules, llits, trons, estàtues, cofres, gerros, arbres, roques i la resta d'objectes ja no estan plans a terra: són figures de cubets fetes amb els colors del mateix dibuix. El 2D no canvia
+- Val per a tots els mapes de caselles, també els que ja tens: la forma és de cada peça de la paleta, no del mapa. Catifes, cercles, escales, parets, camins i brutícia es queden pintats
+- Els objectes s'aparten sols de les parets i entre ells, giren amb la peça, i el que hi ha dibuixat damunt d'una taula o una caixa hi queda a sobre
+- A la pantalla de jugador, un objecte que encara no s'ha vist no es veu ni fa ombra. Si un moble tapa algú, es fa translúcid al davant, com les parets
+
 ### v7.25 — App 3D: perilla a la barba del Cigarramic
 - El tall de la barba sense bigoti deixa una perilla sota el llavi i baixa per les galtes seguint la mandíbula
 
