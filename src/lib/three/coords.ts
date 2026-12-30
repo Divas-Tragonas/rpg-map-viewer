@@ -76,7 +76,15 @@ export function modelScaleFor(mida: string | undefined, escala = 1, tokenSize?: 
  * l'horitzontal. Amb yaw = 0 la càmera és al sud mirant al nord: el nord del mapa (y = 0) queda
  * a dalt de la pantalla, com en 2D.
  */
-export interface Cam3D { yaw: number; pitch: number }
+export interface Cam3D {
+  yaw: number; pitch: number;
+  /** Alçada (m) del punt que mira la càmera sobre el terra (v7.49): el botó del mig la puja i la baixa quan la càmera és gairebé horitzontal. */
+  lift?: number;
+}
+/** Camp de visió vertical de la càmera 3D (graus); `Scene3D.VFOV` és el mateix. */
+export const VFOV_DEG = 40;
+/** Alçada màxima del punt que mira la càmera (m). */
+export const LIFT_MAX = 30;
 // Inclinació: de 3° (gairebé arran de terra) fins a gairebé vertical. Abans (v6.40) el mínim era 20°
 // fix; des de la v7.44 el que limita de debò és el terra: la càmera no hi pot baixar a menys de
 // `CAM_CLEAR_M`, i com més a prop (zoom) més s'ha d'inclinar (`Scene3D.minPitch`).
@@ -106,11 +114,12 @@ export function cameraFromRect(
   const dW = wM / 2 / Math.tan(hf / 2);
   const dH = (hM * Math.sin(pitch)) / 2 / Math.tan(vf / 2);
   const distance = Math.max(2, Math.max(dW, dH));
-  const target: [number, number, number] = [c.x, groundY, c.z];
+  const ty = groundY + Math.min(LIFT_MAX, Math.max(0, cam.lift ?? 0));
+  const target: [number, number, number] = [c.x, ty, c.z];
   const horiz = distance * Math.cos(pitch);
   const position: [number, number, number] = [
     c.x + Math.sin(cam.yaw) * horiz,
-    groundY + distance * Math.sin(pitch),
+    ty + distance * Math.sin(pitch),
     c.z + Math.cos(cam.yaw) * horiz,
   ];
   return { target, position, distance };

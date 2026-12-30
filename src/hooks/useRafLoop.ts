@@ -177,7 +177,7 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
       }
       // Càmera 3D (gir, inclinació, cenital): els jugadors la segueixen (`cam3d`, lleuger, ~20 Hz).
       {
-        const ec = effectiveCam(), camSig = R.rAppStyle.current === '3d' ? `${ec.yaw.toFixed(3)},${ec.pitch.toFixed(3)}` : '';
+        const ec = effectiveCam(), camSig = R.rAppStyle.current === '3d' ? `${ec.yaw.toFixed(3)},${ec.pitch.toFixed(3)},${(ec.lift ?? 0).toFixed(2)}` : '';
         if (camSig !== sentCamSig) {
           const nowC = Date.now();
           if (nowC - camBcastAt > 48) { camBcastAt = nowC; sentCamSig = camSig; broadcastDmPreview(); } else wake();

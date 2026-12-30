@@ -9,7 +9,7 @@ import { gridOf, snapTokenCenter } from '@/lib/rules/cells';
 import { cellAt, cellKey, paintCell } from '@/lib/rules/terrain';
 import { tokenMenuFor } from '@/lib/token-menu';
 import { tokenAt, tokenSlots, tokenBounds, updateTokenSpread, clearTokenSpread } from '@/lib/render/token-geom';
-import { pick3D, grabY3D, dragPick3D, drawing3D, effectiveCam, rotate3DStart, rotate3DMove, rotate3DEnd, tokenKey3D, groundPoint3D, panKeeping3D, type ViewIn } from '@/lib/three/bridge';
+import { pick3D, grabY3D, dragPick3D, drawing3D, effectiveCam, rotate3DStart, rotate3DMove, rotate3DEnd, tokenKey3D, track3DStart, track3DMove, track3DEnd, type ViewIn } from '@/lib/three/bridge';
 import { mediaSize } from '@/lib/camera';
 import { panDelta3D } from '@/lib/three/coords';
 
@@ -609,22 +609,19 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
         // 3D, botó esquerre en buit: gira la càmera al voltant del punt clicat. Els moviments
         // (aquest també) els porta `rotate3DMove` (a dalt) fins que es deixa anar el botó.
         if (pd.orbit) {
-          const r = getCanvasRect();
-          rotate3DStart(startX, startY, startX - r.left, startY - r.top, viewIn(!!isPrivate));
+          // Amb un token seleccionat, gira al seu voltant; si no, al voltant del centre de la vista.
+          const sel = R.rSelectedToken.current;
+          rotate3DStart(startX, startY, sel != null ? String(sel) : null, viewIn(!!isPrivate));
           orbitMove(e); return;
         }
-        // 3D: el punt de terra agafat (v7.48), que seguirà el cursor exactament.
+        // 3D: la càmera es mourà en el pla de la pantalla (amunt i avall també, `track3DStart`).
         if (drawing3D()) {
           const r = getCanvasRect();
-          pd.p3 = groundPoint3D(startX - r.left, startY - r.top, true);
-          pd.v3 = viewIn(!!isPrivate);
+          pd.track3d = track3DStart(startX - r.left, startY - r.top, viewIn(!!isPrivate));
         }
       }
-      // En 3D, el punt agafat segueix el cursor (com el «track» de Houdini); si no es pot (el cel),
-      // el desplaçament de pantalla girat amb la càmera (`panDelta3D`).
-      if (drawing3D() && pd.p3 && pd.v3) {
-        const r = getCanvasRect();
-        const np = panKeeping3D(pd.v3, effectiveCam(), pd.p3, e.clientX - r.left, e.clientY - r.top);
+      if (drawing3D() && pd.track3d) {
+        const np = track3DMove(e.clientX - startX, e.clientY - startY);
         if (np) { setPan3D(np, !!isPrivate); return; }
       }
       const dd = drawing3D() ? panDelta3D(e.clientX - startX, e.clientY - startY, effectiveCam()) : { x: e.clientX - startX, y: e.clientY - startY };
@@ -907,7 +904,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
   ) => {
     // El gir de la càmera 3D s'acaba sempre en deixar anar el botó (abans només en sortir del
     // canvas, i la càmera continuava girant amb el ratolí després de deixar el botó del mig).
-    rotate3DEnd();
+    rotate3DEnd(); track3DEnd();
     const pan = R.panDragRef.current;
     R.panDragRef.current = null; R.isDrawingRef.current = false; R.lastDrawRef.current = null;
     if (pan) {
@@ -1086,7 +1083,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
     if (S.tileTool) { S.tileTool.up(); S.tileTool.leave(); }
     if (R.rTerrainDrag.current) S.endUndoGesture();
     R.rTerrainDrag.current = null;
-    rotate3DEnd();
+    rotate3DEnd(); track3DEnd();
     if (R.panDragRef.current) {
       if (R.panDragRef.current.moved) _broadcastState({});
       R.panDragRef.current = null; S.setPanning(false);

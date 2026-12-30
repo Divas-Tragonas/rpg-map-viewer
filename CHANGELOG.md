@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.49 — App 3D: botó del mig que puja la càmera i gir al voltant del token seleccionat
+- Botó del mig: la càmera es mou en el pla de la pantalla. Amb la càmera arran de terra, arrossegar amunt o avall la puja o la baixa (abans avançava); des de dalt, es mou pel terra com sempre
+- Gir amb el botó esquerre: amb un token seleccionat, gira al voltant del token; sense cap token seleccionat, al voltant del centre de la vista, sense moure el mapa (com abans de la v7.48)
+
 ### v7.48 — App 3D: càmera com Houdini (gir al punt clicat, roda i desplaçament exactes)
 - Gir amb el botó esquerre: al voltant del que hi ha sota el ratolí en començar (el terra o el token clicat), que es queda quiet a la pantalla, com fa Houdini per defecte. Si el clic no toca res, el punt anterior
 - Roda: s'apropa cap al ratolí i el punt de sota no es mou (abans es desviava 20-25 px cada 3 osques)

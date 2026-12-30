@@ -14,7 +14,7 @@ import { diag3d, diag3dOnce } from './diag';
 import type { FrameInput, Scene3D, TokenInput } from './Scene3D';
 import type { FrameContext } from '@/lib/render/types';
 import type { NameTag } from '@/lib/render/tokens';
-import { DEFAULT_CAM3D, clampPitch, type Cam3D } from './coords';
+import { DEFAULT_CAM3D, LIFT_MAX, VFOV_DEG, clampPitch, type Cam3D } from './coords';
 import { catalogNow, loadCatalog, resolveModelId, type Catalog, type Slot } from './catalog';
 import { isLongSpell } from './events';
 import { enemySize3d, playerSize3d } from './size';
@@ -47,12 +47,13 @@ export const view3d = {
 
 /** Càmera efectiva (la cenital mana mentre és activa): la que es pinta i la que viatja al STATE. */
 export function effectiveCam(): Cam3D {
-  return view3d.topDown ? { yaw: 0, pitch: Math.PI / 2 - 0.01 } : { ...view3d.cam };
+  return view3d.topDown ? { yaw: 0, pitch: Math.PI / 2 - 0.01, lift: view3d.cam.lift } : { ...view3d.cam };
 }
 
 export function setCam3D(c: Partial<Cam3D>): void {
   if (c.yaw !== undefined) view3d.cam.yaw = Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw));
   if (c.pitch !== undefined) view3d.cam.pitch = clampPitch(c.pitch);
+  if (c.lift !== undefined) view3d.cam.lift = Math.min(LIFT_MAX, Math.max(0, c.lift));
   wake();
 }
 
@@ -94,17 +95,16 @@ export function panKeeping3D(v: ViewIn, cam: Cam3D, P: { x: number; y: number; h
 const TUMBLE_YAW = 0.008, TUMBLE_PITCH = 0.005;
 
 /**
- * Gir de la càmera (botó esquerre en buit, o Espai + botó esquerre). Des de la v7.48, com Houdini per
- * defecte («Set Pivot»): gira al voltant del que hi ha sota el ratolí en començar (el terra, el terra de
- * l'escenari o el token clicat), que es queda quiet a la pantalla; si el clic no toca res (el cel), el
- * pivot anterior. L'escena segueix el ratolí: arrossegar a la dreta la gira a la dreta i avall la mira
- * més des de dalt. (v7.00–v7.47: al voltant del centre de la vista, el mode secundari de Houdini.)
+ * Gir de la càmera (botó esquerre en buit, o Espai + botó esquerre). L'escena segueix el ratolí:
+ * arrossegar a la dreta la gira a la dreta i avall la mira més des de dalt. Pivot (v7.49, com ho vol el
+ * DM): amb un token seleccionat, gira al voltant del token, que es queda quiet a la pantalla; sense cap
+ * token seleccionat, al voltant del centre de la vista, sense moure el mapa (com a la v7.00). La v7.48
+ * girava sempre al voltant del punt clicat (el «Set Pivot» de Houdini) i no va agradar.
  */
 let orbit: null | { P: { x: number; y: number; h: number }; sx: number; sy: number; view: ViewIn } = null;
-let lastPivot: { x: number; y: number; h: number } | null = null;
 
-/** `sx, sy`: el clic dins del canvas; `view`: la vista en començar (sense ella, gira al centre). */
-export function rotate3DStart(x: number, y: number, sx?: number, sy?: number, view?: ViewIn): void {
+/** `pivotKey`: el token seleccionat (gira al seu voltant); `view`: la vista en començar. */
+export function rotate3DStart(x: number, y: number, pivotKey?: string | null, view?: ViewIn): void {
   // Des de la vista cenital: el gir en surt amb la mateixa inclinació.
   if (view3d.topDown) { view3d.cam = effectiveCam(); view3d.topDown = false; }
   // Parteix de la inclinació que es veu: el terra la pot haver aixecat en apropar-se (v7.44).
@@ -112,12 +112,10 @@ export function rotate3DStart(x: number, y: number, sx?: number, sy?: number, vi
   if (drawing && v) view3d.cam.pitch = Math.max(view3d.cam.pitch, drawing.minPitch({ ...v, cam: { ...view3d.cam } }));
   view3d.rot = { x, y, yaw: view3d.cam.yaw, pitch: view3d.cam.pitch };
   orbit = null;
-  if (!drawing || sx === undefined || sy === undefined || !view) return;
-  const P = groundPoint3D(sx, sy, false) ?? lastPivot;
-  if (!P) return;
-  lastPivot = P;
-  // On es veu ara el pivot (si és un token, els seus peus, no el punt del cos clicat).
-  const at = drawing.project({ x: P.x, y: P.y });
+  const p = drawing && pivotKey != null && view ? drawing.tokenMapPos(String(pivotKey)) : null;
+  if (!drawing || !p || !view) return;
+  const P = { x: p.x, y: p.y, h: drawing.groundYAtMap(p) };
+  const at = drawing.project(p);
   orbit = { P, sx: at.x, sy: at.y, view: { ...view, pan: { ...view.pan } } };
 }
 
@@ -129,12 +127,49 @@ export function rotate3DMove(x: number, y: number): { pan: { x: number; y: numbe
   // No més avall del que deixa el terra amb aquest zoom (v7.44): si no, la inclinació desada baixaria
   // per sota de la que es veu i, en tornar amunt, el ratolí faria un tros en buit.
   const v = drawing?.lastView;
-  if (drawing && v) pitch = Math.max(pitch, drawing.minPitch({ ...v, cam: { yaw, pitch } }));
+  if (drawing && v) pitch = Math.max(pitch, drawing.minPitch({ ...v, cam: { ...view3d.cam, yaw, pitch } }));
   setCam3D({ yaw, pitch });
   const o = orbit;
   return { pan: o ? panKeeping3D(o.view, effectiveCam(), o.P, o.sx, o.sy) : null };
 }
 export function rotate3DEnd(): void { view3d.rot = null; orbit = null; }
+
+/**
+ * Desplaçament amb el botó del mig (v7.49): la càmera es mou en el pla de la pantalla, com el «track»
+ * de Houdini, a la velocitat del punt agafat (que segueix el cursor). Arrossegar amunt o avall amb la
+ * càmera gairebé horitzontal la puja o la baixa (`lift`, el punt que mira s'enlaira); des de dalt és
+ * el desplaçament de sempre pel terra. Abans (v7.48) només es podia moure pel terra i, arran de terra,
+ * «amunt» la feia avançar.
+ */
+let track: null | { right: [number, number, number]; up: [number, number, number]; mpp: number; ppm: number; sc: number; view: ViewIn; lift0: number } = null;
+
+export function track3DStart(sx: number, sy: number, view: ViewIn): boolean {
+  track = null;
+  const s = drawing; if (!s) return false;
+  const b = s.viewBasis();
+  const g = groundPoint3D(sx, sy, true);
+  // Profunditat del punt agafat (si no n'hi ha, la del centre de la vista).
+  let depth = b.dist;
+  if (g) { const w = s.worldOf({ x: g.x, y: g.y }, g.h).sub(b.pos); depth = Math.max(0.5, w.dot(b.fwd)); }
+  const mpp = (2 * depth * Math.tan((VFOV_DEG * Math.PI) / 360)) / b.H;
+  const sc = Math.min(view.W / view.mw, view.H / view.mh) * view.zoom;
+  track = { right: [b.right.x, b.right.y, b.right.z], up: [b.up.x, b.up.y, b.up.z], mpp, ppm: b.ppm, sc, view: { ...view, pan: { ...view.pan } }, lift0: view3d.cam.lift ?? 0 };
+  return true;
+}
+
+/** Segueix el desplaçament (dx, dy: px des del clic); torna el pan total nou, o null. */
+export function track3DMove(dx: number, dy: number): { x: number; y: number } | null {
+  const t = track; if (!t) return null;
+  // L'escena segueix el cursor: la càmera va al revés (a la dreta del cursor, càmera a l'esquerra;
+  // avall, càmera amunt).
+  const k = t.mpp;
+  const mx = (-dx * t.right[0] + dy * t.up[0]) * k, my = (-dx * t.right[1] + dy * t.up[1]) * k, mz = (-dx * t.right[2] + dy * t.up[2]) * k;
+  setCam3D({ lift: t.lift0 + my });
+  // El centre de la vista es mou (mx, mz) m: el pan va al revés i en px de pantalla.
+  return { x: t.view.pan.x - mx * t.ppm * t.sc, y: t.view.pan.y - mz * t.ppm * t.sc };
+}
+
+export function track3DEnd(): void { track = null; }
 
 /** Comença a carregar el catàleg (la pantalla de jugador, en rebre `appStyle: '3d'`). */
 export function loadCatalog3D(): void { void loadCatalog(); }

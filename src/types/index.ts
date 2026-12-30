@@ -539,7 +539,7 @@ export interface BCStateMessage {
   // Estil Píxel (camp lleuger, sempre): les pantalles de jugador pinten sprites i el rètol píxel.
   appStyle?: AppStyle;
   // Mode 3D: gir i inclinació de la càmera del DM (lleuger, ~20 Hz). Absent → per defecte.
-  cam3d?: { yaw: number; pitch: number };
+  cam3d?: { yaw: number; pitch: number; lift?: number };
   // Mode 3D: cap on mira cada model quiet a la pantalla del DM (radians del món; `null` = camina). Lleuger.
   face3d?: Record<string, number | null>;
   // Mode 3D: escenari obert (pesat, només quan canvia; `null` = cap). Absent → no tocar res.
@@ -600,7 +600,7 @@ export interface BCStructMessage {
   turn?: TurnState;
   spellPreview?: SpellPreview | null;
   appStyle?: AppStyle;
-  cam3d?: { yaw: number; pitch: number };
+  cam3d?: { yaw: number; pitch: number; lift?: number };
   face3d?: Record<string, number | null>;
   scene3d?: Scene3DState | null;
   phosphor?: boolean;

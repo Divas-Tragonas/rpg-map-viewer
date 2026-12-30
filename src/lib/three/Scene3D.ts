@@ -25,7 +25,7 @@ import { Props3D, patchedGround } from './props3d';
 import type { TileLive } from '@/lib/tilemap/render';
 import { sheet } from '@/lib/sprites/pack';
 import { wake } from '@/lib/render/wake';
-import { CAM_CLEAR_M, PITCH_MIN, PITCH_MAX, cameraFromRect, frameForGrid, mapToWorld, worldToMap, modelScaleFor, screenScaleAt, rayHitsToken, rayAxis, type Cam3D, type MapFrame } from './coords';
+import { CAM_CLEAR_M, VFOV_DEG, PITCH_MIN, PITCH_MAX, cameraFromRect, frameForGrid, mapToWorld, worldToMap, modelScaleFor, screenScaleAt, rayHitsToken, rayAxis, type Cam3D, type MapFrame } from './coords';
 import { assetUrl, catalogNow, mapById, modelById, type Catalog, type CatalogMap, type Slot } from './catalog';
 import { gameWeaponsFor, instantiateModel, loadGLB, type Quality } from './loader';
 import { applyModelEnv, modelEnvMap } from './env';
@@ -46,7 +46,7 @@ import { TokenHalo } from './halo';
 import { StatusFx3D, statusTint, type Anchors } from './statusFx3d';
 import { reducedMotion } from '@/lib/sprites/states';
 
-export const VFOV = 40;
+export const VFOV = VFOV_DEG;
 /** Destí que canvia de cop (m): per sobre del mínim el model hi camina en recte (`locoRoute`); per sobre del màxim, hi salta. */
 const WALK_JUMP_MIN = 2, WALK_JUMP_MAX = 30;
 /** Model tan enrere del punt que arrossega el DM (m) que l'atrapa més de pressa. */
@@ -416,7 +416,7 @@ export class Scene3D {
     const f = frameForGrid(v.gridSize);
     const aspect = Math.max(1, v.W) / Math.max(1, v.H);
     const ok = (pitch: number) => {
-      const c = cameraFromRect(f, v.rect, aspect, { yaw: v.cam.yaw, pitch }, VFOV);
+      const c = cameraFromRect(f, v.rect, aspect, { ...v.cam, pitch }, VFOV);
       return c.position[1] >= this.groundY(c.position[0], c.position[2]) + CAM_CLEAR_M;
     };
     if (ok(PITCH_MIN)) return PITCH_MIN;
@@ -424,6 +424,31 @@ export class Scene3D {
     if (!ok(hi)) return hi;
     for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; if (ok(m)) hi = m; else lo = m; }
     return hi;
+  }
+
+  /**
+   * Eixos de la càmera d'ara (dreta, amunt i endavant, unitaris), la seva posició, px de mapa per
+   * metre i l'alçada de la vista en px: per al desplaçament amb el botó del mig en el pla de la
+   * pantalla (`track3DStart`).
+   */
+  viewBasis(): { pos: THREE.Vector3; right: THREE.Vector3; up: THREE.Vector3; fwd: THREE.Vector3; ppm: number; H: number; dist: number } {
+    const m = this.camera.matrixWorld;
+    const right = new THREE.Vector3().setFromMatrixColumn(m, 0).normalize();
+    const up = new THREE.Vector3().setFromMatrixColumn(m, 1).normalize();
+    const fwd = new THREE.Vector3().setFromMatrixColumn(m, 2).normalize().negate();
+    return { pos: this.camera.position.clone(), right, up, fwd, ppm: this.frame.pxPerMetre, H: this.viewH || 1, dist: this.camDist };
+  }
+
+  /** Punt del món (m) d'un punt de mapa a l'alçada `h`. */
+  worldOf(p: { x: number; y: number }, h = 0): THREE.Vector3 {
+    const w = mapToWorld(this.frame, p);
+    return new THREE.Vector3(w.x, h, w.z);
+  }
+
+  /** On és ara (punt de mapa, el del 2D) el token `key`, o null. */
+  tokenMapPos(key: string): { x: number; y: number } | null {
+    const e = this.entries.get(key);
+    return e?.input ? { x: e.input.x, y: e.input.y } : null;
   }
 
   /** Alçada del terra (m) sota un punt de mapa. */
