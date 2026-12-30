@@ -29,7 +29,7 @@ import { monsterFromApi } from '@/lib/db-enemies';
 import { snapTokenCenter } from '@/lib/rules/cells';
 import { reviveTileMap, sameTiles, TILE, type TileMap } from '@/lib/tilemap/model';
 import { roomFloorCell } from '@/lib/tilemap/geometry';
-import { effectiveCam } from '@/lib/three/bridge';
+import { effectiveCam, faces3D } from '@/lib/three/bridge';
 
 interface Setters {
   setBgLoaded: (v: boolean) => void;
@@ -284,6 +284,8 @@ export function useDMActions(R: DMRefs, S: Setters) {
       appStyle: R.rAppStyle.current,
       // Mode 3D: gir i inclinació de la càmera (lleuger, sempre).
       cam3d: effectiveCam(),
+      // Mode 3D: cap on mira cada model quiet (lleuger, sempre; el tick envia un STATE quan canvia).
+      face3d: faces3D() ?? undefined,
       // Mode Fòsfor de les pantalles de jugador: lleuger, s'envia sempre.
       phosphor: R.rPhosphor.current,
       // Mode tauler de les figuretes físiques (lleuger, sempre).
@@ -340,6 +342,7 @@ export function useDMActions(R: DMRefs, S: Setters) {
       spellPreview: previewForPlayers(rSpellPreview.current),
       appStyle: R.rAppStyle.current,
       cam3d: effectiveCam(),
+      face3d: faces3D() ?? undefined,
       scene3d: R.rScene3d.current,
       phosphor: R.rPhosphor.current,
       board: R.rBoard.current,

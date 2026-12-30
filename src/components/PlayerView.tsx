@@ -13,7 +13,7 @@ import { renderRooms, clearExploredAt, doorsShown, doorsLight, doorsGrey, itemsH
 import { advanceStrokeAnim as _advStroke, replayStroke as _replayStroke } from '@/lib/render/drawing';
 import { renderSpells, spellShake, followSpellPreview, spellsSettled } from '@/lib/render/spells';
 import { renderTokenScene, renderTokens, renderNameTags, blitLayer, renderDragGhost, nameScaleFor } from '@/lib/render/tokens';
-import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, loadCatalog3D, cutOf, cue3D, spellIn3D, ghostIn3D, flatLive, relief3D } from '@/lib/three/bridge';
+import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, loadCatalog3D, cutOf, cue3D, spellIn3D, ghostIn3D, flatLive, relief3D, setFaces3D } from '@/lib/three/bridge';
 import { perfRaf, perfFrameStart, perfFrameEnd } from '@/lib/three/perf';
 import type { Cam3D } from '@/lib/three/coords';
 import { renderGrid, renderDifficult, renderDMPointer, renderMeasureRuler, renderMoveRange } from '@/lib/render/grid';
@@ -636,6 +636,7 @@ export function PlayerView() {
         if (msg.libEnemies) rLibEnemies.current = msg.libEnemies;
         if (msg.appStyle) { rAppStyle.current = msg.appStyle; setPixel(msg.appStyle === 'pixel'); if (msg.appStyle === '3d') loadCatalog3D(); }
         if (msg.cam3d) rCam3d.current = msg.cam3d;
+        if (msg.face3d) setFaces3D(msg.face3d);
         if (msg.scene3d !== undefined) rScene3d.current = msg.scene3d;
         // Mode Fòsfor (lleuger, sempre). Absent → DM antic: no tocar res.
         if (msg.phosphor !== undefined) _setPhosphor(!!msg.phosphor);
@@ -747,6 +748,7 @@ export function PlayerView() {
         if (msg.libEnemies) rLibEnemies.current = _keepEnemyImages(msg.libEnemies, rLibEnemies.current);
         if (msg.appStyle) { rAppStyle.current = msg.appStyle; setPixel(msg.appStyle === 'pixel'); if (msg.appStyle === '3d') loadCatalog3D(); }
         if (msg.cam3d) rCam3d.current = msg.cam3d;
+        if (msg.face3d) setFaces3D(msg.face3d);
         if (msg.scene3d !== undefined) rScene3d.current = msg.scene3d;
         // Mode Fòsfor (lleuger, sempre). Absent → DM antic: no tocar res.
         if (msg.phosphor !== undefined) _setPhosphor(!!msg.phosphor);

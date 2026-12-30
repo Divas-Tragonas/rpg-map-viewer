@@ -117,6 +117,12 @@ export interface FrameInput {
   ghosts?: readonly { key: string; x: number; y: number }[];
   /** Mapa de caselles amb relleu: parets i portes en 3D (`walls3d.ts`). */
   relief?: { live: TileLive; doors: DoorView } | null;
+  /**
+   * Cap on miren els models quiets a la pantalla del DM (`face3d` del STATE, radians del món; `null` = encara
+   * camina). Només a la pantalla de jugador: sense això cada pantalla deixava cada model mirant cap on l'havia vist
+   * caminar per últim cop, i el mateix token mirava de cara en una i d'esquena a l'altra.
+   */
+  faces?: Readonly<Record<string, number | null>> | null;
 }
 
 /** Una màgia activa (`rActiveSpells`): d'on surt i on va, en px de mapa. */
@@ -171,6 +177,9 @@ interface Entry {
   input: TokenInput | null;
   /** Quan arriba l'última màgia que ha llançat (s, rellotge de `performance.now`). */
   lands: number;
+  /** Pantalla de jugador: l'últim `face3d` del DM que s'ha aplicat (undefined = cap encara) i si era quiet. */
+  faced?: number;
+  resting?: boolean;
 }
 
 const _head = new THREE.Vector3();
@@ -768,6 +777,17 @@ export class Scene3D {
   }
 
   /** El token té model 3D carregat (si no, és un cartell i la previsualització en arrossegar la fa el 2D). */
+  /** Cap on mira cada model (radians del món, 2 decimals); `null` mentre camina. El DM l'envia als jugadors (`face3d`). */
+  faces(): Record<string, number | null> {
+    const out: Record<string, number | null> = {};
+    for (const [k, e] of this.entries) {
+      if (!e.loco) continue;
+      const h = e.tok.facingTarget();
+      out[k] = e.loco.v <= 0.02 && !e.route ? Math.round(Math.atan2(Math.sin(h), Math.cos(h)) * 100) / 100 : null;
+    }
+    return out;
+  }
+
   hasModel(key: string): boolean { return !!this.entries.get(key)?.tok.inst; }
 
   /**
@@ -1014,6 +1034,16 @@ export class Scene3D {
         locoStep(e.loco, w.x, w.z, dt, far ? Math.max(run, gaits.sprint ?? run * 1.4) : run);
       }
       if (e.loco.v > 0.02) e.tok.faceTowards(e.loco.dx, e.loco.dz);
+      // Pantalla de jugador: un model quiet mira on mira al DM. S'aplica quan el DM en diu un de nou o quan el model
+      // s'acaba d'aturar aquí (no a cada fotograma: un gir local, com el d'un atac, no torna enrere abans d'hora).
+      // El primer cop (pantalla que acaba d'obrir) s'hi posa de cop.
+      const resting = e.loco.v <= 0.02 && !e.route;
+      const want = f.faces?.[t.key];
+      if (resting && typeof want === 'number' && (want !== e.faced || !e.resting)) {
+        if (e.faced === undefined) e.tok.setHeading(want); else e.tok.faceTowards(Math.sin(want), Math.cos(want));
+        e.faced = want;
+      }
+      e.resting = resting;
       e.tok.speed = e.loco.v;
       e.tok.intent = e.loco.intent;
       e.tok.root.position.set(e.loco.x, this.groundY(e.loco.x, e.loco.z), e.loco.z);

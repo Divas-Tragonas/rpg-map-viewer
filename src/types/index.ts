@@ -540,6 +540,8 @@ export interface BCStateMessage {
   appStyle?: AppStyle;
   // Mode 3D: gir i inclinació de la càmera del DM (lleuger, ~20 Hz). Absent → per defecte.
   cam3d?: { yaw: number; pitch: number };
+  // Mode 3D: cap on mira cada model quiet a la pantalla del DM (radians del món; `null` = camina). Lleuger.
+  face3d?: Record<string, number | null>;
   // Mode 3D: escenari obert (pesat, només quan canvia; `null` = cap). Absent → no tocar res.
   scene3d?: Scene3DState | null;
   // Mode Fòsfor (lleuger, sempre): les pantalles de jugador es veuen com una TV de tub antiga.
@@ -599,6 +601,7 @@ export interface BCStructMessage {
   spellPreview?: SpellPreview | null;
   appStyle?: AppStyle;
   cam3d?: { yaw: number; pitch: number };
+  face3d?: Record<string, number | null>;
   scene3d?: Scene3DState | null;
   phosphor?: boolean;
   // Mode tauler de les figuretes físiques (lleuger, sempre; `null` = apagat). Veure `BoardView`.

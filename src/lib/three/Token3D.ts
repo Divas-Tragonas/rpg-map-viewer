@@ -588,6 +588,12 @@ export class Token3D {
     return this.chestWorld(out, 0.15, 0.85);
   }
 
+  /** Cap on acabarà mirant (radians; 0 = +Z). */
+  facingTarget(): number { return this.headingTarget; }
+
+  /** Gira de cop, sense el gir suau. */
+  setHeading(h: number): void { this.heading = this.headingTarget = h; this.root.rotation.y = h; }
+
   faceTowards(dx: number, dz: number): void {
     if (Math.abs(dx) + Math.abs(dz) < 1e-4) return;
     this.headingTarget = Math.atan2(dx, dz);

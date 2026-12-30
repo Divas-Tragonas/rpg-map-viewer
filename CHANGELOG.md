@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.31 — App 3D: les figures miren cap al mateix costat a totes les pantalles
+- A la pantalla de jugador, cada model quiet mira cap on mira a la del DM (abans cada pantalla el deixava mirant cap on l'havia vist caminar, i el mateix personatge podia sortir de cara en una i d'esquena a l'altra)
+- Val també per a una pantalla que s'obre a mitja partida: els models hi surten ja girats com al DM
+
 ### v7.30 — App 3D: la boira del núvol pudent i les lianes, amb la densitat del joc
 - Núvol pudent: la boira cobreix tot el cercle des del primer moment (83 flocs en lloc de 21, i ja en moviment)
 - Enredar: més lianes i fulles, i el pol·len amb el material del joc

@@ -4,7 +4,7 @@ import { renderPaintedZones, renderShapePreview } from '@/lib/render/zones';
 import { advanceStrokeAnim } from '@/lib/render/drawing';
 import { renderSpells, spellShake } from '@/lib/render/spells';
 import { renderTokenScene, renderTokens, renderNameTags } from '@/lib/render/tokens';
-import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, view3d, effectiveCam, cutOf, spellIn3D, flatLive, relief3D } from '@/lib/three/bridge';
+import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, view3d, effectiveCam, faces3D, cutOf, spellIn3D, flatLive, relief3D } from '@/lib/three/bridge';
 import { advanceTokenSpread } from '@/lib/render/token-geom';
 import { renderGrid, renderDifficult, renderGridCalib, renderMeasureRuler } from '@/lib/render/grid';
 import { renderRooms, renderWalls, renderWallDraft, renderDoorDraft, renderLightSources } from '@/lib/render/darkrooms';
@@ -52,7 +52,7 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
     let resizeBcastAt = 0;
     let sentPreview: SpellPreview | null = null;
     let previewBcastAt = 0;
-    let sentCamSig = '';
+    let sentCamSig = '', sentFaceSig = '';
     let camBcastAt = 0;
     // Banc de proves de fluïdesa del 3D (`/?bench=1`, `lib/three/bench.ts`).
     const unBench = benchEnabled() ? benchInstall(R, broadcastDmPreview) : null;
@@ -181,6 +181,13 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
         if (camSig !== sentCamSig) {
           const nowC = Date.now();
           if (nowC - camBcastAt > 48) { camBcastAt = nowC; sentCamSig = camSig; broadcastDmPreview(); } else wake();
+        }
+        // Cap on miren els models quiets (`face3d`): les pantalles de jugador hi giren els seus. Només canvia quan un
+        // model s'atura o arrenca, o es gira per un atac.
+        const faceSig = R.rAppStyle.current === '3d' ? JSON.stringify(faces3D() ?? {}) : '';
+        if (faceSig !== sentFaceSig) {
+          const nowC = Date.now();
+          if (nowC - camBcastAt > 48) { camBcastAt = nowC; sentFaceSig = faceSig; sentCamSig = camSig; broadcastDmPreview(); } else wake();
         }
       }
 

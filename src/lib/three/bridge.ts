@@ -152,6 +152,12 @@ export function drawing3D(): Scene3D | null { return drawing; }
 export { cutOf } from './scene3dState';
 
 /** Hi ha alguna cosa animant-se en 3D (per a `wake.ts`: ritme ple). */
+/** Cap on miren els models quiets del DM (`face3d` del STATE): el DM l'envia, la pantalla de jugador el segueix. */
+export function faces3D(): Record<string, number | null> | null { return drawing?.faces() ?? null; }
+let remoteFaces: Record<string, number | null> | null = null;
+/** Pantalla de jugador: `face3d` rebut del DM (es fusiona: el DM només n'envia dels models que té). */
+export function setFaces3D(f: Record<string, number | null>): void { remoteFaces = { ...remoteFaces, ...f }; }
+
 export function busy3D(): boolean { return !!drawing && drawing.busy(); }
 
 /**
@@ -406,7 +412,7 @@ export function finish3D(s: Scene3D, screen: CanvasRenderingContext2D, fc: Frame
     combat: !!fc.rTurn?.current?.active, activeKey: activeKeyOf(fc), isDM: fc.isDM, map3d: o.map3d ?? null,
     cut: o.cut ?? null, lights: fc.rLights?.current ?? [],
     spells, soon: [aimed, hovered].filter((t): t is string => !!t), talkKey: o.talkKey ?? null, cues,
-    ghosts: ghostsOf(fc, tokens), relief: reliefOf(fc),
+    ghosts: ghostsOf(fc, tokens), relief: reliefOf(fc), faces: fc.isDM ? null : remoteFaces,
   });
   const tags = fc.nameTags;
   if (!tags?.length) return;
