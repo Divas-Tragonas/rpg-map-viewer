@@ -714,6 +714,93 @@ def cut_moustache(spec):
 
 cut = cut_moustache(cfg['sense_bigoti']) if cfg.get('sense_bigoti') else None
 print('SENSE_BIGOTI', cut)
+
+
+def beard_darken(strength):
+    """Pell més fosca sota la barba (v7.27), com el «BeardDarken» del CHAR_Skin_Head_v3 del joc: allà el motor
+    enfosqueix la pell amb el color de la barba on n'hi ha. Aquí: per a cada vèrtex del cap, la distància a la
+    malla de la barba (ja retallada per «sense_bigoti») → pes 1 a menys de 4 mm i 0 a partir de 12 mm; els pesos
+    s'escampen a l'UV del cap (mitjana amb desenfocament) i la textura de color es multiplica per
+    (1 − pes·força) tenyit amb el color mitjà de la barba. Compose «barba_fosca»: força (0,3) o false."""
+    from mathutils.bvhtree import BVHTree
+    import bmesh
+    meshes = [o for o in bpy.data.objects if o.type == 'MESH']
+    beards = [o for o in meshes if 'beard_' in o.name.lower() and not o.get('hairEdge')]
+    heads = [o for o in meshes if '_NKD_Head_' in o.name and not any(k in o.name for k in
+             ('Eye', 'Mouth', 'Tear', 'Lash', 'Ears', 'Scalp'))]
+    if not beards or not heads:
+        return None
+    bm = bmesh.new()
+    for b in beards:
+        t = bmesh.new(); t.from_mesh(b.data); t.transform(b.matrix_world)
+        tmp = bpy.data.meshes.new('_tmp'); t.to_mesh(tmp); t.free()
+        bm.from_mesh(tmp); bpy.data.meshes.remove(tmp)
+    tree = BVHTree.FromBMesh(bm)
+    bm.free()
+    # color mitjà de la barba (textura de color, on l'alfa > 0,5)
+    tint = np.array([0.25, 0.18, 0.12], np.float32)
+    for b in beards:
+        mat = b.data.materials[0] if b.data.materials else None
+        im = next((n.image for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image and
+                   n.image.colorspace_settings.name != 'Non-Color'), None) if mat and mat.node_tree else None
+        if im:
+            w, h, px = _pixels(bpy.path.abspath(im.filepath))
+            a = px[..., 3] > 0.5
+            if a.any():
+                tint = px[a][:, :3].mean(0).astype(np.float32)
+            break
+    done = []
+    for hd in heads:
+        mat = hd.data.materials[0] if hd.data.materials else None
+        node = next((n for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image and
+                     n.image.colorspace_settings.name != 'Non-Color'), None) if mat and mat.node_tree else None
+        if not node or not hd.data.uv_layers:
+            continue
+        mw = hd.matrix_world
+        vw = np.zeros(len(hd.data.vertices), np.float32)
+        for i, v in enumerate(hd.data.vertices):
+            hit = tree.find_nearest(mw @ v.co, 0.012)
+            if hit[0] is not None:
+                d = hit[3]
+                vw[i] = 1.0 - min(1.0, max(0.0, (d - 0.004) / 0.008))
+        if not vw.any():
+            continue
+        uvl = hd.data.uv_layers.active.data
+        n = len(uvl)
+        uv = np.empty(n * 2, np.float32); uvl.foreach_get('uv', uv); uv = uv.reshape(n, 2) % 1.0
+        li = np.empty(n, np.int32); hd.data.loops.foreach_get('vertex_index', li)
+        R = 256
+        xs = np.clip((uv[:, 0] * R).astype(int), 0, R - 1); ys = np.clip((uv[:, 1] * R).astype(int), 0, R - 1)
+        acc = np.zeros((R, R), np.float32); cnt = np.zeros((R, R), np.float32)
+        np.add.at(acc, (ys, xs), vw[li]); np.add.at(cnt, (ys, xs), 1.0)
+
+        def blur(a, r=3, it=3):
+            for _ in range(it):
+                for ax in (0, 1):
+                    c = np.cumsum(np.pad(a, [(r + 1, r) if k == ax else (0, 0) for k in (0, 1)], mode='edge'), axis=ax)
+                    a = (np.take(c, range(2 * r + 1, c.shape[ax]), axis=ax) - np.take(c, range(0, c.shape[ax] - 2 * r - 1), axis=ax)) / (2 * r + 1)
+            return a
+        W = np.where(cnt > 0, acc / np.maximum(cnt, 1e-6), 0)
+        Wb = blur(W) / np.maximum(blur((cnt > 0).astype(np.float32)), 1e-3)
+        Wb = np.clip(Wb, 0, 1)
+        src = bpy.path.abspath(node.image.filepath)
+        w, h, px = _pixels(src)
+        yi = (np.arange(h) * R // h).clip(0, R - 1); xi = (np.arange(w) * R // w).clip(0, R - 1)
+        Wf = Wb[yi][:, xi][..., None] * float(strength)
+        out = px.copy()
+        out[..., :3] = px[..., :3] * (1 - Wf + Wf * np.clip(tint * 1.6, 0, 1))
+        im = bpy.data.images.new(hd.name + '_barba', w, h, alpha=True)
+        im.pixels.foreach_set(out.ravel())
+        im.filepath_raw = os.path.join(os.path.dirname(cfg['out']), hd.name + '_barba.png')
+        im.file_format = 'PNG'; im.save()
+        node.image = im
+        done.append(hd.name)
+    report.append(('barba_fosca', done, float(strength)))
+    return done
+
+
+bf = cfg.get('barba_fosca', 0.3)
+print('BARBA_FOSCA', beard_darken(bf) if bf else None)
 glasses = add_glasses(cfg['ulleres']) if cfg.get('ulleres') else None
 if glasses:
     print('ULLERES', glasses)

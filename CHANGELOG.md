@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.27 — App 3D: pell més fosca sota la barba
+- La pell de sota la barba s'enfosqueix amb el color de la barba, com al joc, i la barba ja no sembla enganxada
+
 ### v7.26 — App 3D: decoracions i objectes amb volum
 - Als mapes de caselles, les caixes, barrils, taules, llits, trons, estàtues, cofres, gerros, arbres, roques i la resta d'objectes ja no estan plans a terra: són figures de cubets fetes amb els colors del mateix dibuix. El 2D no canvia
 - Val per a tots els mapes de caselles, també els que ja tens: la forma és de cada peça de la paleta, no del mapa. Catifes, cercles, escales, parets, camins i brutícia es queden pintats
