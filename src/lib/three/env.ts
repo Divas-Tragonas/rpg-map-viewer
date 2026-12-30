@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { syncHairEdges, upgradeHair } from './hair';
+import { upgradeCharMaterials } from './charMaterials';
 
 /** Pes de l'entorn als models: prou per al metall, sense aclarir els models a les zones fosques. */
 export const MODEL_ENV_INTENSITY = 0.15;
@@ -47,5 +48,7 @@ export function applyModelEnv(root: THREE.Object3D, env: THREE.Texture | null, i
   });
   // cabells i barbes: material propi en dues passades (hair.ts, v7.20)
   upgradeHair(root);
+  // pell amb dispersió i ulls amb vernís (charMaterials.ts, v7.21)
+  upgradeCharMaterials(root);
   syncHairEdges(root);
 }

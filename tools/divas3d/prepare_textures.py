@@ -504,7 +504,7 @@ def prepare(plan_path):
                 out['bm'] = save(np.concatenate([rgb, np.ones(rgb.shape[:2] + (1,), np.float32)], -1), os.path.join(work, f'{name}_bm.png'))
                 out['tint'] = out.pop('tint_skin', None) or 'aprox (pell de la HMVY)'
             ms = tex.get('ID_Depth_Root_Alpha_MSKA')
-            if 'bm' not in out and shader.endswith('char_hair.lsf') and ms and ms.get('dds'):
+            if 'bm' not in out and (shader.endswith('char_hair.lsf') or shader.endswith('char_scalp.lsf')) and ms and ms.get('dds'):
                 a = tex_png(ms, work)
                 out['bm'] = save(hair_albedo(a, hair_rgb), os.path.join(work, f'{name}_bm.png'))
                 out['tint'] = f'aprox (cabell {hair_rgb})'
@@ -556,7 +556,7 @@ def prepare(plan_path):
             print('ERR', name, e)
         # «AlphaTest_2S» també és tall d'alfa (abans només es reconeixia «AlphaTested»); les plomes (CHAR_Feathers)
         # són targetes amb alfa i sortien com a plaques blanques opaques (ós-mussol, fase 9)
-        alpha = 'cut' if ('alphatest' in shader or 'fur' in shader or 'hair' in shader or 'feather' in shader) else 'opaque'
+        alpha = 'cut' if ('alphatest' in shader or 'fur' in shader or 'hair' in shader or 'scalp' in shader or 'feather' in shader) else 'opaque'
         # Materials que el motor no pinta: Helper_Invisible, i els que no són al MaterialBank (malles intermèdies
         # de la simulació de roba, que surten com un tros de roba blanca).
         if 'helper_invisible' in shader or m.get('estat') == 'no_resol':

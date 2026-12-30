@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.21 — App 3D: cuir cabellut, pell i ulls
+- Sota els cabells es pinta el cuir cabellut del color del cabell, com fa el joc: s'acaben les clapes de pell entre els fils
+- La pell rep la llum més suau i càlida a les vores de l'ombra (dispersió sota la pell aproximada)
+- Els ulls tenen una capa brillant i humida, amb el punt de llum
+- L'Espardeny es treu la caputxa i porta el cabell rinxolat
+
 ### v7.20 — App 3D: cabells i barbes com al joc
 - Els cabells i les barbes dels models es pinten en dues passades: el gruix del cabell i, a sobre, les puntes dels fils semitransparents. S'acaben els gargots negres de vores dures
 - Reflex allargat al llarg dels fils (anisotropia) i una mica de brillantor a contrallum, com fa el shader de cabell de BG3

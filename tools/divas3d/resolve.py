@@ -103,6 +103,8 @@ def visual(vid, slot=None):
     return {'visual': vid, 'name': d['_name'], 'cloth_proxies': proxies, 'slot': slot or v(d.get('Slot')), 'gr2': v(d.get('SourceFile')),
             'skeleton': v(d.get('SkeletonResource')), 'attach_bone': v(d.get('AttachBone')),
             'bounds': [v(d.get('BoundsMin')), v(d.get('BoundsMax'))], 'objects': objs,
+            # material del cuir cabellut que el motor posa a la malla Scalp del cap quan es porta aquest cabell
+            'scalp': v(d.get('ScalpMaterialId')) or None,
             # parts del cos nu que la peça amaga (el motor les treu pel color de vèrtex del cos, vegeu assemble.py)
             'mask_slots': [v(x.get('Object')) for x in d.get('VertexColorMaskSlots', []) if v(x.get('Object'))],
             'cloth': cloth(d)}
@@ -156,6 +158,11 @@ def find_template(q):
 
 def visual_by_name(name):
     r = banks.execute("SELECT id FROM res WHERE bank='VisualBank' AND name=?", (name,)).fetchone()
+    return r and r[0]
+
+
+def material_id_by_name(name):
+    r = banks.execute("SELECT id FROM res WHERE bank='MaterialBank' AND name=?", (name,)).fetchone()
     return r and r[0]
 
 
@@ -214,7 +221,32 @@ def compose(spec, model_id=None):
             if o['material'] and o['material'] not in p['materials']:
                 p['materials'][o['material']] = material(o['material'])
     p['compose'] = spec
-    return race_variants(p)
+    return apply_scalp(race_variants(p))
+
+
+def apply_scalp(p):
+    """Cuir cabellut (v7.21): el cap porta una malla `*_Scalp_Mesh` amb un material invisible; quan el cabell té
+    `ScalpMaterialId` (CHAR_Scalp), el motor la pinta amb aquell material: una capa del color del cabell enganxada
+    a la pell, perquè entre els fils no es vegi la pell. Compose `scalp`: nom d'un material de MaterialBank per
+    als cabells que no en porten (p. ex. `HUM_M_NKD_Hair_Shared_Scalp`), o false per no posar-n'hi."""
+    spec = p.get('compose') or {}
+    if spec.get('scalp') is False:
+        return p
+    hair = next((x for x in p['parts'] if x['slot'] == 'Hair'), None)
+    mid = hair and hair.get('scalp')
+    if spec.get('scalp') and (not mid or spec.get('scalp_force')):
+        mid = material_id_by_name(spec['scalp'])
+    if not mid:
+        return p
+    if mid not in p['materials']:
+        p['materials'][mid] = material(mid)
+    for x in p['parts']:
+        if x['slot'] != 'Head':
+            continue
+        for o in x['objects']:
+            if '_Scalp_Mesh' in (o['object'] or ''):
+                o['material'] = mid
+    return p
 
 
 def plan(q, model_id=None):

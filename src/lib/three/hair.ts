@@ -31,7 +31,7 @@ export const hairKnobs = {
 
 export function isHairMaterial(m: THREE.Material): boolean {
   const s = m as THREE.MeshStandardMaterial;
-  return !!s.isMeshStandardMaterial && s.alphaTest > 0 && /^(HAIR|BEARD)_/i.test(s.name);
+  return !!s.isMeshStandardMaterial && s.alphaTest > 0 && (/^(HAIR|BEARD)_/i.test(s.name) || /_Scalp$/i.test(s.name));
 }
 
 function hairMaterial(src: THREE.MeshStandardMaterial): THREE.MeshPhysicalMaterial {
