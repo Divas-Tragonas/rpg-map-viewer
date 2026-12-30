@@ -11,19 +11,37 @@
  * d'especular: la còrnia és una capa llisa i humida per definició). Aquí: una capa de vernís (*clearcoat*)
  * gairebé llisa damunt l'ull, que és la que fa el reflex brillant i humit.
  *
- * Banc de proves per URL: `?sss=0`, `?sssWrap=r,g,b` (per defecte 0.35,0.15,0.08), `?eyecoat=0`,
- * `?eyeRough=<0..1>` (rugositat del vernís, 0,03).
+ * v7.22: la dispersió depèn del gruix. Sense mapa de gruix, es fa servir la curvatura de la superfície (com la
+ * pell «preintegrada»): on la superfície gira de pressa (orelles, ales del nas, llavis) la llum s'embolcalla més i,
+ * a contrallum, hi passa una llum vermellosa. Els ulls tenen dues capes: especular de la còrnia (punt petit) i una
+ * pel·lícula humida (coat) estesa i suau.
+ *
+ * Banc de proves per URL: `?sss=0`, `?sssWrap=r,g,b` (0.45,0.2,0.1), `?sssCurv` (1/200), `?sssBack` (1,5), `?sssDebug=1` (gruix),
+ * `?eyecoat=0`, `?eyeCoat` (0,6), `?eyeRough` (0,14, la del coat), `?eyeSpecRough` (0,05), `?eyeSpec` (1).
  */
 import * as THREE from 'three';
 
 const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
 const wrapQ = q?.get('sssWrap')?.split(',').map(Number);
 
+const nq = (k: string, d: number) => { const v = q?.get(k); return v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d; };
+
 export const charKnobs = {
   sss: q?.get('sss') !== '0',
-  wrap: wrapQ && wrapQ.length === 3 && wrapQ.every(Number.isFinite) ? wrapQ as [number, number, number] : [0.35, 0.15, 0.08] as [number, number, number],
+  wrap: wrapQ && wrapQ.length === 3 && wrapQ.every(Number.isFinite) ? wrapQ as [number, number, number] : [0.45, 0.2, 0.1] as [number, number, number],
+  /** curvatura (1/m) a partir de la qual la pell es considera fina (orelles, ales del nas): 1/curvK = radi */
+  curvK: nq('sssCurv', 1 / 200),
+  /** llum que travessa la pell fina a contrallum */
+  back: nq('sssBack', 1.5),
+  /** `?sssDebug=1`: pinta el gruix estimat (blanc = pell fina) */
+  debug: q?.get('sssDebug') === '1',
   eyeCoat: q?.get('eyecoat') !== '0',
-  eyeRough: q?.get('eyeRough') ? Number(q.get('eyeRough')) : 0.03,
+  /** capa humida estesa: quantitat i rugositat (reflex ample i suau) */
+  coat: nq('eyeCoat', 0.6),
+  eyeRough: nq('eyeRough', 0.14),
+  /** especular de la còrnia: el punt de llum petit i definit */
+  eyeSpecRough: nq('eyeSpecRough', 0.05),
+  eyeSpec: nq('eyeSpec', 1.0),
 };
 
 const isSkin = (n: string) => /_NKD_(Head|Body)/i.test(n) && !/Mouth|Eye|Lash|Tear|Scalp/i.test(n);
@@ -31,31 +49,44 @@ const isEye = (n: string) => /^EYES_/i.test(n);
 
 function addSkinSss(m: THREE.MeshStandardMaterial): void {
   const [r, g, b] = charKnobs.wrap;
+  const f = (x: number) => x.toFixed(4);
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (sh, rn) => {
     prev?.call(m, sh, rn);
     const DIFF = 'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );';
     const chunk = THREE.ShaderChunk.lights_physical_pars_fragment;
-    if (!chunk.includes(DIFF)) { console.warn('[3D] pell: no trobo la llum difusa de three.js; sense dispersió'); return; }
-    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', chunk.replace(DIFF, `{
-          // pell: llum embolcallada (dispersió sota la pell aproximada), més ampla en vermell
-          vec3 sssW = vec3( ${r.toFixed(3)}, ${g.toFixed(3)}, ${b.toFixed(3)} );
+    if (!chunk.includes(DIFF) || !sh.fragmentShader.includes('#include <lights_fragment_begin>')) {
+      console.warn('[3D] pell: no trobo la llum difusa de three.js; sense dispersió'); return;
+    }
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <lights_physical_pars_fragment>', 'float sssThin = 0.0;\n' + chunk.replace(DIFF, `{
+          // Pell (charMaterials.ts): llum embolcallada, més ampla en vermell i encara més on la pell és fina
+          vec3 sssW = vec3( ${f(r)}, ${f(g)}, ${f(b)} ) * ( 1.0 + 2.5 * sssThin );
           float nlRaw = dot( geometryNormal, directLight.direction );
           vec3 wrapIrr = clamp( ( vec3( nlRaw ) + sssW ) / ( 1.0 + sssW ), 0.0, 1.0 ) * directLight.color;
           reflectedLight.directDiffuse += wrapIrr * diffuseBRDF * ( 1.0 - F );
-        }`));
+          // contrallum: la llum que travessa orelles i nas (a la cara fosca), vermellosa
+          vec3 tDir = -normalize( directLight.direction + geometryNormal * 0.35 );
+          float tr = pow( saturate( dot( geometryViewDir, tDir ) ), 3.0 ) * sssThin * ${f(charKnobs.back)};
+          reflectedLight.directDiffuse += tr * directLight.color * material.diffuseColor * vec3( 1.0, 0.32, 0.18 );
+          ${charKnobs.debug ? 'reflectedLight.directDiffuse = vec3( sssThin ) * 0.5;' : ''}
+        }`))
+      // gruix aproximat per la curvatura (sense normal map, que hi posa els porus): orelles i nas, més fins
+      .replace('#include <lights_fragment_begin>', `sssThin = smoothstep( 0.25, 1.0, length( fwidth( nonPerturbedNormal ) ) / max( length( fwidth( vViewPosition ) ), 1e-6 ) * ${f(charKnobs.curvK)} );
+#include <lights_fragment_begin>`);
   };
-  m.customProgramCacheKey = () => `skin-sss-${r}-${g}-${b}`;
+  m.customProgramCacheKey = () => `skin-sss2-${r}-${g}-${b}-${charKnobs.curvK}-${charKnobs.back}-${charKnobs.debug}`;
 }
 
 function eyeMaterial(src: THREE.MeshStandardMaterial): THREE.MeshPhysicalMaterial {
+  // Dues capes, com als motors de personatges: la còrnia (especular petit i definit) i la pel·lícula humida
+  // (coat) estesa per tot l'ull, més suau i menys brillant
   const m = new THREE.MeshPhysicalMaterial({
     name: src.name, map: src.map, color: src.color.clone(), normalMap: src.normalMap,
-    roughness: Math.min(src.roughness, 0.35), metalness: 0,
-    clearcoat: 1, clearcoatRoughness: charKnobs.eyeRough,
+    roughness: charKnobs.eyeSpecRough, metalness: 0, specularIntensity: charKnobs.eyeSpec,
+    clearcoat: charKnobs.coat, clearcoatRoughness: charKnobs.eyeRough,
   });
   m.envMap = src.envMap;
-  // la còrnia reflecteix l'entorn amb força: més que la resta del model
   m.envMapIntensity = Math.max(src.envMapIntensity * 4, 0.6);
   return m;
 }

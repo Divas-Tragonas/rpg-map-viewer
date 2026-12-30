@@ -11,6 +11,7 @@ Sortida glTF: *_bm.png (sRGB, alfa si cal), *_nm.png (OpenGL, Y amunt), *_pm.png
 G rugositat, B metall)."""
 import json, os, re, subprocess, sys
 import numpy as np
+import zlib
 from PIL import Image
 import bg3x
 from divas3d_config import TEXCONV, BUILD, TOOLS
@@ -159,7 +160,7 @@ def cv_vectors(cv_name):
     return vecs
 
 
-def skin_albedo(hmvy, vectors, scalars, clea=None, brow=None):
+def skin_albedo(hmvy, vectors, scalars, clea=None, brow=None, marques=None, seed=0):
     """Pell de BG3 (CHAR_Skin_*): no porta textura de color. HMVY = màscares on es concentra cada pigment
     (R hemoglobina: llavis, orelles, nas; G melanina; B venes; A groguesa/pigues) i CLEA = detall (R cavitats
     i porus, G celles, B llavis, A oclusió). Aproximació: to de pell clar → melanina (enfosqueix) → toc
@@ -193,7 +194,58 @@ def skin_albedo(hmvy, vectors, scalars, clea=None, brow=None):
         brows = np.clip(brows * 1.6, 0, 0.9)
         base = base * (1 - brows) + b * brows
         base = base * (0.55 + 0.45 * cav) * (0.45 + 0.55 * ao)
+    if marques:
+        base = skin_marks(base, M, H, clea, marques, seed)
     return lin_to_srgb(np.clip(base, 0, 1))
+
+
+SKIN_MARQUES = {'variacio': 0.3, 'pigues': 0.12, 'lunars': 2}
+
+
+def _blur(x, r):
+    k = max(1, int(r))
+    # caixa separable (prou per a soroll suau)
+    c = np.cumsum(np.pad(x, ((k, k), (0, 0)), mode='wrap'), 0)
+    x = (c[2 * k:] - c[:-2 * k]) / (2 * k)
+    c = np.cumsum(np.pad(x, ((0, 0), (k, k)), mode='wrap'), 1)
+    return (c[:, 2 * k:] - c[:, :-2 * k]) / (2 * k)
+
+
+def skin_marks(base, M, H, clea, m, seed):
+    """Varietat de pell (v7.22, compose `skin_marques`, molt subtil per defecte): `variacio` (taques de to
+    suaus, més o menys sang), `pigues` (pics de melanina on la HMVY ja en posa) i `lunars` (quants lunars
+    petits, on no hi ha celles, llavis ni ulls). Cada personatge té el seu dibuix (llavor = id del model)."""
+    m = dict(SKIN_MARQUES, **(m or {}))
+    rng = np.random.default_rng(seed)
+    hh, ww = base.shape[:2]
+    if float(m['variacio']) > 0:
+        n = _blur(rng.standard_normal((hh, ww)).astype(np.float32), ww / 48)
+        n = _blur(n, ww / 96)
+        n = (n / (n.std() + 1e-6))[..., None]
+        base = base * (1 + float(m['variacio']) * 0.06 * n * np.array([0.4, 1.0, 0.9], np.float32))
+    if float(m['pigues']) > 0:
+        sp = rng.random((hh, ww)).astype(np.float32)
+        sp = (sp > 1 - 0.0035 * float(m['pigues'])).astype(np.float32)
+        sp = np.clip(_blur(sp, max(1, ww / 700)) * 6, 0, 1)
+        where = np.clip(M[..., 0] * 1.5, 0, 1)
+        if clea is not None:
+            where = where * np.clip(1 - clea[..., 1] * 3, 0, 1) * np.clip(1 - clea[..., 2] * 3, 0, 1)
+        a = np.clip(sp * where * 0.45, 0, 0.45)[..., None]
+        base = base * (1 - a * np.array([0.35, 0.55, 0.65], np.float32))
+    k = int(m['lunars'] or 0)
+    if k > 0 and clea is not None:
+        ok = (clea[..., 3] > 0.85) & (clea[..., 1] < 0.03) & (clea[..., 2] < 0.03) & (H[..., 0] < 0.5) & (M[..., 0] > 0.15)
+        ys, xs = np.nonzero(ok[::8, ::8])
+        if len(ys):
+            yy, xx = np.mgrid[0:hh, 0:ww]
+            for i in rng.choice(len(ys), size=min(k, len(ys)), replace=False):
+                cy, cx = ys[i] * 8, xs[i] * 8
+                r = ww / 900 * (0.8 + 0.6 * rng.random())
+                y0, y1, x0, x1 = max(0, int(cy - 4 * r)), min(hh, int(cy + 4 * r)), max(0, int(cx - 4 * r)), min(ww, int(cx + 4 * r))
+                d2 = ((yy[y0:y1, x0:x1] - cy) ** 2 + (xx[y0:y1, x0:x1] - cx) ** 2) / (r * r)
+                a = np.clip(1.4 - d2, 0, 1)[..., None] * 0.55
+                base[y0:y1, x0:x1] = base[y0:y1, x0:x1] * (1 - a * np.array([0.55, 0.7, 0.75], np.float32))
+    return base
 
 
 def eye_albedo(region, colors, vectors, scalars):
@@ -219,14 +271,36 @@ def eye_albedo(region, colors, vectors, scalars):
 HAIR_DEFAULT = (0.23, 0.15, 0.09)   # castany fosc (sRGB) quan el personatge no en diu cap
 
 
-def hair_albedo(mska, rgb):
+HAIR_VARIACIO = {'contrast': 0.6, 'tons': 0.4, 'canes': 0.0, 'reflexos': 0.0}
+
+
+def hair_albedo(mska, rgb, variacio=None):
     """Cabell de BG3 (CHAR_Hair): no porta textura de color; el motor el pinta amb el color triat al
-    creador de personatges. La MSKA dona R = id de cada fil (variació), B = arrel (més fosc) i A = alfa.
-    Aproximació: color × (variació per fil) × (enfosquiment a l'arrel); l'alfa de la MSKA."""
+    creador de personatges. La MSKA dona R = id de cada fil, G = profunditat (capes de dins), B = arrel i A = alfa.
+    Color × (variació per fil, `IDContrast`) × (arrel més fosca) × (capes de dins més fosques, `DepthColorIntensity`).
+    v7.22, compose `hair_variacio` (com el creador del joc): `contrast` (diferència de clar/fosc entre fils, 0,6),
+    `tons` (petit canvi de to entre fils, 0,4), `canes` (proporció de fils grisos, `Graying_Intensity`, 0) amb
+    `color_canes`, `reflexos` (fils més clars, `Highlight_Intensity`, 0) amb `color_reflexos` (sRGB)."""
+    v = dict(HAIR_VARIACIO, **(variacio or {}))
     col = np.array(rgb, np.float32)
-    var = 0.8 + 0.4 * mska[..., 0:1]
+    idc = mska[..., 0:1]
+    # dos nombres a l'atzar per fil (la R és constant al llarg de cada fil)
+    h1 = np.mod(np.sin(idc * 4321.17) * 43758.5453, 1.0)
+    h2 = np.mod(np.sin(idc * 1234.56 + 1.7) * 24634.6345, 1.0)
+    var = 1 + float(v['contrast']) * (idc - 0.53) * 1.2
+    tone = 1 + float(v['tons']) * (h2 - 0.5) * np.array([0.16, 0.05, -0.10], np.float32)
     root = 1 - 0.45 * mska[..., 2:3]
-    out = np.clip(col * var * root, 0, 1)
+    depth = 1 - 0.25 * (1 - mska[..., 1:2])
+    out = col * var * tone * root * depth
+    if float(v['reflexos']) > 0:
+        hc = np.array(v.get('color_reflexos') or np.clip(col * 1.9 + 0.06, 0, 1), np.float32)
+        w = ((h1 > 1 - float(v['reflexos']) * 0.6) * 0.65).astype(np.float32)
+        out = out * (1 - w) + hc * w * var * root
+    if float(v['canes']) > 0:
+        gc = np.array(v.get('color_canes') or (0.62, 0.61, 0.60), np.float32)
+        w = (h1 < float(v['canes'])).astype(np.float32) * 0.85
+        out = out * (1 - w) + gc * w * (0.85 + 0.3 * idc) * (1 - 0.25 * mska[..., 2:3])
+    out = np.clip(out, 0, 1)
     # alfa reforçada: amb el tall a 0.5, als mipmaps petits (vista de token) els fils desapareixien i
     # el personatge semblava calb
     alpha = np.clip(mska[..., 3:4] * 1.6, 0, 1)
@@ -491,7 +565,8 @@ def prepare(plan_path):
                 cl = tex.get('CLEA')
                 clea = tex_png(cl, work) if cl and cl.get('dds') and 'creature' not in shader else None
                 brow = (plan.get('compose') or {}).get('hair_color')
-                rgb = creature_skin(a) if 'creature' in shader else skin_albedo(a, m.get('vectors', {}), sc, clea, brow)
+                marques = (plan.get('compose') or {}).get('skin_marques', SKIN_MARQUES if plan.get('compose') else None)
+                rgb = creature_skin(a) if 'creature' in shader else skin_albedo(a, m.get('vectors', {}), sc, clea, brow, marques, seed=zlib.crc32(str(plan.get('id')).encode()))
                 if 'creature' in shader and plan['id'] in SHADER_SKIN_MODELS:
                     cm, cl2 = tex.get('CancelMSK'), tex.get('CLEA')
                     cancel = tex_png(cm, work) if cm and cm.get('dds') else np.zeros_like(a)
@@ -506,7 +581,7 @@ def prepare(plan_path):
             ms = tex.get('ID_Depth_Root_Alpha_MSKA')
             if 'bm' not in out and (shader.endswith('char_hair.lsf') or shader.endswith('char_scalp.lsf')) and ms and ms.get('dds'):
                 a = tex_png(ms, work)
-                out['bm'] = save(hair_albedo(a, hair_rgb), os.path.join(work, f'{name}_bm.png'))
+                out['bm'] = save(hair_albedo(a, hair_rgb, (plan.get('compose') or {}).get('hair_variacio')), os.path.join(work, f'{name}_bm.png'))
                 out['tint'] = f'aprox (cabell {hair_rgb})'
             mk = tex.get('MSKColor')
             if out.get('bm') and mk and mk.get('dds'):

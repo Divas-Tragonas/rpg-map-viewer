@@ -3,6 +3,13 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.22 — App 3D: pell fina, ulls humits i varietat
+- La llum travessa més la pell on és fina (orelles, nas, parpelles, llavis) i passa vermellosa a contrallum
+- Ulls amb dues capes: el punt de llum de la còrnia i una pel·lícula humida estesa i suau
+- Cabell amb varietat per fil (tons, clars i foscos, i opcionalment canes i reflexos)
+- Pell amb variacions de to molt subtils, pigues i algun lunar, diferents per a cada personatge
+- Bigotis i barbes més naturals per a en Jaume, l'Espardeny i en Liriandor
+
 ### v7.21 — App 3D: cuir cabellut, pell i ulls
 - Sota els cabells es pinta el cuir cabellut del color del cabell, com fa el joc: s'acaben les clapes de pell entre els fils
 - La pell rep la llum més suau i càlida a les vores de l'ombra (dispersió sota la pell aproximada)
