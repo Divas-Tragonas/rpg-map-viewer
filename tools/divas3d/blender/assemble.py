@@ -157,8 +157,42 @@ def mask_body(o, slots):
     return [total, len(faces), {int(a): int(b) for a, b in zip(u, c)}]
 
 
+def fix_up_axis(a, objs):
+    """Peça en un altre eix vertical (el DAE del cos del gul, GHOUL_A_Body: Divine no en pot fer el GLB i el DAE
+    surt amb Y amunt, sense girar). Els ossos comuns quadren amb l'esquelet base després d'un gir de 90° a l'eix X,
+    però el reajust (retarget) posava cada os en l'orientació de l'os base, i els ossos del DAE (tots +Y, sense
+    l'orientació del fitxer) en tenen una altra: braços i cames retorçats. Si un gir dels eixos fa quadrar els caps
+    dels ossos (< 5 mm), es gira la peça sencera i s'aplica; aleshores el reajust ja no cal. Retorna el gir (graus)."""
+    from mathutils import Matrix
+    import math
+    common = [b for b in a.data.bones if b.name in arm.data.bones]
+    if len(common) < 3:
+        return 0
+    def err(R):
+        return max(((R @ a.matrix_world @ b.head_local) - (arm.matrix_world @ arm.data.bones[b.name].head_local)).length
+                   for b in common)
+    if err(Matrix.Identity(4)) < 0.05:
+        return 0
+    for deg in (90, -90):
+        R = Matrix.Rotation(math.radians(deg), 4, 'X')
+        if err(R) < 0.005:
+            roots = [o for o in objs if o.parent is None or o.parent not in objs]
+            for o in roots:
+                o.matrix_world = R @ o.matrix_world
+            bpy.context.view_layer.update()
+            bpy.ops.object.select_all(action='DESELECT')
+            for o in objs:
+                if o.type in ('ARMATURE', 'MESH'):
+                    o.select_set(True)
+            bpy.context.view_layer.objects.active = a
+            bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+            return deg
+    return 0
+
+
 masked = {}
 kept = []
+axis_fixed = []
 missing_bones = set()
 added_bones = []
 retargeted = []
@@ -186,6 +220,9 @@ for part in cfg['parts']:
     if re.search(r'_NKD_Head_', pname) and meshes:
         head_top = top_z(meshes)
     for a in [o for o in objs if o.type == 'ARMATURE']:
+        g = fix_up_axis(a, objs)
+        if g:
+            axis_fixed.append([pname, g])
         skip = bool(os.environ.get('DIVAS_NO_RETARGET'))
         if not skip and pname.upper().startswith('HAIR_') and head_top is not None and meshes:
             # cabells que ja coronen el cap (dalt de tot entre 1 cm per sota i 10 cm per sobre): ja són al
@@ -937,6 +974,6 @@ bpy.ops.export_scene.gltf(filepath=cfg['out'], export_format='GLB', export_anima
                           export_image_format='AUTO', export_extras=True)
 print('ASSEMBLE_JSON ' + json.dumps({'meshes': report, 'bones': len(bone_names),
                                      'missing_bones': sorted(missing_bones), 'added_bones': len(added_bones),
-                                     'retargeted': retargeted, 'subdivided': subdivided,
+                                     'retargeted': retargeted, 'axis_fixed': axis_fixed, 'subdivided': subdivided,
                                      'hide_body_slots': cfg.get('hide_body_slots', []), 'masked': masked,
                                      'cloth': cloth_report}))

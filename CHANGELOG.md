@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.45 — App 3D: el gul ja no surt trencat
+- El cos del gul venia del joc girat 90° (Y amunt) i, en lligar-lo a l'esquelet, braços i cames quedaven retorçats. `assemble.py` ara detecta les peces girades (`fix_up_axis`) i les posa dretes abans de lligar-les; el gul refet és com el del joc, amb ombres de contacte
+
 ### v7.44 — App 3D: càmera fins arran de terra i clic de token ajustat al model
 - La càmera es pot inclinar fins gairebé arran de terra (3°). El límit ja no és un angle fix de 20°: és el terra, i depèn del zoom i d'on és la càmera (no hi baixa a menys de 0,6 m; apropant-se, s'aixeca sola)
 - Clicar per girar la càmera a prop d'un token ja no l'agafa: el clic només agafa un token si toca el model tal com es veu (la malla amb la posa del moment), no el terra del voltant
