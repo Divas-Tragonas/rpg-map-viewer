@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.48 — App 3D: càmera com Houdini (gir al punt clicat, roda i desplaçament exactes)
+- Gir amb el botó esquerre: al voltant del que hi ha sota el ratolí en començar (el terra o el token clicat), que es queda quiet a la pantalla, com fa Houdini per defecte. Si el clic no toca res, el punt anterior
+- Roda: s'apropa cap al ratolí i el punt de sota no es mou (abans es desviava 20-25 px cada 3 osques)
+- Botó del mig: el punt agafat segueix el ratolí exactament (abans es quedava 9-16 px enrere). Els dos dits del trackpad desplacen segons cap on mira la càmera
+
 ### v7.47 — App 3D: el cercle del destí sempre va a la casella
 - El cercle que marca on anirà el token en 3D s'ajusta sempre a la graella (centre de casella, o vèrtex per a les criatures que n'ocupen un nombre parell), encara que «Ajustar a la graella» estigui apagat
 

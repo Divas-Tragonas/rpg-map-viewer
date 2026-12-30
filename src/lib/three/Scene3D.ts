@@ -394,7 +394,8 @@ export class Scene3D {
   groundUnder(v: Pick<FrameInput, 'W' | 'H' | 'rect' | 'cam' | 'gridSize'>, sx: number, sy: number, planeY = 0): { x: number; y: number } | null {
     const W = Math.max(1, v.W), H = Math.max(1, v.H);
     const f = frameForGrid(v.gridSize);
-    const c = cameraFromRect(f, v.rect, W / H, v.cam, VFOV);
+    // La mateixa inclinació que pintarà `setView` (el terra la pot aixecar).
+    const c = cameraFromRect(f, v.rect, W / H, { ...v.cam, pitch: Math.max(v.cam.pitch, this.minPitch(v)) }, VFOV);
     const cam = new THREE.PerspectiveCamera(VFOV, W / H, 0.05, c.distance * 20 + 100);
     cam.position.set(...c.position);
     cam.lookAt(...c.target);

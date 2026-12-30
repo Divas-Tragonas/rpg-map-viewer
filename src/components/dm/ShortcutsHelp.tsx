@@ -46,7 +46,8 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
     rows: [
       ['Q · E', 'Girar la càmera 15° (els jugadors la segueixen)'],
       ['Botó esquerre + arrossegar en buit', 'Girar i inclinar la càmera al voltant del punt clicat'],
-      ['Botó central + arrossegar', 'Desplaçar la càmera'],
+      ['Botó central + arrossegar', 'Desplaçar la càmera (el punt agafat segueix el ratolí)'],
+      ['Roda', 'Apropar-se cap al ratolí'],
       ['F', 'Enquadrar la selecció (sense selecció, tots els tokens)'],
       ['T', 'Vista cenital (i tornar a la inclinada)'],
       ['H', 'Escenari 3D: tallar el sostre (i tornar-lo a posar)'],

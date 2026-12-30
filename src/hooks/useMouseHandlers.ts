@@ -9,7 +9,8 @@ import { gridOf, snapTokenCenter } from '@/lib/rules/cells';
 import { cellAt, cellKey, paintCell } from '@/lib/rules/terrain';
 import { tokenMenuFor } from '@/lib/token-menu';
 import { tokenAt, tokenSlots, tokenBounds, updateTokenSpread, clearTokenSpread } from '@/lib/render/token-geom';
-import { pick3D, grabY3D, dragPick3D, drawing3D, effectiveCam, rotate3DStart, rotate3DMove, rotate3DEnd, tokenKey3D } from '@/lib/three/bridge';
+import { pick3D, grabY3D, dragPick3D, drawing3D, effectiveCam, rotate3DStart, rotate3DMove, rotate3DEnd, tokenKey3D, groundPoint3D, panKeeping3D, type ViewIn } from '@/lib/three/bridge';
+import { mediaSize } from '@/lib/camera';
 import { panDelta3D } from '@/lib/three/coords';
 
 const AREA_TYPES = PERSISTENT_SPELLS;
@@ -563,18 +564,33 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
     e.preventDefault();
   }, [mc, _broadcastState, startPan]);
 
-  // Gir de la càmera 3D en curs: al voltant del centre de la vista, com el «tumble» de Houdini.
+  /** Vista del DM per als càlculs 3D (`panKeeping3D`): la compartida, o amb la privada sumada. */
+  const viewIn = useCallback((priv: boolean): ViewIn => {
+    const r = getCanvasRect();
+    const { mw, mh } = mediaSize(R.mediaRef.current);
+    return priv
+      ? { W: r.width, H: r.height, mw, mh, zoom: R.rZoom.current * R.dmLocalZoom.current,
+          pan: { x: R.rPanOffset.current.x + R.dmLocalPan.current.x, y: R.rPanOffset.current.y + R.dmLocalPan.current.y } }
+      : { W: r.width, H: r.height, mw, mh, zoom: R.rZoom.current, pan: { ...R.rPanOffset.current } };
+  }, [getCanvasRect]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Posa el pan total calculat en 3D (si la vista privada és activa, en treu la part compartida). */
+  const setPan3D = useCallback((total: { x: number; y: number }, priv: boolean) => {
+    if (priv) {
+      R.dmLocalPan.current = { x: total.x - R.rPanOffset.current.x, y: total.y - R.rPanOffset.current.y };
+      S.setDmPrivateActive(true);
+    } else R.rPanOffset.current = total;
+    const now = Date.now();
+    if (now - R.dmPreviewBcastRef.current > 48) { R.dmPreviewBcastRef.current = now; _broadcastState({}); }
+  }, [_broadcastState]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Gir de la càmera 3D en curs: al voltant del punt clicat, com Houdini (el pan el manté quiet).
   const orbitMove = useCallback((e: React.MouseEvent | MouseEvent): boolean => {
     const rot = rotate3DMove(e.clientX, e.clientY);
     if (!rot) return false;
-    if (rot.pan) {
-      if (R.panDragRef.current?.private) { R.dmLocalPan.current = rot.pan; S.setDmPrivateActive(true); }
-      else R.rPanOffset.current = rot.pan;
-      const now = Date.now();
-      if (now - R.dmPreviewBcastRef.current > 48) { R.dmPreviewBcastRef.current = now; _broadcastState({}); }
-    }
+    if (rot.pan) setPan3D(rot.pan, !!R.panDragRef.current?.private);
     return true;
-  }, [_broadcastState]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [setPan3D]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     // Update screen-space cursor even during pan
@@ -592,9 +608,25 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
         pd.moved = true; S.setPanning(true);
         // 3D, botó esquerre en buit: gira la càmera al voltant del punt clicat. Els moviments
         // (aquest també) els porta `rotate3DMove` (a dalt) fins que es deixa anar el botó.
-        if (pd.orbit) { rotate3DStart(startX, startY); orbitMove(e); return; }
+        if (pd.orbit) {
+          const r = getCanvasRect();
+          rotate3DStart(startX, startY, startX - r.left, startY - r.top, viewIn(!!isPrivate));
+          orbitMove(e); return;
+        }
+        // 3D: el punt de terra agafat (v7.48), que seguirà el cursor exactament.
+        if (drawing3D()) {
+          const r = getCanvasRect();
+          pd.p3 = groundPoint3D(startX - r.left, startY - r.top, true);
+          pd.v3 = viewIn(!!isPrivate);
+        }
       }
-      // En 3D, el desplaçament de pantalla es gira amb la càmera (`panDelta3D`).
+      // En 3D, el punt agafat segueix el cursor (com el «track» de Houdini); si no es pot (el cel),
+      // el desplaçament de pantalla girat amb la càmera (`panDelta3D`).
+      if (drawing3D() && pd.p3 && pd.v3) {
+        const r = getCanvasRect();
+        const np = panKeeping3D(pd.v3, effectiveCam(), pd.p3, e.clientX - r.left, e.clientY - r.top);
+        if (np) { setPan3D(np, !!isPrivate); return; }
+      }
       const dd = drawing3D() ? panDelta3D(e.clientX - startX, e.clientY - startY, effectiveCam()) : { x: e.clientX - startX, y: e.clientY - startY };
       const nx = startPanX + dd.x, ny = startPanY + dd.y;
       if (isPrivate) {

@@ -1,6 +1,8 @@
 'use client';
 import { useEffect } from 'react';
 import type { DMRefs } from './useDMRefs';
+import { drawing3D, effectiveCam, groundPoint3D, panKeeping3D } from '@/lib/three/bridge';
+import { panDelta3D } from '@/lib/three/coords';
 
 export function useWheelZoom(R: DMRefs, setZoom: (v: number) => void, setDmPrivateActive: (v: boolean) => void, _broadcastState: (extra?: Record<string, unknown>) => void) {
   useEffect(() => {
@@ -37,11 +39,13 @@ export function useWheelZoom(R: DMRefs, setZoom: (v: number) => void, setDmPriva
           : 'zoom';
       }
       if (gesture === 'pan' && !e.ctrlKey) {
+        // En 3D, el desplaçament es gira amb la càmera (com el botó del mig).
+        const d = drawing3D() ? panDelta3D(-e.deltaX, -e.deltaY, effectiveCam()) : { x: -e.deltaX, y: -e.deltaY };
         if (R.rShiftPanToggle.current) {
-          R.dmLocalPan.current = { x: R.dmLocalPan.current.x - e.deltaX, y: R.dmLocalPan.current.y - e.deltaY };
+          R.dmLocalPan.current = { x: R.dmLocalPan.current.x + d.x, y: R.dmLocalPan.current.y + d.y };
           setDmPrivateActive(true);
         } else {
-          R.rPanOffset.current = { x: R.rPanOffset.current.x - e.deltaX, y: R.rPanOffset.current.y - e.deltaY };
+          R.rPanOffset.current = { x: R.rPanOffset.current.x + d.x, y: R.rPanOffset.current.y + d.y };
         }
         throttledBroadcast(); return;
       }
@@ -56,6 +60,26 @@ export function useWheelZoom(R: DMRefs, setZoom: (v: number) => void, setDmPriva
       if (m?.tagName === 'IMG' && (m as HTMLImageElement).naturalWidth) { mw = (m as HTMLImageElement).naturalWidth; mh = (m as HTMLImageElement).naturalHeight; }
       if (m?.tagName === 'VIDEO' && (m as HTMLVideoElement).videoWidth) { mw = (m as HTMLVideoElement).videoWidth; mh = (m as HTMLVideoElement).videoHeight; }
 
+      // En 3D (v7.48): el punt de terra de sota el ratolí no es mou mentre t'hi apropes o te n'allunyes
+      // (el «dolly cap al ratolí» de Houdini). Les fórmules del 2D de sota el feien desviar 20-25 px.
+      const P3 = drawing3D() ? groundPoint3D(e.clientX - r.left, e.clientY - r.top, true) : null;
+      if (P3) {
+        const priv = R.rShiftPanToggle.current;
+        const z0 = priv ? R.dmLocalZoom.current : R.rZoom.current;
+        const z1 = priv ? Math.min(5, Math.max(0.2, z0 * factor)) : Math.min(10, Math.max(0.2, z0 * factor));
+        if (z1 === z0) return;
+        const totalZoom = priv ? R.rZoom.current * z1 : z1;
+        const pan0 = priv ? { x: R.rPanOffset.current.x + R.dmLocalPan.current.x, y: R.rPanOffset.current.y + R.dmLocalPan.current.y } : { ...R.rPanOffset.current };
+        const np = panKeeping3D({ W, H, mw, mh, zoom: totalZoom, pan: pan0 }, effectiveCam(), P3, e.clientX - r.left, e.clientY - r.top);
+        if (np) {
+          if (priv) {
+            R.dmLocalZoom.current = z1;
+            R.dmLocalPan.current = { x: np.x - R.rPanOffset.current.x, y: np.y - R.rPanOffset.current.y };
+            setDmPrivateActive(true);
+          } else { R.rZoom.current = z1; R.rPanOffset.current = np; setZoom(z1); }
+          throttledBroadcast(); return;
+        }
+      }
       if (R.rShiftPanToggle.current) {
         const newPrivZoom = Math.min(5, Math.max(0.2, R.dmLocalZoom.current * factor));
         const scOld = Math.min(W / mw, H / mh) * R.rZoom.current * R.dmLocalZoom.current;

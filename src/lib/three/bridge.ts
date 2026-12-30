@@ -56,26 +56,72 @@ export function setCam3D(c: Partial<Cam3D>): void {
   wake();
 }
 
+
+/** Vista 2D del DM en px de pantalla: el zoom i el pan que es desen (amb la vista privada, ja sumats). */
+export interface ViewIn { W: number; H: number; mw: number; mh: number; zoom: number; pan: { x: number; y: number } }
+
+/** Rectangle de mapa que enquadra la vista (el mateix càlcul que `useRafLoop`) i la seva escala. */
+function rectOfView(v: ViewIn): { sc: number; rect: { cx: number; cy: number; w: number; h: number } } {
+  const sc = Math.min(v.W / v.mw, v.H / v.mh) * v.zoom;
+  const ox = (v.W - v.mw * sc) / 2 + v.pan.x, oy = (v.H - v.mh * sc) / 2 + v.pan.y;
+  return { sc, rect: { cx: (v.W / 2 - ox) / sc, cy: (v.H / 2 - oy) / sc, w: v.W / sc, h: v.H / sc } };
+}
+
+/** Punt de mapa sota el píxel (sx, sy) del canvas, amb l'alçada del terra (m); null si no toca res. */
+export function groundPoint3D(sx: number, sy: number, groundOnly = true): { x: number; y: number; h: number } | null {
+  const s = drawing; if (!s) return null;
+  const p = s.pick(sx, sy, groundOnly);
+  return p ? { x: p.mx, y: p.my, h: s.groundYAtMap({ x: p.mx, y: p.my }) } : null;
+}
+
+/**
+ * El pan que deixa el punt de mapa `P` (a l'alçada `P.h`) just al píxel (sx, sy), amb el zoom de `v` i
+ * el gir `cam` (v7.48). Exacte: desplaçar el centre de la vista d px de mapa desplaça d tot el que hi ha
+ * sota qualsevol píxel. És la base del gir al voltant d'un punt, del desplaçament amb el botó del mig
+ * (el punt agafat segueix el cursor) i de la roda (el punt de sota el ratolí no es mou), com a Houdini.
+ */
+export function panKeeping3D(v: ViewIn, cam: Cam3D, P: { x: number; y: number; h: number }, sx: number, sy: number): { x: number; y: number } | null {
+  const s = drawing, gs = s?.lastView?.gridSize;
+  if (!s || gs == null) return null;
+  const { sc, rect } = rectOfView(v);
+  const g = s.groundUnder({ W: v.W, H: v.H, rect, cam, gridSize: gs }, sx, sy, P.h);
+  if (!g) return null;
+  // El centre del rectangle és (W/2 − ox)/sc, amb ox = … + pan: el pan va al revés i en px de pantalla.
+  return { x: v.pan.x - (P.x - g.x) * sc, y: v.pan.y - (P.y - g.y) * sc };
+}
+
 /** Radians per píxel del gir (mitja volta en ~400 px d'arrossegar). */
 const TUMBLE_YAW = 0.008, TUMBLE_PITCH = 0.005;
 
 /**
- * Gir de la càmera (botó esquerre en buit, o Espai + botó esquerre; v7.00): com el «tumble» de
- * Houdini, la càmera gira al voltant del centre de la vista (el punt que mira), sense desplaçar
- * el mapa. L'escena segueix el ratolí: arrossegar a la dreta la gira a la dreta i arrossegar
- * avall la mira més des de dalt. (De la v6.81 a la v6.99 girava al voltant del punt clicat i
- * corregia el pan: lluny del centre semblava que el mapa es desplacés en lloc de girar.)
+ * Gir de la càmera (botó esquerre en buit, o Espai + botó esquerre). Des de la v7.48, com Houdini per
+ * defecte («Set Pivot»): gira al voltant del que hi ha sota el ratolí en començar (el terra, el terra de
+ * l'escenari o el token clicat), que es queda quiet a la pantalla; si el clic no toca res (el cel), el
+ * pivot anterior. L'escena segueix el ratolí: arrossegar a la dreta la gira a la dreta i avall la mira
+ * més des de dalt. (v7.00–v7.47: al voltant del centre de la vista, el mode secundari de Houdini.)
  */
-export function rotate3DStart(x: number, y: number): void {
+let orbit: null | { P: { x: number; y: number; h: number }; sx: number; sy: number; view: ViewIn } = null;
+let lastPivot: { x: number; y: number; h: number } | null = null;
+
+/** `sx, sy`: el clic dins del canvas; `view`: la vista en començar (sense ella, gira al centre). */
+export function rotate3DStart(x: number, y: number, sx?: number, sy?: number, view?: ViewIn): void {
   // Des de la vista cenital: el gir en surt amb la mateixa inclinació.
   if (view3d.topDown) { view3d.cam = effectiveCam(); view3d.topDown = false; }
   // Parteix de la inclinació que es veu: el terra la pot haver aixecat en apropar-se (v7.44).
   const v = drawing?.lastView;
   if (drawing && v) view3d.cam.pitch = Math.max(view3d.cam.pitch, drawing.minPitch({ ...v, cam: { ...view3d.cam } }));
   view3d.rot = { x, y, yaw: view3d.cam.yaw, pitch: view3d.cam.pitch };
+  orbit = null;
+  if (!drawing || sx === undefined || sy === undefined || !view) return;
+  const P = groundPoint3D(sx, sy, false) ?? lastPivot;
+  if (!P) return;
+  lastPivot = P;
+  // On es veu ara el pivot (si és un token, els seus peus, no el punt del cos clicat).
+  const at = drawing.project({ x: P.x, y: P.y });
+  orbit = { P, sx: at.x, sy: at.y, view: { ...view, pan: { ...view.pan } } };
 }
 
-/** Segueix el gir; torna `{ pan: null }` (el mapa no es mou) o null si no n'hi ha cap en curs. */
+/** Segueix el gir; torna el pan nou (el pivot no es mou de la pantalla) o null si no n'hi ha cap en curs. */
 export function rotate3DMove(x: number, y: number): { pan: { x: number; y: number } | null } | null {
   const r0 = view3d.rot; if (!r0) return null;
   const yaw = r0.yaw - (x - r0.x) * TUMBLE_YAW;
@@ -85,9 +131,10 @@ export function rotate3DMove(x: number, y: number): { pan: { x: number; y: numbe
   const v = drawing?.lastView;
   if (drawing && v) pitch = Math.max(pitch, drawing.minPitch({ ...v, cam: { yaw, pitch } }));
   setCam3D({ yaw, pitch });
-  return { pan: null };
+  const o = orbit;
+  return { pan: o ? panKeeping3D(o.view, effectiveCam(), o.P, o.sx, o.sy) : null };
 }
-export function rotate3DEnd(): void { view3d.rot = null; }
+export function rotate3DEnd(): void { view3d.rot = null; orbit = null; }
 
 /** Comença a carregar el catàleg (la pantalla de jugador, en rebre `appStyle: '3d'`). */
 export function loadCatalog3D(): void { void loadCatalog(); }
