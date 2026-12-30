@@ -92,8 +92,8 @@ def build(mid, q=None):
                'ulleres': (plan.get('compose') or {}).get('ulleres'),
                # compose «sense_bigoti»: buida el bigoti d'una barba (assemble.py, cut_moustache)
                'sense_bigoti': (plan.get('compose') or {}).get('sense_bigoti'),
-               # compose «barba_fosca»: pell més fosca sota la barba (assemble.beard_darken), 0,3 o false
-               'barba_fosca': (plan.get('compose') or {}).get('barba_fosca', 0.3),
+               # compose «barba_fosca»: pell més fosca sota la barba (assemble.beard_darken), 0,16 o false
+               'barba_fosca': (plan.get('compose') or {}).get('barba_fosca', 0.16),
                'out': os.path.join(work, f'{mid}.{q_}.raw.glb'),
                'blend': os.path.join(work, f'{mid}.{q_}.blend') if q_ == 'hi' else None}
         cp = os.path.join(work, f'assemble_{q_}.json')

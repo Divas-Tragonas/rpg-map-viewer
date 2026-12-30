@@ -721,7 +721,7 @@ def beard_darken(strength):
     enfosqueix la pell amb el color de la barba on n'hi ha. Aquí: per a cada vèrtex del cap, la distància a la
     malla de la barba (ja retallada per «sense_bigoti») → pes 1 a menys de 4 mm i 0 a partir de 12 mm; els pesos
     s'escampen a l'UV del cap (mitjana amb desenfocament) i la textura de color es multiplica per
-    (1 − pes·força) tenyit amb el color mitjà de la barba. Compose «barba_fosca»: força (0,3) o false."""
+    (1 − pes·força) tenyit amb el color mitjà de la barba. Compose «barba_fosca»: força (0,16) o false."""
     from mathutils.bvhtree import BVHTree
     import bmesh
     meshes = [o for o in bpy.data.objects if o.type == 'MESH']
@@ -799,7 +799,7 @@ def beard_darken(strength):
     return done
 
 
-bf = cfg.get('barba_fosca', 0.3)
+bf = cfg.get('barba_fosca', 0.16)
 print('BARBA_FOSCA', beard_darken(bf) if bf else None)
 glasses = add_glasses(cfg['ulleres']) if cfg.get('ulleres') else None
 if glasses:

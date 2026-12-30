@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.28 — App 3D: pell sota la barba més suau
+- La pell de sota la barba s'enfosqueix menys (0,16 en lloc de 0,3)
+
 ### v7.27 — App 3D: pell més fosca sota la barba
 - La pell de sota la barba s'enfosqueix amb el color de la barba, com al joc, i la barba ja no sembla enganxada
 
