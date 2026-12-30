@@ -9,6 +9,7 @@
  */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { syncHairEdges, upgradeHair } from './hair';
 
 /** Pes de l'entorn als models: prou per al metall, sense aclarir els models a les zones fosques. */
 export const MODEL_ENV_INTENSITY = 0.15;
@@ -32,7 +33,7 @@ export function modelEnvMap(renderer: THREE.WebGLRenderer): THREE.Texture {
 export function applyModelEnv(root: THREE.Object3D, env: THREE.Texture | null, intensity = MODEL_ENV_INTENSITY): void {
   root.traverse(o => {
     const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
+    if (!m.isMesh || m.userData.hairEdge) return;
     for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
       const s = mat as THREE.MeshStandardMaterial;
       if (!s.isMeshStandardMaterial) continue;
@@ -44,4 +45,7 @@ export function applyModelEnv(root: THREE.Object3D, env: THREE.Texture | null, i
       s.needsUpdate = true;
     }
   });
+  // cabells i barbes: material propi en dues passades (hair.ts, v7.20)
+  upgradeHair(root);
+  syncHairEdges(root);
 }

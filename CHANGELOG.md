@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.20 — App 3D: cabells i barbes com al joc
+- Els cabells i les barbes dels models es pinten en dues passades: el gruix del cabell i, a sobre, les puntes dels fils semitransparents. S'acaben els gargots negres de vores dures
+- Reflex allargat al llarg dels fils (anisotropia) i una mica de brillantor a contrallum, com fa el shader de cabell de BG3
+- L'Espardeny ja no treu el cabell per la caputxa
+
 ### v7.19 — App 3D: avatars dels jugadors com les seves imatges
 - Els cinc personatges dels jugadors (Jaume, Espardeny, Liriandor, Yunquerin i Cigarramic) es tornen a muntar amb peces del BG3 triades perquè s'assemblin a les imatges que ha triat cada jugador: cap, pentinat, barba, roba i colors
 - Ulleres rodones fetes a mà (el joc no en té) per a en Jaume: muntura fina enganxada a l'os del cap (compose `ulleres`)
