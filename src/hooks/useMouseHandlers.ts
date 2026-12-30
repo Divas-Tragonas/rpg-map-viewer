@@ -8,8 +8,8 @@ import { aimSpell, aimAttack, spellAimPoint } from '@/lib/spellcast';
 import { gridOf, snapTokenCenter } from '@/lib/rules/cells';
 import { cellAt, cellKey, paintCell } from '@/lib/rules/terrain';
 import { tokenMenuFor } from '@/lib/token-menu';
-import { tokenAt, tokenBounds, updateTokenSpread, clearTokenSpread } from '@/lib/render/token-geom';
-import { pick3D, grabY3D, dragPick3D, drawing3D, effectiveCam, rotate3DStart, rotate3DMove, rotate3DEnd } from '@/lib/three/bridge';
+import { tokenAt, tokenSlots, tokenBounds, updateTokenSpread, clearTokenSpread } from '@/lib/render/token-geom';
+import { pick3D, grabY3D, dragPick3D, drawing3D, effectiveCam, rotate3DStart, rotate3DMove, rotate3DEnd, tokenKey3D } from '@/lib/three/bridge';
 import { panDelta3D } from '@/lib/three/coords';
 
 const AREA_TYPES = PERSISTENT_SPELLS;
@@ -529,7 +529,10 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
 
     // Token sota el cursor: el de més amunt tal com es veu (el seleccionat a sobre, i amb el
     // ventall dels apilats obert, on es veu cada un). El ventall es tanca en començar a arrossegar.
-    const hitTok = tokenAt(R, mx, my, sc);
+    // En 3D, el raig contra la malla del model (`tokenKey3D`): el cercle del 2D agafava el token
+    // clicant el terra del costat i un gir de càmera a prop d'un token l'arrossegava.
+    const k3 = tokenKey3D(e.clientX, e.clientY, getCanvasRect());
+    const hitTok = k3 === undefined ? tokenAt(R, mx, my, sc) : k3 ? tokenSlots(R).find(t => t.key === k3) ?? null : null;
     const hitPos = hitTok && getTokenPos(R, hitTok.key);
     if (hitTok && hitPos) {
       clearTokenSpread();

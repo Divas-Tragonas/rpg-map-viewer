@@ -69,13 +69,22 @@ const TUMBLE_YAW = 0.008, TUMBLE_PITCH = 0.005;
 export function rotate3DStart(x: number, y: number): void {
   // Des de la vista cenital: el gir en surt amb la mateixa inclinació.
   if (view3d.topDown) { view3d.cam = effectiveCam(); view3d.topDown = false; }
+  // Parteix de la inclinació que es veu: el terra la pot haver aixecat en apropar-se (v7.44).
+  const v = drawing?.lastView;
+  if (drawing && v) view3d.cam.pitch = Math.max(view3d.cam.pitch, drawing.minPitch({ ...v, cam: { ...view3d.cam } }));
   view3d.rot = { x, y, yaw: view3d.cam.yaw, pitch: view3d.cam.pitch };
 }
 
 /** Segueix el gir; torna `{ pan: null }` (el mapa no es mou) o null si no n'hi ha cap en curs. */
 export function rotate3DMove(x: number, y: number): { pan: { x: number; y: number } | null } | null {
   const r0 = view3d.rot; if (!r0) return null;
-  setCam3D({ yaw: r0.yaw - (x - r0.x) * TUMBLE_YAW, pitch: r0.pitch + (y - r0.y) * TUMBLE_PITCH });
+  const yaw = r0.yaw - (x - r0.x) * TUMBLE_YAW;
+  let pitch = r0.pitch + (y - r0.y) * TUMBLE_PITCH;
+  // No més avall del que deixa el terra amb aquest zoom (v7.44): si no, la inclinació desada baixaria
+  // per sota de la que es veu i, en tornar amunt, el ratolí faria un tros en buit.
+  const v = drawing?.lastView;
+  if (drawing && v) pitch = Math.max(pitch, drawing.minPitch({ ...v, cam: { yaw, pitch } }));
+  setCam3D({ yaw, pitch });
   return { pan: null };
 }
 export function rotate3DEnd(): void { view3d.rot = null; }
@@ -406,6 +415,16 @@ export function pick3D(clientX: number, clientY: number, r: DOMRect, groundOnly 
   if (!drawing) return null;
   const p = drawing.pick(clientX - r.left, clientY - r.top, groundOnly);
   return p ? { mx: p.mx, my: p.my, sc: p.sc } : null;
+}
+
+/**
+ * Token clicat en 3D, mirant la malla del model tal com es veu (v7.44); undefined si la pantalla no
+ * és en 3D, null si el clic no toca cap model. En 3D substitueix el `tokenAt` del 2D (que mirava un
+ * cercle al terra del radi del token i agafava el token clicant el terra del costat).
+ */
+export function tokenKey3D(clientX: number, clientY: number, r: DOMRect): string | null | undefined {
+  if (!drawing) return undefined;
+  return drawing.pick(clientX - r.left, clientY - r.top, false, true)?.key ?? null;
 }
 
 /**

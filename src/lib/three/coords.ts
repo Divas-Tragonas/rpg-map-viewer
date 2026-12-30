@@ -77,8 +77,12 @@ export function modelScaleFor(mida: string | undefined, escala = 1, tokenSize?: 
  * a dalt de la pantalla, com en 2D.
  */
 export interface Cam3D { yaw: number; pitch: number }
-// Orbitar a l'estil Maya (v6.40): de 20° (gairebé de costat) fins a gairebé vertical.
-export const PITCH_MIN = (20 * Math.PI) / 180;
+// Inclinació: de 3° (gairebé arran de terra) fins a gairebé vertical. Abans (v6.40) el mínim era 20°
+// fix; des de la v7.44 el que limita de debò és el terra: la càmera no hi pot baixar a menys de
+// `CAM_CLEAR_M`, i com més a prop (zoom) més s'ha d'inclinar (`Scene3D.minPitch`).
+export const PITCH_MIN = (3 * Math.PI) / 180;
+/** Alçada mínima de la càmera sobre el terra que té a sota (m). */
+export const CAM_CLEAR_M = 0.6;
 export const PITCH_MAX = Math.PI / 2 - 0.01;
 export const DEFAULT_CAM3D: Cam3D = { yaw: 0, pitch: (55 * Math.PI) / 180 };
 

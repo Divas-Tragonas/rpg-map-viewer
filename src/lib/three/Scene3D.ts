@@ -25,7 +25,7 @@ import { Props3D, patchedGround } from './props3d';
 import type { TileLive } from '@/lib/tilemap/render';
 import { sheet } from '@/lib/sprites/pack';
 import { wake } from '@/lib/render/wake';
-import { cameraFromRect, frameForGrid, mapToWorld, worldToMap, modelScaleFor, screenScaleAt, rayHitsToken, rayAxis, type Cam3D, type MapFrame } from './coords';
+import { CAM_CLEAR_M, PITCH_MIN, PITCH_MAX, cameraFromRect, frameForGrid, mapToWorld, worldToMap, modelScaleFor, screenScaleAt, rayHitsToken, rayAxis, type Cam3D, type MapFrame } from './coords';
 import { assetUrl, catalogNow, mapById, modelById, type Catalog, type CatalogMap, type Slot } from './catalog';
 import { gameWeaponsFor, instantiateModel, loadGLB, type Quality } from './loader';
 import { applyModelEnv, modelEnvMap } from './env';
@@ -350,7 +350,9 @@ export class Scene3D {
     this.lastView = { W: f.W, H: f.H, rect: { ...f.rect }, cam: { ...f.cam }, gridSize: f.gridSize };
     this.frame = frameForGrid(f.gridSize);
     const W = Math.max(1, f.W), H = Math.max(1, f.H);
-    const c = cameraFromRect(this.frame, f.rect, W / H, f.cam, VFOV);
+    // El terra limita la inclinació segons el zoom i on és la càmera (v7.44).
+    const cam = { ...f.cam, pitch: Math.max(f.cam.pitch, this.minPitch(f)) };
+    const c = cameraFromRect(this.frame, f.rect, W / H, cam, VFOV);
     this.camera.aspect = W / H;
     this.camera.fov = VFOV;
     this.camera.near = Math.max(0.05, c.distance / 200);
@@ -405,6 +407,24 @@ export class Scene3D {
     return worldToMap(f, { x: hit.x, z: hit.z });
   }
 
+  /**
+   * Inclinació més baixa que deixa la càmera a `CAM_CLEAR_M` per sobre del terra que té a sota (el
+   * del mapa d'alçades amb escenari), amb el zoom i el gir de `v`. Com més a prop, més alta.
+   */
+  minPitch(v: Pick<FrameInput, 'W' | 'H' | 'rect' | 'cam' | 'gridSize'>): number {
+    const f = frameForGrid(v.gridSize);
+    const aspect = Math.max(1, v.W) / Math.max(1, v.H);
+    const ok = (pitch: number) => {
+      const c = cameraFromRect(f, v.rect, aspect, { yaw: v.cam.yaw, pitch }, VFOV);
+      return c.position[1] >= this.groundY(c.position[0], c.position[2]) + CAM_CLEAR_M;
+    };
+    if (ok(PITCH_MIN)) return PITCH_MIN;
+    let lo = PITCH_MIN, hi = PITCH_MAX;
+    if (!ok(hi)) return hi;
+    for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; if (ok(m)) hi = m; else lo = m; }
+    return hi;
+  }
+
   /** Alçada del terra (m) sota un punt de mapa. */
   groundYAtMap(p: { x: number; y: number }): number {
     const w = mapToWorld(this.frame, p);
@@ -423,7 +443,7 @@ export class Scene3D {
    * `cx, cy`: px dins del canvas. Torna també l'escala equivalent per als marges de clic.
    * `groundOnly`: només el terra (arrossegant un token: si no, el raig toca el mateix model i no avança).
    */
-  pick(cx: number, cy: number, groundOnly = false): { mx: number; my: number; sc: number; key: string | null } | null {
+  pick(cx: number, cy: number, groundOnly = false, precise = false): { mx: number; my: number; sc: number; key: string | null } | null {
     const W = this.canvas.clientWidth || 1, H = this.canvas.clientHeight || 1;
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(cx / W * 2 - 1, -(cy / H) * 2 + 1), this.camera);
@@ -437,7 +457,13 @@ export class Scene3D {
       const rM = e.input.R / this.frame.pxPerMetre;
       const h = Math.max(rM * 1.2, e.heightM * e.scale);
       const p = e.tok.root.position;
-      const d = rayHitsToken([ro.x, ro.y - p.y, ro.z], [rd.x, rd.y, rd.z], { x: p.x, z: p.z }, h, rM);
+      // `precise` (clic per agafar un token, v7.44): la càpsula, una mica més ampla perquè no deixi
+      // fora braços ni armes, només tria candidats; el que mana és el raig contra la malla del model
+      // tal com es veu (posa animada inclosa). Amb la càpsula sola, clicar el terra a ~0,7 m del
+      // model l'agafava, i girar la càmera a prop d'un token l'arrossegava.
+      const inst = precise ? e.tok.inst?.root ?? null : null;
+      let d = rayHitsToken([ro.x, ro.y - p.y, ro.z], [rd.x, rd.y, rd.z], { x: p.x, z: p.z }, inst ? h * 1.15 : h, inst ? Math.max(rM, h * 0.6) : rM);
+      if (d !== null && inst) d = meshHit(ray, inst);
       if (d !== null && (!best || d < best.d)) best = { d, e };
     }
     if (best?.e.input) {
@@ -1349,4 +1375,30 @@ function loadHeightmap(m: CatalogMap): Promise<HeightMap | null> {
 function visibleChain(o: THREE.Object3D | null): boolean {
   for (; o; o = o.parent) if (!o.visible) return false;
   return true;
+}
+
+/**
+ * Distància al primer triangle visible del model que toca el raig (malles amb esquelet amb la posa
+ * del moment), o null. Les capses i esferes de la geometria són les de la posa de repòs i podrien
+ * descartar un braç estirat: durant la crida es desactiven (es restauren a l'acte).
+ */
+function meshHit(ray: THREE.Raycaster, root: THREE.Object3D): number | null {
+  root.updateMatrixWorld(true);
+  const meshes: THREE.Mesh[] = [];
+  root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && visibleChain(m)) meshes.push(m); });
+  const saved = meshes.map(m => [m.geometry.boundingSphere, m.geometry.boundingBox] as const);
+  const big = new THREE.Sphere(new THREE.Vector3(), 1e9);
+  try {
+    for (const m of meshes) { m.geometry.boundingSphere = big; m.geometry.boundingBox = null; }
+    let best: number | null = null;
+    for (const it of ray.intersectObjects(meshes, false)) {
+      const mat = (it.object as THREE.Mesh).material as THREE.Material | THREE.Material[];
+      const mm = Array.isArray(mat) ? mat[it.face?.materialIndex ?? 0] : mat;
+      if (mm && (mm.visible === false || (mm.transparent && mm.opacity < 0.05))) continue;
+      best = it.distance; break;
+    }
+    return best;
+  } finally {
+    meshes.forEach((m, i) => { m.geometry.boundingSphere = saved[i][0]; m.geometry.boundingBox = saved[i][1]; });
+  }
 }
