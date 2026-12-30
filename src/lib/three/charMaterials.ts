@@ -16,6 +16,9 @@
  * a contrallum, hi passa una llum vermellosa. Els ulls tenen dues capes: especular de la còrnia (punt petit) i una
  * pel·lícula humida (coat) estesa i suau.
  *
+ * v7.29: la pell passa a material físic amb una capa fina de coat (0,18, rugositat 0,45) i l'especular ×1,3
+ * (`?skinCoat`, `?skinCoatRough`, `?skinSpec`, `?skinRough` 0,9 sobre la rugositat del mapa).
+ *
  * Banc de proves per URL: `?sss=0`, `?sssWrap=r,g,b` (0.45,0.2,0.1), `?sssCurv` (1/200), `?sssBack` (1,5), `?sssDebug=1` (gruix),
  * `?eyecoat=0`, `?eyeCoat` (0,6), `?eyeRough` (0,14, la del coat), `?eyeSpecRough` (0,05), `?eyeSpec` (1).
  */
@@ -42,6 +45,13 @@ export const charKnobs = {
   /** especular de la còrnia: el punt de llum petit i definit */
   eyeSpecRough: nq('eyeSpecRough', 0.05),
   eyeSpec: nq('eyeSpec', 1.0),
+  /** pell (v7.29): una capa de greix/humitat molt fina i rugosa (coat) i una mica més d'especular */
+  skinCoat: nq('skinCoat', 0.18),
+  skinCoatRough: nq('skinCoatRough', 0.45),
+  /** multiplica la reflectància base de la pell (F0 0,04 → ~0,05) */
+  skinSpec: nq('skinSpec', 1.3),
+  /** multiplica la rugositat del mapa de la pell (<1 = més brillant) */
+  skinRough: nq('skinRough', 0.9),
 };
 
 const isSkin = (n: string) => /_NKD_(Head|Body)/i.test(n) && !/Mouth|Eye|Lash|Tear|Scalp/i.test(n);
@@ -91,6 +101,23 @@ function eyeMaterial(src: THREE.MeshStandardMaterial): THREE.MeshPhysicalMateria
   return m;
 }
 
+function skinMaterial(src: THREE.MeshStandardMaterial): THREE.MeshPhysicalMaterial {
+  // la pell té una pel·lícula de greix i humitat: reflex ample i suau (coat) a més de l'especular de la pell
+  const m = new THREE.MeshPhysicalMaterial({
+    name: src.name, map: src.map, color: src.color.clone(), normalMap: src.normalMap, normalScale: src.normalScale.clone(),
+    roughnessMap: src.roughnessMap, metalnessMap: src.metalnessMap, roughness: src.roughness * charKnobs.skinRough,
+    metalness: src.metalness, aoMap: src.aoMap, aoMapIntensity: src.aoMapIntensity, alphaMap: src.alphaMap,
+    alphaTest: src.alphaTest, transparent: src.transparent, side: src.side, opacity: src.opacity,
+    emissive: src.emissive.clone(), emissiveMap: src.emissiveMap, emissiveIntensity: src.emissiveIntensity,
+    clearcoat: charKnobs.skinCoat, clearcoatRoughness: charKnobs.skinCoatRough,
+    specularIntensity: 1, specularColor: new THREE.Color(charKnobs.skinSpec, charKnobs.skinSpec, charKnobs.skinSpec),
+  });
+  m.envMap = src.envMap;
+  m.envMapIntensity = src.envMapIntensity;
+  m.userData = { ...src.userData };
+  return m;
+}
+
 /** Pell amb dispersió i ulls amb vernís (idempotent). Cridat des d'`applyModelEnv`. */
 export function upgradeCharMaterials(root: THREE.Object3D): void {
   root.traverse(o => {
@@ -105,10 +132,12 @@ export function upgradeCharMaterials(root: THREE.Object3D): void {
         if (isEye(s.name)) s.envMapIntensity = Math.max(s.envMapIntensity * 4, 0.6);
         return;
       }
-      if (charKnobs.sss && isSkin(s.name) && !(s as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) {
-        s.userData.charDone = true;
-        addSkinSss(s);
-        s.needsUpdate = true;
+      if (isSkin(s.name) && !(s as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) {
+        const k = skinMaterial(s);
+        k.userData.charDone = true;
+        if (charKnobs.sss) addSkinSss(k);
+        s.dispose();
+        if (Array.isArray(mesh.material)) mesh.material[i] = k; else mesh.material = k;
       } else if (charKnobs.eyeCoat && isEye(s.name)) {
         const e = eyeMaterial(s);
         e.userData.charDone = true;

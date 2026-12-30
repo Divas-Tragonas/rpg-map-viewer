@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.32 — App 3D: pell amb un toc de coat i especular, i Jaume amb barba plena
+- La pell dels personatges té una capa fina de greix/humitat (coat) i una mica més d'especular: brilla suaument al nas, als pòmuls i al front
+- En Jaume porta cabell llis curt i una barba curta i plena
+
 ### v7.31 — App 3D: les figures miren cap al mateix costat a totes les pantalles
 - A la pantalla de jugador, cada model quiet mira cap on mira a la del DM (abans cada pantalla el deixava mirant cap on l'havia vist caminar, i el mateix personatge podia sortir de cara en una i d'esquena a l'altra)
 - Val també per a una pantalla que s'obre a mitja partida: els models hi surten ja girats com al DM
