@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.43 — App 3D: els models ja no desapareixen mentre es refan
+- `build_model.py` amb `DIVAS_KEEP_OLD=1` no esborra el GLB vell: el catàleg hi apunta fins que es regenera (en refer molts models alhora, els ja refets desapareixien de l'app fins al final; li va passar al grup de Divas)
+
 ### v7.42 — App 3D: el drac, l'imp i l'owlbear recuperen les ombres de contacte
 - El filtre de la v7.41 deixava fora qualsevol peça amb tall d'alfa, i alguns monstres (drac, imp, owlbear, gòlem, elemental de lava) en tenen al cos sencer: es quedaven sense ombra. Ara només es deixen fora les peces que l'alfa buida en més d'un 25 % (cabells, barbes, pelatge i plomes)
 

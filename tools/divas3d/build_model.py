@@ -113,7 +113,9 @@ def build(mid, q=None):
         optimize(cfg['out'], tmp, 2048 if q_ == 'hi' else 512, ['--cut', ','.join(c for c in cut if c)])
         h = hashlib.sha1(open(tmp, 'rb').read()).hexdigest()[:6]
         dst = os.path.join(ASSETS, 'models', f'{mid}.{h}.{q_}.glb')
-        for old in os.listdir(os.path.join(ASSETS, 'models')):
+        # DIVAS_KEEP_OLD=1: no esborra el GLB d'abans (el catàleg hi apunta fins que es regenera; sense, el model
+        # desapareix de l'app mentre es refà). Qui ho demana l'ha d'esborrar després de `pipeline.py catalog`
+        for old in ([] if os.environ.get('DIVAS_KEEP_OLD') else os.listdir(os.path.join(ASSETS, 'models'))):
             if old.startswith(mid + '.') and old.endswith(f'.{q_}.glb'):
                 os.remove(os.path.join(ASSETS, 'models', old))
         shutil.copy(tmp, dst)
