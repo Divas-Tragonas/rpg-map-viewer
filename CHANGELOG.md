@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.39 — App 3D: boca menys negra i dents sense talls a les ombres de contacte
+- Les dents de l'ull gegant sortien partides en dues meitats, una clara i una fosca: en coure l'ombra, una malla de dents trepitjava el tros de textura de l'altra. Ara cada tros té prou marge
+- L'interior de la boca ja no queda negre: l'ombra és més local (raigs més curts) i, com fan els jocs grans, mai arriba al negre del tot i els colors clars hi reben una mica de llum de rebot
+- `?aoMin` (0,2) i `?aoMB=0` per comparar
+
 ### v7.38 — App 3D: els ulls ja no reben les ombres de contacte
 - A l'ull gegant sortia una ombra negra a la vora de l'ull: el globus és dins la conca i la part que tapen les parpelles quedava fosca
 - Ara els ulls només fan ombra als altres (a la parpella on toca l'ull), però no en reben; a l'app es fa igual per si algun model encara porta l'ombra a l'ull

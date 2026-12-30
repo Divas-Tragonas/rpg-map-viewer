@@ -17,7 +17,7 @@ from mathutils import Vector
 NO_RECEIVE = re.compile(r'eye|cornea|iris|tear', re.I)
 
 
-def bake(size=2048, dist_rel=0.04, samples=64, png=None):
+def bake(size=2048, dist_rel=0.025, samples=128, png=None):
     """Cou l'AO de totes les malles visibles. dist_rel = abast dels raigs, en fracció de la diagonal del model."""
     meshes = [o for o in bpy.data.objects if o.type == 'MESH' and o.visible_get() and len(o.data.polygons)]
     if not meshes:
@@ -50,7 +50,10 @@ def bake(size=2048, dist_rel=0.04, samples=64, png=None):
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.average_islands_scale()
-    bpy.ops.uv.pack_islands(margin=4.0 / size, rotate=True, margin_method='FRACTION')
+    # 8 px entre illes: el marge del bake (2 px) d'un objecte no pot trepitjar les illes d'un altre (v7.39: Cycles
+    # omple el marge per objecte i, amb 4 px de separació i 8 de marge, les dents d'una malla tapaven les de l'altra
+    # amb el seu color: talls rectes a les dents)
+    bpy.ops.uv.pack_islands(margin=8.0 / size, rotate=True, margin_method='FRACTION')
     bpy.ops.object.mode_set(mode='OBJECT')
 
     # 2. imatge comuna, node actiu a cada material (el bake hi escriu)
@@ -84,7 +87,7 @@ def bake(size=2048, dist_rel=0.04, samples=64, png=None):
     if not sc.world:
         sc.world = bpy.data.worlds.new('World')
     sc.world.light_settings.distance = dist
-    bpy.ops.object.bake(type='AO', margin=max(4, size // 256), use_clear=True)
+    bpy.ops.object.bake(type='AO', margin=2, use_clear=True)
     sc.render.engine = prev_engine
     if png:
         img.filepath_raw = png

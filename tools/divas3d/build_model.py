@@ -97,7 +97,7 @@ def build(mid, q=None):
                # ombres de contacte cuites (blender/bake_ao.py, v7.37): mida de l'atles (0 = sense; DIVAS_NO_AO=1)
                'ao': 0 if os.environ.get('DIVAS_NO_AO') else
                      (plan.get('compose') or {}).get('ao', 2048 if q_ == 'hi' else 1024),
-               'ao_samples': 64 if q_ == 'hi' else 32,
+               'ao_samples': 128 if q_ == 'hi' else 48,
                'out': os.path.join(work, f'{mid}.{q_}.raw.glb'),
                'blend': os.path.join(work, f'{mid}.{q_}.blend') if q_ == 'hi' else None}
         cp = os.path.join(work, f'assemble_{q_}.json')
