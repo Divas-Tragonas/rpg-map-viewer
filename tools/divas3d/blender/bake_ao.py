@@ -18,15 +18,68 @@ NO_RECEIVE = re.compile(r'eye|cornea|iris|tear', re.I)
 
 
 
-def _is_cut(o):
-    """Malla amb tall d'alfa (assemble.py connecta l'alfa de la textura al Principled BSDF)."""
-    for m in o.data.materials:
+_ALPHA = {}
+
+
+def _alpha_px(img):
+    """Canal alfa de la imatge com a matriu numpy (alt × ample), en memòria cau."""
+    import numpy as np
+    if img.name not in _ALPHA:
+        w, h = img.size
+        px = np.empty(w * h * 4, dtype=np.float32)
+        img.pixels.foreach_get(px)
+        _ALPHA[img.name] = px.reshape(h, w, 4)[:, :, 3].copy()
+    return _ALPHA[img.name]
+
+
+def _cut_fraction(o):
+    """Fracció de la superfície (per àrea) on l'alfa retalla (< 0.5): cabells, barbes i pelatge en són quasi meitat
+    buits; un cos amb tall d'alfa (el drac, l'owlbear) és quasi tot opac i ha de fer i rebre ombra."""
+    import numpy as np
+    me = o.data
+    if not me.uv_layers:
+        return 0.0
+    alpha_img = {}
+    for si, m in enumerate(me.materials):
         if not m or not m.use_nodes:
             continue
         b = m.node_tree.nodes.get('Principled BSDF')
         if b and b.inputs['Alpha'].is_linked:
-            return True
-    return False
+            n = b.inputs['Alpha'].links[0].from_node
+            if n.type == 'TEX_IMAGE' and n.image and n.image.size[0]:
+                alpha_img[si] = n.image
+    if not alpha_img:
+        return 0.0
+    me.calc_loop_triangles()
+    nt = len(me.loop_triangles)
+    loops = np.empty(nt * 3, dtype=np.int32); me.loop_triangles.foreach_get('loops', loops)
+    mats = np.empty(nt, dtype=np.int32); me.loop_triangles.foreach_get('material_index', mats)
+    area = np.empty(nt, dtype=np.float32); me.loop_triangles.foreach_get('area', area)
+    uv = np.empty(len(me.loops) * 2, dtype=np.float32); me.uv_layers[0].data.foreach_get('uv', uv)
+    uv = uv.reshape(-1, 2)[loops].reshape(nt, 3, 2)
+    bary = np.array([[1/3, 1/3, 1/3], [.6, .2, .2], [.2, .6, .2], [.2, .2, .6], [.8, .1, .1], [.1, .8, .1], [.1, .1, .8]],
+                    dtype=np.float32)
+    tot = cut = 0.0
+    for si, img in alpha_img.items():
+        sel = mats == si
+        if not sel.any():
+            continue
+        a = _alpha_px(img); h, w = a.shape
+        pts = np.einsum('kj,tjc->tkc', bary, uv[sel])           # tris × mostres × 2
+        x = (np.mod(pts[..., 0], 1.0) * (w - 1)).astype(np.int32)
+        y = (np.mod(pts[..., 1], 1.0) * (h - 1)).astype(np.int32)
+        frac = (a[y, x] < 0.5).mean(axis=1)
+        tot += float(area[sel].sum()); cut += float((frac * area[sel]).sum())
+    sel_other = ~np.isin(mats, list(alpha_img))
+    tot += float(area[sel_other].sum())
+    return cut / tot if tot else 0.0
+
+
+def _is_cut(o):
+    """Malla de fils (cabells, barba, pestanyes, pelatge): més d'un 25 % de la superfície retallada per l'alfa."""
+    f = _cut_fraction(o)
+    print('AO_CUT %s %.2f' % (o.name, f))
+    return f > 0.25
 
 
 def bake(size=2048, dist_rel=0.025, samples=128, png=None):

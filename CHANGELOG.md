@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.42 — App 3D: el drac, l'imp i l'owlbear recuperen les ombres de contacte
+- El filtre de la v7.41 deixava fora qualsevol peça amb tall d'alfa, i alguns monstres (drac, imp, owlbear, gòlem, elemental de lava) en tenen al cos sencer: es quedaven sense ombra. Ara només es deixen fora les peces que l'alfa buida en més d'un 25 % (cabells, barbes, pelatge i plomes)
+
 ### v7.41 — App 3D: ombres de contacte a tots els models
 - Tots els models del catàleg porten ara les ombres de contacte cuites (l'ós, de moment només a la qualitat alta: Blender peta en importar-ne una peça per a la baixa, i no és per l'ombra)
 - Cabells, barbes, pestanyes i pelatge ja no fan ombra a la pell de sota: el càlcul els tractava com si fossin sòlids i enfosquia tota la cara sota la barba (el mag elf la tenia marró fosc)
