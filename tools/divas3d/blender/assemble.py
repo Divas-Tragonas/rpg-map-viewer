@@ -638,6 +638,46 @@ def add_glasses(spec):
     return {'radi': R, 'ulls': [list(map(lambda x: round(x, 4), s[0])) for s in sides], 'os': bone}
 
 
+def cut_moustache(spec):
+    """Compose «sense_bigoti» (v7.23): treu el bigoti d'una barba que el porta (el joc no té barba de collar
+    sense bigoti). Es buiden les cares de la barba damunt la línia dels llavis i a prop del mig de la boca (en
+    repòs), i es conserven la perilla, les galtes i les patilles. La línia i l'amplada surten de la malla de
+    l'interior de la boca. spec = {"peca": subcadena del nom de la malla (p. ex. «BEARD_»), "marge": m per
+    damunt del centre de la boca (0,004), "ample": factor sobre la meitat de l'amplada de la boca (1,25)}."""
+    import bmesh
+    if spec is True:
+        spec = {}
+    key = spec.get('peca', 'BEARD_')
+    meshes = [o for o in bpy.data.objects if o.type == 'MESH']
+    mouth = [o for o in meshes if 'Mouth_Interior' in o.name]
+    beards = [o for o in meshes if key.lower() in o.name.lower()]
+    if not mouth or not beards:
+        return None
+    mp = [mouth[0].matrix_world @ v.co for v in mouth[0].data.vertices]
+    cx = (min(p.x for p in mp) + max(p.x for p in mp)) / 2
+    cz = (min(p.z for p in mp) + max(p.z for p in mp)) / 2
+    half = (max(p.x for p in mp) - min(p.x for p in mp)) / 2 * float(spec.get('ample', 1.25))
+    zline = cz + float(spec.get('marge', 0.004))
+    removed = 0
+    for o in beards:
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        mw = o.matrix_world
+        dead = []
+        for f in bm.faces:
+            c = mw @ f.calc_center_median()
+            if c.z > zline and abs(c.x - cx) < half:
+                dead.append(f)
+        bmesh.ops.delete(bm, geom=dead, context='FACES')
+        bm.to_mesh(o.data)
+        bm.free()
+        removed += len(dead)
+    report.append(('sense_bigoti', [o.name for o in beards], removed))
+    return removed
+
+
+cut = cut_moustache(cfg['sense_bigoti']) if cfg.get('sense_bigoti') else None
+print('SENSE_BIGOTI', cut)
 glasses = add_glasses(cfg['ulleres']) if cfg.get('ulleres') else None
 if glasses:
     print('ULLERES', glasses)

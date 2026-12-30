@@ -199,7 +199,7 @@ def skin_albedo(hmvy, vectors, scalars, clea=None, brow=None, marques=None, seed
     return lin_to_srgb(np.clip(base, 0, 1))
 
 
-SKIN_MARQUES = {'variacio': 0.3, 'pigues': 0.12, 'lunars': 2}
+SKIN_MARQUES = {'variacio': 1.0, 'pigues': 0.4, 'lunars': 3}
 
 
 def _blur(x, r):
@@ -222,7 +222,7 @@ def skin_marks(base, M, H, clea, m, seed):
         n = _blur(rng.standard_normal((hh, ww)).astype(np.float32), ww / 48)
         n = _blur(n, ww / 96)
         n = (n / (n.std() + 1e-6))[..., None]
-        base = base * (1 + float(m['variacio']) * 0.06 * n * np.array([0.4, 1.0, 0.9], np.float32))
+        base = base * (1 + float(m['variacio']) * 0.12 * np.clip(n, -2.5, 2.5) * np.array([0.45, 1.0, 0.9], np.float32))
     if float(m['pigues']) > 0:
         sp = rng.random((hh, ww)).astype(np.float32)
         sp = (sp > 1 - 0.0035 * float(m['pigues'])).astype(np.float32)
@@ -240,10 +240,10 @@ def skin_marks(base, M, H, clea, m, seed):
             yy, xx = np.mgrid[0:hh, 0:ww]
             for i in rng.choice(len(ys), size=min(k, len(ys)), replace=False):
                 cy, cx = ys[i] * 8, xs[i] * 8
-                r = ww / 900 * (0.8 + 0.6 * rng.random())
+                r = ww / 650 * (0.8 + 0.6 * rng.random())
                 y0, y1, x0, x1 = max(0, int(cy - 4 * r)), min(hh, int(cy + 4 * r)), max(0, int(cx - 4 * r)), min(ww, int(cx + 4 * r))
                 d2 = ((yy[y0:y1, x0:x1] - cy) ** 2 + (xx[y0:y1, x0:x1] - cx) ** 2) / (r * r)
-                a = np.clip(1.4 - d2, 0, 1)[..., None] * 0.55
+                a = np.clip(1.4 - d2, 0, 1)[..., None] * 0.65
                 base[y0:y1, x0:x1] = base[y0:y1, x0:x1] * (1 - a * np.array([0.55, 0.7, 0.75], np.float32))
     return base
 

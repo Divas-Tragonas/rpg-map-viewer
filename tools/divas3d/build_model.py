@@ -90,6 +90,8 @@ def build(mid, q=None):
                'subdivisio': (plan.get('compose') or {}).get('subdivisio', True),
                # compose «ulleres»: muntura rodona feta a mà (el joc no en té), enganxada a l'os del cap
                'ulleres': (plan.get('compose') or {}).get('ulleres'),
+               # compose «sense_bigoti»: buida el bigoti d'una barba (assemble.py, cut_moustache)
+               'sense_bigoti': (plan.get('compose') or {}).get('sense_bigoti'),
                'out': os.path.join(work, f'{mid}.{q_}.raw.glb'),
                'blend': os.path.join(work, f'{mid}.{q_}.blend') if q_ == 'hi' else None}
         cp = os.path.join(work, f'assemble_{q_}.json')
