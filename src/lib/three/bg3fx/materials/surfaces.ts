@@ -24,6 +24,7 @@ import { normalSwizzle } from '../data';
 import { registerFamily, type FxMatInput, type FxMatSpec } from './contract';
 import { COMMON, uni } from './malles4';
 import { nrmAt, physAt } from './maps';
+import { FX_DX_GLSL } from './sample';
 
 type V = number[];
 /** proves: `?fxdbg=<nom>` pinta variables internes d'un shader (només a la pàgina de proves) */
@@ -206,7 +207,7 @@ void main() {
   vec2 uv = P / u_Tilling;
   vec3 fl = texture2D(t_Flow_map, uv).xyz;
   float u = mix(fl.z, u_Intensity * 0.5, u_IntensityMap) * 8.0 - 4.0 + fract(uTime * 0.125) * 4.0 - 4.0;
-  float th = texture2D(t_Threshold_map, vec2(u)).r;
+  float th = fxS(t_Threshold_map, vec2(u)).r;
   uv += (fl.xy * 2.0 - 1.0) * mix(u_Distortion_Min_Max_Range.y, u_Distortion_Min_Max_Range.x, th);
   vec4 base = texture2D(t_BaseColor, uv);
   // màscara (l.98-140): s = sat(min(smoothstep(sat((m − 0,9)·10)) + smoothstep(sat((base.a − 0,5)·100)), 1) × m)
@@ -243,10 +244,15 @@ const VATF_V: Record<string, V> = {
   UseChannel_RGBA: [0, 1, 0, 0],
 };
 const VATF_T = ['_Pos_Texture', '_Cmp_Texture', 't_1', 'Distortion_Map', 'Flipbook_Texture', 't3'];
-// aleatoris per instància (VS l.1-12: hash de l'instance_id + llavor de l'objecte) → aquí del nombre aleatori de la
-// instància (iMisc.z) [I]
+// aleatoris per instància (VS l.1-12): hash de l'SV_InstanceID (+0, 682, 1367, 2039) + llavor de l'objecte (cb0[4], aquí
+// 0 [I]). L'id ve a iMisc.z × 4093 (player.ts, InstanceVisual) [V].
 const VATF_RND = /* glsl */`
-vec4 fxVatRnd(float r) { return fract(sin(vec4(r * 91.7, r * 47.3 + 0.31, r * 13.1 + 0.67, r * 71.9 + 0.13)) * 43758.5453); }
+vec4 fxVatRnd(float r) {
+  vec4 a = fract((vec4(floor(r * 4093.0 + 0.5)) + vec4(0.0, 682.0, 1367.0, 2039.0)) / 2047.141602);
+  vec4 b = a * 2047.141602;
+  a = vec4(b.x, a.y, b.z, a.w);
+  return fract(b * fract(a * vec4(1.618034, 3312.344727, 1.618034, 3312.344727)));
+}
 vec2 fxVatUv(vec2 idx, vec4 R, float t) {
   vec2 tc = u_ActivePixels_XY / u_PaddeSize_XY * idx;
   vec2 rr = max(floor(R.xz * 100.0 + 0.5) / 100.0, 0.0);
@@ -260,13 +266,13 @@ vec2 fxVatUv(vec2 idx, vec4 R, float t) {
 // buffer de la vista; I: que les files 0..2 siguin la base de la càmera]. Mida = Part_Life_ScaleXY per la corba t_1 de
 // la vida (_Cmp_Texture.x) × escala aleatòria, sumada en món per la direcció de la cantonada, sense l'escala de
 // l'objecte [V]; en unitats de l'app (k = 1) [I].
-const VATF_VS = VATF_RND + /* glsl */`
+const VATF_VS = FX_DX_GLSL + VATF_RND + /* glsl */`
 varying vec2 vVatIdx;
 varying vec4 vVatR;
 #ifdef FX_MESH
-#define FX_VAT_IDX uv1
+#define FX_VAT_IDX fxDX(uv1)
 #else
-#define FX_VAT_IDX uv
+#define FX_VAT_IDX fxDX(uv)
 #endif
 vec3 fxVatQr(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 vec3 fxVatW2O(vec3 w) {
@@ -279,7 +285,7 @@ vec3 fxPosition(vec3 p) {
   vec4 R = fxVatRnd(iMisc.z);
   vVatIdx = FX_VAT_IDX; vVatR = R;
   vec2 tc = fxVatUv(FX_VAT_IDX, R, uTime);
-  vec3 P = texture2D(t_Pos_Texture, tc).xyz;
+  vec3 P = FX_VAT_POS(t_Pos_Texture, tc).xyz;
   float mn = u_BoundingMin * 0.01, mx = u_BoundingMax * 0.01;
   vec3 t = mn + (mx - mn) * P;
   vec3 q = p + vec3(t.x, t.z, -t.y) + u_Particle_xyz_Offset;
@@ -289,8 +295,8 @@ vec3 fxPosition(vec3 p) {
   vec3 camB = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
   vec3 W = camR * S.x * q.x + camU * S.y * q.y + camB * S.z * q.z;
   vec3 Wc = camR * S.x * p.x + camU * S.y * p.y + camB * S.z * p.z;
-  float life = texture2D(t_Cmp_Texture, tc).r;
-  float cv = texture2D(t_t_1, vec2(life, 0.0)).r;
+  float life = FX_VAT_CMP(t_Cmp_Texture, tc).r;
+  float cv = fxS(t_t_1, vec2(life, 0.0)).r;
   vec4 L = u_Part_Life_ScaleXY_Min_Max;
   vec3 sz = (L.xyy + cv * (L.zww - L.xyy)) * (u_Part_Random_Scale_Min_Max.x + floor(R.z * 100.0 + 0.5) / 100.0 * (u_Part_Random_Scale_Min_Max.y - u_Part_Random_Scale_Min_Max.x));
   W += (length(Wc) > 1e-6 ? normalize(Wc) : vec3(0.0)) * sz;
@@ -302,7 +308,7 @@ varying vec4 vVatR;
 ${VATF_RND}
 void main() {
   vec2 tc = fxVatUv(vVatIdx, vVatR, uTime);
-  vec2 cmp = texture2D(t_Cmp_Texture, tc).xy;                 // x = vida, y = esvaïment
+  vec2 cmp = FX_VAT_CMP(t_Cmp_Texture, tc).xy;                 // x = vida, y = esvaïment
   // fotograma (ps l.53-73): vida → inici/velocitat aleatoris → Flipbook_Frames, barreja amb el següent
   vec2 rr = clamp(floor(vVatR.xyz * 100.0 + 0.5).yz / 100.0, 0.0, 1.0);
   float st = mix(u_Random_Flipbook_Start.x, u_Random_Flipbook_Start.y, rr.x);
@@ -311,17 +317,18 @@ void main() {
   float fb = fract(f * u_Flipbook_Frames);
   float fr = f * u_Flipbook_Frames - fb;
   // distorsió (l.74-84)
-  vec2 duv = vUv * u_Distortion_UVTiling + (uTime * u_Distortion_PanningSpeed + rr.y) * u_Distortion_PanningAxis;
-  vec2 d = texture2D(t_Distortion_Map, duv).xy;
+  vec2 uv = fxDX(vUv);
+  vec2 duv = uv * u_Distortion_UVTiling + (uTime * u_Distortion_PanningSpeed + rr.y) * u_Distortion_PanningAxis;
+  vec2 d = fxS(t_Distortion_Map, duv).xy;
   d = mix(d, 1.0 - d, u_Distortion_Invert) * 2.0 - 1.0;
   d = mix(vec2(d.x), d, u_Distortion_Map_Use_RG) * u_Distortion_Mult;
   vec2 inv = 1.0 / u_Flipbook_XY;
   vec2 c0 = vec2(mod(fr, u_Flipbook_XY.x), floor(fr * inv.x));
   vec2 c1 = vec2(mod(fr + 1.0, u_Flipbook_XY.x), floor((fr + 1.0) * inv.x));
-  vec4 s = mix(texture2D(t_Flipbook_Texture, (c0 + vUv) * inv + d), texture2D(t_Flipbook_Texture, (c1 + vUv) * inv + d), fb);
+  vec4 s = mix(fxS(t_Flipbook_Texture, (c0 + uv) * inv + d), fxS(t_Flipbook_Texture, (c1 + uv) * inv + d), fb);
   // opacitat (l.125-163): ((1 − esvaïment) × corba t3(vida) × màscara)^Opacity_Power × màscara de superfície
   float mk = mix(s.r, max(max(s.r, s.g), s.b), u_Lightmap_MaskHack);
-  float op = fxPw((1.0 - cmp.y) * texture2D(t_t3, vec2(cmp.x, 0.0)).r * mk, u_Opacity_Power);
+  float op = fxPw((1.0 - cmp.y) * fxS(t_t3, vec2(cmp.x, 0.0)).r * mk, u_Opacity_Power);
   float a = op * vColor.a;
   ${DBG === 'vatf' ? 'gl_FragColor = vec4(cmp.x, 1.0 - cmp.y, mk, 1.0); return;' : ''}
   if (a - 0.01 < 0.0) discard;
@@ -332,8 +339,11 @@ void main() {
   c *= u_Enviro_Lightning_Mix * (u_FogColorAmount * fxEnvLight() - 1.0) + 1.0;
   gl_FragColor = vec4(max(c, 0.0), a);
 }`;
+// una textura VAT (.f16) no es gira en carregar-la; si aquesta en particular ve d'una imatge normal, sí
+const vatRead = (inp: FxMatInput): string => (['Pos', 'Cmp'] as const)
+  .map(k => `#define FX_VAT_${k.toUpperCase()} ${inp.textures[`_${k}_Texture`]?.flipY === false ? 'fxSV' : 'fxS'}\n`).join('');
 registerFamily(VATF, (inp): FxMatSpec => ({
-  fragmentShader: VATF_FS, vertexChunk: VATF_VS, uniforms: uni(inp, VATF_S, VATF_V, VATF_T),
+  fragmentShader: vatRead(inp) + VATF_FS, vertexChunk: vatRead(inp) + VATF_VS, uniforms: uni(inp, VATF_S, VATF_V, VATF_T),
   blend: 'alpha', twoSided: true, depthWrite: false,
   font: `${VATF} FOR_0_vs/FOR_1_ps [V]; aleatoris per instància de iMisc.z, mida en unitats de l'app [I]; esvaïment a prop de la càmera omès`,
 }));

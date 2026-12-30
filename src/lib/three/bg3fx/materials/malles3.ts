@@ -17,6 +17,7 @@
  */
 import * as THREE from 'three';
 import { registerFamily, type FxMatInput, type FxMatSpec } from './contract';
+import { FX_DX_GLSL } from './sample';
 import { nrmAt, physAt } from './maps';
 
 /** proves: `?fxdbg=<nom>` pinta variables internes d'un shader (només a la pàgina de proves) */
@@ -107,7 +108,7 @@ varying vec4 vMeshColor;
 `;
 
 /** equivalents de les seqüències d'instruccions del joc (com malles.ts) */
-const LIB = /* glsl */ `
+const LIB = /* glsl */ `${FX_DX_GLSL}
 float fxSat(float x){ return clamp(x, 0.0, 1.0); }
 vec3  fxSat3(vec3 x){ return clamp(x, 0.0, 1.0); }
 float fxInv(float d){ return 1.0 / (abs(d) < 1e-6 ? (d < 0.0 ? -1e-6 : 1e-6) : d); }
@@ -119,7 +120,7 @@ vec3  fxPw3(vec3 x, float p){ return exp2(log2(max(abs(x), vec3(1e-4))) * p); }
 // max x,1e-4 (sense abs)
 float fxPwP(float x, float p){ return exp2(log2(max(x, 1e-4)) * p); }
 float fxLum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
-vec4  fxClampLod(sampler2D s, vec2 uv){ vec2 h = 0.5 / vec2(textureSize(s, 0)); return texture2DLodEXT(s, clamp(uv, h, 1.0 - h), 0.0); }
+vec4  fxClampLod(sampler2D s, vec2 uv){ vec2 h = 0.5 / vec2(textureSize(s, 0)); return texture2DLodEXT(s, clamp(fxDX(uv), h, 1.0 - h), 0.0); }
 // soroll de tramat del joc (interleaved gradient noise; el desplaçament temporal de TAA cb13.zw s'omet [I])
 float fxDither(){ return fract(52.982918 * fract(dot(gl_FragCoord.xy, vec2(0.067111, 0.005837)))); }
 `;
@@ -139,7 +140,7 @@ vec4 fxVat(sampler2D t, vec2 uvG, vec2 cfg){
 `;
 
 /** per als vertexChunk (atributs; transformació d'instància mode 1, com malles.ts VS_LIB) */
-const VS_LIB = /* glsl */ `
+const VS_LIB = /* glsl */ `${FX_DX_GLSL}
 float fxSatV(float x){ return clamp(x, 0.0, 1.0); }
 vec3 fxQr(vec4 q, vec3 v){ return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 vec3 fxW2O(vec3 w){
@@ -184,10 +185,10 @@ reg(PROJ, inp => ({
   uniforms: uni(inp, PROJ_D, PROJ_T),
   vertexChunk: PROJ_VS,
   fragmentShader: frag('', /* glsl */ `
-  vec2 uv = vUv;
+  vec2 uv = fxDX(vUv);
   float T = uTime;
-  float n1 = texture2D(t_Texture01_Map, uv * u_Texture01_UV + T * u_Texture01_ScrollSpeed * u_Texture01_ScollAxis).r;
-  float n2 = texture2D(t_Texture02_Map, uv * u_Texture02_UV + T * u_Texture02_ScrollSpeed * u_Texture02_ScrollAxis).r;
+  float n1 = fxS(t_Texture01_Map, uv * u_Texture01_UV + T * u_Texture01_ScrollSpeed * u_Texture01_ScollAxis).r;
+  float n2 = fxS(t_Texture02_Map, uv * u_Texture02_UV + T * u_Texture02_ScrollSpeed * u_Texture02_ScrollAxis).r;
   float n = fxPw(n1 * n2, u_Textures_Power);
   float e = n * (uv.y * u_MaskOnY_Mult) + fxSs(u_Textures_SmoothStep.x, u_Textures_SmoothStep.y, uv.y);
   float a = fxPwP(fxSs(u_Opacity_SmoothStep.x, u_Opacity_SmoothStep.y, e), u_Opacity_Power);
@@ -226,7 +227,7 @@ varying vec3 vObjO;
 float fxSwell(float x){ float a = fract(fxSatV(x) + 0.5) * 2.0 - 1.0; return abs(a) * abs(a) * (3.0 - 2.0 * abs(a)); }
 vec3 fxPosition(vec3 p){
   vObjO = iPos.xyz;                                                  // origen de l'objecte (o2 = cb0[3])
-  float v = uv.y;
+  float v = 1.0 - uv.y;                                              // V del joc (el GLB la porta girada)
   vec3 N = mix(normal, fxO2W(normal), u_Use_LocalORWorldNormal);      // normal local SENSE girar, o de món (asm 109-111)
   float sw = fxSwell((1.0 - v) * u_BeamEnd_Swell_Width + u_BeamEnd_Swell_Offset) * iDyn.w
            + fxSwell(v * u_BeamStart_Swell_Width + u_BeamStart_Swell_Offset) * iDyn.z;
@@ -241,14 +242,14 @@ reg(BEAM, inp => ({
   uniforms: uni(inp, BEAM_D, BEAM_T),
   vertexChunk: BEAM_VS,
   fragmentShader: frag('varying vec3 vObjO;', /* glsl */ `
-  vec2 uv = vUv;
+  vec2 uv = fxDX(vUv);
   float T = uTime;
-  float sh = fxPw(texture2D(t_Texture_Shape, uv * u_UV_Shape + u_UV_Shape_Offset + T * u_Scrolling_Shape).r, u_ShapePower) * u_ShapeMultiplier;
+  float sh = fxPw(fxS(t_Texture_Shape, uv * u_UV_Shape + u_UV_Shape_Offset + T * u_Scrolling_Shape).r, u_ShapePower) * u_ShapeMultiplier;
   float dp = T * u_DistortionPanSpeed;
-  float d1 = texture2D(t_DistortionTexture, uv * u_DistortionUV + dp).r;
-  float d2 = texture2D(t_DistortionTexture, uv * u_DistortionUV + 0.9 * dp).r;
+  float d1 = fxS(t_DistortionTexture, uv * u_DistortionUV + dp).r;
+  float d2 = fxS(t_DistortionTexture, uv * u_DistortionUV + 0.9 * dp).r;
   vec2 dist = (vec2(d1, d2) * 2.0 - 1.0) * u_Distortion;
-  vec3 st = sh * texture2D(t_Texture, uv * u_UV + dist + u_PositionOffset * vDyn.x + T * u_UVSpeed).rgb;
+  vec3 st = sh * fxS(t_Texture, uv * u_UV + dist + u_PositionOffset * vDyn.x + T * u_UVSpeed).rgb;
   float v = mix(st.r, 1.0 - st.r, u_Inverse_Texture);
   float lum = fxLum(st);
   float a0 = mix(v, lum, u_Use_RGB);
@@ -346,13 +347,13 @@ reg(RBD, inp => ({
     u_fxBBoxMin: { value: new THREE.Vector3(-1, -1, -1) }, u_fxBBoxMax: { value: new THREE.Vector3(1, 1, 1) } },
   vertexChunk: RBD_VS,
   fragmentShader: frag('varying vec3 vVatN;\nvarying vec3 vObjP;\nvarying vec2 vUv3;', /* glsl */ `
-  vec2 uv = vUv;
+  vec2 uv = fxDX(vUv);
   float T = uTime;
   // 69-84: opacitat per tramat: visible si Dyn.y ≥ soroll (si Switch_EnableOpacity = 1)
   float vis = vDyn.y >= fxDither() ? 1.0 : 1.0 - u_Switch_EnableOpacity;
-  vec4 ob = texture2D(t_Outside_basecolor, uv);                      // (textura virtual Outside_VT: no, _Use_VTForOutside omès)
-  vec2 uvIn = vUv3 * u_Inside_UVTiling;
-  vec4 ib = texture2D(t_Inside_basecolor, uvIn);
+  vec4 ob = fxS(t_Outside_basecolor, uv);                      // (textura virtual Outside_VT: no, _Use_VTForOutside omès)
+  vec2 uvIn = fxDX(vUv3) * u_Inside_UVTiling;
+  vec4 ib = fxS(t_Inside_basecolor, uvIn);
   float op = vis * ob.a * ib.a;
   // 146-193: dissolució opcional (Use_Dissolve): rampa + direcció dins la capsa + soroll amb flux
   float ramp = fract(mix(T * u_Ramp_Speed, vDyn.z, u_Switch_UseDynParameter)) * 2.5 - 1.5;
@@ -360,19 +361,19 @@ reg(RBD, inp => ({
   bb = mix(bb, 1.0 - bb, u_Flip_Mask_Direction);
   vec3 dir = mix(u_Mask_Direction, normalize(u_WorldSource), u_Use_Custom_Parameter_Direction_Value); // (WorldSource a objecte: omès [I])
   float dm = (1.0 - dot(bb, dir)) / u_Length;
-  vec3 fl3 = texture2D(t_DetailNormalMap, uv * u_FlowMap_Tiling).gba * 2.0 - 1.0;
+  vec3 fl3 = fxS(t_DetailNormalMap, uv * u_FlowMap_Tiling).gba * 2.0 - 1.0;
   vec2 flow = normalize(vec3(fl3.z, fl3.y, -fl3.x)).xy * u_Flow_Direction;
   float ph = fract(T * u_Burn_Rate);
   vec2 un = uv * u_Noise_Tiling;
-  float n1 = texture2D(t_t7, un + flow * ph * u_Direction_Strength).r;
-  float n2 = texture2D(t_t7, un + flow * fract(T * u_Burn_Rate + 0.5) * u_Direction_Strength).r;
+  float n1 = fxS(t_t7, un + flow * ph * u_Direction_Strength).r;
+  float n2 = fxS(t_t7, un + flow * fract(T * u_Burn_Rate + 0.5) * u_Direction_Strength).r;
   float nn = mix(n1, n2, abs(2.0 * ph - 1.0));
-  vec3 nz = texture2D(t_t7, uv * 0.01 + nn).rgb;
+  vec3 nz = fxS(t_t7, uv * 0.01 + nn).rgb;
   vec4 dz = vec4(nz.x, nz.x, nz.y, nz.z) * u_Texture_Fade_Amount + dm + ramp;
   op = mix(op, op * fxSat(dz.x), u_Use_Dissolve);
   if (op < 0.5) discard;                                             // 194-197: tall a 0,5 (× FadeOpacity)
   float inside = ceil(vUv3.x);                                       // 200: cares interiors
-  vec3 E = mix(texture2D(t_Outside_emissivecolor, uv).rgb, texture2D(t_Inside_emissivecolor, uvIn).rgb, inside);
+  vec3 E = mix(fxS(t_Outside_emissivecolor, uv).rgb, fxS(t_Inside_emissivecolor, uvIn).rgb, inside);
   // 203-220: vora de cremat: LUT del motor t124 (cos negre [I] → aproximada) × color, potència, × Use_Dissolve
   vec3 bd = min(dz.yzw, 1.0 - dz.yzw) - 0.5;
   float kb = fxSat(1.0 - length(bd) / u_EmberSpread);
@@ -383,9 +384,9 @@ reg(RBD, inp => ({
   // 309-312: color base
   vec3 base = mix(ob.rgb, ob.rgb * u_Outside_ColorMult, u_Use_MultOutsideWithColor);
   base = mix(base, ib.rgb, inside);
-  vec3 pm = mix(${physAt(inp, 'Outside_physicalmap', 'uv')}, ${physAt(inp, 'Inside_physicalmap', 'uvIn')}, inside);
+  vec3 pm = mix(${physAt(inp, 'Outside_physicalmap', 'fxDX(uv)')}, ${physAt(inp, 'Inside_physicalmap', 'fxDX(uvIn)')}, inside);
   vec3 N = normalize(vVatN);
-  N = inside > 0.5 ? fxNormalMap(N, uvIn, ${nrmAt(inp, 'Inside_normalmap', 'uvIn')}, 1.0) : fxNormalMap(N, uv, ${nrmAt(inp, 'Outside_normalmap', 'uv')}, 1.0);
+  N = inside > 0.5 ? fxNormalMap(N, fxDX(uvIn), ${nrmAt(inp, 'Inside_normalmap', 'fxDX(uvIn)')}, 1.0) : fxNormalMap(N, fxDX(uv), ${nrmAt(inp, 'Outside_normalmap', 'fxDX(uv)')}, 1.0);
   vec3 col = fxPbr(base, pm.x, pm.y, u_Reflectance, pm.z, N) + emi;
   gl_FragColor = vec4(max(col, 0.0), 1.0);
 `),
@@ -510,9 +511,9 @@ reg(FLIP, inp => ({
   if (op < fxDither()) discard;                                     // 38-56: tramat
   float em = fxSs(u_Emissive_FromDisp_Smoothstep.x, u_Emissive_FromDisp_Smoothstep.y, 2.0 * g - 1.0) * a;  // 57-64
   vec3 emi = em * vColor.rgb;                                       // 65
-  vec2 buv = vUv * u_Base_Texture_Scale;                            // 85-87
-  vec3 base = texture2D(t_BaseColor, buv).rgb;
-  vec3 pm = ${physAt(inp, 'Physical', 'buv')};
+  vec2 buv = fxDX(vUv) * u_Base_Texture_Scale;                            // 85-87
+  vec3 base = fxS(t_BaseColor, buv).rgb;
+  vec3 pm = ${physAt(inp, 'Physical', 'fxDX(buv)')};
   float ao = mix(1.0, a, u_Use_AO);                                 // 88-89
   // 66-84: normal = Displace_NM del flipbook, fotogrames barrejats
   vec2 n = mix(${nrmAt(inp, 'Displace_NM', 'fxFbUv(F, vUv, u_Displace_XYFrames)')}, ${nrmAt(inp, 'Displace_NM', 'fxFbUv(F + 1.0, vUv, u_Displace_XYFrames)')}, fr);
@@ -547,7 +548,7 @@ varying vec3 vObjP;
 float fxSsV(vec2 r, float x){ float t = fxSatV((x - r.x) / (r.y - r.x)); return t * t * (3.0 - 2.0 * t); }
 vec3 fxPosition(vec3 p){
   vObjP = p;
-  float w = textureLod(t_WPOMap, uv * u_WPO_UV + uTime * u_WPO_UV_Scrolling, 0.0).r;   // FOR_0_vs.asm 26-31
+  float w = fxSL(t_WPOMap, fxDX(uv) * u_WPO_UV + uTime * u_WPO_UV_Scrolling, 0.0).r;   // FOR_0_vs.asm 26-31
   vec2 e = abs(fract(uv + 0.5) * 2.0 - 1.0);                                           // 32-44
   float m = fxSsV(u_WPO_Gradient_Smoothstep_X, e.x) * fxSsV(u_WPO_Gradient_Smoothstep_Y, e.y);
   vec3 o = normal * w * u_WPOAmount * m * iDyn.w * u_WPO_Enable;                       // normal local sense girar
@@ -559,18 +560,18 @@ reg(GOO, inp => ({
   vertexChunk: GOO_VS,
   fragmentShader: frag('varying vec3 vObjP;', /* glsl */ `
   // FOR_1_ps.asm 2-26: UV d'erosió (planar; triplanar per l'eix dominant de la normal [parcial, I])
-  vec2 uvE = vUv * u_Erosion_Tiling + uTime * u_Erosion_UV_Scrolling;
+  vec2 uvE = fxDX(vUv) * u_Erosion_Tiling + uTime * u_Erosion_UV_Scrolling;
   vec3 an = abs(normalize(vNormal));
   vec3 tp = vObjP * u_Erosion_Triplanar_Scale;
   vec2 uvT = an.x > an.y && an.x > an.z ? tp.yz : (an.y > an.z ? tp.xz : tp.xy);
   uvE = mix(uvE, uvT, u_Use_Triplanar_Erosion);
   float th = 1.0 - vColor.a * u_GlobalOpacity;                    // 5
-  float e = texture2D(t_ErosionMap, uvE).r * MESH_COLOR.r;        // 27-28: × R del color de vèrtex de la malla
+  float e = fxS(t_ErosionMap, uvE).r * MESH_COLOR.r;        // 27-28: × R del color de vèrtex de la malla
   float op = e >= th ? 1.0 : MESH_COLOR.r * u_VertexColor_Threshold;   // 29-33
   if (op < 0.5) discard;                                          // 34-37
   // 38-85: emissiu de Fresnel amb la normal del mapa
-  vec2 puv = vUv * u_PBR_UV + uTime * u_PBR_UV_Scrolling;
-  vec3 N = fxNormalMap(normalize(vNormal), puv, ${nrmAt(inp, 'Normal', 'puv')}, 1.0);
+  vec2 puv = fxDX(vUv) * u_PBR_UV + uTime * u_PBR_UV_Scrolling;
+  vec3 N = fxNormalMap(normalize(vNormal), fxDX(puv), ${nrmAt(inp, 'Normal', 'fxDX(puv)')}, 1.0);
   float ndv = fxSat(dot(N, vViewDir));
   float f = min(fxPwP(1.0 - ndv, vDyn.x * u_Emissive_FresnelPower), 1.0);
   f = u_Emissive_Inv_Fresnel >= 0.01 ? 1.0 - f : f;
@@ -578,8 +579,8 @@ reg(GOO, inp => ({
   vec3 g = fxPw3(fxClampLod(t_Emissive_GradientMap, vec2(min(fxPwP(f, u_Emissive_GM_Pre_Pow), 1.0), 0.0)).rgb, u_Emissive_GM_Post_Pow);
   vec3 emi = (u_Emissive_Use_GradientMap >= 0.01 ? vColor.rgb * g : f * vColor.rgb) * u_Use_EmissiveColor;
   // 92-97: albedo
-  vec3 base = mix(texture2D(t_BaseColor, puv).rgb, u_BaseColor_Color, u_Use_ColorAsBaseColor);
-  vec3 pm = ${physAt(inp, 'Physical', 'puv')};
+  vec3 base = mix(fxS(t_BaseColor, puv).rgb, u_BaseColor_Color, u_Use_ColorAsBaseColor);
+  vec3 pm = ${physAt(inp, 'Physical', 'fxDX(puv)')};
   vec3 col = fxPbr(base, pm.x, pm.y, u_Reflectance, pm.z, N) + emi;
   gl_FragColor = vec4(max(col, 0.0), 1.0);
 `),
@@ -625,9 +626,9 @@ reg(TRI, inp => ({
   vec3 P = vObjP;
   vec2 sc = uTime * u_ScrollingSpeed;
   vec3 Pd = P * u_Tiling_disto;
-  float mx = texture2D(t_MainTexture, texture2D(t_DistortionTexture, Pd.zy).r * u_DistortionIntensity + sc + P.zy * u_Tiling).r;
-  float my = texture2D(t_MainTexture, texture2D(t_DistortionTexture, Pd.xz).r * u_DistortionIntensity + sc + P.xz * u_Tiling).r;
-  float mz = texture2D(t_MainTexture, texture2D(t_DistortionTexture, Pd.xy).r * u_DistortionIntensity + sc + P.xy * u_Tiling).r;
+  float mx = fxS(t_MainTexture, fxS(t_DistortionTexture, Pd.zy).r * u_DistortionIntensity + sc + P.zy * u_Tiling).r;
+  float my = fxS(t_MainTexture, fxS(t_DistortionTexture, Pd.xz).r * u_DistortionIntensity + sc + P.xz * u_Tiling).r;
+  float mz = fxS(t_MainTexture, fxS(t_DistortionTexture, Pd.xy).r * u_DistortionIntensity + sc + P.xy * u_Tiling).r;
   float t = fxSs(0.0, 1.0, (w.x * mx + w.y * my + w.z * mz) * 0.8);                                 // 75-81
   // 44-52: ressaltat on toca la geometria (distància i contrast del material) [I la fórmula]
   float gap = fxSceneGap();

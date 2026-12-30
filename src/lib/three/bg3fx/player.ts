@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { bool, grad, num, num as numR, num2, num3, num4, numMax, range, vec3, vec3At, type FxValue } from './curves';
 import { fxMesh, loadFxEffect, loadFxLights, loadFxMaterials, type FxComp, type FxEffect, type FxLightTemplate, type FxMaterial } from './data';
+import { patch as patchCloth } from '../clothRender';
 import { makeMaterial, FX_SOFT, FX_MAX_LIGHTS, type FxMat } from './material';
 import type { FxMatSpec } from './materials/contract';
 
@@ -640,7 +641,12 @@ class Drawn {
     const ps = this.kind === 'ps';
     const P = ps ? 'Particle.Appearance.' : this.kind === 'model' ? 'Model Appearance.' : 'Appearance.';
     const S = 'System.Appearance.';
-    const R0 = ps ? this.rnd[i * 4] : 0.5;
+    // Les InstanceVisual d'una superfície són instàncies d'un sol dibuix al joc: el shader en treu els aleatoris de
+    // l'SV_InstanceID (VATF, FOR_0_vs l.1-12). Aquí cada cel·la és un component; l'aleatori porta el número de la cel·la
+    // com a id / 4093 (la convenció de particules.ts) [V asm; I l'ordre de les cel·les]. Amb 0,5 per a totes, les 21
+    // boires del núvol pudent anaven sincronitzades (la mateixa vida, mida i fotograma).
+    const inst = !ps && this.c.superficie === 'InstanceVisual' ? /_(\d+)$/.exec(this.c.nom ?? '') : null;
+    const R0 = ps ? this.rnd[i * 4] : inst ? Number(inst[1]) / 4093 : 0.5;
     // propietats amb dues corbes (mínim/màxim): l'aleatori de la partícula
     const num = (v: FxValue | undefined, t = 0, def = 0) => numR(v, t, def, R0);
     // color, alfa, brillantor
@@ -1447,6 +1453,10 @@ class Overlay {
         const k = orig.normalScale, tan = !!m.geometry.attributes.tangent;
         (un.uFxCosK.value as THREE.Vector2).set(k.x, tan ? k.y : -k.y);
       }
+      // roba simulada (clothRender.ts): la malla visible barreja la pell amb la posició de la roba; la capa ha de fer el
+      // mateix o queda a la posició de la pell sola (el vestit del mag sortia com un llençol blanc opac amb la invisibilitat)
+      const on = orig.userData.clothOn as { value: number } | undefined;
+      if (on) patchCloth(fm.mat, on);
       this.fms.set(orig, fm);
     }
     return fm.mat;

@@ -2,9 +2,10 @@
  * Materials dels efectes del joc (bg3fx): talls suaus amb l'escena, llum dels il·luminats, mapes i tolls de terra.
  */
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { softDistance, unnamedAlias, withLight } from '@/lib/three/bg3fx/material';
-import { normalSwizzle, texIsSrgb } from '@/lib/three/bg3fx/data';
+import { flipMeshUv, normalSwizzle, texIsSrgb } from '@/lib/three/bg3fx/data';
 import { FX_LIGHT, FX_TONE, sceneLight, setFxSceneLight } from '@/lib/three/bg3fx/materials/light';
 import { bloomWeights } from '@/lib/three/bg3fx/materials/hdr';
 import { drawOrder, fxCameraShake, playLoaded, surfaceFade, surfaceTime, withFxShake, type FxLoaded } from '@/lib/three/bg3fx/player';
@@ -213,5 +214,27 @@ describe('capes sobre el personatge', () => {
     expect(src.match(/vec3 fxTangent\(/g)).toHaveLength(1);
     expect(src.match(/vec3 fxCosN\(/g)).toHaveLength(1);
     for (const v of ['vUv', 'vNormal', 'vWorldPos']) expect(src.match(new RegExp(`varying\\s+vec\\d\\s+${v}\\s*;`, 'g')), v).toHaveLength(1);
+  });
+});
+
+describe('UV de les famílies de malla', () => {
+  it('la V dels GLB del joc es gira una sola vegada, i la del disc propi no', () => {
+    const geo = () => { const g = new THREE.BufferGeometry(), a = new THREE.BufferAttribute(new Float32Array([0.25, 0.1]), 2); g.setAttribute('uv', a); g.setAttribute('uv1', a); return g; };
+    const g = geo(), d = geo();
+    flipMeshUv(g, 'fx/mesh/VFX_Dome.glb'); flipMeshUv(d, 'fx/mesh/SURFACE_Disc_01.glb');
+    expect(g.attributes.uv.getY(0)).toBeCloseTo(0.9);
+    expect(d.attributes.uv.getY(0)).toBeCloseTo(0.1);
+  });
+  // `fxMesh` deixa la V de cara amunt: calcular amb `vUv` directament deixa cap per avall màscares, desplaçaments i degradats
+  it('calculen amb la UV del joc (fxDX) i llegeixen les textures amb fxS', () => {
+    for (const f of ['malles', 'malles2', 'malles3', 'malles4']) {
+      const src = readFileSync(new URL(`../three/bg3fx/materials/${f}.ts`, import.meta.url), 'utf8')
+        .split('\n').filter(l => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+      expect(src, f).toContain('fxDX(vUv)');
+      expect(src.match(/vec2 \w+ = vUv\b|\bvUv(?:\.y)? *[*+/-]/g), f).toBeNull();
+      // una textura llegida sense fxS només pot anar amb la UV de three tal com ve
+      const directes = [...src.matchAll(/texture2D\(t_\w+, ([^;]*)/g)].map(m => m[1]).filter(a => !/^(vUv\)|fxFbUv\()/.test(a));
+      expect(directes, f).toEqual([]);
+    }
   });
 });

@@ -538,7 +538,8 @@ function playSummon(scene: THREE.Object3D, efectes: FxSpellEffect[], fx: Map<str
   const geo = B.meshes.get(B.eff.comps.find(c => c.invocacio === 'cos')?.malla ?? '') ?? null;
   const proxy = geo ? new THREE.Mesh(geo, HIDDEN) : null;
   if (proxy) { proxy.name = 'invocacio:' + S.visual; proxy.visible = false; proxy.frustumCulled = false; scene.add(proxy); }
-  const life = B.eff.durada || 60;
+  // l'app no té fitxa per a la criatura invocada: dura com una superfície sense àrea (SURFACE_STAY), no els torns del joc
+  const life = Math.min(B.eff.durada || SURFACE_STAY, SURFACE_STAY);
   let hideUntil = 0;
   for (const e of efectes) {
     if ((e.invocacio !== 'clip' && e.invocacio !== 'estat') || !e.actiu || e.so) continue;

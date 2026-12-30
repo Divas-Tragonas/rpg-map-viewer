@@ -8,10 +8,11 @@
  */
 import * as THREE from 'three';
 import { registerFamily, type FxMatInput, type FxMatSpec } from './contract';
-import { FX_LIGHT } from './light';
+import { FX_LIGHT, FX_TANGENT_GLSL } from './light';
 import { nrmAt, physAt } from './maps';
+import { FX_DX_GLSL } from './sample';
 
-export const COMMON = /* glsl */`
+export const COMMON = /* glsl */`${FX_DX_GLSL}
 varying vec2 vUv;
 varying vec4 vColor;
 varying vec4 vDyn;
@@ -52,37 +53,39 @@ const VINE_T = ['NrmlMap', 'BaseColor', 'PhysicalMap'];
 // VS (FOR_0_vs.asm l.55-87): la liana es desplaça per la normal WPO_Min_Position (cap endins) fora d'una màscara que
 // avança per la UV v amb Dyn.x (ona triangular ^ WPO_MovingMask_Pow) i que no toca els extrems (WPO_2dn_Mask) [V].
 // El joc ho fa amb la normal de món; aquí en espai d'objecte (escala de la malla = 1 a les lianes) [I].
-const VINE_VS = /* glsl */`
+const VINE_VS = /* glsl */`${FX_DX_GLSL}
 vec3 fxPosition(vec3 p) {
-  float w = mix(u_TEST_RemapDynamicPara.x, u_TEST_RemapDynamicPara.y, iDyn.x) + uv.y;
+  float v = fxDX(uv).y;
+  float w = mix(u_TEST_RemapDynamicPara.x, u_TEST_RemapDynamicPara.y, iDyn.x) + v;
   float gate = (w >= -0.5 && w < 0.5) ? 1.0 : 0.0;
   float tri = abs(fract(w + 0.5) * 2.0 - 1.0);
   float m = (1.0 - exp2(log2(max(tri, 1e-4)) * u_WPO_MovingMask_Pow)) * gate;
-  float e = clamp((uv.y - u_WPO_2dn_Mask.x) / (u_WPO_2dn_Mask.y - u_WPO_2dn_Mask.x), 0.0, 1.0);
+  float e = clamp((v - u_WPO_2dn_Mask.x) / (u_WPO_2dn_Mask.y - u_WPO_2dn_Mask.x), 0.0, 1.0);
   m *= e * e * (3.0 - 2.0 * e);
   return p + normalize(normal) * (u_WPO_Min_Position - m * u_WPO_Min_Position);
 }`;
 
 const VINE_FS = (inp: FxMatInput) => /* glsl */`${COMMON}
 void main() {
+  vec2 uv = fxDX(vUv);
   // visibilitat (ps l.64-74): -0,5 ≤ w < 0,5, w = remap(Dyn.x) + v; alfa = _MeshVertexColor.w × alfa del component
-  float w = mix(u_TEST_RemapDynamicPara.x, u_TEST_RemapDynamicPara.y, vDyn.x) + vUv.y;
+  float w = mix(u_TEST_RemapDynamicPara.x, u_TEST_RemapDynamicPara.y, vDyn.x) + uv.y;
   float a = (w >= -0.5 && w < 0.5) ? u_MeshVertexColor.w * vColor.a : 0.0;
   if (a - 0.5 * vColor.a < 0.0) discard;
-  vec2 tuv = vUv * u_Texture_Tiling;
-  vec3 N = fxNormalMap(normalize(vNormal), tuv, ${nrmAt(inp, 'NrmlMap', 'tuv')}, 1.0);
+  vec2 tuv = uv * u_Texture_Tiling;
+  vec3 N = fxNormalMap(normalize(vNormal), fxDX(tuv), ${nrmAt(inp, 'NrmlMap', 'fxDX(tuv)')}, 1.0);
   vec3 V = normalize(vViewDir);
   // emissiu (l.84-97): rampa Med → Hi al llarg de v (MeshsEndsMask) × Dyn.y
-  float sd = fxSm((vUv.y - u_MeshsEndsMask_Start_End.x) / (u_MeshsEndsMask_Start_End.y - u_MeshsEndsMask_Start_End.x)) * vDyn.y;
+  float sd = fxSm((uv.y - u_MeshsEndsMask_Start_End.x) / (u_MeshsEndsMask_Start_End.y - u_MeshsEndsMask_Start_End.x)) * vDyn.y;
   vec3 med = u_Med_Color * u_Med_Color_Brightness * fxSat(2.0 * sd);
   vec3 E = mix(med, u_Hi_Color * u_Hi_Color_Brightness, fxSat(2.0 * sd - 1.0));
   // alternativa amb el color de vèrtex (l.98-123): Fresnel × (Dyn.y o pols sin(t·GradientSine + v)^40)
-  float pulse = fxPw(max(sin(uTime * u_GradientSine + vUv.y), 1e-4), 40.0);
+  float pulse = fxPw(max(sin(uTime * u_GradientSine + uv.y), 1e-4), 40.0);
   vec3 fr = fxPw(1.0 - fxSat(dot(N, V)), u_FresnelPower) * u_MeshVertexColor.rgb;
   E = mix(E, max(fr * vDyn.y, fr * pulse), u_Use_MeshVertexColor);
   // PBR (l.130-136)
-  vec3 pm = ${physAt(inp, 'PhysicalMap', 'tuv')};
-  vec3 col = fxPbr(texture2D(t_BaseColor, tuv).rgb, pm.x, pm.y, u_Reflectance, pm.z, N) + E;
+  vec3 pm = ${physAt(inp, 'PhysicalMap', 'fxDX(tuv)')};
+  vec3 col = fxPbr(fxS(t_BaseColor, tuv).rgb, pm.x, pm.y, u_Reflectance, pm.z, N) + E;
   gl_FragColor = vec4(max(col, 0.0), 1.0);
 }`;
 
@@ -112,12 +115,13 @@ const SPLASH_T = ['WPO_Map', 'MotionVectorMap', 'Erosion_Map', 'ColorRamp', 'Nor
 
 // VS (FOR_0_vs.asm l.48-75): desplaçament per la normal amb el soroll WPO_Map (UV × TextureUV + t × TextureScrolling),
 // (soroll − 0,5)·2 × WPO_Strenght × màscara en v (WPO_MaskRamp) × Dyn.y [V]; en espai d'objecte [I]
-const SPLASH_VS = /* glsl */`
+const SPLASH_VS = /* glsl */`${FX_DX_GLSL}
 vec3 fxPosition(vec3 p) {
-  float r = (abs(fract(uv.y + 0.5) * 2.0 - 1.0) - 1.0) * u_WPO_MaskRamp_Reflect + 1.0;
+  vec2 g = fxDX(uv);
+  float r = (abs(fract(g.y + 0.5) * 2.0 - 1.0) - 1.0) * u_WPO_MaskRamp_Reflect + 1.0;
   float m = clamp((r - u_WPO_MaskRamp_SmoothStep.x) / (u_WPO_MaskRamp_SmoothStep.y - u_WPO_MaskRamp_SmoothStep.x), 0.0, 1.0);
   m = m * m * (3.0 - 2.0 * m);
-  vec3 t = texture2D(t_WPO_Map, uv * u_TextureUV + uTime * u_TextureScrolling).xyz;
+  vec3 t = fxS(t_WPO_Map, g * u_TextureUV + uTime * u_TextureScrolling).xyz;
   t = mix(vec3(t.x), t, u_WPO_Map_is_RGB);
   return p + normalize(normal) * (t - 0.5) * 2.0 * u_WPO_Strenght * m * iDyn.y;
 }`;
@@ -125,7 +129,7 @@ vec3 fxPosition(vec3 p) {
 const SPLASH_FS = (inp: FxMatInput) => /* glsl */`${COMMON}
 void main() {
   // llindar en v (ps l.69-106): v^UV_Y_Stretch (invertit), dues vores suaus, ^ (3 × alfa de vèrtex)
-  float Y = fxPw(vUv.y, u_UV_Y_Stretch);
+  float Y = fxPw(1.0 - vUv.y, u_UV_Y_Stretch);
   vec2 uvT = vec2(vUv.x, Y) * u_UV_Tiling + uTime * u_UV_Pan_Speed;
   float inv = ceil(u_Invert_Threshold_Gradient);
   float y = inv * (1.0 - 2.0 * Y) + Y;
@@ -136,16 +140,16 @@ void main() {
   float thr = fxPw(max(g, 1e-4), k);
   thr = mix(thr, (1.0 - va) * 1.1 - 0.1, u_Erosion_use_P_Alpha);
   // distorsió per vectors de moviment (l.107-112) i erosió (l.113-121): tall a 0,01 i a 0,1 × alfa
-  vec3 mv = texture2D(t_MotionVectorMap, uvT).xyz;
+  vec3 mv = fxS(t_MotionVectorMap, uvT).xyz;
   vec2 uv2 = uvT + 2.0 * (mv.xy - 0.5) * mv.z * u_MotionVector_Strengh * thr;
-  float v = fxSat(texture2D(t_Erosion_Map, uv2).r - thr);
+  float v = fxSat(fxS(t_Erosion_Map, uv2).r - thr);
   if (v - 0.01 < 0.0 || v * vColor.a - 0.1 * vColor.a < 0.0) discard;
   // vora (l.124-130) i emissiu (l.131-181)
   float sv = clamp(fxSm(v) * u_Border_Sharpness - 1.0, -1.0, 0.0);
   float ie = u_Invert_Emissive >= 0.01 ? 1.0 : 0.0;
   float eb = min(fxPw(max(ie * (2.0 * sv + 1.0) - sv, 1e-4), vDyn.x * u_Emissive_Contrast), 1.0);
   float pre = fxPw(eb, u_Ramp_PreRamp_EXP);
-  vec3 ramp = texture2D(t_ColorRamp, vec2(pre * u_Ramp_PreRamp_Intensity, 0.5)).rgb * u_Ramp_PostRamp_Intensity;
+  vec3 ramp = fxS(t_ColorRamp, vec2(pre * u_Ramp_PreRamp_Intensity, 0.5)).rgb * u_Ramp_PostRamp_Intensity;
   ramp = vec3(fxPw(ramp.r, u_Ramp_PostRamp_EXP), fxPw(ramp.g, u_Ramp_PostRamp_EXP), fxPw(ramp.b, u_Ramp_PostRamp_EXP));
   vec3 E = mix(vec3(eb), ramp, u_Use_GradientMap) * u_MeshVertexColor.rgb;
   E *= u_Use_Emissive >= 0.01 ? 1.0 : 0.0;                 // (cos negre t124 omès: _Use_Blackbody = 0)
@@ -153,8 +157,8 @@ void main() {
   vec3 albedo = mix(u_FluidColor, u_FluidColor_Light, fxPw(max(-sv, 1e-4), u_FluidColor_ShadowContrast));
   vec3 N = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);   // dues cares
   // relleu del líquid: s'aplana cap endins, com a les altres famílies Threshold_Normal
-  vec2 n = ${nrmAt(inp, 'NormalMap', 'uv2')};
-  N = fxNormalMap(N, uvT, mix(mix(1.0 - n, n, -sv), vec2(0.5), v), 1.0);
+  vec2 n = ${nrmAt(inp, 'NormalMap', 'fxDX(uv2)')};
+  N = fxNormalMap(N, fxDX(uvT), mix(mix(1.0 - n, n, -sv), vec2(0.5), v), 1.0);
   gl_FragColor = vec4(max(fxPbr(albedo, 0.0, u_Roughness, u_Reflectance, 1.0, N) + E, 0.0), 1.0);
 }`;
 
@@ -164,4 +168,73 @@ registerFamily(SPLASH, (inp): FxMatSpec => ({
   uniforms: uni(inp, SPLASH_S, SPLASH_V, SPLASH_T),
   blend: 'alphatest', twoSided: true, depthWrite: true, scene: true,
   font: `${SPLASH} FOR_0_vs/FOR_1_ps [V]; PBR amb la llum de l'escena [I]; cos negre omès`,
+}));
+
+// ═══════════ 3. MageHand_01 (la mà de Mage Hand) ═══════════
+// La criatura invocada (SUMMON_HAND_Mage) no té material de personatge: es pinta amb aquesta família d'efecte.
+// Traducció de build/shaders/VFX_Model_AlphaBlend_Unlit_Emissive_MageHand_01/FOR_1_ps.asm (docs/3d/bg3fx/malles3.md §MageHand).
+const HAND = 'VFX_Model_AlphaBlend_Unlit_Emissive_MageHand_01';
+const HAND_S = {
+  Dist_Intensity: 0.1, Depth_Difference: 0, USE_Depth: 0, Opacity: 1, AO_Power: 5, Fresnel_Power: 0.5, Fresnel_DyP_X: 0,
+  OneMinus_Fresnel: 0, GlowAlongArm_Power: 2, Min_Mid_Exponent: 1, Mid_Max_Exponent: 1, Mid_Position: 0.5, Emissive_Intensity: 10,
+};
+const HAND_V: Record<string, V> = {
+  GlowAlongArm_Range: [-0.8, 0.52], Mask_Feather_MinMax: [0.05, 1], Texture_01_Scrolling: [0.01, -0.05], Texture_01_UV: [1.8, 4.5],
+  Dist_01_Scrolling: [-0.1, -0.3], Dist_01_UV: [0.5, 0.7], PositionOffset: [0, 0, 0], Color_Min: [0, 0.005, 0.0042],
+  Color_Mid: [0, 0.0463, 0.0265], Color_Max: [0.2054, 0.9653, 0.0513], _MeshVertexColor: [1, 1, 1, 1],
+};
+const HAND_T = ['t0', 't1', 't2', 't7', 'NM', 't9'];
+
+// VS (FOR_0_vs.asm): la posició local passa sencera al PS (o1.xyz = v0) [V]
+const HAND_VS = /* glsl */`${FX_DX_GLSL}
+varying vec3 vHandLocal;
+vec3 fxPosition(vec3 p) { vHandLocal = p; return p; }`;
+
+const HAND_FS = (inp: FxMatInput) => /* glsl */`${COMMON}
+varying vec3 vHandLocal;
+varying vec3 vWorldPos;
+${FX_TANGENT_GLSL}
+void main() {
+  vec2 uv = fxDX(vUv);
+  // coordenada al llarg del braç (l.64-68): z local + PositionOffset.z, entre GlowAlongArm_Range
+  vec3 lp = vHandLocal + u_PositionOffset;
+  float g = (lp.z - u_GlowAlongArm_Range.x) / max(abs(u_GlowAlongArm_Range.y - u_GlowAlongArm_Range.x), 1e-5);
+  // màscara del braç (l.69-104): vora suau (Mask_Feather) i, passat el mig, un tall que es menja el soroll Splash ^7
+  float mS = fxSm((1.0 - g - u_Mask_Feather_MinMax.x) / (u_Mask_Feather_MinMax.y - u_Mask_Feather_MinMax.x));
+  float ag = max(abs(g), 1e-4);
+  vec2 duv = lp.xz / u_Dist_01_UV + uTime * u_Dist_01_Scrolling;
+  float d = (1.0 - fxS(t_t0, duv).r) * 2.0 - 1.0;
+  vec2 suv = lp.xz / u_Texture_01_UV + uTime * u_Texture_01_Scrolling + d * u_Dist_Intensity;
+  float s = fxPw(1.0 - fxS(t_t1, suv).r, 7.0);
+  float m = fxSat(fxSm((0.5 - g) * 5.0) + mS - (g > 0.5 ? ag * ag * ag * s : 0.0)) * u_MeshVertexColor.w;
+  // (profunditat suau: USE_Depth = 0 al material del joc) · tall a 0,005 (l.105-111)
+  float a = m * u_Opacity;
+  if (a - 0.005 < 0.0) discard;
+  // base: verd del mapa base, llindar 0,05..0,35 suau, × oclusió (PMA.b)^AO_Power (l.122, 213-230) [V; textura virtual omesa]
+  float bm = fxSm((fxS(t_t2, uv).g - 0.05) * 3.333333);
+  float ao = fxPw(fxS(t_t7, uv).b, u_AO_Power);
+  // normal: mapa de la mà + segon mapa (TT_SecondNormal_Hill) en coordenades locals × (−1, 0,1) (l.231-246) [I l'ordre dels eixos]
+  vec2 nh = ${inp.textures.NM ? nrmAt(inp, 'NM', 'fxDX(uv)') : 'vec2(0.5)'};
+  vec2 n2 = fxS(t_t9, lp.xz * vec2(0.5, 0.25) + uTime * vec2(0.1, -0.1)).rg * 2.0 - 1.0;
+  vec2 nn = nh * 2.0 - 1.0 + n2 * vec2(-1.0, 0.1);
+  vec3 N = fxTangent(normalize(vNormal), uv, normalize(vec3(nn, sqrt(max(1.0 - dot(nh * 2.0 - 1.0, nh * 2.0 - 1.0), 1e-4)))));
+  // Fresnel (l.247-257): (1 − sat(N·V))^(Fresnel_Power × (1 + Fresnel_DyP_X·(Dyn.x − 1))), invertible
+  float fp = (1.0 + u_Fresnel_DyP_X * (vDyn.x - 1.0)) * u_Fresnel_Power;
+  float F = fxPw(1.0 - fxSat(dot(N, normalize(vViewDir))), fp);
+  F = F + u_OneMinus_Fresnel * (1.0 - 2.0 * F);
+  // brillantor al llarg del braç i rampa de tres colors (l.258-280)
+  float x = fxSat(bm * ao * F + fxPw(ag, u_GlowAlongArm_Power));
+  float lo = fxPw(fxSat(x / u_Mid_Position), u_Min_Mid_Exponent);
+  float hi = fxPw(fxSat((x - u_Mid_Position) / (1.0 - u_Mid_Position)), u_Mid_Max_Exponent);
+  vec3 col = mix(mix(u_Color_Min, u_Color_Mid, lo), u_Color_Max, hi) * u_Emissive_Intensity;
+  // alfa × alfa del component (cb0[6].y); boira del joc (t24) omesa
+  gl_FragColor = vec4(max(col, 0.0), fxSat(a * vColor.a));
+}`;
+
+registerFamily(HAND, (inp): FxMatSpec => ({
+  fragmentShader: HAND_FS(inp),
+  vertexChunk: HAND_VS,
+  uniforms: uni(inp, HAND_S, HAND_V, HAND_T),
+  blend: 'alpha', twoSided: false, depthWrite: false,
+  font: `${HAND} FOR_0_vs/FOR_1_ps [V]; textura virtual, profunditat suau i boira omeses [I]`,
 }));

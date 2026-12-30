@@ -17,22 +17,23 @@ FFMPEG = os.environ.get('DIVAS_FFMPEG') or shutil.which('ffmpeg') or 'ffmpeg'
 # Cada vídeo del joc, a 1280×720: peus de qui llança i de la diana (o centre de l'àrea) en píxels, i píxels per metre allà.
 # Mesurat amb l'anella de selecció (0,95 m de diàmetre) i amb els cercles d'àrea (Fireball 4 m de radi, Stinking Cloud 6,
 # Grease 4, Acid Arrow 2); els marcats amb `~` surten de la perspectiva del terra (±15 %).
+# (l'anella de selecció del joc fa 1,06 m de diàmetre, no 0,95; les dianes que surten d'una superfície ja es mesuraven bé)
 JOC = {
-    'acid_arrow':    ((838, 373, 84), (613, 490, 114)),
-    'burning_hands': ((432, 411, 93), (560, 608, 131)),    # ~ diana
-    'cloud':         ((851, 533, 73), (539, 408, 50)),
-    'cure_wounds':   ((581, 480, 119), (400, 560, 162)),   # ~ qui llança
-    'detect_magic':  ((656, 552, 168), (656, 552, 168)),
-    'fire_bolt':     ((320, 451, 96), (904, 490, 100)),    # ~ diana
-    'fireball':      ((136, 392, 83), (844, 410, 51.5)),
-    'grease':        ((384, 464, 81), (821, 405, 58.8)),
-    'hold':          ((395, 485, 150), (746, 624, 189)),   # ~ diana (un nen)
-    'lightning':     ((275, 450, 72), (720, 330, 60)),     # ~ diana: mig camí del llamp, que surt del quadre
-    'magic_missile': ((261, 515, 94), (493, 355, 77)),     # ~ diana
-    'necrotic_ray':  ((734, 328, 78), (560, 632, 173)),    # ~ diana (un nen)
-    'ray_of_frost':  ((288, 376, 96), (1036, 510, 110)),   # ~ diana
-    'thunder':       ((261, 515, 94), (493, 355, 77)),     # ~ diana
-    'vanish':        ((630, 552, 158), (630, 552, 158)),
+    'acid_arrow':    ((838, 373, 75), (613, 490, 102)),
+    'burning_hands': ((432, 411, 83.8), (560, 608, 117)),    # ~ diana
+    'cloud':         ((851, 533, 65.4), (539, 408, 50)),
+    'cure_wounds':   ((581, 480, 107), (400, 560, 145)),   # ~ qui llança
+    'detect_magic':  ((656, 552, 149), (656, 552, 149)),
+    'fire_bolt':     ((320, 451, 86.6), (904, 490, 90)),    # ~ diana
+    'fireball':      ((136, 392, 74), (844, 410, 51.5)),
+    'grease':        ((384, 464, 72.6), (821, 405, 58.8)),
+    'hold':          ((395, 485, 134), (746, 624, 169)),   # ~ diana (un nen)
+    'lightning':     ((275, 450, 64.2), (720, 330, 54)),     # ~ diana: mig camí del llamp, que surt del quadre
+    'magic_missile': ((261, 515, 84), (493, 355, 69)),     # ~ diana
+    'necrotic_ray':  ((734, 328, 70), (560, 632, 155)),    # ~ diana (un nen)
+    'ray_of_frost':  ((288, 376, 87.7), (1036, 510, 98.6)),   # ~ diana
+    'thunder':       ((261, 515, 84), (493, 355, 69)),     # ~ diana
+    'vanish':        ((630, 552, 142), (630, 552, 142)),
 }
 # La càmera de la demo (`view=magia`, 8 m), a 960×540. Les màgies sobre un mateix no tenen diana a part.
 APP = ((175, 385, 90.2), (730, 255, 65.8))

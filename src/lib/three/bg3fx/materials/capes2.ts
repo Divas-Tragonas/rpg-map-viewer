@@ -809,7 +809,8 @@ void main() {
   ramp = mix(ramp, ramp * fio, u_Ramp_UseFadeInOutRampMap);
   float er = fxPow(tx, u_Texture_01_Power) * ramp;
   // contorn de Fresnel (l.214-221) i Fresnel d'opacitat (l.222-245)
-  float ndv = clamp(dot(normalize(vNormal), normalize(vViewDir)), 0.0, 1.0);
+  // normal del cos amb el mapa de normals del personatge (t7 normalmap, ps l.392-415) [V]
+  float ndv = clamp(dot(fxCosN(), normalize(vViewDir)), 0.0, 1.0);
   float fe = fxPow(1.0 - ndv, u_FresnelEmissive_Power) * ramp;
   float op = u_FresnelEmissive_UseFresnelToAddContour * fe + er;
   float fo = fxPow(1.0 - ndv, u_FresnelOpacity_Power);
@@ -844,5 +845,5 @@ vec3 fxPosition(vec3 p) {
   vOvProj = vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
   return p;
 }`,
-  font: 'Overlay AlphaErosion_ScreenSpaceUV_GradientMap_TargetHeight_Panning_01 ST_FOR ps [V]; paral·laxi i mapa de normals omesos [I]',
+  font: 'Overlay AlphaErosion_ScreenSpaceUV_GradientMap_TargetHeight_Panning_01 ST_FOR ps [V]; paral·laxi omesa: (profunditat de l\'escena − la pròpia)·Paralax·0,02 − 0,01 = −0,01 sobre el cos (l.130-139) [V]',
 });

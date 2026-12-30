@@ -122,7 +122,7 @@ Capes iguals [V]; el joc pinta opac (B7, D5) barrejant amb el color de l'escena 
 ## 2. VAT_Mesh — `VFX_Model_AlphaBlend_Unlit_Emissive_WPO_VAT_Mesh_01` (46 usos) — [V]
 VS: FOR_0_vs.asm 24-78 (entrades `TEXCOORD0, TEXCOORD1, POSITION, NORMAL`).
 - **Coordenades** [V]: `r = 4_ActivePixels_XY / 5_PaddeSize_XY`, `tc = r · UV1` (UV1 = TEXCOORD_1 del GLB; comprovat:
-  x = (i+0,5)/N, y = 0,5/alçada → no està girada).
+  x = (i+0,5)/N, y = 0,5/alçada; la v del joc és 1 − y: `fxDX`).
 - **Fotograma** [V]: `t = T·GPU_Time_Playback_Speed (+ desfasament, núm. 12)`, `t = mix(t, 1−t, GPU_Time_Playback_Reverse)`,
   `ph = frac(t · 2_Frame_rate / 1_Frames_Range)`, `ph = frac(mix(Dyn.x, ph, Dynamic_or_GPUTime))` (0 → la fase la dona
   la corba **Dyn.x**). `f = ph·N`; `vA = (ceil(f)/N + 1/N)·r.y + tc.y`, `vB = vA + r.y/N` (sí, `round_pi` = ceil, tal com

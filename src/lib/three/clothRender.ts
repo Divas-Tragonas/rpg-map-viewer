@@ -34,9 +34,10 @@ interface Piece {
 /**
  * Afegeix al shader (pell i ombra) la barreja amb la roba. Un material que ja la porta (compartit entre peces o entre models
  * del mateix GLB) no es torna a tocar: dues vegades, el shader declarava els atributs dos cops i no compilava (la peça
- * desapareixia). Torna l'interruptor que fa servir el shader.
+ * desapareixia). Torna l'interruptor que fa servir el shader. Les capes dels efectes (bg3fx OverlayMaterial) també el
+ * necessiten: pinten la mateixa malla un altre cop i, sense, anaven a la pell sola mentre la roba visible era a un altre lloc.
  */
-function patch(mat: THREE.Material, on: { value: number }): { value: number } {
+export function patch(mat: THREE.Material, on: { value: number }): { value: number } {
   const had = mat.userData.clothOn as { value: number } | undefined;
   if (had) return had;
   mat.userData.clothOn = on;

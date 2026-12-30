@@ -478,11 +478,11 @@ Proves: `?fxlight=<k>` (força de les llums), `?fxexp=<k>` (FX_TONE), `?fxonly=<
    les espurnes s'obren, s'aturen i tornen al cos; aquí pujaven rectes i no tornaven. Toca gairebé totes les espurnes i fums.
 15. **Emissors rodons** [V al cilindre de Fireball; I a l'esfera i el con]: el radi on neix una partícula és uniforme (`R · atzar`), no
    l'àrea. Al joc les flames omplen el cercle i són més espesses al mig; aquí feien una corona.
-16. **Pendent, trobat i NO corregit: la V de les malles.** `dae_glb.py` deixa `uv.y = 1 − v` del joc i les textures es carreguen amb
-   `flipY`: una mostra fixa surt bé, però `malles.ts`, `malles2.ts` i `malles3.ts` hi copien les fórmules del joc (v = 0 a dalt) i els
-   queden cap per avall les màscares i els desplaçaments en V, els gradients verticals i els centres polars. `particules.ts` i
-   `capes2.ts` ja ho fan bé (`fxUvDX`, `fxS`). Prova: la cúpula de Ray of Frost al joc neix petita a la punta i creix fins a la vora
-   (fotogrames 44 → 54); aquí comença sencera per la vora. Per això cúpules, anells i cintes surten massa grossos.
+16. **La V de les malles** [V, v7.26]: els GLB d'efecte porten la v del joc (0 a dalt): Divine la gira en escriure el DAE i `dae_glb.py`
+   la desfà. Les textures, en canvi, es carreguen amb `flipY`: damunt d'una malla es llegien cap per avall (màscares, degradats,
+   flipbooks), i les files dels VAT de `malles3.ts` també. Ara `fxMesh` (`flipMeshUv`) deixa la V de cara amunt, com als quads. **Regla per a tota família nova**
+   (`FX_DX_GLSL`, `materials/sample.ts`): el cos calcula amb `fxDX(vUv)`, tota textura es llegeix amb `fxS` (o `fxSL`, `fxSeamDX`),
+   i `fxNormalMap`/`nrmAt`/`physAt` reben la UV de three (`fxDX(uv)`). Les textures VAT (`.f16`) no es giren mai: `fxSV`.
 
 17. **Pendent: la llum de Light** (`VFX_LTS_LightCantrip_01`, Intensity 6000, Radius 11, Gain 5; només la fa servir la
     màgia Light). Amb l'escala de les llums de la v6.98 tot el terra sortia blanc. `export_fx.LLUMS_EXCLOSES` la treu de

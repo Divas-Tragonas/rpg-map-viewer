@@ -280,6 +280,23 @@ export const normalSwizzle = (t: THREE.Texture | null | undefined): 'rg' | 'ag' 
 const meshCache = new Map<string, Promise<THREE.BufferGeometry | null>>();
 const gltf = typeof window !== 'undefined' ? new GLTFLoader() : null;
 
+/**
+ * La V de les malles del joc, de cara amunt com les textures (flipY) i com els quads de l'app. Els GLB la porten tal com és al
+ * joc (v = 0 a dalt): Divine la gira en escriure el DAE (`flip-uvs`, actiu per defecte [V codi de LSLib]) i `dae_glb.py` la torna
+ * a girar. Sense això, tota textura damunt d'una malla sortia cap per avall. El disc de les superfícies el fa `export_fx.py` i ja
+ * hi va.
+ */
+export function flipMeshUv(geo: THREE.BufferGeometry, rel: string): void {
+  if (/SURFACE_/.test(rel)) return;
+  const done = new Set<unknown>();
+  for (const k of ['uv', 'uv1', 'uv2', 'uv3']) {
+    const a = geo.attributes[k];
+    if (!a || done.has(a)) continue;
+    done.add(a);
+    for (let i = 0; i < a.count; i++) a.setY(i, 1 - a.getY(i));
+  }
+}
+
 /** Geometria d'una malla d'efecte (fx/mesh/*.glb: POSITION, NORMAL, TEXCOORD_0/1, COLOR_0). */
 export function fxMesh(rel: string): Promise<THREE.BufferGeometry | null> {
   let p = meshCache.get(rel);
@@ -287,6 +304,7 @@ export function fxMesh(rel: string): Promise<THREE.BufferGeometry | null> {
     p = gltf!.loadAsync(assetUrl(rel)).then(g => {
       let geo: THREE.BufferGeometry | null = null;
       g.scene.traverse(o => { if (!geo && (o as THREE.Mesh).isMesh) geo = (o as THREE.Mesh).geometry; });
+      if (geo) flipMeshUv(geo, rel);
       return geo;
     }).catch(() => null);
     meshCache.set(rel, p);

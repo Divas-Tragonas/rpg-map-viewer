@@ -160,7 +160,7 @@ index.ts. Tria tu quin vols (o esborra el d'un dels dos).
    exteriors (emissiu negre) → trossos grisos.
 4. **COLOR_0 = pivot** al VAT_RBD: ha d'arribar com a float sense conversió de color (el GLB ja és float VEC4; el
    `meshChunk` el treu de `vColor`). `dae_glb.py` el retalla a 0..1 (correcte: és normalitzat).
-5. **V girada** al GLB (`dae_glb.py` fa `v = 1 − v` a UV0 i UV1): els chunks VAT/flipbook la desfan per calcular la fila
+5. **V girada** en carregar la malla (`flipMeshUv`; tots els cossos la desfan amb `fxDX`; vegeu `docs/3d-bg3-lsfx.md` §7.3, punt 16) (`dae_glb.py` fa `v = 1 − v` a UV0 i UV1): els chunks VAT/flipbook la desfan per calcular la fila
    del joc. Si algun dia s'elimina aquest gir, cal treure `1.0 - uv.y` dels chunks.
 6. **Dynamic Value**: RBD (Dyn.x = fase, Dyn.y = opacitat per tramat), fluid (Dyn.x fase, Dyn.y opacitat), raig
    (Dyn.x desplaçament de textura, Dyn.y ones, Dyn.z/w inflat), greix (Dyn.x fotograma, Dyn.y desplaçament) →
@@ -184,3 +184,26 @@ index.ts. Tria tu quin vols (o esborra el d'un dels dos).
 | …Triplanar_…_DepthBlendHighlight_ScreenColor_01 | llegit [V] (part material) | color d'escena i contacte omesos |
 | …DefaultLit_Emissive_DirectionalOnly_Displace_Animated_Vine_01 | no llegit | opac malgrat el nom |
 | BASE_AlphaTest_FX_VT | parcial | duplicat amb capes.ts |
+
+---
+
+## MageHand_01 — la mà de Mage Hand (v7.27, `malles4.ts` §3)
+Font: `build\shaders\VFX_Model_AlphaBlend_Unlit_Emissive_MageHand_01\{FOR,STI_FOR}_{0_vs,1_ps}.asm` + `params.json`,
+extret amb `tools/divas3d/vfx_shader.py VFX_Model_AlphaBlend_Unlit_Emissive_MageHand_01 FOR STI_FOR`. Material del joc:
+el de la criatura invocada `SUMMON_HAND_Mage` (malla `fx/summon/HAND_Mage.glb`, posada amb el clip quiet). Abans no hi
+havia família i la mà no es veia com al joc. Cos amb `fxDX(vUv)` i textures amb `fxS` (regla §7.3 punt 16).
+- **VS** (FOR_0_vs): passa la posició LOCAL al PS (`o1.xyz = v0`), la normal del quaternió (× signe de w) i la tangent [V].
+- **Màscara del braç** (FOR_1_ps 64-104) [V]: `g = (z_local + PositionOffset.z − Range.x) / |Range.y − Range.x|`
+  (`GlowAlongArm_Range`). Vora suau `smoothstep(Mask_Feather, 1 − g)`, més `smoothstep(5·(0,5 − g))`. Passat el mig
+  (g > 0,5) es resta `|g|³ · (1 − Splash(uv_local.xz/Texture_01_UV + t·Scrolling + dist))^7`, amb `dist` = `(1 − Cloud(xz/Dist_01_UV
+  + t·Dist_01_Scrolling))·2 − 1` × `Dist_Intensity`. × `_MeshVertexColor.w`, × `Opacity`; tall a 0,005; alfa × alfa del component (cb0[6].y).
+- **Color** (l.122, 213-280) [V]: `bm = smoothstep((basemap.g − 0,05)·3,33)`, `ao = PMA.b^AO_Power`.
+  `F = (1 − sat(N·V))^(Fresnel_Power·(1 + Fresnel_DyP_X·(Dyn.x − 1)))`, invertible amb `OneMinus_Fresnel`.
+  `x = sat(bm·ao·F + |g|^GlowAlongArm_Power)`. Rampa de tres colors `Color_Min → Color_Mid → Color_Max` amb
+  `Mid_Position`, `Min_Mid_Exponent` i `Mid_Max_Exponent`, × `Emissive_Intensity`.
+- **Normal** [I l'ordre dels eixos]: mapa de la mà (`NM`) + segon mapa `TT_SecondNormal_Hill` a `xz_local·(0,5, 0,25) + t·(0,1, −0,1)`
+  amb pes `(−1, 0,1)`.
+- Omesos [I]: la textura virtual (`_Use_VirtualTextureInstead` = 0), la profunditat suau (`USE_Depth` = 0) i la boira (t24).
+- Comprovat amb la gravació `mage_hand` (v727): la mà blava translúcida surt al costat de la diana, amb la pose del clip.
+- **Durada de la invocació**: l'app no té fitxa per a la criatura. Abans es quedava els 60 s de l'efecte SUMMON_*; ara dura
+  `SURFACE_STAY` (10 s), la mateixa regla que una superfície sense àrea (`spell.ts playSummon`). Val per a Mage Hand i Minor Illusion.

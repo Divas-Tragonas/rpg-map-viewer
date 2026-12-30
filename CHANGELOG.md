@@ -3,6 +3,14 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.29 — App 3D: màgies més fidels al joc (cúpules, flames, invisible, Mà de mag)
+- Les textures damunt les malles dels efectes sortien cap per avall (els GLB porten la V del joc): cúpules, anells, flames i cintes ara van en el sentit bo
+- Invisibilitat: la capa interior de la roba ja no surt com una làmina blanca, només els contorns, com al joc
+- Mà de mag: ja es veu la mà blava translúcida, amb el material del joc; les invocacions sense fitxa duren 10 s
+- Retenir persona: el contorn del cos segueix el relleu de la roba
+- Núvol pudent: cada tros de boira té el seu propi moviment (la boira encara és més fluixa que al joc)
+- Les capes de llum damunt d'un personatge segueixen la roba que es mou
+
 ### v7.28 — App 3D: pell sota la barba més suau
 - La pell de sota la barba s'enfosqueix menys (0,16 en lloc de 0,3)
 

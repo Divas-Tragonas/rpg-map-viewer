@@ -10,6 +10,7 @@ import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.j
 import { knobs } from './perf';
 import { diag3d, diag3dOn, diag3dOnce, errText } from './diag';
 import { ClothRig, loadClothData } from './clothRender';
+import { fixMirroredNormals } from './mirroredNormals';
 import { closeLoop, isLoopClip, seamReport } from './loopSeam.mjs';
 import { assetUrl, type Catalog, type CatalogModel, type CatalogRig, type CatalogWeapon, modelById, rigById } from './catalog';
 
@@ -35,7 +36,19 @@ export function loadGLB(rel: string): Promise<GLTF> {
     const onProgress = diag3dOn ? (ev: ProgressEvent) => {
       if (ev.total) diag3dOnce(`dl:${rel}`, `  ${rel.split('/').pop()}: ${Math.floor((ev.loaded / ev.total) * 4) * 25}% de ${(ev.total / 1e6).toFixed(1)} MB (${secs()})`);
     } : undefined;
-    p = getLoader().loadAsync(url, onProgress);
+    // capes interiors de la roba: l'export en perd el signe de la normal (mirroredNormals.ts); un cop per geometria
+    p = getLoader().loadAsync(url, onProgress).then(g => {
+      g.scene.updateMatrixWorld(true);
+      const done = new Set<THREE.BufferGeometry>();
+      g.scene.traverse(o => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || done.has(m.geometry)) return;
+        done.add(m.geometry);
+        const k = fixMirroredNormals(m.geometry, m.matrixWorld);
+        if (k) diag3d(`  ${m.name}: ${k} normals de capa interior girades`);
+      });
+      return g;
+    });
     p.then(() => diag3d(`ok ${rel} (${secs()})`), err => {
       gltfCache.delete(url); console.error('[3D] no s\'ha pogut carregar', rel, err);
       diag3d(`ERROR ${rel} (${secs()}): ${errText(err)}`);
