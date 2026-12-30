@@ -52,7 +52,8 @@ export function applyContactAo(root: THREE.Object3D): void {
       const s = mat as THREE.MeshStandardMaterial;
       if (!s.isMeshStandardMaterial || !s.aoMap || s.userData.aoDone) continue;
       s.userData.aoDone = true;
-      if (!aoKnobs.on) { s.aoMap = null; s.needsUpdate = true; continue; }
+      // els ulls no la reben (v7.38): el globus dins la conca sortia negre a les vores (bake_ao.NO_RECEIVE)
+      if (!aoKnobs.on || /eye|cornea|iris|tear/i.test(s.name)) { s.aoMap = null; s.needsUpdate = true; continue; }
       s.aoMapIntensity = aoKnobs.intensity;
       if (aoKnobs.direct > 0) addDirectAo(s);
       s.needsUpdate = true;

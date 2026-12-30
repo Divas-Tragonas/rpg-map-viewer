@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.38 — App 3D: els ulls ja no reben les ombres de contacte
+- A l'ull gegant sortia una ombra negra a la vora de l'ull: el globus és dins la conca i la part que tapen les parpelles quedava fosca
+- Ara els ulls només fan ombra als altres (a la parpella on toca l'ull), però no en reben; a l'app es fa igual per si algun model encara porta l'ombra a l'ull
+
 ### v7.37 — App 3D: ombres de contacte als models
 - Les peces que es toquen (dents a la geniva, roba sobre el cos, tentacles) ja fan ombra on s'ajunten: abans semblaven enganxades a sobre. El joc ho fa en pantalla i les seves textures no ho porten
 - El pipeline cou l'oclusió de cada model amb Blender (una textura més, mateixos vèrtexs) i l'app l'aplica a la llum de l'entorn i a una part de la directa. Cost en temps real: gairebé res (sense passades en pantalla)

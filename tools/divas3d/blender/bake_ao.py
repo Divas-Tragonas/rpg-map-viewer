@@ -9,8 +9,12 @@ carrega com a `aoMap` (vegeu src/lib/three/aoContact.ts). No toca COLOR_0 ni les
 Des d'assemble.py: `bake_ao.bake(size=…)` abans d'exportar. Sol, per provar-ho sobre el .blend d'un model:
   blender -b <WORK>/build/models/<id>/<id>.hi.blend -P bake_ao.py -- <sortida.glb> [mida] [dist_rel] [mostres]
 """
-import bpy, os, sys
+import bpy, os, re, sys
 from mathutils import Vector
+
+
+# materials que no reben l'AO (però sí que fan ombra als altres)
+NO_RECEIVE = re.compile(r'eye|cornea|iris|tear', re.I)
 
 
 def bake(size=2048, dist_rel=0.04, samples=64, png=None):
@@ -94,7 +98,11 @@ def bake(size=2048, dist_rel=0.04, samples=64, png=None):
     if not grp:
         grp = bpy.data.node_groups.new('glTF Material Output', 'ShaderNodeTree')
         grp.interface.new_socket('Occlusion', in_out='INPUT', socket_type='NodeSocketFloat')
+    # els ulls només fan d'oclusors: un globus dins la conca surt negre a les vores tapades per les parpelles
+    # (l'espectador, v7.38); l'ull ja té la seva ombra de parpelles a l'app (charMaterials, eyeOcc)
     for m in mats:
+        if NO_RECEIVE.search(m.name):
+            continue
         nt = m.node_tree
         g = nt.nodes.new('ShaderNodeGroup'); g.node_tree = grp
         sep = nt.nodes.new('ShaderNodeSeparateColor')
