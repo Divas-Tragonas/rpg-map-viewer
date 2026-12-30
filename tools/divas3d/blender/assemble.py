@@ -643,7 +643,10 @@ def cut_moustache(spec):
     sense bigoti). Es buiden les cares de la barba damunt la línia dels llavis i a prop del mig de la boca (en
     repòs), i es conserven la perilla, les galtes i les patilles. La línia i l'amplada surten de la malla de
     l'interior de la boca. spec = {"peca": subcadena del nom de la malla (p. ex. «BEARD_»), "marge": m per
-    damunt del centre de la boca (0,004), "ample": factor sobre la meitat de l'amplada de la boca (1,25)}."""
+    damunt del centre de la boca (0,004), "ample": factor sobre la meitat de l'amplada de la boca (1,25)}.
+    Amb "arc": {"baix": m per sota del centre de la boca al mig (0,008), "orella": m respecte dels ulls a l'amplada
+    del cap (-0,035), "corba": exponent de la corba (1,6)}, el tall segueix un arc des de l'orella fins a sota la
+    boca i es treu tot el que queda per sobre (bigoti i les bandes de les galtes que hi pugen)."""
     import bmesh
     if spec is True:
         spec = {}
@@ -658,6 +661,28 @@ def cut_moustache(spec):
     cz = (min(p.z for p in mp) + max(p.z for p in mp)) / 2
     half = (max(p.x for p in mp) - min(p.x for p in mp)) / 2 * float(spec.get('ample', 1.25))
     zline = cz + float(spec.get('marge', 0.004))
+    # tall en arc (v7.24): des de l'orella baixa cap a sota la boca; es treu tot el que queda per sobre
+    arc = spec.get('arc')
+    if arc:
+        eyes = [o for o in meshes if 'NKD_Head' in o.name and 'Eyes' in o.name and 'Eyeshadow' not in o.name]
+        heads = [o for o in meshes if '_NKD_Head_' in o.name and not any(k in o.name for k in
+                 ('Eye', 'Mouth', 'Tear', 'Lash', 'Ears', 'Scalp'))]
+        ez = None
+        if eyes:
+            ep = [eyes[0].matrix_world @ v.co for v in eyes[0].data.vertices]
+            ez = sum(p.z for p in ep) / len(ep)
+        hx = 0.075
+        if heads and ez is not None:
+            hp = [heads[0].matrix_world @ v.co for v in heads[0].data.vertices]
+            band = [abs(p.x - cx) for p in hp if abs(p.z - ez) < 0.03]
+            hx = max(band) if band else hx
+        z_mid = cz - float(arc.get('baix', 0.008))
+        z_ear = (ez if ez is not None else cz + 0.07) + float(arc.get('orella', -0.035))
+        corba = float(arc.get('corba', 1.6))
+
+        def zcut(dx):
+            t = min(1.0, max(0.0, dx / max(hx, 1e-3)))
+            return z_mid + (z_ear - z_mid) * t ** corba
     removed = 0
     for o in beards:
         bm = bmesh.new()
@@ -666,7 +691,10 @@ def cut_moustache(spec):
         dead = []
         for f in bm.faces:
             c = mw @ f.calc_center_median()
-            if c.z > zline and abs(c.x - cx) < half:
+            if arc:
+                if c.z > zcut(abs(c.x - cx)):
+                    dead.append(f)
+            elif c.z > zline and abs(c.x - cx) < half:
                 dead.append(f)
         bmesh.ops.delete(bm, geom=dead, context='FACES')
         bm.to_mesh(o.data)

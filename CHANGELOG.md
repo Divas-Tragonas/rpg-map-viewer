@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.24 — App 3D: barba del Cigarramic retallada en arc
+- El tall de la barba sense bigoti pot seguir un arc des de l'orella fins a sota la boca: el Cigarramic ja no té les bandes de les galtes que pujaven cap al bigoti
+
 ### v7.23 — App 3D: barba sense bigoti i pell amb més varietat
 - Es pot treure el bigoti d'una barba del joc (el Cigarramic porta barba de collar sense bigoti)
 - Les taques de to, pigues i lunars de la pell es noten més (sense deixar de ser subtils)
