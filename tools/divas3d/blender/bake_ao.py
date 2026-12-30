@@ -17,9 +17,25 @@ from mathutils import Vector
 NO_RECEIVE = re.compile(r'eye|cornea|iris|tear', re.I)
 
 
+
+def _is_cut(o):
+    """Malla amb tall d'alfa (assemble.py connecta l'alfa de la textura al Principled BSDF)."""
+    for m in o.data.materials:
+        if not m or not m.use_nodes:
+            continue
+        b = m.node_tree.nodes.get('Principled BSDF')
+        if b and b.inputs['Alpha'].is_linked:
+            return True
+    return False
+
+
 def bake(size=2048, dist_rel=0.025, samples=128, png=None):
     """Cou l'AO de totes les malles visibles. dist_rel = abast dels raigs, en fracció de la diagonal del model."""
     meshes = [o for o in bpy.data.objects if o.type == 'MESH' and o.visible_get() and len(o.data.polygons)]
+    # cabells, barbes, pestanyes i pelatge (tall d'alfa): Cycles els tractaria com a sòlids i enfosquiria tota la pell
+    # de sota (la barba del mag elf, v7.41). Fora del bake: no fan ombra ni en reben
+    cut = [o for o in meshes if _is_cut(o)]
+    meshes = [o for o in meshes if o not in cut]
     if not meshes:
         return None
     pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
@@ -87,7 +103,16 @@ def bake(size=2048, dist_rel=0.025, samples=128, png=None):
     if not sc.world:
         sc.world = bpy.data.worlds.new('World')
     sc.world.light_settings.distance = dist
+    hidden = [o for o in cut if not o.hide_render]
+    for o in hidden:
+        o.hide_render = True
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in meshes:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = meshes[0]
     bpy.ops.object.bake(type='AO', margin=2, use_clear=True)
+    for o in hidden:
+        o.hide_render = False
     sc.render.engine = prev_engine
     if png:
         img.filepath_raw = png
@@ -114,7 +139,7 @@ def bake(size=2048, dist_rel=0.025, samples=128, png=None):
     # les textures continuen a la primera UV
     for o in meshes:
         o.data.uv_layers.active_index = 0
-    return {'meshes': len(meshes), 'size': size, 'dist': round(dist, 4), 'samples': samples}
+    return {'meshes': len(meshes), 'cut': len(cut), 'size': size, 'dist': round(dist, 4), 'samples': samples}
 
 
 if __name__ == '__main__' and '--' in sys.argv:
