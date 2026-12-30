@@ -775,15 +775,19 @@ def _v2(v, d=(0.0, 0.0)):
         return list(d)
 
 
+# mida d'una casella de la graella de superfícies del joc (la de l'AiGrid): 0,5 m [I: el joc la fa servir per a tota la
+# lògica de superfícies; que `GridSize` es compti en caselles i no en metres és una hipòtesi, v729/notes.md]
+SURFACE_TILE = 0.5
+
 GRID_KEYS = ('GridSize', 'SpawnCell', 'SurfaceNeeded', 'RandomPlacement', 'Height', 'Scale', 'Rotation', 'SurfaceRadiusMax')
 
 
 def surface_grid(vd, radius, rnd):
     """cel·les amb visual d'una entrada SurfaceVisualData → [(x, y, z, escala, gir)], en metres des del centre. Una graella
-    de `GridSize` m; `SpawnCell` = % de cel·les que en tenen; `SurfaceNeeded` = % de la cel·la que ha de ser superfície (sense,
+    de `GridSize` caselles de SURFACE_TILE m; `SpawnCell` = % de cel·les que en tenen; `SurfaceNeeded` = % de la cel·la que ha de ser superfície (sense,
     n'hi ha prou que hi sigui el centre); `RandomPlacement` = % de la cel·la que se'n pot apartar; `Height`, `Scale` i
     `Rotation` (graus), a l'atzar entre els dos valors [V camps de SurfaceTemplate (bg3se); I què vol dir cada un]"""
-    g = float(vd.get('GridSize') or 1.0)
+    g = float(vd.get('GridSize') or 1.0) * SURFACE_TILE
     h, sc, ro = _v2(vd.get('Height')), _v2(vd.get('Scale'), (1, 1)), _v2(vd.get('Rotation'))
     rp, cell = float(vd.get('RandomPlacement') or 0), float(vd.get('SpawnCell') or 100)
     need = float(vd.get('SurfaceNeeded') or 0)

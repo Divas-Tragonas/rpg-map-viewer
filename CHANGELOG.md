@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.30 — App 3D: la boira del núvol pudent i les lianes, amb la densitat del joc
+- Núvol pudent: la boira cobreix tot el cercle des del primer moment (83 flocs en lloc de 21, i ja en moviment)
+- Enredar: més lianes i fulles, i el pol·len amb el material del joc
+- Pipeline: la graella de les superfícies es compta en caselles de 0,5 m (cal tornar a exportar les superfícies)
+
 ### v7.29 — App 3D: màgies més fidels al joc (cúpules, flames, invisible, Mà de mag)
 - Les textures damunt les malles dels efectes sortien cap per avall (els GLB porten la V del joc): cúpules, anells, flames i cintes ara van en el sentit bo
 - Invisibilitat: la capa interior de la roba ja no surt com una làmina blanca, només els contorns, com al joc

@@ -187,7 +187,7 @@ index.ts. Tria tu quin vols (o esborra el d'un dels dos).
 
 ---
 
-## MageHand_01 — la mà de Mage Hand (v7.27, `malles4.ts` §3)
+## MageHand_01 — la mà de Mage Hand (v7.29, `malles4.ts` §3)
 Font: `build\shaders\VFX_Model_AlphaBlend_Unlit_Emissive_MageHand_01\{FOR,STI_FOR}_{0_vs,1_ps}.asm` + `params.json`,
 extret amb `tools/divas3d/vfx_shader.py VFX_Model_AlphaBlend_Unlit_Emissive_MageHand_01 FOR STI_FOR`. Material del joc:
 el de la criatura invocada `SUMMON_HAND_Mage` (malla `fx/summon/HAND_Mage.glb`, posada amb el clip quiet). Abans no hi
@@ -207,3 +207,15 @@ havia família i la mà no es veia com al joc. Cos amb `fxDX(vUv)` i textures am
 - Comprovat amb la gravació `mage_hand` (v727): la mà blava translúcida surt al costat de la diana, amb la pose del clip.
 - **Durada de la invocació**: l'app no té fitxa per a la criatura. Abans es quedava els 60 s de l'efecte SUMMON_*; ara dura
   `SURFACE_STAY` (10 s), la mateixa regla que una superfície sense àrea (`spell.ts playSummon`). Val per a Mage Hand i Minor Illusion.
+
+## TwoSided_Distortion — el pol·len de les vinyes d'Entangle (v7.29, `malles4.ts` §4)
+Font: `build\shaders\IP_VFX_Model_AlphaBlend_Unlit_Emissive_TwoSided_Distortion\{FOR,STI_FOR}_{0_vs,1_ps}.asm` + `params.json`.
+Abans no hi havia família i els plans de pol·len (`VFX_Surface_Vines_Pollen_Plane_A`) sortien com a quadres blancs; amb
+`GridSize` en caselles n'hi ha 4 a Entangle i es veien.
+- **VS** [V]: el pla (x −0,5..0,5, y 0..1) mira la càmera: eixos `R = normalize(amunt de la càmera × d)`, `U` = amunt de la
+  càmera, `d` = càmera → peça, × la llargada de cada eix de l'objecte; el gir de l'objecte no hi compta. A l'app es torna a
+  l'espai de la peça (iQuat, gir, escala) perquè el VERTEX comú el posi igual [I]. Soroll per instància de l'SV_InstanceID.
+- **PS** [V]: `a = Emissive_Map.r(uv + flux·Warp_Intensity) × Noise.r(uv + t·(−1, 1) + món.xy/Noise_Tilling + o3.xy)`,
+  `t = temps × Flickering_Speed`. Alfa `sat(Debug_Alpha·(1 − a) + a)` × esvaïment a prop de la càmera; tall a `Opacity_Clip`;
+  × alfa del component. Color `a × Emissive_Intensity × Emissive`.
+- Omesos [I]: el tramat de distància (`_FadingInterp`), SeeThrough (= 0) i la boira (t24).

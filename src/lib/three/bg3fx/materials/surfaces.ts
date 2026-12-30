@@ -253,6 +253,12 @@ vec4 fxVatRnd(float r) {
   a = vec4(b.x, a.y, b.z, a.w);
   return fract(b * fract(a * vec4(1.618034, 3312.344727, 1.618034, 3312.344727)));
 }
+// El joc avança el VAT amb el rellotge GLOBAL del motor (cb13[0].x, VS l.57 / PS), no amb el de l'efecte: quan es crea el
+// núvol, cada partícula ja és a una fase qualsevol del seu cicle (32 files = 8/velocitat s) i la boira és espessa des del
+// primer moment. Amb el rellotge de l'efecte totes naixien alhora (vida ≈ 0: alfa de la corba t3 ≈ 0, mida mínima) i només
+// es veien quatre brins. Rellotge = el de l'efecte + una volta sencera del VAT de la partícula més lenta
+// (Frames / (Frame_rate · Random_Speed_Min)), que posa totes les fases en règim [V asm i dades; I l'origen exacte].
+float fxVatT() { return uTime + u_Frames / max(u_Frame_rate * u_Random_Speed_Min_Max.x, 1e-3); }
 vec2 fxVatUv(vec2 idx, vec4 R, float t) {
   vec2 tc = u_ActivePixels_XY / u_PaddeSize_XY * idx;
   vec2 rr = max(floor(R.xz * 100.0 + 0.5) / 100.0, 0.0);
@@ -284,7 +290,7 @@ vec3 fxVatW2O(vec3 w) {
 vec3 fxPosition(vec3 p) {
   vec4 R = fxVatRnd(iMisc.z);
   vVatIdx = FX_VAT_IDX; vVatR = R;
-  vec2 tc = fxVatUv(FX_VAT_IDX, R, uTime);
+  vec2 tc = fxVatUv(FX_VAT_IDX, R, fxVatT());
   vec3 P = FX_VAT_POS(t_Pos_Texture, tc).xyz;
   float mn = u_BoundingMin * 0.01, mx = u_BoundingMax * 0.01;
   vec3 t = mn + (mx - mn) * P;
@@ -307,7 +313,7 @@ varying vec2 vVatIdx;
 varying vec4 vVatR;
 ${VATF_RND}
 void main() {
-  vec2 tc = fxVatUv(vVatIdx, vVatR, uTime);
+  vec2 tc = fxVatUv(vVatIdx, vVatR, fxVatT());
   vec2 cmp = FX_VAT_CMP(t_Cmp_Texture, tc).xy;                 // x = vida, y = esvaïment
   // fotograma (ps l.53-73): vida → inici/velocitat aleatoris → Flipbook_Frames, barreja amb el següent
   vec2 rr = clamp(floor(vVatR.xyz * 100.0 + 0.5).yz / 100.0, 0.0, 1.0);

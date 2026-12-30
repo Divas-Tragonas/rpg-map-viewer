@@ -238,3 +238,62 @@ registerFamily(HAND, (inp): FxMatSpec => ({
   blend: 'alpha', twoSided: false, depthWrite: false,
   font: `${HAND} FOR_0_vs/FOR_1_ps [V]; textura virtual, profunditat suau i boira omeses [I]`,
 }));
+
+// ═══════════ 4. IP_VFX_Model_AlphaBlend_Unlit_Emissive_TwoSided_Distortion (pol·len de les vinyes d'Entangle) ═══════════
+// Un pla (x −0,5..0,5, y 0..1) que el VS gira cap a la càmera (FOR_0_vs.asm l.1-61): eixos R = normalize(amunt de la
+// càmera × d), U = amunt de la càmera, d = direcció càmera → peça, cadascun × la llargada de l'eix de l'objecte; el gir
+// de l'objecte no hi compta [V]. Aquí: el desplaçament de món que vol el joc, tornat a l'espai de la peça (iQuat, gir
+// iPos.w i escala) perquè el VERTEX comú el torni a posar igual [I]. o3 = soroll per instància (SV_InstanceID, l.62-73).
+const POLLEN = 'IP_VFX_Model_AlphaBlend_Unlit_Emissive_TwoSided_Distortion';
+const POLLEN_S = { Flickering_Speed: 0.1, Warp_Intensity: 0, Noise_Tilling: 4, SeeThroughEnabled: 0, Debug_Alpha: 0, NearCullingRadius: 1, NearCullingContrast: 1, Use_NearCameraFade: 0, Opacity_Clip: 0.01, Emissive_Intensity: 1 };
+const POLLEN_V: Record<string, V> = { Emissive: [1, 1, 1] };
+const POLLEN_T = ['t0', 'Emissive_Map', 'Noise'];
+
+const POLLEN_VS = /* glsl */`
+varying vec4 vPolRnd;
+vec4 fxPolRnd(float r) {
+  vec4 a = fract((vec4(floor(r * 4093.0 + 0.5)) + vec4(0.0, 682.0, 1367.0, 2039.0)) * 0.000488);
+  return fract(a * 2047.141602 * fract(a * 3312.344727));
+}
+vec3 fxPosition(vec3 p) {
+  vPolRnd = fxPolRnd(iMisc.z);
+  vec3 S = max(abs(iScale.xyz), vec3(1e-6));
+  vec3 U = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+  vec3 d = normalize(iPos.xyz - cameraPosition);
+  vec3 R = normalize(cross(U, d));
+  vec3 L = R * p.x * S.x + U * p.y * S.y + d * p.z * S.z;
+  vec4 qi = vec4(-iQuat.xyz, iQuat.w);
+  L = L + 2.0 * cross(qi.xyz, cross(qi.xyz, L) + qi.w * L);
+  float c = cos(iPos.w), s = sin(iPos.w);
+  L = vec3(L.x * c + L.y * s, -L.x * s + L.y * c, L.z);
+  return L / S;
+}`;
+
+// PS (FOR_1_ps.asm l.9-75): t = temps × Flickering_Speed; flux t0(2·uv + t·(−1, 1)) × Warp_Intensity desplaça la UV de
+// l'Emissive_Map (R); × soroll t2 (uv + t·(−1, 1) + món.xy / Noise_Tilling + o3.xy). Alfa = sat(Debug_Alpha·(1 − a) + a)
+// × esvaïment a tocar de la càmera; tall a Opacity_Clip; × alfa del component (cb0[5].y). Color = a × Emissive_Intensity ×
+// Emissive [V]. SeeThrough (= 0 al material), el tramat de distància (_FadingInterp) i la boira (t24) omesos [I].
+const POLLEN_FS = /* glsl */`${COMMON}
+varying vec3 vWorldPos;
+varying vec4 vPolRnd;
+void main() {
+  vec2 uv = fxDX(vUv);
+  float t = uTime * u_Flickering_Speed;
+  vec2 uvA = uv + t * vec2(-1.0, 1.0);
+  vec2 fl = fxS(t_t0, uvA + uv).rg;
+  float a = fxS(t_Emissive_Map, fl * u_Warp_Intensity + uv).r;
+  a *= fxS(t_Noise, uvA + vWorldPos.xy / u_Noise_Tilling + vPolRnd.xy).r;
+  float al = fxSat(u_Debug_Alpha * (1.0 - a) + a);
+  float nc = min(fxPw(length(vWorldPos - cameraPosition) / (u_NearCullingRadius + 0.001) * 2.333, u_NearCullingContrast), 1.0);
+  al *= u_Use_NearCameraFade * (nc - 1.0) + 1.0;
+  if (al - u_Opacity_Clip < 0.0) discard;
+  gl_FragColor = vec4(max(a * u_Emissive_Intensity * u_Emissive, 0.0), al * vColor.a);
+}`;
+
+registerFamily(POLLEN, (inp): FxMatSpec => ({
+  fragmentShader: POLLEN_FS,
+  vertexChunk: POLLEN_VS,
+  uniforms: uni(inp, POLLEN_S, POLLEN_V, POLLEN_T),
+  blend: 'alpha', twoSided: true, depthWrite: false,
+  font: `${POLLEN} FOR_0_vs/FOR_1_ps [V]; tramat de distància, SeeThrough i boira omesos [I]`,
+}));

@@ -307,7 +307,9 @@ GLSL. Llegenda: **[V]** llegit al shader compilat (`.bshd` → asm DX11) o a les
   un sol raig de l'os d'origen al de destí (charm_person, eye_ray), TargetEffect mai sense diana, «Distance To Target»
   només amb destí. Textures: tex_index.py indexa tots els TextureBank (Engine_Black, Engine_Default_White, roques,
   lianes): 0 textures nul·les a les 36. Superfícies (CreateSurface → plantilla `surface` de RootTemplates): efecte
-  sintètic `SURFACE_<nom>` amb un disc del radi amb el DecalMaterial i les InstanceVisual en graella [I la graella].
+  sintètic `SURFACE_<nom>` amb un disc del radi amb el DecalMaterial i les InstanceVisual en graella [I la graella]. `GridSize` es compta en caselles de 0,5 m (`SURFACE_TILE`,
+  v7.29) i no en metres [I hipòtesi: les dades no ho decideixen; amb metres la boira del núvol pudent eren 21 quads i al
+  joc és espessa]: núvol 21 → 83 instàncies, vinyes 8 → 42.
   Ampliació: cada component porta `emissor` (GLB de `Emitter.Mesh.Mesh Proxy GUID`, del MeshProxyBank de [PAK]_Proxy;
   la de Ray of Frost, `VFX_Proxy_Line_01`, no té triangles i Divine no la converteix → null) i `adjunt` (efecte de
   `Particle.Appearance.Attached Fx`, exportat també: runa de Fireball, SubEmit de Fire Bolt, bola de Grease, Guiding
@@ -478,7 +480,7 @@ Proves: `?fxlight=<k>` (força de les llums), `?fxexp=<k>` (FX_TONE), `?fxonly=<
    les espurnes s'obren, s'aturen i tornen al cos; aquí pujaven rectes i no tornaven. Toca gairebé totes les espurnes i fums.
 15. **Emissors rodons** [V al cilindre de Fireball; I a l'esfera i el con]: el radi on neix una partícula és uniforme (`R · atzar`), no
    l'àrea. Al joc les flames omplen el cercle i són més espesses al mig; aquí feien una corona.
-16. **La V de les malles** [V, v7.26]: els GLB d'efecte porten la v del joc (0 a dalt): Divine la gira en escriure el DAE i `dae_glb.py`
+16. **La V de les malles** [V, v7.29]: els GLB d'efecte porten la v del joc (0 a dalt): Divine la gira en escriure el DAE i `dae_glb.py`
    la desfà. Les textures, en canvi, es carreguen amb `flipY`: damunt d'una malla es llegien cap per avall (màscares, degradats,
    flipbooks), i les files dels VAT de `malles3.ts` també. Ara `fxMesh` (`flipMeshUv`) deixa la V de cara amunt, com als quads. **Regla per a tota família nova**
    (`FX_DX_GLSL`, `materials/sample.ts`): el cos calcula amb `fxDX(vUv)`, tota textura es llegeix amb `fxS` (o `fxSL`, `fxSeamDX`),
