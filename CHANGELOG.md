@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.47 — App 3D: el cercle del destí sempre va a la casella
+- El cercle que marca on anirà el token en 3D s'ajusta sempre a la graella (centre de casella, o vèrtex per a les criatures que n'ocupen un nombre parell), encara que «Ajustar a la graella» estigui apagat
+
 ### v7.46 — App 3D: un cercle a terra marca on anirà el token
 - En 3D, mentre arrossegues un token (DM i pantalla de jugador), a la casella on anirà surt un cercle simple a terra, ajustat a la graella i de la mida del token. Sense silueta ni model transparent
 

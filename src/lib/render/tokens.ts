@@ -1,4 +1,5 @@
 import { isDown } from '@/lib/rules/death-saves';
+import { snapTokenCenter } from '@/lib/rules/cells';
 import type { FrameContext } from './types';
 import type { HpHit } from '@/types';
 import { TOKEN_LERP, C } from '@/constants';
@@ -807,6 +808,13 @@ export function renderTokenScene(ctx: CanvasRenderingContext2D, fc: FrameContext
  */
 export function renderDestRing(ctx: CanvasRenderingContext2D, fc: FrameContext, cx: number, cy: number, R: number, color: string): void {
   const sc = fc.sc;
+  // Sempre a la casella (v7.47), encara que «Ajustar a la graella» estigui apagat: centre de casella, o
+  // vèrtex si el token n'ocupa un nombre parell (com `snapTokenCenter` del drag).
+  const gs = fc.rGridSize.current;
+  if (gs > 0) {
+    const gox = ((fc.rGridOriginX.current % gs) + gs) % gs, goy = ((fc.rGridOriginY.current % gs) + gs) % gs;
+    cx = snapTokenCenter(cx, gox, gs, R); cy = snapTokenCenter(cy, goy, gs, R);
+  }
   ctx.save();
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
   ctx.globalAlpha = 0.18; ctx.fillStyle = color; ctx.fill();
