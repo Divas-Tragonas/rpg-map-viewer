@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.34 — App 3D: fora la silueta translúcida en arrossegar un token
+- En 3D ja no surt el model mig transparent (ni la fitxa) a la casella on va el token mentre l'arrossegues, ni al DM ni a la pantalla de jugador. En 2D no canvia res
+
 ### v7.33 — App 3D: dispersió de la pell més suau
 - La llum que travessa la pell (SSS) és més suau: menys to taronja a les ombres, al nas i a les orelles
 
