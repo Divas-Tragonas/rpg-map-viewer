@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.46 — App 3D: un cercle a terra marca on anirà el token
+- En 3D, mentre arrossegues un token (DM i pantalla de jugador), a la casella on anirà surt un cercle simple a terra, ajustat a la graella i de la mida del token. Sense silueta ni model transparent
+
 ### v7.45 — App 3D: el gul ja no surt trencat
 - El cos del gul venia del joc girat 90° (Y amunt) i, en lligar-lo a l'esquelet, braços i cames quedaven retorçats. `assemble.py` ara detecta les peces girades (`fix_up_axis`) i les posa dretes abans de lligar-les; el gul refet és com el del joc, amb ombres de contacte
 

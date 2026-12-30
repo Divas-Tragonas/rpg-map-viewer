@@ -12,7 +12,7 @@ import {
 import { renderRooms, clearExploredAt, doorsShown, doorsLight, doorsGrey, itemsHidden, tileStill, tileStillLast, drawTileDarkGround, setDarkvisionMap, fogTileLayer } from '@/lib/render/darkrooms';
 import { advanceStrokeAnim as _advStroke, replayStroke as _replayStroke } from '@/lib/render/drawing';
 import { renderSpells, spellShake, followSpellPreview, spellsSettled } from '@/lib/render/spells';
-import { renderTokenScene, renderTokens, renderNameTags, blitLayer, renderDragGhost, nameScaleFor } from '@/lib/render/tokens';
+import { renderTokenScene, renderTokens, renderNameTags, blitLayer, renderDragGhost, renderDestRing, nameScaleFor } from '@/lib/render/tokens';
 import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, loadCatalog3D, cutOf, cue3D, spellIn3D, flatLive, relief3D, setFaces3D } from '@/lib/three/bridge';
 import { perfRaf, perfFrameStart, perfFrameEnd } from '@/lib/three/perf';
 import type { Cam3D } from '@/lib/three/coords';
@@ -1260,8 +1260,13 @@ export function PlayerView() {
         const drag = tokenDragRef.current;
         if (drag?.range) renderMoveRange(ctx, drag.range, mw, mh, sc);
       }
-      // En 3D no es pinta cap previsualització del destí (ni model ni fitxa translúcids): l'usuari la va treure (v7.34).
+      // En 3D, ni model ni fitxa translúcids al destí (v7.34): un cercle simple a terra a la casella (v7.46).
       if (!s3) renderDragGhost(ctx, fc);
+      else if (rDragPreview.current) {
+        const dp = rDragPreview.current, R = rTokenSizeOverride.current[dp.id] ?? 22;
+        const pl = rPlayers.current.find(p => `pl_${p.id}` === dp.id);
+        renderDestRing(ctx, fc, dp.x + R, dp.y + R, R, pl?.color ?? '#e8c15a');
+      }
 
       // Pantalla de figures: rang del torn, «torna-la / posa-la aquí» i ones de confirmació.
       if (isTableRef.current) {

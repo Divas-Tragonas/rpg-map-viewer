@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { renderPaintedZones, renderShapePreview } from '@/lib/render/zones';
 import { advanceStrokeAnim } from '@/lib/render/drawing';
 import { renderSpells, spellShake } from '@/lib/render/spells';
-import { renderTokenScene, renderTokens, renderNameTags } from '@/lib/render/tokens';
+import { renderTokenScene, renderTokens, renderNameTags, renderDestRing } from '@/lib/render/tokens';
 import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, view3d, effectiveCam, faces3D, cutOf, spellIn3D, flatLive, relief3D } from '@/lib/three/bridge';
 import { advanceTokenSpread } from '@/lib/render/token-geom';
 import { renderGrid, renderDifficult, renderGridCalib, renderMeasureRuler } from '@/lib/render/grid';
@@ -342,6 +342,21 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
         between: () => { if (R.rTileLive.current) drawTileDoorEdgesOver(ctx, R.rTileLive.current, doorOpenById(R.rDoors.current)); },
       });
       renderSpells(ctx, fc, 'air');  // projectiles/bolts/cones fly OVER the tokens
+      // En 3D, on anirà cada token que s'arrossega: un cercle a terra a la casella (v7.46). El model hi camina darrere.
+      if (s3 && R.dragRef.current) {
+        for (const k of [R.dragRef.current.id, ...(R.groupDragRef.current?.keys() ?? [])]) {
+          const key = String(k), p = R.rPos.current[key];
+          if (!p) continue;
+          if (key.startsWith('pl_')) {
+            const Rp = R.rTokenSizeOverride.current[key] ?? 22;
+            const pl = R.rPlayers.current.find(q => `pl_${q.id}` === key);
+            renderDestRing(ctx, fc, p.x + Rp, p.y + Rp, Rp, pl?.color ?? '#e8c15a');
+          } else {
+            const en = R.rLibEnemies.current.find(e => `lib_${e.id}` === key);
+            renderDestRing(ctx, fc, p.x, p.y, R.rTokenSizeOverride.current[key] ?? en?.R ?? 22, en?.color ?? '#e05555');
+          }
+        }
+      }
       ctx.restore();
 
       // Grid DM alpha — also surfaces while measuring (tool 4) so the DM has a grid

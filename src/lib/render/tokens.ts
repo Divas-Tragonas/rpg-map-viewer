@@ -800,6 +800,22 @@ export function renderTokenScene(ctx: CanvasRenderingContext2D, fc: FrameContext
 }
 
 
+/**
+ * Destí d'un token que s'arrossega en 3D (v7.46): un cercle simple a terra, a la casella ja ajustada
+ * a la graella i de la mida del token. En 3D no hi ha silueta ni model translúcid (es va treure a la
+ * v7.34); la capa 2D es projecta a terra, així que el cercle hi queda pla. `(cx, cy)`: centre (px de mapa).
+ */
+export function renderDestRing(ctx: CanvasRenderingContext2D, fc: FrameContext, cx: number, cy: number, R: number, color: string): void {
+  const sc = fc.sc;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.globalAlpha = 0.18; ctx.fillStyle = color; ctx.fill();
+  ctx.globalAlpha = 0.95; ctx.lineWidth = Math.max(2 / sc, R * 0.09); ctx.strokeStyle = color; ctx.stroke();
+  ctx.globalAlpha = 0.8; ctx.lineWidth = Math.max(1 / sc, R * 0.03); ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+  ctx.beginPath(); ctx.arc(cx, cy, R * 0.88, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+}
+
 export function renderDragGhost(ctx: CanvasRenderingContext2D, fc: FrameContext): void {
   const prev = fc.rDragPreview?.current;
   if (!prev) return;
