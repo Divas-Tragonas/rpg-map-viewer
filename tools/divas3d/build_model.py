@@ -88,6 +88,8 @@ def build(mid, q=None):
                'parts': parts, 'materials': plan['materials'], 'decimate': dec, 'hide_body_slots': hide,
                # compose «subdivisio»: false per no subdividir el cap (al cap de nen del Gota pinçava les comissures)
                'subdivisio': (plan.get('compose') or {}).get('subdivisio', True),
+               # compose «ulleres»: muntura rodona feta a mà (el joc no en té), enganxada a l'os del cap
+               'ulleres': (plan.get('compose') or {}).get('ulleres'),
                'out': os.path.join(work, f'{mid}.{q_}.raw.glb'),
                'blend': os.path.join(work, f'{mid}.{q_}.blend') if q_ == 'hi' else None}
         cp = os.path.join(work, f'assemble_{q_}.json')

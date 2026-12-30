@@ -542,6 +542,106 @@ if dec >= 1.0 and not os.environ.get('DIVAS_NO_SUBDIV') and cfg.get('subdivisio'
             bpy.ops.object.modifier_apply(modifier='Subdiv')
             subdivided.append(n)
 
+
+# --- Ulleres fetes a mà (compose «ulleres») -----------------------------------------------------------------
+# BG3 no té ulleres rodones (només les del cirurgià, amb lupes). Muntura fina de geometria pròpia: dos anells
+# davant dels ulls, pont i patilles fins a les orelles, tot amb pes 1 a l'os del cap (es mou amb el cap).
+# Mides a partir de la malla dels ulls i del cap en repòs. {"radi": 0.018, "gruix": 0.0011, "color": [r,g,b]}
+def add_glasses(spec):
+    from mathutils import Vector
+    import bmesh, math
+    meshes = [o for o in bpy.data.objects if o.type == 'MESH']
+    eyes = [o for o in meshes if 'NKD_Head' in o.name and 'Eyes' in o.name and 'Eyeshadow' not in o.name]
+    heads = [o for o in meshes if '_NKD_Head_' in o.name and not any(k in o.name for k in
+             ('Eye', 'Mouth', 'Tear', 'Lash', 'Ears', 'Scalp'))]
+    if not eyes or not heads:
+        return None
+    ep = [eyes[0].matrix_world @ v.co for v in eyes[0].data.vertices]
+    hp = [heads[0].matrix_world @ v.co for v in heads[0].data.vertices]
+    def box(pts):
+        lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+        hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+        return lo, hi
+    sides = []
+    for s in (1, -1):
+        pts = [p for p in ep if p.x * s > 0]
+        lo, hi = box(pts)
+        sides.append(((lo + hi) / 2, (hi.x - lo.x) / 2))
+    mid = (sides[0][0] + sides[1][0]) / 2
+    hlo, hhi = box(hp)
+    hc = (hlo + hhi) / 2
+    fwd = Vector((mid.x - hc.x, mid.y - hc.y, 0)).normalized()
+    up = Vector((0, 0, 1))
+    R = spec.get('radi', 0.018)
+    t = spec.get('gruix', 0.0011)
+    ring_d = spec.get('davant', 0.014)
+    near = [p for p in hp if abs(p.z - mid.z) < 0.02]
+    bm = bmesh.new()
+
+    def tube(pts, closed=False, n=6):
+        rings = []
+        for i, p in enumerate(pts):
+            a = pts[(i + 1) % len(pts)] if (closed or i + 1 < len(pts)) else p
+            b = pts[i - 1] if (closed or i > 0) else p
+            d = (a - b).normalized()
+            u = d.cross(up)
+            if u.length < 1e-4:
+                u = d.cross(fwd)
+            u.normalize()
+            w = d.cross(u).normalized()
+            rings.append([bm.verts.new(p + t * (math.cos(k * 2 * math.pi / n) * u + math.sin(k * 2 * math.pi / n) * w))
+                          for k in range(n)])
+        segs = len(rings) if closed else len(rings) - 1
+        for i in range(segs):
+            r0, r1 = rings[i], rings[(i + 1) % len(rings)]
+            for k in range(n):
+                bm.faces.new((r0[k], r0[(k + 1) % n], r1[(k + 1) % n], r1[k]))
+
+    centers = []
+    for (c, r_eye), s in zip(sides, (1, -1)):
+        side = Vector((c.x - mid.x, c.y - mid.y, 0)).normalized()
+        cc = c + fwd * (r_eye + ring_d)
+        centers.append((cc, side))
+        tube([cc + R * (math.cos(a) * side + math.sin(a) * up) for a in
+              [k * 2 * math.pi / 40 for k in range(40)]], closed=True)
+        # patilla: de la vora de fora fins a l'orella, arran del costat del cap
+        hw = max(abs((p - hc).dot(side)) for p in near) if near else 0.075
+        p0 = cc + side * R
+        back = hc + side * (hw + 0.004) + up * (cc.z - hc.z)
+        ear = back - fwd * (fwd.dot(back - hc) + 0.01)
+        tube([p0, p0 + side * 0.008 - fwd * 0.006, back + fwd * 0.01, ear, ear - up * 0.02 - fwd * 0.01])
+    # pont entre els dos anells, una mica per sobre del centre
+    (c1, s1), (c2, s2) = centers
+    a1 = c1 - s1 * R * 0.94 + up * R * 0.35
+    a2 = c2 - s2 * R * 0.94 + up * R * 0.35
+    m = (a1 + a2) / 2 + up * 0.003 + fwd * 0.002
+    tube([a1, m, a2])
+    me = bpy.data.meshes.new('Ulleres_Mesh')
+    bm.to_mesh(me); bm.free()
+    for poly in me.polygons:
+        poly.use_smooth = True
+    ob = bpy.data.objects.new('Ulleres_Mesh', me)
+    bpy.context.scene.collection.objects.link(ob)
+    bone = 'Head_M' if 'Head_M' in bone_names else next((b for b in bone_names if 'Head' in b), None)
+    vg = ob.vertex_groups.new(name=bone)
+    vg.add(list(range(len(me.vertices))), 1.0, 'REPLACE')
+    ob.parent = arm
+    mod = ob.modifiers.new('Armature', 'ARMATURE'); mod.object = arm
+    mat = bpy.data.materials.new('Ulleres')
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes.get('Principled BSDF')
+    bsdf.inputs['Base Color'].default_value = (*spec.get('color', [0.30, 0.22, 0.10]), 1)
+    bsdf.inputs['Metallic'].default_value = 0.9
+    bsdf.inputs['Roughness'].default_value = 0.35
+    me.materials.append(mat)
+    report.append(('Ulleres_Mesh', 'Ulleres', 0))
+    return {'radi': R, 'ulls': [list(map(lambda x: round(x, 4), s[0])) for s in sides], 'os': bone}
+
+
+glasses = add_glasses(cfg['ulleres']) if cfg.get('ulleres') else None
+if glasses:
+    print('ULLERES', glasses)
+
 os.makedirs(os.path.dirname(cfg['out']), exist_ok=True)
 if cfg.get('blend'):
     bpy.ops.wm.save_as_mainfile(filepath=cfg['blend'])

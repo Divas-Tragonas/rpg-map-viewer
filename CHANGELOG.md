@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.19 — App 3D: avatars dels jugadors com les seves imatges
+- Els cinc personatges dels jugadors (Jaume, Espardeny, Liriandor, Yunquerin i Cigarramic) es tornen a muntar amb peces del BG3 triades perquè s'assemblin a les imatges que ha triat cada jugador: cap, pentinat, barba, roba i colors
+- Ulleres rodones fetes a mà (el joc no en té) per a en Jaume: muntura fina enganxada a l'os del cap (compose `ulleres`)
+
 ### v7.18 — App 3D: el diagnòstic mostra la baixada dels models
 - Amb `?diag3d=1`, cada fitxer 3D diu quan comença a baixar-se, el percentatge (per quarts) i quants segons triga a carregar-se o a fallar
 
