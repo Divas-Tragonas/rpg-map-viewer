@@ -680,9 +680,17 @@ def cut_moustache(spec):
         z_ear = (ez if ez is not None else cz + 0.07) + float(arc.get('orella', -0.035))
         corba = float(arc.get('corba', 1.6))
 
+        # perilla (v7.25): sota el llavi, una franja de mig ample «perilla» × meitat de la boca queda tallada a
+        # z_mid; fora d'ella el tall baixa «galta» m més i puja seguint la mandíbula fins a l'orella
+        pw = float(arc.get('perilla', 0)) * half / float(spec.get('ample', 1.25))
+        z_low = z_mid - float(arc.get('galta', 0))
+
         def zcut(dx):
-            t = min(1.0, max(0.0, dx / max(hx, 1e-3)))
-            return z_mid + (z_ear - z_mid) * t ** corba
+            if pw and dx < pw:
+                return z_mid
+            t = min(1.0, max(0.0, (dx - pw) / max(hx - pw, 1e-3)))
+            z0 = z_low if pw else z_mid
+            return z0 + (z_ear - z0) * t ** corba
     removed = 0
     for o in beards:
         bm = bmesh.new()
