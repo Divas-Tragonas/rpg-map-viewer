@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.33 — App 3D: dispersió de la pell més suau
+- La llum que travessa la pell (SSS) és més suau: menys to taronja a les ombres, al nas i a les orelles
+
 ### v7.32 — App 3D: pell amb un toc de coat i especular, i Jaume amb barba plena
 - La pell dels personatges té una capa fina de greix/humitat (coat) i una mica més d'especular: brilla suaument al nas, als pòmuls i al front
 - En Jaume porta cabell llis curt i una barba curta i plena

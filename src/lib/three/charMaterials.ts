@@ -19,7 +19,7 @@
  * v7.29: la pell passa a material físic amb una capa fina de coat (0,18, rugositat 0,45) i l'especular ×1,3
  * (`?skinCoat`, `?skinCoatRough`, `?skinSpec`, `?skinRough` 0,9 sobre la rugositat del mapa).
  *
- * Banc de proves per URL: `?sss=0`, `?sssWrap=r,g,b` (0.45,0.2,0.1), `?sssCurv` (1/200), `?sssBack` (1,5), `?sssDebug=1` (gruix),
+ * Banc de proves per URL: `?sss=0`, `?sssWrap=r,g,b` (0.3,0.13,0.06; v7.33, abans 0.45,0.2,0.1), `?sssCurv` (1/200), `?sssBack` (0,9), `?sssThin` (1,6), `?sssDebug=1` (gruix),
  * `?eyecoat=0`, `?eyeCoat` (0,6), `?eyeRough` (0,14, la del coat), `?eyeSpecRough` (0,05), `?eyeSpec` (1).
  */
 import * as THREE from 'three';
@@ -31,11 +31,13 @@ const nq = (k: string, d: number) => { const v = q?.get(k); return v != null && 
 
 export const charKnobs = {
   sss: q?.get('sss') !== '0',
-  wrap: wrapQ && wrapQ.length === 3 && wrapQ.every(Number.isFinite) ? wrapQ as [number, number, number] : [0.45, 0.2, 0.1] as [number, number, number],
+  wrap: wrapQ && wrapQ.length === 3 && wrapQ.every(Number.isFinite) ? wrapQ as [number, number, number] : [0.3, 0.13, 0.06] as [number, number, number],
   /** curvatura (1/m) a partir de la qual la pell es considera fina (orelles, ales del nas): 1/curvK = radi */
   curvK: nq('sssCurv', 1 / 200),
   /** llum que travessa la pell fina a contrallum */
-  back: nq('sssBack', 1.5),
+  back: nq('sssBack', 0.9),
+  /** quant s'eixampla l'embolcall on la pell és fina (orelles, nas) */
+  thinK: nq('sssThin', 1.6),
   /** `?sssDebug=1`: pinta el gruix estimat (blanc = pell fina) */
   debug: q?.get('sssDebug') === '1',
   eyeCoat: q?.get('eyecoat') !== '0',
@@ -71,7 +73,7 @@ function addSkinSss(m: THREE.MeshStandardMaterial): void {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <lights_physical_pars_fragment>', 'float sssThin = 0.0;\n' + chunk.replace(DIFF, `{
           // Pell (charMaterials.ts): llum embolcallada, més ampla en vermell i encara més on la pell és fina
-          vec3 sssW = vec3( ${f(r)}, ${f(g)}, ${f(b)} ) * ( 1.0 + 2.5 * sssThin );
+          vec3 sssW = vec3( ${f(r)}, ${f(g)}, ${f(b)} ) * ( 1.0 + ${f(charKnobs.thinK)} * sssThin );
           float nlRaw = dot( geometryNormal, directLight.direction );
           vec3 wrapIrr = clamp( ( vec3( nlRaw ) + sssW ) / ( 1.0 + sssW ), 0.0, 1.0 ) * directLight.color;
           reflectedLight.directDiffuse += wrapIrr * diffuseBRDF * ( 1.0 - F );
@@ -85,7 +87,7 @@ function addSkinSss(m: THREE.MeshStandardMaterial): void {
       .replace('#include <lights_fragment_begin>', `sssThin = smoothstep( 0.25, 1.0, length( fwidth( nonPerturbedNormal ) ) / max( length( fwidth( vViewPosition ) ), 1e-6 ) * ${f(charKnobs.curvK)} );
 #include <lights_fragment_begin>`);
   };
-  m.customProgramCacheKey = () => `skin-sss2-${r}-${g}-${b}-${charKnobs.curvK}-${charKnobs.back}-${charKnobs.debug}`;
+  m.customProgramCacheKey = () => `skin-sss2-${r}-${g}-${b}-${charKnobs.curvK}-${charKnobs.back}-${charKnobs.thinK}-${charKnobs.debug}`;
 }
 
 function eyeMaterial(src: THREE.MeshStandardMaterial): THREE.MeshPhysicalMaterial {
