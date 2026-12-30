@@ -47,6 +47,9 @@ export const charKnobs = {
   /** especular de la còrnia: el punt de llum petit i definit */
   eyeSpecRough: nq('eyeSpecRough', 0.05),
   eyeSpec: nq('eyeSpec', 1.0),
+  /** ombra de parpelles damunt l'ull (0 = cap) i multiplicador de l'entorn a l'ull (abans 4) */
+  eyeOcc: nq('eyeOcc', 0.8),
+  eyeEnv: nq('eyeEnv', 1.5),
   /** pell (v7.29): una capa de greix/humitat molt fina i rugosa (coat) i una mica més d'especular */
   skinCoat: nq('skinCoat', 0.18),
   skinCoatRough: nq('skinCoatRough', 0.45),
@@ -84,10 +87,11 @@ function addSkinSss(m: THREE.MeshStandardMaterial): void {
           ${charKnobs.debug ? 'reflectedLight.directDiffuse = vec3( sssThin ) * 0.5;' : ''}
         }`))
       // gruix aproximat per la curvatura (sense normal map, que hi posa els porus): orelles i nas, més fins
-      .replace('#include <lights_fragment_begin>', `sssThin = smoothstep( 0.25, 1.0, length( fwidth( nonPerturbedNormal ) ) / max( length( fwidth( vViewPosition ) ), 1e-6 ) * ${f(charKnobs.curvK)} );
+      .replace('#include <lights_fragment_begin>', m.userData.sss_mask && m.map ? `sssThin = texture2D( map, vMapUv ).a;
+#include <lights_fragment_begin>` : `sssThin = smoothstep( 0.25, 1.0, length( fwidth( nonPerturbedNormal ) ) / max( length( fwidth( vViewPosition ) ), 1e-6 ) * ${f(charKnobs.curvK)} );
 #include <lights_fragment_begin>`);
   };
-  m.customProgramCacheKey = () => `skin-sss2-${r}-${g}-${b}-${charKnobs.curvK}-${charKnobs.back}-${charKnobs.thinK}-${charKnobs.debug}`;
+  m.customProgramCacheKey = () => `skin-sss3-${m.userData.sss_mask ? 'mask' : 'curv'}-${r}-${g}-${b}-${charKnobs.curvK}-${charKnobs.back}-${charKnobs.thinK}-${charKnobs.debug}`;
 }
 
 function eyeMaterial(src: THREE.MeshStandardMaterial): THREE.MeshPhysicalMaterial {
@@ -99,7 +103,32 @@ function eyeMaterial(src: THREE.MeshStandardMaterial): THREE.MeshPhysicalMateria
     clearcoat: charKnobs.coat, clearcoatRoughness: charKnobs.eyeRough,
   });
   m.envMap = src.envMap;
-  m.envMapIntensity = Math.max(src.envMapIntensity * 4, 0.6);
+  m.envMapIntensity = Math.max(src.envMapIntensity * charKnobs.eyeEnv, 0.3);
+  // Ombra de les parpelles i pestanyes (v7.34): el joc hi posa una closca fosca damunt l'ull (LashShadow /
+  // Eyeshadow). Sense ella l'ull reflectia tot l'entorn i semblava que brillés sol. Aquí s'enfosqueix la part de
+  // dalt i els costats de l'ull (normal de l'objecte en repòs, Y amunt), llum directa i reflexos.
+  const occ = charKnobs.eyeOcc;
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vEyeN;')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvEyeN = normalize( objectNormal );');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vEyeN;')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      {
+        float eyeOcc = 1.0 - ${occ.toFixed(3)} * ( 0.75 * smoothstep( -0.25, 0.55, vEyeN.y ) + 0.35 * smoothstep( 0.45, 0.9, abs( vEyeN.x ) ) );
+        eyeOcc = clamp( eyeOcc, 0.15, 1.0 );
+        reflectedLight.directDiffuse *= eyeOcc;
+        reflectedLight.indirectDiffuse *= eyeOcc;
+        reflectedLight.directSpecular *= eyeOcc;
+        reflectedLight.indirectSpecular *= eyeOcc * eyeOcc;
+        #ifdef USE_CLEARCOAT
+        clearcoatSpecularIndirect *= eyeOcc * eyeOcc;
+        clearcoatSpecularDirect *= eyeOcc;
+        #endif
+      }`);
+  };
+  m.customProgramCacheKey = () => `eye-occ-${occ}`;
   return m;
 }
 
@@ -131,7 +160,7 @@ export function upgradeCharMaterials(root: THREE.Object3D): void {
       if (!s.isMeshStandardMaterial) return;
       if (s.userData.charDone) {
         // applyModelEnv torna a posar la intensitat de l'entorn: la còrnia en vol més
-        if (isEye(s.name)) s.envMapIntensity = Math.max(s.envMapIntensity * 4, 0.6);
+        if (isEye(s.name)) s.envMapIntensity = Math.max(s.envMapIntensity * charKnobs.eyeEnv, 0.3);
         return;
       }
       if (isSkin(s.name) && !(s as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) {

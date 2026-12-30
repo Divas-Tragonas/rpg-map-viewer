@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.35 — App 3D: SSS on toca, ulls amb ombra i Jaume més semblant
+- La llum que travessa la pell (SSS) ja només surt a orelles, nas, llavis i parpella de dalt, com a les màscares de gruix dels artistes; abans també sortia als solcs i les bosses dels ulls
+- Els ulls ja no semblen brillar sols: tenen l'ombra de les parpelles i pestanyes que hi posa el joc i reflecteixen menys l'entorn
+- En Jaume (l'Eudald) té una cara més jove, cabell curt despentinat, ulls castanys i ulleres de metall fosc
+
 ### v7.34 — App 3D: fora la silueta translúcida en arrossegar un token
 - En 3D ja no surt el model mig transparent (ni la fitxa) a la casella on va el token mentre l'arrossegues, ni al DM ni a la pantalla de jugador. En 2D no canvia res
 

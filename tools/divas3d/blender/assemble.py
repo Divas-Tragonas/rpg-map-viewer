@@ -801,6 +801,124 @@ def beard_darken(strength):
 
 bf = cfg.get('barba_fosca', 0.16)
 print('BARBA_FOSCA', beard_darken(bf) if bf else None)
+
+
+def _uv_splat(objs_vals, R=256):
+    """Valors per vèrtex de diverses malles → graella UV R×R (mitjana desenfocada); cobertura a part."""
+    acc = np.zeros((R, R), np.float32); cnt = np.zeros((R, R), np.float32)
+    for ob, vals in objs_vals:
+        uvl = ob.data.uv_layers.active.data
+        n = len(uvl)
+        uv = np.empty(n * 2, np.float32); uvl.foreach_get('uv', uv); uv = uv.reshape(n, 2) % 1.0
+        li = np.empty(n, np.int32); ob.data.loops.foreach_get('vertex_index', li)
+        xs = np.clip((uv[:, 0] * R).astype(int), 0, R - 1); ys = np.clip((uv[:, 1] * R).astype(int), 0, R - 1)
+        np.add.at(acc, (ys, xs), vals[li]); np.add.at(cnt, (ys, xs), 1.0)
+
+    def blur(a, r=3, it=3):
+        for _ in range(it):
+            for ax in (0, 1):
+                c = np.cumsum(np.pad(a, [(r + 1, r) if k == ax else (0, 0) for k in (0, 1)], mode='edge'), axis=ax)
+                a = (np.take(c, range(2 * r + 1, c.shape[ax]), axis=ax) - np.take(c, range(0, c.shape[ax] - 2 * r - 1), axis=ax)) / (2 * r + 1)
+        return a
+    W = np.where(cnt > 0, acc / np.maximum(cnt, 1e-6), 0)
+    return np.clip(blur(W) / np.maximum(blur((cnt > 0).astype(np.float32)), 1e-3), 0, 1)
+
+
+def sss_mask():
+    """Màscara de pell fina per al SSS (v7.34), a l'alfa de la textura de color del cap: el joc no en porta (la
+    dispersió de BG3 va per perfil, sense mapa) i la curvatura marcava arrugues i solcs. Com a les màscares de
+    gruix dels artistes: orelles, nas i llavis blancs, parpelles a mitges, la resta gairebé negra. Es fa per
+    regions a partir de punts de referència de la geometria en repòs: ulls (malla dels ulls), boca (interior de
+    la boca), punta del nas (el punt més avançat entre ulls i boca) i orelles (els costats més amples del cap a
+    l'alçada dels ulls, o la malla d'orelles). El visor la llegeix si el material porta l'extra «sss_mask»."""
+    from mathutils import Vector
+    meshes = [o for o in bpy.data.objects if o.type == 'MESH']
+    eyes = [o for o in meshes if 'NKD_Head' in o.name and 'Eyes' in o.name and 'Eyeshadow' not in o.name]
+    mouth = [o for o in meshes if 'Mouth_Interior' in o.name]
+    skin = [o for o in meshes if '_NKD_Head_' in o.name and not any(k in o.name for k in
+            ('Eye', 'Mouth', 'Tear', 'Lash', 'Scalp')) and o.data.uv_layers]
+    if not eyes or not mouth or not skin:
+        return None
+    ep = [eyes[0].matrix_world @ v.co for v in eyes[0].data.vertices]
+    mp = [mouth[0].matrix_world @ v.co for v in mouth[0].data.vertices]
+    cx = sum(p.x for p in mp) / len(mp)
+    eL = [p for p in ep if p.x < cx]; eR = [p for p in ep if p.x >= cx]
+    if not eL or not eR:
+        return None
+    ec = [sum(l, Vector()) / len(l) for l in (eL, eR)]
+    s = (ec[0] - ec[1]).length                      # distància entre ulls
+    mc = sum(mp, Vector()) / len(mp)
+    emid = (ec[0] + ec[1]) / 2
+    allp = [(o, o.matrix_world @ v.co) for o in skin for v in o.data.vertices]
+    hc = sum((p for _, p in allp), Vector()) / len(allp)
+    fwd = Vector((mc.x - hc.x, mc.y - hc.y, 0)).normalized()
+    band = [p for _, p in allp if mc.z < p.z < emid.z and abs(p.x - cx) < 0.25 * s]
+    tip = max(band, key=lambda p: p.dot(fwd)) if band else emid + fwd * 0.4 * s
+    hxmax = max(abs(p.x - cx) for _, p in allp)
+    ear_w = [abs(p.x - cx) for _, p in allp if mc.z - 0.3 * s < p.z < emid.z + 0.4 * s]
+    ear_x = max(ear_w) if ear_w else hxmax
+
+    def seg_dist(p, a, b):
+        ab = b - a
+        t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.dot(ab), 1e-9)))
+        return (p - (a + ab * t)).length
+
+    def sm(e0, e1, x):
+        t = min(1.0, max(0.0, (x - e0) / (e1 - e0)))
+        return t * t * (3 - 2 * t)
+    bridge = emid + fwd * 0.25 * s
+    base = 0.08
+    per = []
+    for o in skin:
+        mw = o.matrix_world
+        vals = np.empty(len(o.data.vertices), np.float32)
+        ears_obj = 'Ears' in o.name
+        for i, v in enumerate(o.data.vertices):
+            p = mw @ v.co
+            if ears_obj:
+                vals[i] = 1.0; continue
+            # nas: con, ample a la punta i les ales (0,32·s) i estret al pont (0,1·s)
+            ab = bridge - tip
+            tn = max(0.0, min(1.0, (p - tip).dot(ab) / max(ab.dot(ab), 1e-9)))
+            rn = 0.32 * s * (1 - tn) + 0.1 * s * tn
+            nose = 1 - sm(0.55 * rn, rn, seg_dist(p, tip, bridge))
+            d = p - mc
+            lr = ((d.x / (0.52 * s)) ** 2 + (d.z / (0.2 * s)) ** 2) ** 0.5
+            lips = (1 - sm(0.7, 1.1, lr)) * (1 - sm(0.0, 0.25 * s, -d.dot(fwd) - 0.1 * s))
+            # parpelles: només la de dalt, a mitges (la bossa de sota l'ull i l'entrecella no)
+            lid = max((1 - sm(0.3, 0.5, (p - c).length / s)) * sm(-0.02 * s, 0.06 * s, p.z - c.z) for c in ec) * 0.45
+            ear = sm(0.86, 0.97, abs(p.x - cx) / max(ear_x, 1e-6)) * (1 - sm(0.3 * s, 0.6 * s, abs(p.z - emid.z + 0.15 * s)))
+            vals[i] = max(base, nose, lips, lid, ear)
+        per.append((o, vals))
+    done = []
+    imgs = {}
+    for o, vals in per:
+        mat = o.data.materials[0] if o.data.materials else None
+        node = next((n for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image and
+                     n.image.colorspace_settings.name != 'Non-Color'), None) if mat and mat.node_tree else None
+        if node:
+            imgs.setdefault(node.image.name, (node, mat, []))[2].append((o, vals))
+    for name, (node, mat, ov) in imgs.items():
+        M = _uv_splat(ov)
+        im = node.image
+        w, h = im.size
+        px = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(px); px = px.reshape(h, w, 4)
+        R = M.shape[0]
+        yi = (np.arange(h) * R // h).clip(0, R - 1); xi = (np.arange(w) * R // w).clip(0, R - 1)
+        px[..., 3] = M[yi][:, xi]
+        out = bpy.data.images.new(name + '_sss', w, h, alpha=True)
+        out.pixels.foreach_set(px.ravel())
+        out.filepath_raw = os.path.join(os.path.dirname(cfg['out']), bpy.path.clean_name(name) + '_sss.png')
+        out.file_format = 'PNG'; out.save()
+        out.alpha_mode = 'CHANNEL_PACKED'
+        node.image = out
+        mat['sss_mask'] = 1
+        done.append(name)
+    report.append(('sss_mask', done))
+    return done
+
+
+print('SSS_MASK', sss_mask() if cfg.get('sss_mask', True) else None)
 glasses = add_glasses(cfg['ulleres']) if cfg.get('ulleres') else None
 if glasses:
     print('ULLERES', glasses)
@@ -810,7 +928,7 @@ if cfg.get('blend'):
     bpy.ops.wm.save_as_mainfile(filepath=cfg['blend'])
 bpy.ops.export_scene.gltf(filepath=cfg['out'], export_format='GLB', export_animations=False,
                           export_skins=True, export_yup=True, export_apply=False,
-                          export_image_format='AUTO')
+                          export_image_format='AUTO', export_extras=True)
 print('ASSEMBLE_JSON ' + json.dumps({'meshes': report, 'bones': len(bone_names),
                                      'missing_bones': sorted(missing_bones), 'added_bones': len(added_bones),
                                      'retargeted': retargeted, 'subdivided': subdivided,
