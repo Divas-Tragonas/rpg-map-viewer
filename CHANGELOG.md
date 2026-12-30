@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.36 — App 3D: menys llum per sota als models
+- L'entorn que dona reflexos i llum suau als models (la sala de three.js) tenia el terra blanc i tornava ~1/3 de la llum de dalt cap amunt: barbetes, sota els braços i el metall quedaven massa il·luminats per sota
+- Ara l'entorn té un terra fosc i càlid als peus: la llum de sota baixa a ~1/9 de la de dalt i fa de rebot de color de terra; el metall reflecteix terra en lloc de blanc
+- Cap cost en temps real (l'entorn es genera una sola vegada); `?envGround=0` torna a l'entorn d'abans per comparar
+
 ### v7.35 — App 3D: SSS on toca, ulls amb ombra i Jaume més semblant
 - La llum que travessa la pell (SSS) ja només surt a orelles, nas, llavis i parpella de dalt, com a les màscares de gruix dels artistes; abans també sortia als solcs i les bosses dels ulls
 - Els ulls ja no semblen brillar sols: tenen l'ombra de les parpelles i pestanyes que hi posa el joc i reflecteixen menys l'entorn
