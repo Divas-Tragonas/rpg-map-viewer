@@ -564,7 +564,7 @@ def prepare(plan_path):
                 sc = dict(m.get('scalars', {}), **((plan.get('compose') or {}).get('skin') or {}))
                 cl = tex.get('CLEA')
                 clea = tex_png(cl, work) if cl and cl.get('dds') and 'creature' not in shader else None
-                brow = (plan.get('compose') or {}).get('hair_color')
+                brow = (plan.get('compose') or {}).get('brow_color') or (plan.get('compose') or {}).get('hair_color')
                 marques = (plan.get('compose') or {}).get('skin_marques', SKIN_MARQUES if plan.get('compose') else None)
                 rgb = creature_skin(a) if 'creature' in shader else skin_albedo(a, m.get('vectors', {}), sc, clea, brow, marques, seed=zlib.crc32(str(plan.get('id')).encode()))
                 if 'creature' in shader and plan['id'] in SHADER_SKIN_MODELS:
@@ -581,8 +581,11 @@ def prepare(plan_path):
             ms = tex.get('ID_Depth_Root_Alpha_MSKA')
             if 'bm' not in out and (shader.endswith('char_hair.lsf') or shader.endswith('char_scalp.lsf')) and ms and ms.get('dds'):
                 a = tex_png(ms, work)
-                out['bm'] = save(hair_albedo(a, hair_rgb, (plan.get('compose') or {}).get('hair_variacio')), os.path.join(work, f'{name}_bm.png'))
-                out['tint'] = f'aprox (cabell {hair_rgb})'
+                # beard_color: una barba d'un altre color que el cabell (la rossa clara queda verdosa damunt la pell)
+                bc = (plan.get('compose') or {}).get('beard_color')
+                rgb_h = tuple(bc) if bc and 'beard' in name.lower() else hair_rgb
+                out['bm'] = save(hair_albedo(a, rgb_h, (plan.get('compose') or {}).get('hair_variacio')), os.path.join(work, f'{name}_bm.png'))
+                out['tint'] = f'aprox (cabell {rgb_h})'
             mk = tex.get('MSKColor')
             if out.get('bm') and mk and mk.get('dds'):
                 used, src = [], 'material'
