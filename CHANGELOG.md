@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.55 — App 3D: el gir respecta la vista que has mogut
+- Amb un token seleccionat, la càmera es centra al seu cos només el primer cop que hi gires. Si després mous la vista (amunt fins al cap, per exemple), el gir següent és al voltant del que enquadres i no torna al centre del cos. Hi torna si selecciones un altre token o si el token s'ha mogut
+
 ### v7.54 — Neteja: fora el codi que ja no es feia servir
 - Esborrats un component (`ui/Chip`), 10 icones i una vintena de funcions, constants i tipus que no cridava ningú (cap canvi visible a l'app)
 - Fora els `import React` sobrers i camps de classe que no es llegien; documentació al dia

@@ -105,11 +105,18 @@ const TUMBLE_YAW = 0.008, TUMBLE_PITCH = 0.005;
  */
 /**
  * On ha d'anar la càmera perquè el centre del cos del token `key` quedi al centre de la vista: el pan
- * total (amb el zoom de `view`) i l'alçada del punt que mira (`lift`). Null si el token no hi és.
+ * total (amb el zoom de `view`) i l'alçada del punt que mira (`lift`). Null si el token no hi és o si
+ * no cal tornar-hi (ja s'hi va centrar i el token no s'ha mogut).
  */
+let snapped: { key: string; x: number; y: number } | null = null;
 export function orbitTarget3D(key: string, view: ViewIn): { pan: { x: number; y: number }; lift: number } | null {
   const p = drawing?.tokenPivot(key);
   if (!p) return null;
+  // Només el primer cop per a aquest token (v7.55): si ja s'hi ha centrat i el DM després ha mogut la
+  // vista (amunt fins al cap, per exemple), es respecta i es gira al voltant del que enquadra. Torna a
+  // centrar-s'hi si se selecciona un altre token o si aquest s'ha mogut.
+  if (snapped && snapped.key === key && Math.hypot(snapped.x - p.x, snapped.y - p.y) < 1) return null;
+  snapped = { key, x: p.x, y: p.y };
   const sc = Math.min(view.W / view.mw, view.H / view.mh) * view.zoom;
   // El centre del rectangle és mw/2 − pan/sc (vegeu `rectOfView`).
   return { pan: { x: (view.mw / 2 - p.x) * sc, y: (view.mh / 2 - p.y) * sc }, lift: Math.min(LIFT_MAX, Math.max(0, p.y3)) };
