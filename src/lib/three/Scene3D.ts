@@ -522,6 +522,13 @@ export class Scene3D {
       const inst = precise ? e.tok.inst?.root ?? null : null;
       let d = rayHitsToken([ro.x, ro.y - p.y, ro.z], [rd.x, rd.y, rd.z], { x: p.x, z: p.z }, inst ? h * 1.15 : h, inst ? Math.max(rM, h * 0.6) : rM);
       if (d !== null && inst) d = meshHit(ray, inst);
+      // També el centre del cercle de terra (v7.64): fins al 60 % del radi del token. Amb models prims
+      // o petits (el ratpenat) calia encertar el cos; el cercle sencer tornaria a agafar el token
+      // clicant al costat, quan es vol girar la càmera.
+      if (inst && d === null && Math.abs(rd.y) > 1e-4) {
+        const t = (p.y - ro.y) / rd.y;
+        if (t > 0 && Math.hypot(ro.x + rd.x * t - p.x, ro.z + rd.z * t - p.z) <= rM * GROUND_GRAB) d = t;
+      }
       if (d !== null && (!best || d < best.d)) best = { d, e };
     }
     if (best?.e.input) {
@@ -1436,6 +1443,9 @@ function loadHeightmap(m: CatalogMap): Promise<HeightMap | null> {
     img.src = assetUrl(m.alcades!);
   });
 }
+
+/** Part del cercle de terra (del radi del token) que també agafa el token amb el clic (v7.64). */
+const GROUND_GRAB = 0.6;
 
 /** L'objecte i tots els seus pares són visibles (el raycaster de three.js no ho mira). */
 function visibleChain(o: THREE.Object3D | null): boolean {
