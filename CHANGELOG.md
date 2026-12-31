@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.52 — App 3D: el token seleccionat es queda al centre en girar
+- Girar amb un token seleccionat: la càmera hi llisca un moment i el centre del seu cos queda al centre de la pantalla durant tot el gir, arran de terra o des de dalt (abans quedava a sota del centre)
+
 ### v7.51 — App 3D: la barra de vida torna a ser la senzilla
 - La barra de vida del DM torna a ser la d'abans (simple, sota el nom); es queden només els números flotants quan es perd o es guanya vida
 

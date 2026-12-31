@@ -9,7 +9,7 @@ import { gridOf, snapTokenCenter } from '@/lib/rules/cells';
 import { cellAt, cellKey, paintCell } from '@/lib/rules/terrain';
 import { tokenMenuFor } from '@/lib/token-menu';
 import { tokenAt, tokenSlots, tokenBounds, updateTokenSpread, clearTokenSpread } from '@/lib/render/token-geom';
-import { pick3D, grabY3D, dragPick3D, drawing3D, effectiveCam, rotate3DStart, rotate3DMove, rotate3DEnd, tokenKey3D, track3DStart, track3DMove, track3DEnd, type ViewIn } from '@/lib/three/bridge';
+import { pick3D, grabY3D, dragPick3D, drawing3D, effectiveCam, rotate3DStart, rotate3DMove, rotate3DEnd, tokenKey3D, orbitTarget3D, setCam3D, track3DStart, track3DMove, track3DEnd, type ViewIn } from '@/lib/three/bridge';
 import { mediaSize } from '@/lib/camera';
 import { panDelta3D } from '@/lib/three/coords';
 
@@ -609,9 +609,23 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
         // 3D, botó esquerre en buit: gira la càmera al voltant del punt clicat. Els moviments
         // (aquest també) els porta `rotate3DMove` (a dalt) fins que es deixa anar el botó.
         if (pd.orbit) {
-          // Amb un token seleccionat, gira al seu voltant; si no, al voltant del centre de la vista.
+          // Gira al voltant del centre de la vista. Amb un token seleccionat, la càmera primer hi
+          // llisca (~0,25 s) perquè el centre del seu cos quedi al centre de la pantalla, i hi queda.
           const sel = R.rSelectedToken.current;
-          rotate3DStart(startX, startY, sel != null ? String(sel) : null, viewIn(!!isPrivate));
+          rotate3DStart(startX, startY);
+          const v0 = viewIn(!!isPrivate);
+          const to = sel != null ? orbitTarget3D(String(sel), v0) : null;
+          if (to) {
+            const from = { pan: { ...v0.pan }, lift: effectiveCam().lift ?? 0 }, t0 = performance.now(), dur = 250;
+            const priv = !!isPrivate;
+            const step = () => {
+              const k = Math.min(1, (performance.now() - t0) / dur), q = 1 - (1 - k) ** 3;
+              setPan3D({ x: from.pan.x + (to.pan.x - from.pan.x) * q, y: from.pan.y + (to.pan.y - from.pan.y) * q }, priv);
+              setCam3D({ lift: from.lift + (to.lift - from.lift) * q });
+              if (k < 1) requestAnimationFrame(step); else _broadcastState({});
+            };
+            requestAnimationFrame(step);
+          }
           orbitMove(e); return;
         }
         // 3D: la càmera es mourà en el pla de la pantalla (amunt i avall també, `track3DStart`).

@@ -448,6 +448,19 @@ export class Scene3D {
     return new THREE.Vector3(w.x, h, w.z);
   }
 
+  /**
+   * Centre del cos del token `key`: el seu punt de mapa i l'alçada (m) de mig model sobre el seu terra.
+   * És el pivot del gir de càmera amb un token seleccionat (v7.52).
+   */
+  tokenPivot(key: string): { x: number; y: number; y3: number } | null {
+    const e = this.entries.get(key);
+    if (!e?.input) return null;
+    const rM = e.input.R / this.frame.pxPerMetre;
+    const h = Math.max(rM * 1.2, e.heightM * e.scale);
+    const p = { x: e.input.x, y: e.input.y };
+    return { ...p, y3: this.groundYAtMap(p) + h * 0.5 };
+  }
+
   /** On és ara (punt de mapa, el del 2D) el token `key`, o null. */
   tokenMapPos(key: string): { x: number; y: number } | null {
     const e = this.entries.get(key);
