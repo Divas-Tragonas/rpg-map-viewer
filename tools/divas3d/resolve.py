@@ -83,6 +83,11 @@ def material(mid):
     for p in m.get('VectorParameters', []) + m.get('Vector3Parameters', []):
         if v(p.get('Enabled')) is not False:
             out['vectors'][v(p.get('ParameterName'))] = v(p.get('Value'))
+        else:
+            # igual que les textures: desactivat = el valor del material font (.lsf), que la instància ja porta
+            # copiat (comprovat amb CHAR_BASE_VT i CHAR_BASE_AlphaTest_VT). L'armadura dels goblins arquer i xaman
+            # no té cap color activat ni preset al CharacterVisual: al joc surt amb aquests (cuir marró, tela blava)
+            out.setdefault('vectors_def', {})[v(p.get('ParameterName'))] = v(p.get('Value'))
     for p in m.get('ScalarParameters', []):
         if v(p.get('Enabled')) is not False:
             out['scalars'][v(p.get('ParameterName'))] = v(p.get('Value'))
@@ -221,7 +226,44 @@ def compose(spec, model_id=None):
             if o['material'] and o['material'] not in p['materials']:
                 p['materials'][o['material']] = material(o['material'])
     p['compose'] = spec
-    return apply_scalp(race_variants(p))
+    return apply_scalp(helmet_hair(race_variants(p)))
+
+
+# HairType del VisualBank → tros del nom dels cabells de casc (`<RAÇA>_HAIR_Helmet_<tipus>_<A|B|C>`)
+HAIR_TYPES = {1: 'Straight_Long', 2: 'Straight_Short', 3: 'Wavy_Long', 4: 'Wavy_Short', 5: 'Curly_Long',
+              6: 'Curly_Short', 7: 'Dreads_Long', 8: 'Dreads_Short', 9: 'Afro_Long', 10: 'Afro_Short'}
+
+
+def helmet_hair(p):
+    """Cabells sota un casc, barret o caputxa (compose `cabell_casc`: "A", "B" o "C"). El joc no deixa el cabell
+    sencer sota el casc: la plantilla de cada objecte de cap (`Equipment` → `ShortHair`, `DreadShortHair`…, una
+    entrada per tipus de cabell i per raça) el canvia per un «cabell de casc» del paquet `[PAK]_Helmet_Hair`: la
+    mateixa mena de cabell (el `HairType` del cabell original) però retallat i aixafat perquè quedi a dins. Els
+    cascos fan servir la variant A, els barrets la C. Els NPC del joc amb caputxa o toca (Hood_A, Wimple_B) no
+    porten cabell al CharacterVisual."""
+    letter = (p.get('compose') or {}).get('cabell_casc')
+    if not letter:
+        return p
+    hair_i = next((i for i, x in enumerate(p['parts']) if x['slot'] == 'Hair'), None)
+    head = next((x for x in p['parts'] if x['slot'] == 'Head'), None)
+    if hair_i is None or not head:
+        return p
+    hd = res(p['parts'][hair_i]['visual'], 'VisualBank') or {}
+    kind = HAIR_TYPES.get(v(hd.get('HairType')))
+    m = re.match(r'([A-Z]{3}(?:_[A-Z]{2})?_[MF]S?)_', head.get('name') or '')
+    if not kind or not m:
+        raise SystemExit(f"cabell_casc: no sé el tipus de {p['parts'][hair_i]['name']} o la raça de {head.get('name')}")
+    name = f'{m.group(1)}_HAIR_Helmet_{kind}_{letter}'
+    vid = visual_by_name(name)
+    part = vid and visual(vid, 'Hair')
+    if not part:
+        raise SystemExit(f'cabell_casc: no trobo {name}')
+    part['bone'] = p['parts'][hair_i].get('bone', '')
+    p['parts'][hair_i] = part
+    for o in part['objects']:
+        if o['material'] and o['material'] not in p['materials']:
+            p['materials'][o['material']] = material(o['material'])
+    return p
 
 
 def apply_scalp(p):

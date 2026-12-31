@@ -3,7 +3,7 @@
 1. resolve (si no hi ha pla) → 2. textures → 3. GR2 → GLB (Divine) → 4. Blender assemble →
 5. gltf-transform: assets3d/models/<id>.<hash>.hi.glb i .lo.glb"""
 import hashlib, json, os, re, shutil, subprocess, sys
-import bg3x, resolve, prepare_textures
+import bg3x, dae_dups, resolve, prepare_textures
 from divas3d_config import BUILD, ASSETS, BLENDER, DIVINE
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -13,6 +13,25 @@ GR2_OPTS = []   # matriu de proves 2026-12-19: cap opció canvia el GLB del llop
 
 def gr2_glb(gr2, out):
     """Escala de recanvi: A = Divine directe a GLB; B = Divine a DAE (l'importa Blender 4.5)."""
+    if os.path.exists(out):
+        return out
+    return _nodup(_gr2_dae(gr2, out))
+
+
+def _nodup(dae):
+    """DAE sense cares repetides (dae_dups.py): Blender en descarta una de cada parella i la roba de dues capes
+    quedava foradada (la túnica del sectari)."""
+    if not dae.endswith('.dae'):
+        return dae
+    fixed = dae[:-4] + '.nodup.dae'
+    if not os.path.exists(fixed) or os.path.getmtime(fixed) < os.path.getmtime(dae):
+        rep = dae_dups.fix(dae, fixed)
+        if rep:
+            print('DAE amb cares repetides separades:', os.path.basename(dae), rep)
+    return fixed
+
+
+def _gr2_dae(gr2, out):
     dae = out[:-4] + '.dae'
     if os.path.exists(out):
         return out
@@ -102,8 +121,22 @@ def build(mid, q=None):
                'blend': os.path.join(work, f'{mid}.{q_}.blend') if q_ == 'hi' else None}
         cp = os.path.join(work, f'assemble_{q_}.json')
         json.dump(cfg, open(cp, 'w', encoding='utf-8'), indent=1)
-        r = subprocess.run([BLENDER, '-b', '-P', os.path.join(HERE, 'blender', 'assemble.py'), '--', cp],
-                           capture_output=True, text=True, encoding='utf-8', errors='replace')
+        for _ in range(3):
+            r = subprocess.run([BLENDER, '-b', '-P', os.path.join(HERE, 'blender', 'assemble.py'), '--', cp],
+                               capture_output=True, text=True, encoding='utf-8', errors='replace')
+            # Blender peta important el DAE d'una malla amb «holes» (la barba del bugbear): es treuen les normals
+            # d'aquella malla al DAE corregit i es torna a provar (vegeu dae_dups.strip_normals)
+            crash = 'EXCEPTION_ACCESS_VIOLATION' in r.stdout + r.stderr and re.findall(
+                r'Mesh \[ME([^\]]+)\] : contains \d+ unsupported loops', r.stdout + r.stderr)
+            if not crash:
+                break
+            mesh = crash[-1]
+            daes = [pp['glb'] for pp in parts if pp['glb'].endswith('.nodup.dae')
+                    and mesh in open(pp['glb'], encoding='utf-8', errors='replace').read()]
+            if not daes:
+                break
+            print('Blender peta amb', mesh, '→ sense normals pròpies a', os.path.basename(daes[0]))
+            dae_dups.strip_normals(daes[0], [mesh])
         m = re.search(r'ASSEMBLE_JSON (.*)', r.stdout)
         if not m:
             raise RuntimeError('assemble: ' + r.stdout[-1500:] + r.stderr[-800:])

@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.61 — App 3D: cabells que no travessen caputxes, capa del sectari sencera i goblins amb colors
+- El vilatà i la Lady A ja no treuen el cabell per la caputxa o la toca: es fa com al joc, amb el cabell retallat que porta cada casc o barret per a cada tipus de cabell
+- La capa del sectari ja no té forats: les peces de roba de dues capes perdien triangles en passar-les a Blender
+- L'armadura i els complements del goblin arquer i del xaman ja no són blancs: colors del material del joc i plomes amb textura
+- El Rei Jalil (bugbear) és el model del joc: pell rogenca, cabell i barba del seu color, i pitet i faldilla de cuir
+
 ### v7.60 — App 3D: bestiari amb colors naturals i models nous
 - Dracs blau, verd i shadow del seu color, fet a partir de les escates del joc (sense pintar-los a sobre)
 - Gòlem de gel de debò (gòlem d'adamantina glaçat), de pedra (mirmidó de terra) i de foc amb flames que brillen

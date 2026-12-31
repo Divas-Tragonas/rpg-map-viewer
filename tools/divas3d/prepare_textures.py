@@ -356,8 +356,11 @@ def hair_albedo(mska, rgb, variacio=None):
 
 # Models que ja fan servir la pell del shader i els colors del CharacterVisual a la roba (v6.72, hobgoblin).
 # La fórmula no dona el verd dels goblins: no s'estén a totes les criatures fins que es resolgui
-SHADER_SKIN_MODELS = {'hobgoblin'}
+SHADER_SKIN_MODELS = {'hobgoblin', 'bugbear'}
 CV_TINT_MODELS = {'hobgoblin'}
+# Models als quals els pigments de la pell els posa el CharacterVisual (preset «02Skin Properties»), no el material:
+# el bugbear (Bugbears_Male → SKIN_BUGBEAR_Ginger). Sense, la pell sortia amb el verd sàlvia dels goblins
+CV_SKIN_MODELS = {'bugbear'}
 
 
 def creature_skin_shader(hm, cancel, clea, vectors, scalars, nonskin=None):
@@ -525,6 +528,45 @@ def fur_plain(m, tex_all, cv_vecs, work, name, out):
     out['tint'] = f"Body_color_texture ({body.get('name')}, UV 1) × Color {tuple(round(float(x), 3) for x in col)}"
 
 
+def feathers_armor(m, tex_all, cv_vecs, work, name, out):
+    """Plomes d'equip (CHAR_Feathers_Armor: el plomall de la caputxa del goblin arquer i del xaman). Fins ara no
+    en sortia cap textura i es pintaven com quadrats blancs. Textures: Feather_BMA (color gris + alfa dels fils),
+    Feather_MSK (R, G, B = pes de PrimaryColor, SecondaryColor i TetriaryColor), Feather_NormalMap (DXT5nm).
+    Aproximació **[I]** (no s'ha desassemblat el shader): cada color es dessatura amb el seu valor de
+    «Desaturation» (x, y, z per a cada color), la barreja pesada multiplica l'albedo lineal i on la suma de pesos
+    no arriba a 1 queda el gris de la textura. El CharacterVisual (Goblins_Male_Ranger_Preset_A) porta els
+    mateixos colors que el material."""
+    bma, mk = tex_all.get('Feather_BMA') or {}, tex_all.get('Feather_MSK') or {}
+    if not (bma.get('dds') and mk.get('dds')):
+        return
+    vecs = dict(m.get('vectors') or {}, **{k: x for k, x in cv_vecs.items()
+                                          if k in ('PrimaryColor', 'SecondaryColor', 'TetriaryColor', 'Desaturation')})
+    cols = [vec3(vecs.get(k)) for k in ('PrimaryColor', 'SecondaryColor', 'TetriaryColor')]
+    des = vec3(vecs.get('Desaturation'))
+    des = des if des is not None else np.zeros(3, np.float32)
+    a = tex_png(bma, work)
+    w = tex_png(mk, work)[..., :3]
+    tint = np.zeros(a.shape[:2] + (3,), np.float32)
+    for i, c in enumerate(cols):
+        if c is None:
+            continue
+        lum = float(c @ np.array([0.2126, 0.7152, 0.0722], np.float32))
+        c = c + (lum - c) * float(des[i])
+        tint += w[..., i:i + 1] * c
+    tot = w.sum(-1, keepdims=True)
+    tint = np.where(tot > 1, tint / np.maximum(tot, 1e-6), tint + (1 - tot))
+    # l'albedo gris de la textura (~0,7 sRGB) és el to de base: es normalitza perquè el color triat no surti fosc
+    lin = srgb_to_lin(a[..., :3])
+    lin = lin / max(float(lin.mean()), 1e-3) * 0.5 * tint
+    b = np.concatenate([lin_to_srgb(np.clip(lin, 0, 1)), a[..., 3:4]], -1)
+    out['bm'] = save(b, os.path.join(work, f'{name}_bm.png'))
+    nmt = tex_all.get('Feather_NormalMap') or {}
+    if nmt.get('dds'):
+        n = tex_png(nmt, work)
+        out['nm'] = save(normal_from(n[..., 3], n[..., 1]), os.path.join(work, f'{name}_nm.png'), 'RGB')
+    out['tint'] = 'aprox (plomes: Feather_MSK × Primary/Secondary/TetriaryColor dessaturats)'
+
+
 def prepare(plan_path):
     plan = json.load(open(plan_path, encoding='utf-8'))
     work = os.path.join(BUILD, 'tex', plan['id'])
@@ -533,6 +575,12 @@ def prepare(plan_path):
     outfit, outfit_name = outfit_colors(cv_name)
     cv_vecs = cv_vectors(cv_name)
     hair_rgb = tuple((plan.get('compose') or {}).get('hair_color') or HAIR_DEFAULT)
+    beard_rgb = None
+    if not (plan.get('compose') or {}).get('hair_color') and vec3(cv_vecs.get('Hair_Color')) is not None:
+        # sense composició: el color de cabell i barba del CharacterVisual (lineal al joc; hair_color és sRGB)
+        hair_rgb = tuple(round(float(x), 3) for x in lin_to_srgb(vec3(cv_vecs['Hair_Color'])))
+        if vec3(cv_vecs.get('Beard_Color')) is not None:
+            beard_rgb = tuple(round(float(x), 3) for x in lin_to_srgb(vec3(cv_vecs['Beard_Color'])))
     # el pelatge agafa el color del cos (Body_color_texture) ja tenyit amb els colors del material del cos
     body_vecs = {}
     for m in plan['materials'].values():
@@ -554,6 +602,8 @@ def prepare(plan_path):
                 # plomes (v6.56): abans, la basecolor grisa × el to mitjà de tot el cos × 1,3, igual per a totes les
                 # plomes; les dels flancs de l'ós-mussol sortien beix clar (#977e6e) i al joc són marró fosc (#7b5b4a)
                 fur_plain(m, tex_all, cv_vecs, work, name, out)
+            elif shader.endswith('/char_feathers_armor.lsf'):
+                feathers_armor(m, tex_all, cv_vecs, work, name, out)
             elif 'char_fur_idmsk' in shader:
                 fur_idmsk(m, tex_all, work, name, out)
             if m.get('vt'):
@@ -617,8 +667,9 @@ def prepare(plan_path):
                 if 'creature' in shader and plan['id'] in SHADER_SKIN_MODELS:
                     cm, cl2 = tex.get('CancelMSK'), tex.get('CLEA')
                     cancel = tex_png(cm, work) if cm and cm.get('dds') else np.zeros_like(a)
+                    sv = dict(m.get('vectors', {}), **cv_vecs) if plan['id'] in CV_SKIN_MODELS else m.get('vectors', {})
                     rgb = creature_skin_shader(a, cancel, tex_png(cl2, work) if cl2 and cl2.get('dds') else None,
-                                               m.get('vectors', {}), sc)
+                                               sv, sc)
                     out['tint_skin'] = 'shader (CHAR_Skin_Head_Creature)'
                 st = (plan.get('compose') or {}).get('skin_tint')
                 if st and 'creature' not in shader:   # p. ex. drows: pell gris fosca (multiplica l'sRGB)
@@ -630,6 +681,7 @@ def prepare(plan_path):
                 a = tex_png(ms, work)
                 # beard_color: una barba d'un altre color que el cabell (la rossa clara queda verdosa damunt la pell)
                 bc = (plan.get('compose') or {}).get('beard_color')
+                bc = bc or beard_rgb
                 rgb_h = tuple(bc) if bc and 'beard' in name.lower() else hair_rgb
                 out['bm'] = save(hair_albedo(a, rgb_h, (plan.get('compose') or {}).get('hair_variacio')), os.path.join(work, f'{name}_bm.png'))
                 out['tint'] = f'aprox (cabell {rgb_h})'
@@ -643,6 +695,12 @@ def prepare(plan_path):
                     src = 'material + CharacterVisual'
                 if not any(k in MSK_TONES for k in vecs) and outfit:
                     vecs, src = outfit, f'preset {outfit_name}'
+                if m.get('vectors_def'):
+                    # els colors desactivats són els per defecte del shader (vegeu resolve.material): queden per sota
+                    # dels activats. Sense cap color activat ni preset, l'armadura dels goblins sortia blanca
+                    had = any(k in MSK_TONES for k in vecs)
+                    vecs = dict({k: x for k, x in m['vectors_def'].items() if k in MSK_TONES}, **vecs)
+                    src = f'{src} + shader' if had else 'shader (per defecte)'
                 tints = (plan.get('compose') or {}).get('tints')
                 if tints:   # colors triats per al personatge (fase 9): manen sobre els del material
                     vecs, src = dict(vecs, **tints), 'personatge'
