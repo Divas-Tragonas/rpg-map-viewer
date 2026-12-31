@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.63 — App 3D: el botó del mig va segons el zoom
+- El desplaçament amb el botó del mig va a la velocitat del punt que mira la càmera, com a Houdini: com més zoom, més fi. Abans anava a la velocitat del punt clicat i, amb la càmera baixa, clicar cap al fons el feia anar unes 5 vegades més de pressa
+
 ### v7.62 — App 3D: personatges Oryx amb models propis i Sildar amb la cara del Gale
 - Joglar amb armadura de bard; Monjo 1 diferent del Monk (monjo de la caputxa vermella); nigromant amb l'armadura de Myrkul en negre; sacerdot d'Ilmater
 - Els tres presoners són diferents: un home gran esparracat, el de les cel·les de Cazador i un amb la roba estripada

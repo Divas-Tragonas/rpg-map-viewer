@@ -156,7 +156,7 @@ export function rotate3DEnd(): void { view3d.rot = null; }
 
 /**
  * Desplaçament amb el botó del mig (v7.49): la càmera es mou en el pla de la pantalla, com el «track»
- * de Houdini, a la velocitat del punt agafat (que segueix el cursor). Arrossegar amunt o avall amb la
+ * de Houdini, a la velocitat del punt que mira la càmera (més fina com més zoom). Arrossegar amunt o avall amb la
  * càmera gairebé horitzontal la puja o la baixa (`lift`, el punt que mira s'enlaira); des de dalt és
  * el desplaçament de sempre pel terra. Abans (v7.48) només es podia moure pel terra i, arran de terra,
  * «amunt» la feia avançar.
@@ -167,10 +167,12 @@ export function track3DStart(sx: number, sy: number, view: ViewIn): boolean {
   track = null;
   const s = drawing; if (!s) return false;
   const b = s.viewBasis();
-  const g = groundPoint3D(sx, sy, true);
-  // Profunditat del punt agafat (si no n'hi ha, la del centre de la vista).
-  let depth = b.dist;
-  if (g) { const w = s.worldOf({ x: g.x, y: g.y }, g.h).sub(b.pos); depth = Math.max(0.5, w.dot(b.fwd)); }
+  // Velocitat a la distància del punt que mira la càmera (el pivot), com Houdini (v7.63): la distància
+  // depèn del zoom, o sigui que amb zoom el desplaçament és més fi, i no depèn d'on es clica. Abans es
+  // feia servir la profunditat del punt clicat: amb la càmera baixa, clicar cap a l'horitzó era clicar
+  // un terra llunyà i el desplaçament anava 5 vegades més de pressa que clicant a prop, amb zoom o sense.
+  void sx; void sy;
+  const depth = Math.max(0.5, b.dist);
   const mpp = (2 * depth * Math.tan((VFOV_DEG * Math.PI) / 360)) / b.H;
   const sc = Math.min(view.W / view.mw, view.H / view.mh) * view.zoom;
   track = { right: [b.right.x, b.right.y, b.right.z], up: [b.up.x, b.up.y, b.up.z], mpp, ppm: b.ppm, sc, view: { ...view, pan: { ...view.pan } }, lift0: view3d.cam.lift ?? 0 };
