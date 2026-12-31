@@ -7,7 +7,7 @@
  * justificada de src/lib/__tests__/bg3fxProps.test.ts.
  */
 import * as THREE from 'three';
-import { bool, grad, num, num as numR, num2, num3, num4, numMax, range, vec3, vec3At, type FxValue } from './curves';
+import { bool, grad, gradRaw, num, num as numR, num2, num3, num4, numMax, range, vec3, vec3At, type FxValue } from './curves';
 import { fxMesh, loadFxEffect, loadFxLights, loadFxMaterials, type FxComp, type FxEffect, type FxLightTemplate, type FxMaterial } from './data';
 import { patch as patchCloth } from '../clothRender';
 import { makeMaterial, FX_SOFT, FX_MAX_LIGHTS, type FxMat } from './material';
@@ -650,9 +650,11 @@ class Drawn {
     // propietats amb dues corbes (mínim/màxim): l'aleatori de la partícula
     const num = (v: FxValue | undefined, t = 0, def = 0) => numR(v, t, def, R0);
     // color, alfa, brillantor
-    grad(p[P + 'Color'], lt, _c);
-    if (ps && bool(p['Particle.Appearance.Use Random Color']) && p['Particle.Appearance.Color']) grad(p['Particle.Appearance.Color'], R0, _c);
-    if (ps) { grad(p[S + 'Color'], u, _c2); for (let k = 0; k < 4; k++) _c[k] *= _c2[k]; }
+    // ParticleSystem: System i Particle Color hi van tal com són al fitxer; Billboard i la resta, en lineal (vegeu curves.ts)
+    const gp = ps ? gradRaw : grad;
+    gp(p[P + 'Color'], lt, _c);
+    if (ps && bool(p['Particle.Appearance.Use Random Color']) && p['Particle.Appearance.Color']) gp(p['Particle.Appearance.Color'], R0, _c);
+    if (ps) { gradRaw(p[S + 'Color'], u, _c2); for (let k = 0; k < 4; k++) _c[k] *= _c2[k]; }
     const alpha = _c[3] * num(p[P + 'Alpha'], lt, 1) * (this.c.superficie ? this.fx.surfaceFade(T) : 1);
     const br = num(p[P + 'Brightness'], lt, 1) * (ps ? num(p[S + 'Brightness'], u, 1) : 1) * FX_EXPOSURE.value;
     iColor.set([_c[0] * br, _c[1] * br, _c[2] * br, alpha], i * 4);
@@ -848,7 +850,7 @@ class Drawn {
     }
     // el temps dels shaders és global (cb13[0].x) i no torna mai enrere: el rellotge, no el temps de l'efecte
     const un = this.fm!.mat.uniforms;
-    un.uTime.value = this.fx.clock; un.uCompTime.value = T - this.c.t0;
+    un.uTime.value = this.fx.epoch + this.fx.clock; un.uCompTime.value = T - this.c.t0;
     void dt;
   }
   /**
@@ -1483,7 +1485,9 @@ class Overlay {
     } else k = new THREE.Mesh(m.geometry, this.materialFor(m));
     k.userData.bg3fxOverlay = true;
     k.frustumCulled = false;
-    k.renderOrder = OVERLAY_ORDER;
+    // «Overlay Priority» [V .lsfx]: la capa de més prioritat es pinta a sobre. Hold Person: la dessaturació (20, color d'escena
+    // amb opacitat 1) anava després del contorn (21) i l'esborrava
+    k.renderOrder = OVERLAY_ORDER + num(this.c.props['Overlay Priority'], 0, 0);
     return k;
   }
   private attach() {
@@ -1528,6 +1532,8 @@ export class FxInstance {
   ending = false;
   /** segons des que ha començat (sense el `delay`): no torna mai enrere, al contrari del temps de l'efecte dins d'un bucle */
   clock = 0;
+  // rellotge global dels shaders (cb13[0].x): una hora a l'atzar per instància; ?fxhora=<s> la fixa (captures)
+  readonly epoch = (globalThis as { __bg3fxEpoch?: number }).__bg3fxEpoch ?? (performance.now() / 1000) % 1024;
   private t = 0;
   /** té una fase en bucle (PlayCount −1); moment en què es deixa anar */
   private loops: boolean;
@@ -1612,7 +1618,7 @@ export class FxInstance {
     let alive = false;
     for (const d of this.drawn) alive = d.update(T, step, this.frame, this.forces) || alive;
     for (const l of this.lights) l.update(this.ending ? Infinity : T, w, this.frame);
-    for (const ov of this.overlays) ov.update(this.ending ? Infinity : T, w);
+    for (const ov of this.overlays) ov.update(this.ending ? Infinity : T, this.epoch + w);
     for (const pp of this.posts) pp.update(this.ending ? Infinity : T, this.frame);
     for (const sh of this.shakes) sh.update(this.ending ? Infinity : T, step, this.frame);
     for (const r of this.ribbons) alive = r.update(this.ending ? Infinity : T, this.frame, fxCamera(this.scene)) || alive;

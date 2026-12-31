@@ -81,6 +81,8 @@ export function numMax(v: FxValue | undefined, def = 0): number {
  * color de les llums de fireball, burning_hands i cloud, el multiplicador de «Darken Environment» de ray_of_frost i el
  * resplendor #3c205a de cure_wounds només quadren així, docs/3d-bg3-lsfx.md §7.2]. Els vectors dels MATERIALS no hi
  * passen: els shaders ja els reben tal com són [V asm].
+ * Excepció: els ParticleSystem (System i Particle Color) hi van sense passar a lineal, `gradRaw` [V cure_wounds: G/B 0,55–0,60
+ * al vídeo, 0,54–0,57 aquí; i la distància mitjana de color a 10 màgies baixa, §7.2 punt 1].
  */
 export const FX_COLOR_GAMMA = 2.2;
 export function fxColorToLinear(v: number): number {

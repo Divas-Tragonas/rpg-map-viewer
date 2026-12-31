@@ -401,6 +401,10 @@ píxels a l'entrada del tonemapping (invers sRGB + invers ACES de Hill). [V] = m
 1. **Els colors dels components són de pantalla** [V]: el joc interpola el gradient i després el passa a lineal, x^2,2,
    només rgb. Els hi passàvem com a lineals: tot sortia rentat. `curves.ts` `grad()`; `gradRaw()` dona el de l'editor. Els
    vectors dels materials NO: els shaders ja els reben tal com són [V asm].
+   **Excepció, els ParticleSystem (v7.66)**: `System.Appearance.Color` i `Particle.Appearance.Color` van tal com són al fitxer
+   (`gradRaw`). [V] a cure_wounds, components 4 i 8 (System): G/B 0,55–0,60 al vídeo i 0,54–0,57 aquí. [I] per a Particle: triat
+   comparant les quatre combinacions en 10 màgies amb vídeo (distància Lab mitjana: tot lineal 23,9; només System 21,7; només
+   Particle 20,1; tots dos 18,6). Light, PostProcess i Billboard continuen en lineal.
 2. **L'emissiu és el que entra a l'ACES** [V]: `FX_TONE` = 0,6 (three divideix per 0,6), no 1,4. L'escena de proves s'ha
    d'exposar com la del joc de dia (`__m3dLum().logMean` ≈ 0,104: llums i fons × 0,452 a `view=magia*`).
 3. **Llums dels efectes** (component Light) [V mesurat a fire_bolt, ray_of_frost, cure_wounds i lightning]: una paret
@@ -489,6 +493,13 @@ Proves: `?fxlight=<k>` (força de les llums), `?fxexp=<k>` (FX_TONE), `?fxonly=<
 17. **Pendent: la llum de Light** (`VFX_LTS_LightCantrip_01`, Intensity 6000, Radius 11, Gain 5; només la fa servir la
     màgia Light). Amb l'escala de les llums de la v6.98 tot el terra sortia blanc. `export_fx.LLUMS_EXCLOSES` la treu de
     `lights.json` i l'app hi posa la plantilla normal, com abans. No és una correcció: cal mesurar-la amb el vídeo del joc.
+18. **Hora global dels shaders** [V asm, cb13[0].x; v7.66]: el temps dels materials és el rellotge del motor, no el de l'efecte. Per
+    això la fase dels flipbooks, VAT i desplaçaments canvia a cada llançament (les bombolles de Grease, p. ex.). `FxInstance.epoch`
+    és aquesta hora; `?fxhora=<s>` la fixa a la pàgina de proves perquè les gravacions es puguin repetir.
+19. **«Overlay Priority»** [V .lsfx; v7.66] ordena les capes del cos: la de més prioritat es pinta a sobre. A Hold, la dessaturació de
+    Paralyzed (20) tapava el contorn (21). La capa de Hold és la de `capes2.ts` (asm); un esborrany de `capes3.ts` la substituïa.
+20. **Boira de Thunderwave** [V asm; v7.66]: 2·es·B²·SmokeColor_Front (hi teníem B un sol cop). Al joc la làmina a penes es veu, com
+    un rastre lila baix a ~3 m i 0,17 s: per comparar-la cal gravar amb la diana a 3 m (`dist=3`).
 
 ### 7.4 Superfícies (v6.98)
 - `superficie` porta la forma, el creixement i les velocitats d'aparèixer i desaparèixer (`FadeInSpeed`, `FadeOutSpeed`); el

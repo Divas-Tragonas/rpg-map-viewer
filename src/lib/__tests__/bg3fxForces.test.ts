@@ -239,7 +239,8 @@ describe('bg3fx: fases, bucles i vida de les partícules', () => {
     go(fx, 2);
     const g = mesh(fx).geometry as THREE.InstancedBufferGeometry;
     expect((g.attributes.iPos.array as Float32Array)[0]).toBeCloseTo(2, 1);
-    expect((mesh(fx).material as THREE.ShaderMaterial).uniforms.uTime.value).toBeCloseTo(2, 5);
+    // uTime = hora global del joc (cb13[0].x): l'origen de la instància (`epoch`) més el rellotge
+    expect((mesh(fx).material as THREE.ShaderMaterial).uniforms.uTime.value).toBeCloseTo(fx.epoch + 2, 5);
   });
 
   it('cinta: la cua fa «Particle Life» s també dins del bucle (no tot el camí del projectil)', () => {

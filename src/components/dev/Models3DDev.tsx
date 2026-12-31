@@ -226,6 +226,8 @@ export function Models3DDev() {
       const mg = new URLSearchParams(window.location.search).get('magia');
       const only = new URLSearchParams(window.location.search).get('fxonly');
       if (only) (globalThis as { __bg3fxOnly?: string }).__bg3fxOnly = only;
+      const hora = new URLSearchParams(window.location.search).get('fxhora');
+      if (hora !== null) (globalThis as { __bg3fxEpoch?: number }).__bg3fxEpoch = Number(hora);
       // exposició dels efectes abans del tonemapping (proves de calibratge): ?fxexp=0.3
       const fxexp = Number(new URLSearchParams(window.location.search).get('fxexp'));
       if (fxexp > 0) setFxExposure(fxexp);

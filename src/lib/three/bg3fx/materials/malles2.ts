@@ -760,7 +760,7 @@ reg(TWAVE, (inp: FxMatInput): FxMatSpec => ({
   float alpha = fxSat(m * a * vColor.a);                                  // × soft depth (=1)
   if (alpha < u_ClipTest) discard;
   float es = fxSs(u_Emissive_EdgeMask_Y_Size_Start.x, u_Emissive_EdgeMask_Y_Size_Start.y, iv);
-  vec3 col = 2.0 * es * tx.b * u_SmokeColor_Front + fxPow(tx.g, u_Emissive_Power) * u_SmokeColor;
+  vec3 col = 2.0 * es * tx.b * tx.b * u_SmokeColor_Front + fxPow(tx.g, u_Emissive_Power) * u_SmokeColor;
   col *= vColor.rgb * mix(vec3(1.0), fxEnvLight(), u_FogAmount);
   gl_FragColor = vec4(max(col, 0.0), alpha);
 `),

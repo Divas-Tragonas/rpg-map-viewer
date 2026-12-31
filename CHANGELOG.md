@@ -3,6 +3,12 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.66 — App 3D: les màgies, més a prop del joc
+- Color: les partícules sortien massa fosques i saturades. Ara els seus colors van com al joc (raig de gel, projectil màgic, raig necròtic, curar ferides…)
+- Domini («Hold»): el cos queda platejat amb el contorn lila clar, com al joc. Una capa en tapava una altra i n'hi havia una d'antiga que substituïa la bona
+- Ona de tro: la boira és més fina, amb la fórmula del joc
+- Les textures animades (bombolles del greix, fums, espurnes) ja no comencen sempre igual: a cada llançament són diferents, com al joc
+
 ### v7.65 — App 3D: la rata es mou i té el pèl bé
 - La rata té animacions: quieta, caminar, córrer, rebre cops i caure (abans només mossegava)
 - El pèl i el cos són d'un sol color gris bru (abans el cos sortia blanc i el pèl a taques)

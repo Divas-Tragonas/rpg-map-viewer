@@ -49,52 +49,8 @@ const capa = (nom: string, d: ParamDefs, main: string, o: Partial<FxMatSpec> = {
   ...o,
 }));
 
-// ═════════════ 1. Hold Person (VFX_Status_HoldPerson_01) ═════════════
-// Al joc (bg3.wiki, fotogrames 56–77) és sobretot el contorn: vores i plecs de color rosa clar, i l'interior tal com era.
-
-capa('VFX_OverlayMaterial_AlphaBlend_Unlit_Emissive_AlphaErosion_ScreenSpaceUV_GradientMap_TargetHeight_Panning_01', {
-  s: {
-    Ramp_Speed: -0.5, Ramp_UseDynamicParameterXToScroll: 0, Ramp_Amplitude: 1, HeightGradient_MultScaleLocalPosition: 1,
-    HeightGradient_InvertGradient: 0, HeightGradient_UseTriangleWaveForGradient: 0, Ramp_Power: 1, Texture_01_Power: 1,
-    Texture01_Affect_Ramp: 0, FresnelEmissive_Power: 1, FresnelEmissive_UseFresnelToAddContour: 0, FresnelOpacity_Power: 1,
-    FresnelOpacity_RevertFresnel: 0, FresnelOpacity_UseFresnel: 0, Opacity_Mult: 1, NearCameraFadeFalloffMin: 0.75,
-    NearCameraFadeFalloffMax: 1.5, UseNearcameraFade: 0, Use_MultDataBeforeGradientMapWithAlphaFromEffect: 0,
-    GradientMap_Power: 1, Emissive_Intensity: 1,
-  },
-  v: {
-    Ramp_OffsetMiddleGradientPosition: [0, 0], Texture01_Ramp_Range: [-1, 1], Texture_01_UV: [1, 1],
-    Texture_01_PanningSpeed: [0, 0], FresnelOpacity_SmoothStep: [0, 1], _WorldExtents: [1, 1, 1],
-    DynamicParameter: [0, 0, 0, 0], Color: [1, 1, 1, 1],
-  },
-  t: ['Texture_01_Map', 'Ramp_Map', 'basemap_RGBA', 'basemap_A', 'GradientMap_Map'],
-}, /* glsl */ `
-void main() {
-  vec4 dyn = fxDyn(u_DynamicParameter);
-  float A = fxCharAlpha();
-  if (A - 0.001 < 0.0) discard;
-  // «TargetHeight»: de 0 als peus a 1 a dalt del personatge
-  float h = fxSat((vWorldPos.y - vObjO.y) * u_HeightGradient_MultScaleLocalPosition / max(2.0 * u__WorldExtents.y, 0.01));
-  h = mix(h, 1.0 - abs(2.0 * h - 1.0), u_HeightGradient_UseTriangleWaveForGradient);
-  h = mix(h, 1.0 - h, u_HeightGradient_InvertGradient);
-  vec2 su = fxScreenUV();
-  float tex = u_has_Texture_01_Map > 0.5 ? fxWrap(t_Texture_01_Map, su * u_Texture_01_UV + uTime * u_Texture_01_PanningSpeed).r : 1.0;
-  float scroll = mix(uTime * u_Ramp_Speed, dyn.x, u_Ramp_UseDynamicParameterXToScroll);
-  float x = h * u_Ramp_Amplitude + u_Ramp_OffsetMiddleGradientPosition.y + scroll
-          + u_Texture01_Affect_Ramp * mix(u_Texture01_Ramp_Range.x, u_Texture01_Ramp_Range.y, tex);
-  float ramp = u_has_Ramp_Map > 0.5 ? fxClamp0(t_Ramp_Map, vec2(x, 0.0)).r : fxSat(x);
-  ramp = fxPow(ramp, u_Ramp_Power);
-  float ndv = fxNdv(fxCosN());
-  float contorn = u_FresnelEmissive_UseFresnelToAddContour * fxPow(1.0 - ndv, u_FresnelEmissive_Power);
-  float v = fxSat(ramp * fxPow(tex, u_Texture_01_Power) + contorn);
-  float fo = mix(1.0 - ndv, ndv, u_FresnelOpacity_RevertFresnel);
-  fo = fxStep(u_FresnelOpacity_SmoothStep, fxPow(fo, u_FresnelOpacity_Power));
-  float cam = clamp((distance(vWorldPos, cameraPosition) - u_NearCameraFadeFalloffMin) / max(u_NearCameraFadeFalloffMax - u_NearCameraFadeFalloffMin, 1e-4), 0.0, 1.0);
-  float op = v * mix(1.0, fo, u_FresnelOpacity_UseFresnel) * u_Opacity_Mult * mix(1.0, cam, u_UseNearcameraFade);
-  float g = fxPow(mix(v, v * vColor.a, u_Use_MultDataBeforeGradientMapWithAlphaFromEffect), u_GradientMap_Power);
-  vec3 col = u_has_GradientMap_Map > 0.5 ? fxClamp0(t_GradientMap_Map, vec2(g, 0.0)).rgb : vec3(g);
-  gl_FragColor = max(vec4(col * u_Color.rgb * vColor.rgb * u_Emissive_Intensity, fxSat(op * vColor.a) * A), 0.0);
-}
-`);
+// ═════════════ 1. Hold Person: és a capes2.ts (O5), traduït de l'asm (ST_FOR_1_ps.asm). L'esborrany que hi havia aquí
+// es registrava després amb el mateix nom i el substituïa: contorn sense × rampa, alçada en món, sense GradientMap a (x, x).
 
 // ═════════════ 2. Light (VFX_Status_Light_Cantrip_01): un esclat d'1 s sobre el cos ═════════════
 
