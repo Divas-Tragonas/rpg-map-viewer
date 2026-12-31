@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.57 — App 3D: pell més natural als humanoides
+- Menys llum que travessa la pell (SSS): orelles i nas ja no queden tan taronja
+- Fora les taques de to que hi afegíem: semblaven una malaltia i no quadraven a la unió del cap amb el cos. Queden les pigues i un parell de lunars, més suaus
+- El druida té la pell més fosca
+
 ### v7.56 — App 3D: el gir tampoc es centra si ja has mogut la vista abans
 - Si selecciones un token i mous la vista (botó del mig o roda) abans de girar per primer cop, el gir es fa al voltant del que enquadres i no es centra al cos del token
 

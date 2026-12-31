@@ -19,7 +19,7 @@
  * v7.29: la pell passa a material físic amb una capa fina de coat (0,18, rugositat 0,45) i l'especular ×1,3
  * (`?skinCoat`, `?skinCoatRough`, `?skinSpec`, `?skinRough` 0,9 sobre la rugositat del mapa).
  *
- * Banc de proves per URL: `?sss=0`, `?sssWrap=r,g,b` (0.3,0.13,0.06; v7.33, abans 0.45,0.2,0.1), `?sssCurv` (1/200), `?sssBack` (0,9), `?sssThin` (1,6), `?sssDebug=1` (gruix),
+ * Banc de proves per URL: `?sss=0`, `?sssWrap=r,g,b` (0.2,0.08,0.035; v7.57, abans 0.3,0.13,0.06 i 0.45,0.2,0.1), `?sssCurv` (1/200), `?sssBack` (0,6), `?sssThin` (1,1), `?sssDebug=1` (gruix),
  * `?eyecoat=0`, `?eyeCoat` (0,6), `?eyeRough` (0,14, la del coat), `?eyeSpecRough` (0,05), `?eyeSpec` (1).
  */
 import * as THREE from 'three';
@@ -31,13 +31,13 @@ const nq = (k: string, d: number) => { const v = q?.get(k); return v != null && 
 
 export const charKnobs = {
   sss: q?.get('sss') !== '0',
-  wrap: wrapQ && wrapQ.length === 3 && wrapQ.every(Number.isFinite) ? wrapQ as [number, number, number] : [0.3, 0.13, 0.06] as [number, number, number],
+  wrap: wrapQ && wrapQ.length === 3 && wrapQ.every(Number.isFinite) ? wrapQ as [number, number, number] : [0.2, 0.08, 0.035] as [number, number, number],
   /** curvatura (1/m) a partir de la qual la pell es considera fina (orelles, ales del nas): 1/curvK = radi */
   curvK: nq('sssCurv', 1 / 200),
   /** llum que travessa la pell fina a contrallum */
-  back: nq('sssBack', 0.9),
+  back: nq('sssBack', 0.6),
   /** quant s'eixampla l'embolcall on la pell és fina (orelles, nas) */
-  thinK: nq('sssThin', 1.6),
+  thinK: nq('sssThin', 1.1),
   /** `?sssDebug=1`: pinta el gruix estimat (blanc = pell fina) */
   debug: q?.get('sssDebug') === '1',
   eyeCoat: q?.get('eyecoat') !== '0',

@@ -199,7 +199,8 @@ def skin_albedo(hmvy, vectors, scalars, clea=None, brow=None, marques=None, seed
     return lin_to_srgb(np.clip(base, 0, 1))
 
 
-SKIN_MARQUES = {'variacio': 1.0, 'pigues': 0.4, 'lunars': 3}
+SKIN_MARQUES = {'variacio': 0.0, 'pigues': 0.25, 'lunars': 2}   # v7.57: les taques de to (variacio) es dibuixen per
+# textura i no quadren a la costura cap-cos, i a 1,0 semblaven una malaltia: ara no n'hi ha per defecte
 
 
 def _blur(x, r):
