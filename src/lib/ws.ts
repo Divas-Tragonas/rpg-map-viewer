@@ -56,9 +56,6 @@ export function syncBlockedByMixedContent(): boolean {
   return window.location.protocol === 'https:' && syncUrl('client').startsWith('ws:');
 }
 
-// Base HTTP de la API (per ensenyar-la i per provar si el host respon).
-export function apiBase(): string { return resolveApiBase(); }
-
 // Hi ha clau de sincronització cuinada al build? NOMÉS diu si n'hi ha, mai el valor.
 export function hasSyncKey(): boolean { return !!process.env.NEXT_PUBLIC_SYNC_KEY; }
 

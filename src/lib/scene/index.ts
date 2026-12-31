@@ -60,10 +60,6 @@ export interface SceneSync { id: string; pos: number; cps: number; fadeMs: numbe
 
 export const IDENTITY_VIEW: SceneView = { zoom: 1, panXNorm: 0, panYNorm: 0, kbTxPct: 0, kbTyPct: 0 };
 
-export function mediaKind(mimeType: string): 'image' | 'video' {
-  return mimeType.startsWith('video/') ? 'video' : 'image';
-}
-
 export function newSceneId(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 }

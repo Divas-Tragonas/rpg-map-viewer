@@ -102,7 +102,3 @@ export function familyFor(name: string): FxFamily | null {
   for (const p of prefixes) if (name.startsWith(p[0]) && (!best || p[0].length > best[0].length)) best = p;
   return best ? best[1] : null;
 }
-
-export function registeredFamilies(): string[] {
-  return [...families.keys(), ...prefixes.map(p => p[0] + '*')];
-}

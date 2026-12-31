@@ -1,5 +1,5 @@
 'use client';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { C, FS } from '@/constants';
 import { critDice, rollsText, type DamageRoll, type DamageType } from '@/lib/characters';
 import { applyDefenses, damageLabel, type Defenses } from '@/lib/rules/damage';

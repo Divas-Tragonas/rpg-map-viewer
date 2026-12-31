@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SearchIcon, X, MusicIcon } from '@/components/icons';
 import { C, FS, RADIUS, tint } from '@/constants';
 import { useCompact } from '@/hooks/useCompact';

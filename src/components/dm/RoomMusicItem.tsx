@@ -1,5 +1,5 @@
 'use client';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { MusicIcon, X } from '@/components/icons';
 import { MenuItem } from '@/components/ui/MenuItem';
 import { C, FS } from '@/constants';

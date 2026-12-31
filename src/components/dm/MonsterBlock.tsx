@@ -1,5 +1,5 @@
 'use client';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { C, FS, CONDITIONS_BY_ID } from '@/constants';
 import { ABILITIES, DAMAGE_TYPES, damageRollsOf, rollsText, splitExtraDamage, type DamageType } from '@/lib/characters';
 import { monsterSave, type Monster } from '@/lib/monsters';

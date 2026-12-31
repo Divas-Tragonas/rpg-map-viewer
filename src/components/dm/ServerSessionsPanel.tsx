@@ -1,6 +1,6 @@
 'use client';
 import { Dialog } from '@/components/ui/Dialog';
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Cloud, Trash2 } from '@/components/icons';
 import Link from 'next/link';
 import { C, FS, RADIUS } from '@/constants';

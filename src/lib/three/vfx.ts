@@ -166,7 +166,7 @@ class HandGlow implements Fx {
   private core: THREE.Sprite;
   private halo: THREE.Sprite;
   private sparks: Particles;
-  constructor(private scene: THREE.Object3D, private at: Anchor, private look: GameLook, private dur: number, private k: number) {
+  constructor(scene: THREE.Object3D, private at: Anchor, private look: GameLook, private dur: number, private k: number) {
     const part = look.game?.preparar;
     const color = part?.color ?? look.color;
     this.halo = new THREE.Sprite(spriteMat(color, 0.9));
@@ -207,7 +207,7 @@ class Burst implements Fx {
   private flash: THREE.Sprite;
   private parts: Particles;
   private life: number;
-  constructor(scene: THREE.Object3D, private at: THREE.Vector3, private look: GameLook, private k: number, big = 1) {
+  constructor(scene: THREE.Object3D, at: THREE.Vector3, private look: GameLook, private k: number, big = 1) {
     const part = look.game?.impacte;
     const color = part?.color ?? look.color;
     this.flash = new THREE.Sprite(coreMat(part, look.core, 1));
@@ -271,7 +271,7 @@ class Bolt implements Fx {
   private gp: GamePieces | null = null;
   private flying: THREE.Vector3 | null = null;
   private dirv = new THREE.Vector3(0, 0, 1);
-  constructor(private scene: THREE.Object3D, private src: Anchor, private to: Anchor, private look: GameLook, private dur: number,
+  constructor(scene: THREE.Object3D, private src: Anchor, private to: Anchor, private look: GameLook, private dur: number,
     private delay: number, private k: number, private onHit: (p: THREE.Vector3) => void, seed: number) {
     const part = look.game?.projectil;
     const color = part?.color ?? look.color;
@@ -329,7 +329,7 @@ class Ray implements Fx {
   private gp: GamePieces | null = null;
   private axis = new THREE.Vector3(0, 0, 1);
   private static geo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2);
-  constructor(private scene: THREE.Object3D, private src: Anchor, private to: Anchor, private look: GameLook, private delay: number,
+  constructor(scene: THREE.Object3D, private src: Anchor, private to: Anchor, private look: GameLook, private delay: number,
     private k: number, private onHit: (p: THREE.Vector3) => void) {
     const part = look.game?.raig;
     const mk = (c: string, o: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide });
@@ -387,7 +387,7 @@ class Aura implements Fx {
   private t = 0;
   private ring: THREE.Mesh;
   private parts: Particles;
-  constructor(private scene: THREE.Object3D, private at: Anchor, private look: GameLook, private k: number, private r: number) {
+  constructor(scene: THREE.Object3D, private at: Anchor, look: GameLook, private k: number, private r: number) {
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 48).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: look.game?.aura?.color ?? look.color, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
     this.ring.renderOrder = 4;
@@ -420,7 +420,7 @@ class Aura implements Fx {
 class Breath implements Fx {
   private t = 0;
   private parts: Particles;
-  constructor(private scene: THREE.Object3D, private src: Anchor, private to: Anchor, look: SpellLook, private delay: number, private k: number, private dur = 0.9) {
+  constructor(scene: THREE.Object3D, private src: Anchor, private to: Anchor, look: SpellLook, private delay: number, k: number, private dur = 0.9) {
     this.parts = new Particles(400, [look.color, look.core, look.color], 0.16 * k * look.size, 0.9, 0.3);
     scene.add(this.parts.points);
   }
@@ -449,7 +449,7 @@ class Missile implements Fx {
   private t = 0;
   private from = new THREE.Vector3();
   private started = false;
-  constructor(private scene: THREE.Object3D, private obj: THREE.Object3D, private src: Anchor, private to: Anchor, private delay: number,
+  constructor(scene: THREE.Object3D, private obj: THREE.Object3D, private src: Anchor, private to: Anchor, private delay: number,
     private dur: number, private spin: boolean) {
     obj.visible = false;
     scene.add(obj);

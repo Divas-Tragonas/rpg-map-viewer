@@ -3,7 +3,7 @@
  * fa servir (terres amb variants, aigua animada, jocs de paret, objectes de més d'una
  * casella). Les coordenades són de la graella de 48 px del full (columna, fila).
  */
-import { t, TERRAIN_COLS, THEME_BASE, PACK_BASE } from './model';
+import { t, THEME_BASE, PACK_BASE } from './model';
 import { ITEMS } from '@/lib/sprites/manifest';
 import { PACK_COLS, PACK_GROUPS, PACK_PIECES, type PackPiece } from './packs';
 
@@ -189,5 +189,3 @@ export function variantFor(tiles: number[], c: number, r: number): number {
   const h = ((c * 73856093) ^ (r * 19349663)) >>> 0;
   return tiles[h % tiles.length];
 }
-
-export const terrainXY = (tile: number) => [(tile % TERRAIN_COLS) * 48, Math.floor(tile / TERRAIN_COLS) * 48] as const;

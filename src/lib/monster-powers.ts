@@ -120,9 +120,6 @@ export const SPELL_CATALOG: Record<string, PowerDef> = {
   'power word kill':  { ca: 'Paraula de poder: matar', anim: 'necrotic_ray', mode: 'line', rangeFt: 60, fx: null },
 };
 
-/** Normalitza un nom d'encanteri de 5e.tools («faerie fire (save 12)» → «faerie fire»). */
-export const catalogKey = (name: string) => name.toLowerCase().replace(/\s*\(.*\)\s*$/, '').trim();
-
 /** Un poder d'un monstre: un encanteri del catàleg o una acció pròpia (generat de 5e.tools). */
 export interface MonsterPower {
   id: string;

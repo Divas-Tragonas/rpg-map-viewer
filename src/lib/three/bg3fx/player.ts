@@ -1544,8 +1544,8 @@ export class FxInstance {
   frame: Frame;
   private ready = false;
   private dead = false;
-  constructor(private scene: THREE.Object3D, private eff: FxEffect, private mats: Record<string, FxMaterial>,
-    private meshes: Map<string, THREE.BufferGeometry | null>, private o: FxPlayOpts, templates?: Record<string, FxLightTemplate>) {
+  constructor(private scene: THREE.Object3D, private eff: FxEffect, mats: Record<string, FxMaterial>,
+    meshes: Map<string, THREE.BufferGeometry | null>, private o: FxPlayOpts, templates?: Record<string, FxLightTemplate>) {
     this.frame = new Frame(o, o.k);
     this.loops = eff.fases.some(f => f.n === -1);
     this.releaseAt = Math.max(0, Math.min(o.release ?? Infinity, o.maxLife ?? Infinity));

@@ -1,5 +1,5 @@
 'use client';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { UserPlus, LockIcon, UsersIcon } from '@/components/icons';
 import { C, FS, RADIUS, PALETTE, tint } from '@/constants';
 import { SidebarSection, SectionButton } from '@/components/ui/SidebarSection';

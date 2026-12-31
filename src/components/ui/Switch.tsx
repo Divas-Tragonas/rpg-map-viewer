@@ -1,5 +1,4 @@
 'use client';
-import React from 'react';
 import { C, RADIUS } from '@/constants';
 
 /** Interruptor encès/apagat (un `<button role="switch" className="ui-switch">`, accessible amb el teclat). */

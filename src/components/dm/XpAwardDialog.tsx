@@ -1,5 +1,5 @@
 'use client';
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { C, FS, RADIUS, tint } from '@/constants';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';

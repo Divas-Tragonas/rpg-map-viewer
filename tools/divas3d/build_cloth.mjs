@@ -18,8 +18,7 @@ import path from 'node:path';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
-import crypto from 'node:crypto';
-import { poseAt, worldMatrices, skinnedPrims, skinPositions, floats, mul } from './verify/skin.mjs';
+import { poseAt, worldMatrices, skinnedPrims, skinPositions, floats } from './verify/skin.mjs';
 
 const WORK = process.env.DIVAS_WORK ?? 'D:/DIVAS/DIVASRPG3D';
 const ASSETS = path.join(WORK, 'assets3d');
@@ -146,7 +145,7 @@ export function topology(tris, rest, pinned) {
   const dist = (a, b) => len(sub(at(rest, a), at(rest, b)));
   const edges = [...E.values()].map(([a, b]) => [a, b, dist(a, b)]);
   const bend = [];
-  for (const [key, cs] of opp) if (cs.length === 2 && cs[0] !== cs[1] && !E.has(ek(cs[0], cs[1]))) bend.push([cs[0], cs[1], dist(cs[0], cs[1])]);
+  for (const cs of opp.values()) if (cs.length === 2 && cs[0] !== cs[1] && !E.has(ek(cs[0], cs[1]))) bend.push([cs[0], cs[1], dist(cs[0], cs[1])]);
   // ancoratges: Dijkstra multi-origen des de les enganxades
   const adj = Array.from({ length: n }, () => []);
   for (const [a, b, l] of edges) { adj[a].push([b, l]); adj[b].push([a, l]); }

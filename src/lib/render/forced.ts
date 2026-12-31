@@ -16,8 +16,6 @@ export function setForcedPreview(list: ForcedArrow[] | null): void {
   wake();
 }
 
-export const hasForcedPreview = () => _arrows !== null;
-
 export function renderForcedPreview(ctx: CanvasRenderingContext2D, sc: number): void {
   if (!_arrows) return;
   const lw = 2.5 / sc;

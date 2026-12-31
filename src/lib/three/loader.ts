@@ -185,11 +185,6 @@ export async function instantiateModel(cat: Catalog, modelId: string, q: Quality
   return { root, inner, clips, model, rig, cloth };
 }
 
-/** Allibera geometries/materials propis d'un clon (les textures es comparteixen: no es toquen). */
-export function disposeInstance(inst: ModelInstance): void {
-  inst.root.removeFromParent();
-}
-
 /** Arma del joc (v6.55): una còpia pròpia del GLB (amb el seu esquelet, si en té: Dummy_Root, la corda de l'arc). */
 export async function loadWeapon(w: CatalogWeapon, q: Quality): Promise<THREE.Object3D> {
   const g = await loadGLB(q === 'hi' ? w.hi : w.lo);

@@ -8,7 +8,6 @@ import { boardCam } from '@/lib/board';
 import type { CamRect, Point } from '@/types';
 import { C } from '@/constants';
 import { type BlobState, type ColorSlot, DEFAULT_SLOTS } from '@/lib/tracker/detect';
-import type { Blob } from '@/lib/tracker/detect';
 import type { TurnState } from '@/types';
 
 export const STORE_KEY = 'rpg_tracker_v1';

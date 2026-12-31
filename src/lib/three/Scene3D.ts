@@ -224,7 +224,6 @@ export class Scene3D {
   private dtAvg = 0;
   private camDist = 10;
   private viewH = 1;
-  private prevSnaps = new Map<string, TokenSnap>();
   private prevCue: CueFrame | null = null;
   /** Màgies actives: true = la pinta l'escena amb els efectes del joc; false = la dibuixa la capa 2D, a terra. */
   private spells3d = new Map<string, boolean>();
@@ -1088,7 +1087,6 @@ export class Scene3D {
     }
     this.syncWalls(f, dt);
     this.vfx.update(dt);
-    this.prevSnaps = snaps;
     for (const [k, e] of this.entries) {
       if (!seen.has(k)) { e.tok.dispose(); e.halo.dispose(); e.fx.dispose(); this.entries.delete(k); }
     }

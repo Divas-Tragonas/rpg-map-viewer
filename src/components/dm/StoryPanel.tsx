@@ -1,5 +1,5 @@
 'use client';
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { C, FS, RADIUS, SHADOW } from '@/constants';
 import { X } from '@/components/icons';
 import { useCompactLayout } from '@/hooks/useCompact';

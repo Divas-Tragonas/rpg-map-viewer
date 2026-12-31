@@ -3,8 +3,6 @@ import type { Point, Wall, Door } from '@/types';
 // Tolerància (px de mapa) perquè una porta "pertanyi" a una paret: el punt mitjà de la
 // porta ha de caure sobre el segment de la paret dins d'aquest marge.
 const ON_WALL_TOL = 3;
-// Amplada de porta per defecte quan no hi ha grid (px de mapa).
-export const DOOR_WIDTH_FALLBACK = 60;
 
 interface WallFrame { w: Wall; len: number; ux: number; uy: number; }
 

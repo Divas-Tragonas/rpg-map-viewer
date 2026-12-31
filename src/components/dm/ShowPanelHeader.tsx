@@ -1,5 +1,4 @@
 'use client';
-import React from 'react';
 import { useSwipe } from '@/hooks/useSwipe';
 import { C, FS } from '@/constants';
 import { useCompactLayout, useMediaQuery } from '@/hooks/useCompact';

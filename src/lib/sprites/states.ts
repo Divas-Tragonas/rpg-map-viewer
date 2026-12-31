@@ -41,10 +41,6 @@ export function figureLook(conds: readonly string[]): FigureLook {
   };
 }
 
-const NONE: FigureLook = { lying: false, skin: null, motion: 'idle', outline: null };
-const sameLook = (a: FigureLook, b: FigureLook) => a.lying === b.lying && a.skin === b.skin && a.motion === b.motion && a.outline === b.outline;
-export const plainLook = (l: FigureLook) => sameLook(l, NONE);
-
 // ── Tires d'efecte (els 3 fotogrames d'espera, un canvas per figureta i efecte) ──
 const FRAMES = 3;
 type Kind = 'clean' | 'stone' | 'poison' | 'blood' | 'white' | 'heal' | `outline:${string}`;

@@ -1,5 +1,4 @@
 'use client';
-import React from 'react';
 import { C, FS, RADIUS, tint } from '@/constants';
 import { Button } from '@/components/ui/Button';
 import type { ApiCharacter } from '@/lib/api';

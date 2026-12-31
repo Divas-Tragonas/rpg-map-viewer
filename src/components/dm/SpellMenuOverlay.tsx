@@ -1,5 +1,4 @@
 'use client';
-import React from 'react';
 import { SPELL_TYPES, SPELL_MODES, AREA_SPELL_DATA } from '@/constants';
 import { RadialMenu } from '@/components/ui/RadialMenu';
 import type { SpellMenuState } from '@/types';

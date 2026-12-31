@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.54 — Neteja: fora el codi que ja no es feia servir
+- Esborrats un component (`ui/Chip`), 10 icones i una vintena de funcions, constants i tipus que no cridava ningú (cap canvi visible a l'app)
+- Fora els `import React` sobrers i camps de classe que no es llegien; documentació al dia
+
 ### v7.53 — App 3D: números de vida en vermell (perdre) i verd blanquinós (curar)
 - Els números flotants del 3D surten en vermell quan es perd vida i en verd blanquinós quan es cura, al DM i als jugadors
 

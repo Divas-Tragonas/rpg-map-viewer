@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PixelIcon } from '@/components/ui/PixelIcon';
 import { isUiIcon } from '@/lib/sprites/uiicon';
 import { C, FS, CONDITIONS_BY_ID, SPELL_BY_TYPE } from '@/constants';

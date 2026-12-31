@@ -1,5 +1,5 @@
 'use client';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { SceneImgPicker } from '@/components/ui/SceneImgPicker';
 import { C, FS, RADIUS, tint } from '@/constants';

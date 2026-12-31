@@ -1,5 +1,5 @@
 'use client';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { C, CONDITIONS, FS, RADIUS, tint } from '@/constants';
 import { conditionInk } from '@/lib/conditions';
 import { ConditionIcon } from './ConditionIcon';

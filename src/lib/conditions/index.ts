@@ -1,5 +1,4 @@
 import { CONDITIONS_BY_ID } from '@/constants';
-import { ICON_BOX, conditionPaths } from './icons';
 import type { Condition } from '@/types';
 
 export { ICON_BOX, CONDITION_ICONS, conditionPaths } from './icons';
@@ -18,37 +17,6 @@ export function conditionInk(hex: string): string {
   const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   return L > 0.42 ? '#0b0f14' : '#ffffff';
-}
-
-/**
- * Pinta l'isotip vectorial d'un estat centrat a (x,y), inscrit en un quadrat de
- * costat `size`. Es re-rasteritza a cada crida des dels `Path2D` del path SVG, o
- * sigui que **manté la resolució màxima a qualsevol zoom** (no és cap bitmap).
- */
-export function drawConditionIcon(
-  ctx: CanvasRenderingContext2D, x: number, y: number, size: number, id: string,
-  ink = '#fff', bg = '#000',
-): void {
-  const parts = conditionPaths(id);
-  if (!parts) return;
-  const k = size / ICON_BOX;
-  ctx.save();
-  ctx.translate(x - size / 2, y - size / 2);
-  ctx.scale(k, k);
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for (const part of parts) {
-    const c = part.bg ? bg : ink;
-    ctx.fillStyle = c; ctx.strokeStyle = c;
-    if (part.w) {
-      ctx.lineWidth = part.w;
-      if (part.dash) ctx.setLineDash(part.dash); else ctx.setLineDash([]);
-      ctx.stroke(part.p);
-    } else {
-      ctx.fill(part.p, 'evenodd');
-    }
-  }
-  ctx.setLineDash([]);
-  ctx.restore();
 }
 
 // ── Distintiu dels estats al token ───────────────────────────────────────────

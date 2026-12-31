@@ -345,14 +345,6 @@ export interface ContextMenuState {
   items?: { label: string; danger?: boolean; run: () => void }[];
 }
 
-export interface SceneConfigMenuState {
-  id: number | string;
-  name: string;
-  tokenPos: Point | null;
-  menuX: number;
-  menuY: number;
-}
-
 export interface ShapeMenuState {
   points: Point[];
   bbox: BBox;

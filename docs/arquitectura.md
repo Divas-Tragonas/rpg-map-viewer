@@ -179,7 +179,7 @@ src/
 │   ├── scene/index.ts      # Escena: tipus, Ken Burns, zones de clic, subtítol frase a frase
 │   ├── conditions/
 │   │   ├── icons.ts        # CONDITION_ICONS: isotips vectorials (paths SVG) dels estats
-│   │   └── index.ts        # drawConditionIcon / drawConditionBadges + conditionInk
+│   │   └── index.ts        # drawConditionBadges + conditionInk
 │   ├── geometry.ts         # getBBox i utilitats geomètriques
 │   ├── rules/reach.ts      # edgeDistanceFt (vora a vora), isOutOfRange
 │   ├── rules/terrain.ts    # terreny difícil: caselles, terrainCost (cost ×2 al pathfinding)

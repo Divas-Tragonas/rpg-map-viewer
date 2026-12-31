@@ -3,7 +3,7 @@ import type { TokenSlot } from '@/lib/render/token-geom';
 import { pointInPolygon } from '@/lib/geometry';
 import { segmentBlocked, type CellBlocker } from '@/lib/rooms/pathing';
 import { createJsonStore } from '@/lib/localStore';
-import { cellKeyOf, cellSteps, cellsDistFt, tokenCells, tokenSpan, type Grid } from '@/lib/rules/cells';
+import { cellKeyOf, cellSteps, cellsDistFt, tokenCells, type Grid } from '@/lib/rules/cells';
 
 /**
  * Moviment forçat (v5.44): empènyer o estirar una criatura en línia recta (Ona atronadora, Fuet
@@ -126,11 +126,6 @@ export function forcedMoveAll(keys: readonly string[], base: Omit<ForcedOpts, 'k
     slots = slots.map(s => s.key === k ? { ...s, x: r.to.x, y: r.to.y } : s);
   }
   return out;
-}
-
-/** Cap la criatura? `maxSpan` en caselles de costat (2 = Gran). */
-export function pushFits(spec: PushSpec, R: number, gs: number): boolean {
-  return spec.maxSpan === undefined || tokenSpan(R, gs) <= spec.maxSpan;
 }
 
 /** Text curt del resultat per a l'avís i l'historial. */

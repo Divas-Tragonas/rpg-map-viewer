@@ -16,17 +16,6 @@ export const VERTEX_TOL = 1.5;
 
 const near = (a: Point, b: Point, tol: number) => Math.hypot(a.x - b.x, a.y - b.y) <= tol;
 
-/** Vèrtexs únics del conjunt de parets (extrems fusionats per proximitat). */
-export function wallVertices(walls: Wall[]): Point[] {
-  const out: Point[] = [];
-  for (const w of walls) {
-    for (const v of [w.a, w.b]) {
-      if (!out.some(p => near(p, v, VERTEX_TOL))) out.push(v);
-    }
-  }
-  return out;
-}
-
 /** Vèrtex sota el punt `p` dins de `tol`, o null. El més proper guanya. */
 export function vertexAt(walls: Wall[], p: Point, tol: number): Point | null {
   let best: Point | null = null, bestD = tol;

@@ -20,10 +20,6 @@ export type FxValue =
   | { xyz: [FxValue, FxValue, FxValue] }
   | { xyzw: [FxValue, FxValue, FxValue, FxValue] };
 
-export function isCurve(v: unknown): boolean {
-  return !!v && typeof v === 'object' && !Array.isArray(v) && ('k' in v || 'c' in v || 'mm' in v);
-}
-
 /** Número d'una propietat a t (corbes lineals i cúbiques, rangs amb `rnd`, constants). */
 export function num(v: FxValue | undefined, t = 0, def = 0, rnd = 0.5): number {
   if (v === undefined || v === null) return def;

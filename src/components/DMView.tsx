@@ -18,7 +18,7 @@ import { tokenSlots } from '@/lib/render/token-geom';
 import type {
   PosMap, Player, Spell, PaintedZone,
   ConditionsMap, DefeatedMap, TokenSizeMap, DrawTool,
-  ContextMenuState, SceneConfigMenuState, SpellMenuState, ShapeMenuState, Point,
+  ContextMenuState, SpellMenuState, ShapeMenuState, Point,
   LibEnemy, Wall, Room, Door, LightSource, TurnState, Notice, Notify, CombatLogEntry,
 } from '@/types';
 import { clearExploredAt } from '@/lib/render/darkrooms';

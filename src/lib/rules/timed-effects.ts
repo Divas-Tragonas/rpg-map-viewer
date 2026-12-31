@@ -37,6 +37,3 @@ export function onDamaged(effects: readonly TimedEffect[], key: string): { ended
   const ended = effects.filter(e => e.target === key && e.endsOnDamage);
   return { ended, left: ended.length ? effects.filter(e => !ended.includes(e)) : [...effects] };
 }
-
-/** Rondes que li queden a un efecte, per ensenyar-ho («3 rondes»). */
-export const roundsText = (e: TimedEffect) => e.turnsLeft === 1 ? "fins al pròxim torn de qui l'ha llançat" : `${e.turnsLeft} rondes`;

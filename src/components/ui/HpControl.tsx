@@ -1,5 +1,5 @@
 'use client';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { C, FS, RADIUS, tint } from '@/constants';
 import { useCoarsePointer } from '@/hooks/useCompact';
 

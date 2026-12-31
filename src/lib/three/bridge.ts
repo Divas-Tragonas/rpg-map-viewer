@@ -178,9 +178,6 @@ export function track3DEnd(): void { track = null; }
 /** Comença a carregar el catàleg (la pantalla de jugador, en rebre `appStyle: '3d'`). */
 export function loadCatalog3D(): void { void loadCatalog(); }
 
-/** Per què el 3D no pot funcionar en aquesta pantalla (null = cap problema conegut). */
-export function fail3D(): string | null { return failReason; }
-
 export function webglAvailable(): boolean {
   try {
     const c = document.createElement('canvas');

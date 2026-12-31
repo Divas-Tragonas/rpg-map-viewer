@@ -1,5 +1,4 @@
 'use client';
-import React from 'react';
 import { C, FS } from '@/constants';
 import { Button } from '@/components/ui/Button';
 import { ChevronRight } from '@/components/icons';
@@ -63,16 +62,5 @@ export function GroupHeader({ label, count, open, onToggle, unnamed, padding = '
       </span>
       <span style={{ fontSize: FS.xs, color: C.dim, flexShrink: 0 }}>{count}</span>
     </button>
-  );
-}
-
-/** Cos plegable d'un grup (mateix truc `grid-template-rows: 0fr → 1fr` que `SidebarSection`). */
-export function GroupBody({ open, children }: { open: boolean; children: React.ReactNode }) {
-  return (
-    <div style={{ display: 'grid', gridTemplateRows: open ? '1fr' : '0fr', transition: 'grid-template-rows .2s ease' }}>
-      <div style={{ overflow: 'hidden', minHeight: 0 }} inert={!open}>
-        {children}
-      </div>
-    </div>
   );
 }

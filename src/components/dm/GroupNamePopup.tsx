@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { C, FS, RADIUS, SHADOW } from '@/constants';
 import { Button } from '@/components/ui/Button';
 import { LinkIcon } from '@/components/icons';

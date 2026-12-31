@@ -1,5 +1,4 @@
 'use client';
-import React from 'react';
 import { Button } from '@/components/ui/Button';
 import { SkullIcon } from '@/components/icons';
 import { C, FS, RADIUS, tint } from '@/constants';

@@ -20,14 +20,6 @@ export interface GridCalibHover {
   hy: number;
 }
 
-export interface CinematicCamera {
-  active: boolean;
-  tgtZoom: number;
-  curZoom: number;
-  tgtPan: { x: number; y: number };
-  curPan: { x: number; y: number };
-}
-
 export interface FrameContext {
   sc: number;
   ox: number;

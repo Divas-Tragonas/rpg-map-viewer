@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import { C, FS, RADIUS, SHADOW, tint } from '@/constants';
 import { AlertTriangle, BanIcon, InfoIcon, X } from '@/components/icons';
 import type { Notice } from '@/types';
