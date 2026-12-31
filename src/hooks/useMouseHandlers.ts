@@ -9,7 +9,7 @@ import { gridOf, snapTokenCenter } from '@/lib/rules/cells';
 import { cellAt, cellKey, paintCell } from '@/lib/rules/terrain';
 import { tokenMenuFor } from '@/lib/token-menu';
 import { tokenAt, tokenSlots, tokenBounds, updateTokenSpread, clearTokenSpread } from '@/lib/render/token-geom';
-import { pick3D, grabY3D, dragPick3D, drawing3D, effectiveCam, rotate3DStart, rotate3DMove, rotate3DEnd, tokenKey3D, orbitTarget3D, setCam3D, track3DStart, track3DMove, track3DEnd, type ViewIn } from '@/lib/three/bridge';
+import { pick3D, grabY3D, dragPick3D, drawing3D, effectiveCam, rotate3DStart, rotate3DMove, rotate3DEnd, tokenKey3D, orbitTarget3D, viewMoved3D, setCam3D, track3DStart, track3DMove, track3DEnd, type ViewIn } from '@/lib/three/bridge';
 import { mediaSize } from '@/lib/camera';
 import { panDelta3D } from '@/lib/three/coords';
 
@@ -632,6 +632,7 @@ export function useMouseHandlers(R: DMRefs, S: MouseHandlerSetters, _broadcastSt
         if (drawing3D()) {
           const r = getCanvasRect();
           pd.track3d = track3DStart(startX - r.left, startY - r.top, viewIn(!!isPrivate));
+          viewMoved3D(R.rSelectedToken.current);
         }
       }
       if (drawing3D() && pd.track3d) {

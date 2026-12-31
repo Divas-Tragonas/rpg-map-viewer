@@ -109,6 +109,15 @@ const TUMBLE_YAW = 0.008, TUMBLE_PITCH = 0.005;
  * no cal tornar-hi (ja s'hi va centrar i el token no s'ha mogut).
  */
 let snapped: { key: string; x: number; y: number } | null = null;
+/**
+ * El DM ha mogut la vista a mà (botó del mig o roda) amb `key` seleccionat: el gir ja no s'hi ha de
+ * centrar, ni tan sols el primer cop; es gira al voltant del que enquadra (v7.56).
+ */
+export function viewMoved3D(key: string | number | null | undefined): void {
+  if (key == null) return;
+  const p = drawing?.tokenPivot(String(key));
+  if (p) snapped = { key: String(key), x: p.x, y: p.y };
+}
 export function orbitTarget3D(key: string, view: ViewIn): { pan: { x: number; y: number }; lift: number } | null {
   const p = drawing?.tokenPivot(key);
   if (!p) return null;

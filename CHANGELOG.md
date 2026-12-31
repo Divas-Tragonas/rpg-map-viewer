@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.56 — App 3D: el gir tampoc es centra si ja has mogut la vista abans
+- Si selecciones un token i mous la vista (botó del mig o roda) abans de girar per primer cop, el gir es fa al voltant del que enquadres i no es centra al cos del token
+
 ### v7.55 — App 3D: el gir respecta la vista que has mogut
 - Amb un token seleccionat, la càmera es centra al seu cos només el primer cop que hi gires. Si després mous la vista (amunt fins al cap, per exemple), el gir següent és al voltant del que enquadres i no torna al centre del cos. Hi torna si selecciones un altre token o si el token s'ha mogut
 

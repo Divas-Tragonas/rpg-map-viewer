@@ -1,7 +1,7 @@
 'use client';
 import { useEffect } from 'react';
 import type { DMRefs } from './useDMRefs';
-import { drawing3D, effectiveCam, groundPoint3D, panKeeping3D } from '@/lib/three/bridge';
+import { drawing3D, effectiveCam, groundPoint3D, panKeeping3D, viewMoved3D } from '@/lib/three/bridge';
 import { panDelta3D } from '@/lib/three/coords';
 
 export function useWheelZoom(R: DMRefs, setZoom: (v: number) => void, setDmPrivateActive: (v: boolean) => void, _broadcastState: (extra?: Record<string, unknown>) => void) {
@@ -64,6 +64,7 @@ export function useWheelZoom(R: DMRefs, setZoom: (v: number) => void, setDmPriva
       // (el «dolly cap al ratolí» de Houdini). Les fórmules del 2D de sota el feien desviar 20-25 px.
       const P3 = drawing3D() ? groundPoint3D(e.clientX - r.left, e.clientY - r.top, true) : null;
       if (P3) {
+        viewMoved3D(R.rSelectedToken.current);
         const priv = R.rShiftPanToggle.current;
         const z0 = priv ? R.dmLocalZoom.current : R.rZoom.current;
         const z1 = priv ? Math.min(5, Math.max(0.2, z0 * factor)) : Math.min(10, Math.max(0.2, z0 * factor));
