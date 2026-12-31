@@ -47,7 +47,9 @@ MODEL_EQP = {
     'npc_barbarian': 'EQP_CC_Barbarian', 'npcf_barbarian': 'EQP_CC_Barbarian', 'npc_druid': 'EQP_CC_Druid',
     'npc_mage': 'EQP_CC_Wizard', 'npc_elf_mage': 'EQP_CC_Wizard', 'npc_drow_mage': 'EQP_CC_Wizard',
     'npc_dwarf_mage': 'EQP_CC_Wizard', 'npc_halfling_mage': 'EQP_CC_Wizard', 'npcf_witch': 'EQP_CC_Warlock',
-    'npcf_bard': 'EQP_CC_Bard', 'npc_archer': 'EQP_CC_Ranger', 'npc_elf': 'EQP_CC_Ranger', 'npc_halfling': 'EQP_CC_Rogue',
+    'npcf_bard': 'EQP_CC_Bard', 'npc_archer': 'EQP_CC_Ranger', 'npc_elf': 'EQP_CC_Fighter',
+    # v7.60: arquers propis (abans l'elf i el drow arquer eren el mateix model que el guerrer)
+    'npc_elf_archer': 'EQP_CC_Ranger', 'npc_drow_archer': 'EQP_CC_Ranger', 'npc_halfling': 'EQP_CC_Rogue',
     'npc_knight': 'EQP_CC_Paladin', 'npcf_warrior': 'EQP_CC_Fighter', 'npcf_valkyrie': 'EQP_CC_Fighter',
     'npc_halfling_fighter': 'EQP_CC_Fighter', 'npc_guard': 'EQP_LOW_CountingHouseGuard_Melee',
     'npc_bandit': 'CHA_GreatclubBandit', 'npc_drow': 'SCL_Drow_Longsword_Lantern', 'npc_dwarf': 'EQP_Duergar_GreatAxe',

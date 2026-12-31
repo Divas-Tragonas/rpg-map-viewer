@@ -73,6 +73,52 @@ def lin_to_srgb(c):
     return np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
 
 
+def _lin_oklab(c):
+    m1 = np.array([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566],
+                   [0.0883024619, 0.2817188376, 0.6299787005]], np.float32)
+    m2 = np.array([[0.2104542553, 0.7936177850, -0.0040720468], [1.9779984951, -2.4285922050, 0.4505937099],
+                   [0.0259040371, 0.7827717662, -0.8086757660]], np.float32)
+    return np.cbrt(np.maximum(c @ m1.T, 0)) @ m2.T
+
+
+def _oklab_lin(c):
+    m2i = np.array([[1, 0.3963377774, 0.2158037573], [1, -0.1055613458, -0.0638541728],
+                    [1, -0.0894841775, -1.2914855480]], np.float32)
+    m1i = np.array([[4.0767416621, -3.3077115913, 0.2309699292], [-1.2684380046, 2.6097574011, -0.3413193965],
+                    [-0.0041960863, -0.7034186147, 1.7076147010]], np.float32)
+    return (c @ m2i.T) ** 3 @ m1i.T
+
+
+def recolor(rgb, r):
+    """Recolorit natural (compose `recolor`, v7.60): canvia el to de la textura a l'espai OKLab i en conserva
+    la lluminositat i les variacions, perquè un drac vermell passi a blau o verd sense semblar pintat a sobre.
+    r = {"to_hue": graus OKLab (blau ~250, verd ~145, vermell ~30), "spread": quant es conserva la variació de
+    to (0,4), "sat": ×croma, "light": ×lluminositat, "min_chroma": per sota, el píxel és neutre i només el
+    toca `light`, "tint": [r,g,b] sRGB que es barreja (multiplicat) amb `tint_mix`}."""
+    lab = _lin_oklab(srgb_to_lin(rgb[..., :3]).reshape(-1, 3))
+    L, a, b = lab[:, 0], lab[:, 1], lab[:, 2]
+    C, h = np.hypot(a, b), np.arctan2(b, a)
+    w = np.clip(C / max(r.get('min_chroma', 0.02), 1e-4), 0, 1)
+    if 'to_hue' in r:
+        # to mitjà ponderat per la croma; la diferència de cada píxel s'escala amb `spread`
+        hm = np.arctan2((np.sin(h) * C).sum(), (np.cos(h) * C).sum())
+        d = np.angle(np.exp(1j * (h - hm)))
+        hn = np.radians(r['to_hue']) + d * r.get('spread', 0.4)
+        h = np.where(w > 0, hn, h)
+    elif 'hue' in r:
+        h = h + np.radians(r['hue']) * w
+    C = C * (1 + (r.get('sat', 1.0) - 1) * w)
+    L = np.clip(L * r.get('light', 1.0) + r.get('lift', 0.0), 0, 1)
+    out = _oklab_lin(np.stack([L, C * np.cos(h), C * np.sin(h)], -1)).reshape(rgb.shape[:-1] + (3,))
+    if r.get('tint'):
+        t = srgb_to_lin(np.array(r['tint'], np.float32))
+        k = r.get('tint_mix', 0.5)
+        out = out * (1 - k) + out * t / max(float(t.mean()), 1e-3) * k
+    res = rgb.copy()
+    res[..., :3] = lin_to_srgb(np.clip(out, 0, 1))
+    return res
+
+
 def vec3(s):
     try:
         v = [float(x) for x in str(s).split()]
@@ -630,6 +676,28 @@ def prepare(plan_path):
                     bm[..., :3] = lin_to_srgb(np.clip(lin / max(float(lin.mean()), 1e-3) * c * 0.5, 0, 1))   # el color del material és per a pell clara
                     save(bm, out['bm'])
                     out['tint'] = 'color del material sobre el pelatge genèric'
+            # foc dels cossos d'efecte (compose `vfx_foc`: [trossos del nom], v7.60): el joc pinta les flames del
+            # mirmidó de foc amb un shader d'efecte que només porta una textura de dades (BC5, soroll a R i G) i una
+            # rampa de color que aquí no arriba. Es fa la rampa a mà: intensitat del soroll → vermell fosc, taronja,
+            # groc. L'app la fa brillar (env.ts, materials *_Unlit_)
+            vd = tex_all.get('VFXData_BC5_Texture')
+            if (not out.get('bm') and vd and vd.get('dds') and
+                    any(k.lower() in (m.get('name') or '').lower() for k in ((plan.get('compose') or {}).get('vfx_foc') or []))):
+                a = tex_png(vd, work)
+                x = np.clip(a[..., 0] * 0.85, 0, 1)[..., None]
+                ramp = np.array([[0.2, 0.015, 0.0], [0.7, 0.13, 0.01], [0.95, 0.38, 0.04], [1.0, 0.68, 0.2]], np.float32)
+                t = x * 3
+                i = np.clip(np.floor(t).astype(int), 0, 2)
+                f = t - i
+                rgb = ramp[i[..., 0]] * (1 - f) + ramp[i[..., 0] + 1] * f
+                out['bm'] = save(np.concatenate([rgb, np.ones(rgb.shape[:2] + (1,), np.float32)], -1),
+                                 os.path.join(work, f'{name}_bm.png'))
+                out['tint'] = 'foc fet a mà (soroll VFX → rampa)'
+            # recolorit natural per material (compose `recolor`: [{"mat": tros del nom o "*", ...}], v7.60)
+            for rc in ((plan.get('compose') or {}).get('recolor') or []):
+                if out.get('bm') and (rc.get('mat', '*') == '*' or rc['mat'].lower() in (m.get('name') or '').lower()):
+                    save(recolor(load(out['bm']), rc), out['bm'])
+                    out['tint'] = (out.get('tint') or 'textura') + f" + recolor {rc.get('to_hue', rc.get('hue', ''))}"
         except Exception as e:
             out['error'] = str(e)[:300]
             print('ERR', name, e)

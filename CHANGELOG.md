@@ -3,6 +3,14 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.60 — App 3D: bestiari amb colors naturals i models nous
+- Dracs blau, verd i shadow del seu color, fet a partir de les escates del joc (sense pintar-los a sobre)
+- Gòlem de gel de debò (gòlem d'adamantina glaçat), de pedra (mirmidó de terra) i de foc amb flames que brillen
+- El lich és en Withers; el Grick és l'horror de ganxo (BG3 no té gricks); la rata i les aranyes bruna i negra ja tenen model 3D
+- Slimes, gripaus i zombis diferents entre ells; el llop vermell és vermell
+- Drow mag (túnica morada i bastó) i drow arquer (cuir fosc i arc) es distingeixen a primer cop d'ull; l'elf porta espasa i l'elf arquer, arc i cuir tatxonat
+- Lady B, Lord B i els mercaders A i B amb models nous
+
 ### v7.59 — App 3D: orelles menys encara a contrallum
 - Les orelles vistes amb la llum al darrere ja no s'encenen de taronja
 

@@ -66,6 +66,13 @@ export function applyModelEnv(root: THREE.Object3D, env: THREE.Texture | null, i
       // cabells, barbes i pelatge (tall d'alfa): amb MSAA, l'alfa es fa servir com a cobertura i les vores dels
       // fils queden suaus en lloc de dentades (fase 9)
       if (s.alphaTest > 0) s.alphaToCoverage = true;
+      // cossos d'efecte sense llum del joc (shader *_Unlit, p. ex. les flames del gòlem de foc, v7.60): brillen
+      // amb el seu propi color, com al joc, en lloc de quedar foscos a l'ombra
+      if (/_Unlit_/i.test(s.name) && s.map && !s.emissiveMap) {
+        s.emissiveMap = s.map;
+        s.emissive.setRGB(1, 1, 1);
+        s.emissiveIntensity = 1.0;
+      }
       s.needsUpdate = true;
     }
   });

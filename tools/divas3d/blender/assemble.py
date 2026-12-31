@@ -541,7 +541,8 @@ for o in kept:
 dec = cfg.get('decimate', 1.0)
 subdivided = []
 if dec < 1.0:
-    for o in [x for x in bpy.data.objects if x.type == 'MESH']:
+    # les malles amb shape keys no es poden delmar (el cap d'en Withers, v7.60): queden senceres
+    for o in [x for x in bpy.data.objects if x.type == 'MESH' and not x.data.shape_keys]:
         m = o.modifiers.new('Decimate', 'DECIMATE'); m.ratio = dec
         bpy.context.view_layer.objects.active = o
         # el decimate ha d'anar abans de l'armadura
