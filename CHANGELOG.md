@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.59 — App 3D: orelles menys encara a contrallum
+- Les orelles vistes amb la llum al darrere ja no s'encenen de taronja
+
 ### v7.58 — App 3D: canviar de forma, ratpenat petit més amunt i Mà de mag que es mou
 - El Vyerith i qualsevol que canviï de forma (Doppelgänger…) té «Canviar de forma» al menú del token (Fitxa i dades): tries un model 3D com tries la figureta a l'app Píxel, i el veuen el DM i els jugadors. «Forma real» el torna al seu
 - El ratpenat petit vola a la mateixa alçada que el gran (abans anava arran de terra)
