@@ -4,17 +4,18 @@
  * se'n veia res. La barra de vida del DM és la de sempre (`drawHpBar`, sota el nom).
  *
  * Com al Píxel, **el número és el que ha demanat el DM** (`HpHit.d`), no la vida perduda: retallat, els jugadors en
- * deduirien la vida que quedava. Força (`severity`) i colors iguals que al Píxel (curació en vermell de poció, mai
- * verda). Lletra: la serif de l'app (EB Garamond). Res no es desa ni viatja: cada pantalla ho dedueix de la vida i
+ * deduirien la vida que quedava. La força (`severity`, la del Píxel) mana la mida. Colors (v7.53, a petició de
+ * l'usuari, diferents del Píxel): perdre vida en vermell i curar en verd blanquinós.
+ * Lletra: la serif de l'app (EB Garamond). Res no es desa ni viatja: cada pantalla ho dedueix de la vida i
  * del `HpHit` que ja li arriben.
  */
 import { FONT_SERIF } from '@/constants';
 
 const NUM_MS = 1500;
 
-/** Mateixos colors que els números del Píxel (`NUMBER_COLOR` / `HEAL_COLOR` de `hitfx.ts`). */
-const NUMBER_COLOR = ['#f2f2f2', '#ffd75e', '#ff4a3d'] as const;
-const HEAL_COLOR = '#ff8a96';
+/** Perdre vida: vermell (més intens com més fort); curar: verd blanquinós (v7.53). */
+const NUMBER_COLOR = ['#ff6a5c', '#ff4a3d', '#ff2d22'] as const;
+const HEAL_COLOR = '#d4ffd9';
 const NUMBER_SCALE = [1, 1.25, 1.6] as const;
 
 /** 0 = lleu, 1 = normal, 2 = fort (el mateix criteri que `severity` de `hitfx.ts`). */

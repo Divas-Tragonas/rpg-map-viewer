@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.53 — App 3D: números de vida en vermell (perdre) i verd blanquinós (curar)
+- Els números flotants del 3D surten en vermell quan es perd vida i en verd blanquinós quan es cura, al DM i als jugadors
+
 ### v7.52 — App 3D: el token seleccionat es queda al centre en girar
 - Girar amb un token seleccionat: la càmera hi llisca un moment i el centre del seu cos queda al centre de la pantalla durant tot el gir, arran de terra o des de dalt (abans quedava a sota del centre)
 
