@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.65 — App 3D: la rata es mou i té el pèl bé
+- La rata té animacions: quieta, caminar, córrer, rebre cops i caure (abans només mossegava)
+- El pèl i el cos són d'un sol color gris bru (abans el cos sortia blanc i el pèl a taques)
+
 ### v7.64 — App 3D: el token també s'agafa pel cercle de terra
 - Clicar el centre del cercle de terra d'un token (fins al 60 % del radi) també l'agafa, a més del cos. Amb models petits com el ratpenat calia encertar el cos. La vora del cercle continua sent buit, per poder girar la càmera al costat d'un token
 

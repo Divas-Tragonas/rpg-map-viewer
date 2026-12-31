@@ -41,18 +41,19 @@ def gr2info_build():
         raise RuntimeError('no s\'ha pogut compilar gr2info: ' + r.stdout[-800:])
 
 
-def strip_conform(src, out, skel, first_err, work):
+def strip_conform(src, out, skel, first_err, work, extra=None):
     """Conform d'un clip que porta pistes d'ossos d'efectes o Dummy que l'esquelet base no té (els walk/run 1HS de
     HUM_F porten Dummy_HornFX): `gr2info --strip` en treu les pistes a una còpia (<rig>/_strip/) i el conform es
     fa sobre la còpia; si en surt un altre os d'aquesta mena, també es treu (fins a 8). Retorna la llista d'ossos
-    tretos, o None si l'error no és d'aquesta mena o el conform continua fallant."""
+    tretos, o None si l'error no és d'aquesta mena o el conform continua fallant. `extra` (full de slots, `strip_ossos`):
+    una regex d'altres ossos que es poden treure (la rata: orelles, nas i puntes dels dits, que RAT_Base no té; v7.65)."""
     gr2info_build()
     bones, err = [], first_err
     tmp = os.path.join(work, '_strip', os.path.basename(src))
     os.makedirs(os.path.dirname(tmp), exist_ok=True)
-    for _ in range(8):
+    for _ in range(16 if extra else 8):
         bad = re.search(r"bone '([^']+)' that cannot be found", err)
-        if not bad or not re.search(r'^Dummy_|FX', bad.group(1)) or bad.group(1) in bones:
+        if not bad or not (re.search(r'^Dummy_|FX', bad.group(1)) or (extra and re.search(extra, bad.group(1)))) or bad.group(1) in bones:
             return None
         bones.append(bad.group(1))
         rx = '^(' + '|'.join(re.escape(b) for b in bones) + ')$'
@@ -185,7 +186,7 @@ def build(rig, all_clips=False):
                     # Dummy_HornFX), se'n treu la pista amb `gr2info --strip` a una còpia i el conform es fa sobre la
                     # còpia (convertir sense conform no funciona: Divine no exporta animacions sense esquelet).
                     if not ok:
-                        tret = strip_conform(bg3x.local(p), out, bg3x.local(spec['skeleton_gr2']), str(e), work)
+                        tret = strip_conform(bg3x.local(p), out, bg3x.local(spec['skeleton_gr2']), str(e), work, spec.get('strip_ossos'))
                         if tret:
                             errors.append((slot, f"conform sense les pistes de {', '.join(tret)}"))
                             ok = True
