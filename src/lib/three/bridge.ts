@@ -475,7 +475,7 @@ export function finish3D(s: Scene3D, screen: CanvasRenderingContext2D, fc: Frame
     spells, soon: [aimed, hovered].filter((t): t is string => !!t), talkKey: o.talkKey ?? null, cues,
     relief: reliefOf(fc), faces: fc.isDM ? null : remoteFaces,
   });
-  // Vida (v7.50, `hpFx3d.ts`): els números del cop damunt del cap i, al DM, la barra del BG3 sota el nom.
+  // Vida (v7.50, `hpFx3d.ts`): els números del cop i de la curació damunt del cap.
   const now = performance.now();
   noteHp3D(tokens, now);
   const tags = fc.nameTags;
@@ -486,7 +486,7 @@ export function finish3D(s: Scene3D, screen: CanvasRenderingContext2D, fc: Frame
     for (const t of tags) {
       const sp = s.screenOf(t.key);
       if (!sp) continue;
-      moved.push({ ...t, cx: sp.x, cy: sp.y, r: Math.max(6, sp.r), fig: false, head: true, bg3: true });
+      moved.push({ ...t, cx: sp.x, cy: sp.y, r: Math.max(6, sp.r), fig: false, head: true });
     }
     const sfc = { ...fc, sc: 1, ox: 0, oy: 0, nameTags: moved } as FrameContext;
     o.renderNames(screen, sfc);

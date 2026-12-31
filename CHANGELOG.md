@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.51 — App 3D: la barra de vida torna a ser la senzilla
+- La barra de vida del DM torna a ser la d'abans (simple, sota el nom); es queden només els números flotants quan es perd o es guanya vida
+
 ### v7.50 — App 3D: barra de vida i números del cop amb l'estil del Baldur's Gate 3
 - Els números del cop i de la curació surten damunt del cap dels models, al DM i als jugadors, com a l'app Píxel: el número és el que ha demanat el DM, i un enemic amagat no es delata
 - La barra de vida del DM (sota el nom) és la de l'objectiu del BG3: vermella amb les puntes en angle i vora daurada; en perdre vida, el tros perdut queda blanc un moment i després s'escurça; en curar, el vermell omple el tros nou

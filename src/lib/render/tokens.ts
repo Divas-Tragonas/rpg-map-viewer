@@ -13,7 +13,6 @@ import { pointInPolygon } from '@/lib/geometry';
 import { FIG_SCALE, FOOT_FLAT, creatureBounds, placeFigure, pixelSpriteOf, spreadOffset, spreadScale, spreadHover, activeTokenKeys, noteTokenState, footOf, footEllipse, SHADOW_RX, SHADOW_RY, figureMid } from './token-geom';
 import { isTurnToken } from '@/lib/turn';
 import { inDarkness } from './darkrooms';
-import { drawBg3HpBar } from '@/lib/three/hpFx3d';
 
 // ── Estil Píxel: el token és una figureta (criatura del paquet Oryx) ───────────
 // Cap a on mira cada token: es gira quan es mou cap a l'esquerra (els sprites miren a la dreta).
@@ -154,8 +153,6 @@ export interface NameTag {
   hp?: { hp: number; max: number };
   /** Jugador a 0 de vida: èxits i fallades de les salvacions contra la mort (DM i jugadors). */
   saves?: { s: number; f: number };
-  /** App 3D: la barra de vida és la del BG3 (`drawBg3HpBar`, v7.50). */
-  bg3?: boolean;
 }
 
 /** Tots els noms van en negreta (DM i jugador): a la TV, la lletra prima es perdia damunt del mapa. */
@@ -187,9 +184,7 @@ const hpBarH = (t: NameTag, u: number) => Math.max(13 * u, t.r * 0.35);
 const tagH = (t: NameTag, u: number) => t.boxH * u + (t.hp ? u + hpBarH(t, u) : 0) + (t.saves ? 9 * u : 0);
 /** Amplada total del nom (px de mapa): la capsa o, si és més ampla, la barra de vida. */
 const tagW = (ctx: CanvasRenderingContext2D, t: NameTag, u: number) =>
-  Math.max(nameWidth(ctx, t.text, t.size * u) + 8 * u, t.hp ? hpBarW(t, u) : 0, t.saves ? 56 * u : 0);
-/** Amplada de la barra de vida (px de mapa); la del BG3 té un mínim perquè hi càpiguen els punts. */
-const hpBarW = (t: NameTag, u: number) => t.bg3 ? Math.max(t.r * 2, 64 * u) : t.r * 2;
+  Math.max(nameWidth(ctx, t.text, t.size * u) + 8 * u, t.hp ? t.r * 2 : 0, t.saves ? 56 * u : 0);
 
 /** Pinta el nom centrat a `x` amb el fons a partir de `top` (px de mapa) i, al DM, la vida a sota. */
 function drawNameTag(ctx: CanvasRenderingContext2D, t: NameTag, u: number, x: number, top: number) {
@@ -198,10 +193,7 @@ function drawNameTag(ctx: CanvasRenderingContext2D, t: NameTag, u: number, x: nu
   ctx.globalAlpha = t.alpha;
   ctx.fillStyle = t.bg; ctx.fillRect(x - tw / 2 - 4 * u, top, tw + 8 * u, t.boxH * u);
   ctx.fillStyle = t.color; ctx.fillText(t.text, x, top + (12 - t.gap) * u);
-  if (t.hp && t.hp.max > 0) {
-    if (t.bg3) drawBg3HpBar(ctx, t.key, x, top + t.boxH * u + 3 * u, hpBarW(t, u), hpBarH(t, u) - 2 * u, u, t.hp.hp, t.hp.max, performance.now());
-    else drawHpBar(ctx, x, top + t.boxH * u + u, t.r * 2, hpBarH(t, u), u, t.hp.hp, t.hp.max);
-  }
+  if (t.hp && t.hp.max > 0) drawHpBar(ctx, x, top + t.boxH * u + u, t.r * 2, hpBarH(t, u), u, t.hp.hp, t.hp.max);
   if (t.saves) drawSaves(ctx, x, top + tagH(t, u) - 8 * u, u, t.saves);
   ctx.globalAlpha = 1;
 }
