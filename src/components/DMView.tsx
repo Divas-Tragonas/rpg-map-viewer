@@ -1833,7 +1833,7 @@ export function DMView() {
     onSetPlayerSpeed: setPlayerSpeed, onSetPlayerVision: setPlayerVision, onSetPlayerDarkvision: setPlayerDarkvision, onSetPlayerCanMove: setPlayerCanMove,
     onAdjustLibHp: adjustLibEnemyHp, onSetLibProps: setLibEnemyProps,
     onSetTokenSize: setTokenSize,
-    pixel, onSetPlayerLook: setPlayerLookAndSheet,
+    pixel, three, onSetPlayerLook: setPlayerLookAndSheet,
   };
   // Accions (columna i moll): en combat, el token del torn (o el triat a mà); fora, el triat o el seleccionat.
   const selKey = selectedToken !== null && /^(pl|lib)_/.test(String(selectedToken)) ? String(selectedToken) : null;

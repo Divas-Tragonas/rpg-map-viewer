@@ -112,7 +112,12 @@ export interface FxEffect {
 export interface FxSummon {
   plantilla: string; nom?: string | null; visual: string; pose?: string | null; aparicio?: string | null;
   ossos: Record<string, [number, number, number]>; caixa: [[number, number, number], [number, number, number]]; torns?: string;
+  /** Clips cuits com a morph targets de la malla (v7.57, `export_fx.posed_mesh`): primer target, fotogrames, fps, durada (s). */
+  fotogrames?: Record<'aparicio' | 'quiet', SummonClip | undefined>;
 }
+export interface SummonClip { de: number; n: number; fps: number; s: number }
+/** Fotogrames cuits d'una malla (`fxMesh` els treu de `morphAttributes`: el shader de l'efecte no fa morphs). */
+export interface MeshFrames { base: Float32Array; baseN: Float32Array | null; pos: Float32Array[]; nrm: (Float32Array | null)[] }
 export interface FxTex { f: string; srgb: boolean; actiu: boolean; reg?: string; mida?: [number, number] }
 export interface FxMaterial {
   font: string | null;
@@ -304,12 +309,56 @@ export function fxMesh(rel: string): Promise<THREE.BufferGeometry | null> {
     p = gltf!.loadAsync(assetUrl(rel)).then(g => {
       let geo: THREE.BufferGeometry | null = null;
       g.scene.traverse(o => { if (!geo && (o as THREE.Mesh).isMesh) geo = (o as THREE.Mesh).geometry; });
-      if (geo) flipMeshUv(geo, rel);
+      if (geo) { flipMeshUv(geo, rel); takeFrames(geo); }
       return geo;
     }).catch(() => null);
     meshCache.set(rel, p);
   }
   return p;
+}
+
+/**
+ * Morph targets d'una malla d'efecte (els clips cuits d'una invocació, v7.57) → `userData.frames` (diferències respecte de
+ * la base), i fora de `morphAttributes`: els materials de l'efecte són ShaderMaterial sense morphs i el renderer hi
+ * muntaria una textura de morphs per res. Qui l'anima (`playSummon`) escriu la posició a l'atribut.
+ */
+function takeFrames(geo: THREE.BufferGeometry): void {
+  const mp = geo.morphAttributes.position;
+  if (!mp?.length) return;
+  const mn = geo.morphAttributes.normal;
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute, nrm = geo.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  const frames: MeshFrames = {
+    base: Float32Array.from(pos.array as ArrayLike<number>), baseN: nrm ? Float32Array.from(nrm.array as ArrayLike<number>) : null,
+    pos: mp.map(a => Float32Array.from(a.array as ArrayLike<number>)), nrm: mp.map((_, i) => mn?.[i] ? Float32Array.from(mn[i].array as ArrayLike<number>) : null),
+  };
+  geo.userData.frames = frames;
+  geo.morphAttributes = {};
+  // caixa de tots els fotogrames: en aparèixer la mà puja des de terra i el frustum culling no l'ha de tallar
+  const box = new THREE.Box3(), v = new THREE.Vector3();
+  for (const d of [null, ...frames.pos]) for (let i = 0; i < frames.base.length; i += 3) {
+    box.expandByPoint(v.set(frames.base[i] + (d ? d[i] : 0), frames.base[i + 1] + (d ? d[i + 1] : 0), frames.base[i + 2] + (d ? d[i + 2] : 0)));
+  }
+  geo.boundingBox = box;
+  geo.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+}
+
+/** Posa la malla al temps `t` (s) d'un clip cuit: `loop` = bucle (l'últim fotograma és el primer). */
+export function poseFrames(geo: THREE.BufferGeometry, clip: SummonClip, t: number, loop: boolean): void {
+  const F = geo.userData.frames as MeshFrames | undefined;
+  if (!F || clip.n < 2) return;
+  const segs = clip.n - 1;
+  let f = Math.max(0, t) * (segs / Math.max(clip.s, 1e-3));
+  f = loop ? f % segs : Math.min(f, segs);
+  const i = Math.min(segs - 1, Math.floor(f)), u = f - i;
+  const write = (attr: THREE.BufferAttribute | undefined, base: Float32Array | null, frames: (Float32Array | null)[]) => {
+    const a = frames[clip.de + i], b = frames[clip.de + i + 1];
+    if (!attr || !base || !a || !b) return;
+    const out = attr.array as Float32Array;
+    for (let k = 0; k < out.length; k++) out[k] = base[k] + a[k] + (b[k] - a[k]) * u;
+    attr.needsUpdate = true;
+  };
+  write(geo.getAttribute('position') as THREE.BufferAttribute, F.base, F.pos);
+  write(geo.getAttribute('normal') as THREE.BufferAttribute | undefined, F.baseN, F.nrm);
 }
 
 let white: THREE.Texture | null = null;

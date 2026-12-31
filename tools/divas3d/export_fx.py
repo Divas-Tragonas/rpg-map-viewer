@@ -931,27 +931,38 @@ def _trs(n):
     return M
 
 
-def _write_glb(out, arrays, idx, gen):
-    """GLB d'una sola malla (mateix format que dae_glb: el que llegeix fxMesh)."""
+def _write_glb(out, arrays, idx, gen, targets=None, extras=None):
+    """GLB d'una sola malla (mateix format que dae_glb: el que llegeix fxMesh). `targets`: morph targets (llista de
+    [(nom d'atribut, array de diferències)]), que GLTFLoader posa a `geometry.morphAttributes`; `extras` → mesh.extras."""
     bin_, views, accs, attrs = bytearray(), [], [], {}
-    for name, a, typ in arrays:
+
+    def put(name, a, typ):
         off = len(bin_)
-        bin_ += a.tobytes()
+        bin_.extend(a.tobytes())
         while len(bin_) % 4:
-            bin_ += b'\0'
+            bin_.append(0)
         views.append({'buffer': 0, 'byteOffset': off, 'byteLength': a.nbytes, 'target': 34962})
         acc = {'bufferView': len(views) - 1, 'componentType': 5126, 'count': len(a), 'type': typ}
         if name == 'POSITION':
             acc['min'], acc['max'] = a.min(0).tolist(), a.max(0).tolist()
         accs.append(acc)
-        attrs[name] = len(accs) - 1
+        return len(accs) - 1
+    for name, a, typ in arrays:
+        attrs[name] = put(name, a, typ)
+    tg = [{name: put(name, a, 'VEC3') for name, a in t} for t in (targets or [])]
     off = len(bin_)
     bin_ += idx.tobytes()
     views.append({'buffer': 0, 'byteOffset': off, 'byteLength': idx.nbytes, 'target': 34963})
     accs.append({'bufferView': len(views) - 1, 'componentType': 5125, 'count': len(idx), 'type': 'SCALAR'})
+    prim = {'attributes': attrs, 'indices': len(accs) - 1}
+    mesh = {'primitives': [prim]}
+    if tg:
+        prim['targets'] = tg
+        mesh['weights'] = [0.0] * len(tg)
+    if extras:
+        mesh['extras'] = extras
     gl = {'asset': {'version': '2.0', 'generator': gen}, 'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': [{'mesh': 0}],
-          'meshes': [{'primitives': [{'attributes': attrs, 'indices': len(accs) - 1}]}],
-          'accessors': accs, 'bufferViews': views, 'buffers': [{'byteLength': len(bin_)}]}
+          'meshes': [mesh], 'accessors': accs, 'bufferViews': views, 'buffers': [{'byteLength': len(bin_)}]}
     js = json.dumps(gl, separators=(',', ':')).encode()
     while len(js) % 4:
         js += b' '
@@ -962,19 +973,40 @@ def _write_glb(out, arrays, idx, gen):
         fo.write(struct.pack('<II', len(bin_), 0x004E4942) + bytes(bin_))
 
 
-def posed_mesh(mesh_glb, anim_glb, out):
-    """malla amb pell (GLB de Divine) → malla fixa amb la pose del primer fotograma del clip (GLB de Divine amb conform
-    a l'esquelet base): pell lineal Σ w·(món(os) · inversa del lligam). Només el LOD 0 (malles sense «LOD» al nom).
-    Torna la posició (món del personatge) de cada os del clip a la pose. [I: el primer punt de control de la corba de
-    Granny és el valor a t = 0 (corbes fixades als extrems)]"""
+def _clip_len(aj, ab):
+    """durada (s) de la primera animació d'un GLB de Divine (0 sense animació)."""
+    an = (aj.get('animations') or [None])[0]
+    if not an:
+        return 0.0
+    return max(float(_glb_acc(aj, ab, an['samplers'][ch['sampler']]['input'])[-1, 0]) for ch in an['channels'])
+
+
+def _pose_world(aj, ab, t):
+    """matrius de món (nom d'os → 4×4) de l'esquelet del GLB amb el clip mostrejat a t (interpolació lineal; els quaternions
+    amb nlerp). t = 0 dona el primer punt de control, com abans."""
     import numpy as np
-    mj, mb = _glb_read(mesh_glb)
-    aj, ab = _glb_read(anim_glb)
     nodes = [dict(n) for n in aj['nodes']]
-    if aj.get('animations'):
-        an = aj['animations'][0]
+    an = (aj.get('animations') or [None])[0]
+    if an:
         for ch in an['channels']:
-            val = _glb_acc(aj, ab, an['samplers'][ch['sampler']]['output'])[0]
+            sm = an['samplers'][ch['sampler']]
+            ti = _glb_acc(aj, ab, sm['input'])[:, 0]
+            vo = _glb_acc(aj, ab, sm['output'])
+            if t <= ti[0] or len(ti) == 1:
+                val = vo[0]
+            elif t >= ti[-1]:
+                val = vo[len(ti) - 1]
+            else:
+                i = int(np.searchsorted(ti, t)) - 1
+                u = 0.0 if sm.get('interpolation') == 'STEP' else (t - ti[i]) / max(ti[i + 1] - ti[i], 1e-9)
+                a0, a1 = vo[i], vo[i + 1]
+                if ch['target']['path'] == 'rotation':
+                    if float(np.dot(a0, a1)) < 0:
+                        a1 = -a1
+                    val = a0 * (1 - u) + a1 * u
+                    val = val / max(np.linalg.norm(val), 1e-12)
+                else:
+                    val = a0 * (1 - u) + a1 * u
             nd = nodes[ch['target']['node']]
             nd.pop('matrix', None)
             nd[ch['target']['path']] = [float(x) for x in val]
@@ -986,7 +1018,12 @@ def posed_mesh(mesh_glb, anim_glb, out):
             i = par[i]
             M = _trs(nodes[i]) @ M
         return M
-    W = {nodes[i].get('name'): world(i) for i in range(len(nodes)) if nodes[i].get('name')}
+    return {nodes[i].get('name'): world(i) for i in range(len(nodes)) if nodes[i].get('name')}
+
+
+def _skin(mj, mb, W):
+    """pell lineal de les malles LOD 0 de mj amb les matrius de món W → (posicions, normals, uv, índexs)."""
+    import numpy as np
     P, N, U, I, base = [], [], [], [], 0
     for nd in mj['nodes']:
         if 'mesh' not in nd or 'skin' not in nd or 'LOD' in (mj['meshes'][nd['mesh']].get('name') or ''):
@@ -1010,15 +1047,45 @@ def posed_mesh(mesh_glb, anim_glb, out):
             I.append(idx + base)
             base += len(p)
     if not P:
+        return None
+    return np.vstack(P).astype(np.float32), np.vstack(N).astype(np.float32), np.vstack(U).astype(np.float32), \
+        np.concatenate(I).astype(np.uint32)
+
+
+SUMMON_FPS = 12   # fotogrames per segon dels clips cuits de les invocacions (la mà: ~2,5 MB a 12)
+
+
+def posed_mesh(mesh_glb, anim_glb, out, clips=()):
+    """malla amb pell (GLB de Divine) → malla fixa amb la pose del primer fotograma del clip (GLB de Divine amb conform
+    a l'esquelet base): pell lineal Σ w·(món(os) · inversa del lligam). Només el LOD 0 (malles sense «LOD» al nom).
+    Torna la posició (món del personatge) de cada os del clip a la pose. [I: el primer punt de control de la corba de
+    Granny és el valor a t = 0 (corbes fixades als extrems)]
+    `clips` = [(nom, GLB del clip amb conform)]: cada clip es cuina a SUMMON_FPS com a morph targets (diferències respecte
+    de la malla de base, posició i normal); torna també {nom: {de, n, fps, s}} (primer target, fotogrames, durada)."""
+    import numpy as np
+    mj, mb = _glb_read(mesh_glb)
+    aj, ab = _glb_read(anim_glb)
+    W = _pose_world(aj, ab, 0.0)
+    sk = _skin(mj, mb, W)
+    if sk is None:
         raise ValueError('sense malla amb pell: ' + mesh_glb)
-    pos = np.vstack(P).astype(np.float32)
-    uv0 = np.vstack(U).astype(np.float32)
-    _write_glb(out, [('POSITION', pos, 'VEC3'), ('NORMAL', np.vstack(N).astype(np.float32), 'VEC3'),
+    pos, nrm, uv0, idx = sk
+    targets, frames = [], {}
+    for name, glb in clips:
+        cj, cb = _glb_read(glb)
+        dur = _clip_len(cj, cb)
+        n = max(2, int(round(dur * SUMMON_FPS)) + 1)
+        frames[name] = {'de': len(targets), 'n': n, 'fps': SUMMON_FPS, 's': round(dur, 4)}
+        for f in range(n):
+            p2, n2, _, _ = _skin(mj, mb, _pose_world(cj, cb, dur * f / (n - 1)))
+            targets.append([('POSITION', (p2 - pos).astype(np.float32)), ('NORMAL', (n2 - nrm).astype(np.float32))])
+    _write_glb(out, [('POSITION', pos, 'VEC3'), ('NORMAL', nrm, 'VEC3'),
                      ('TEXCOORD_0', uv0, 'VEC2'), ('TEXCOORD_1', uv0.copy(), 'VEC2'),
                      ('COLOR_0', np.ones((len(pos), 4), np.float32), 'VEC4')],
-               np.concatenate(I).astype(np.uint32), 'divas3d export_fx.py posed_mesh')
-    return {k: [round(float(x), 4) for x in M[:3, 3]] for k, M in W.items() if k.startswith('Dummy_')}, \
-        [pos.min(0).round(4).tolist(), pos.max(0).round(4).tolist()]
+               idx, 'divas3d export_fx.py posed_mesh', targets, {'fotogrames': frames} if frames else None)
+    bones = {k: [round(float(x), 4) for x in M[:3, 3]] for k, M in W.items() if k.startswith('Dummy_')}
+    box = [pos.min(0).round(4).tolist(), pos.max(0).round(4).tolist()]
+    return (bones, box, frames) if clips else (bones, box)
 
 
 def summons_of(E, entry):
@@ -1062,6 +1129,7 @@ def summon(fx, tpl, turns, done, statuses=(), S=None, meis=None):
     os.makedirs(work, exist_ok=True)
     gr2 = [x['gr2'] for x in parts] + [p['skeleton']['gr2']]
     idle_gr2 = bs.s(json.loads(idle[1]).get('SourceFile')) if idle else None
+    spawn_gr2 = bs.s(json.loads(spawn[1]).get('SourceFile')) if spawn else None
     src = _extract(gr2 + ([idle_gr2] if idle_gr2 else []))
     mesh_glb = os.path.join(work, os.path.basename(vis['gr2'])[:-4] + '.glb')
     if not os.path.exists(mesh_glb):
@@ -1074,8 +1142,21 @@ def summon(fx, tpl, turns, done, statuses=(), S=None, meis=None):
                       '--conform-path', os.path.abspath(src[len(parts)])])
     else:
         notes.append('sense clip d\'estar quiet: pose de lligam')
+    # clips cuits (la criatura es mou, v7.57): aparèixer un cop i estar quiet en bucle, com a morph targets
+    clips = []
+    if spawn_gr2 and spawn_gr2 != idle_gr2:
+        sp_src = _extract([spawn_gr2])[0]
+        spawn_glb = os.path.join(work, os.path.basename(spawn_gr2)[:-4] + '.glb')
+        if not os.path.exists(spawn_glb):
+            bg3x.run(['-a', 'convert-model', '-s', os.path.abspath(sp_src), '-d', spawn_glb, '-e', 'conform',
+                      '--conform-path', os.path.abspath(src[len(parts)])])
+        clips.append(('aparicio', spawn_glb))
+    if idle_gr2:
+        clips.append(('quiet', anim_glb))
     rel = f'fx/summon/{vis["name"]}.glb'
-    bones, bounds = posed_mesh(mesh_glb, anim_glb, os.path.join(FX, rel[3:]))
+    got = posed_mesh(mesh_glb, anim_glb, os.path.join(FX, rel[3:]), clips)
+    bones, bounds = got[0], got[1]
+    frames = got[2] if len(got) > 2 else {}
     mid = next((o['material'] for o in vis['objects'] if o['lod'] == 0 and o['material']), None)
     mname = material(fx, mid) if mid else None
     if not mname:
@@ -1112,6 +1193,8 @@ def summon(fx, tpl, turns, done, statuses=(), S=None, meis=None):
            'invocacio': {'plantilla': tpl, 'nom': t[1] if t else None, 'visual': vis['name'], 'gr2': vis['gr2'],
                          'esquelet': p['skeleton']['gr2'], 'pose': idle[0] if idle else None,
                          'aparicio': spawn[0] if spawn else None, 'ossos': bones, 'caixa': bounds, 'torns': turns}}
+    if frames:
+        out['invocacio']['fotogrames'] = frames
     if notes:
         out['invocacio']['notes'] = notes
     json.dump(out, open(os.path.join(FX, 'effects', name + '.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))

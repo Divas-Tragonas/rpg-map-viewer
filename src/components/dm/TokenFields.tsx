@@ -10,6 +10,8 @@ import { ForgeControls } from '@/components/dm/ForgePanel';
 import { DEFAULT_KIT, kitSprite, parseKit } from '@/lib/sprites/kit';
 import { creatureThumb, creatureVariants, parseSprite, spriteName } from '@/lib/sprites/draw';
 import { useSpritePack } from '@/hooks/useSpritePack';
+import { monsterForTemplate } from '@/lib/bestiary';
+import { assetUrl, catalogNow, loadCatalog, resolveModelId, type Catalog } from '@/lib/three/catalog';
 
 /** Dades i accions per editar un token des del menú del clic dret. */
 export interface TokenEditProps {
@@ -32,6 +34,8 @@ export interface TokenEditProps {
   onSetTokenSize: (id: string, feet: number) => void;
   /** App Píxel: figureta de qualsevol token i retrat dels jugadors. */
   pixel?: boolean;
+  /** App 3D: els que canvien de forma (Doppelgänger…) poden triar el model 3D (`ShapeLook3D`). */
+  three?: boolean;
   onSetPlayerLook?: (id: number, look: { sprite?: string; portrait?: string }) => void;
 }
 
@@ -223,11 +227,78 @@ export function TokenFields({ t, p }: { t: ResolvedToken; p: TokenEditProps }) {
         )}
       </div>
       {p.pixel && <PixelLook t={t} p={p} />}
+      {p.three && t.lib && canShapeshift(t.lib) && <ShapeLook3D en={t.lib} p={p} />}
       {pl && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ flex: 1, fontSize: FS.sm, color: canMove ? C.text : C.dim }}>Es mou des de la seva pantalla</span>
           <Switch on={canMove} onChange={() => p.onSetPlayerCanMove(pl.id, !canMove)} label="Es mou des de la seva pantalla"
             title={canMove ? 'El jugador pot moure el token des de /player' : 'Bloquejat: només el DM el pot moure'} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Criatura que canvia de forma (rasgo «Canviar de forma» del seu bloc: Doppelgänger, el Vyerith…). */
+export function canShapeshift(en: LibEnemy): boolean {
+  const mo = en.block ?? monsterForTemplate(en.templateId);
+  return !!mo?.traits?.some(x => /canviar de forma|shapechanger/i.test(x));
+}
+
+/** Ordre del selector: humanoides (personatges i NPC) primer, la resta després, per nom. */
+const shapeOrder = (id: string) => (/^(npcf?|pc)_/.test(id) ? 0 : 1);
+
+/**
+ * App 3D (v7.57): la «skin» d'un que canvia de forma, com la figureta de l'app Píxel. Desa `model3d` al token (viatja als
+ * jugadors amb la resta del token); «Forma real» l'esborra i torna al model de la plantilla.
+ */
+function ShapeLook3D({ en, p }: { en: LibEnemy; p: TokenEditProps }) {
+  const [cat, setCat] = useState<Catalog | null>(catalogNow());
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  useEffect(() => { if (!cat) void loadCatalog().then(c => c && setCat(c)); }, [cat]);
+  if (!cat) return null;
+  const real = resolveModelId(cat, { key: `lib_${en.id}`, templateId: en.templateId });
+  const cur = resolveModelId(cat, { model3d: en.model3d, key: `lib_${en.id}`, templateId: en.templateId });
+  const curM = cat.models.find(m => m.id === cur);
+  const set = (id: string | undefined) => p.onSetLibProps(en.id, { model3d: id && id !== real ? id : undefined });
+  const ql = q.trim().toLowerCase();
+  const list = cat.models
+    .filter(m => !ql || `${m.nom} ${m.id}`.toLowerCase().includes(ql))
+    .sort((a, b) => shapeOrder(a.id) - shapeOrder(b.id) || a.nom.localeCompare(b.nom));
+  const box: React.CSSProperties = { width: 32, height: 32, borderRadius: RADIUS.sm, background: C.dark, border: `1px solid ${C.border}`, objectFit: 'cover', flexShrink: 0 };
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        {curM?.thumb ? <img src={assetUrl(curM.thumb)} alt="" style={box} /> : <div style={box} />}
+        <Button size="sm" variant="secondary" onMouseDown={e => { e.stopPropagation(); setOpen(o => !o); }} style={{ flex: 1, height: 26 }}
+          title="Canvia de forma: tria el model 3D que veuen el DM i els jugadors">
+          {en.model3d ? `Forma: ${curM?.nom ?? en.model3d}` : 'Canviar de forma'}
+        </Button>
+        {en.model3d && (
+          <Button size="sm" variant="ghost" onMouseDown={e => { e.stopPropagation(); set(undefined); }} style={{ height: 26 }}
+            title="Torna al seu model de debò">Forma real</Button>
+        )}
+      </div>
+      {open && (
+        <div onMouseDown={e => e.stopPropagation()} style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 6, borderRadius: RADIUS.sm, background: C.dark, border: `1px solid ${C.border}` }}>
+          <input value={q} onChange={e => setQ(e.target.value)} placeholder="Cerca un model…" aria-label="Cerca un model 3D"
+            onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } }}
+            style={{ height: 24, fontSize: FS.sm, padding: '0 6px', borderRadius: RADIUS.sm, background: C.bg, color: C.text, border: `1px solid ${C.border}` }} />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(56px, 1fr))', gap: 4, maxHeight: 220, overflowY: 'auto' }}>
+            {list.map(m => {
+              const on = m.id === cur;
+              return (
+                <button key={m.id} onClick={() => { set(m.id); setOpen(false); }} title={m.nom} aria-pressed={on}
+                  style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, padding: 2, cursor: 'pointer', borderRadius: RADIUS.sm, background: on ? tint(C.accent, 0.12) : 'transparent', border: `1px solid ${on ? C.accent : 'transparent'}` }}>
+                  {m.thumb ? <img src={assetUrl(m.thumb)} alt="" loading="lazy" style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: RADIUS.sm }} /> : <div style={{ width: 44, height: 44 }} />}
+                  <span style={{ fontSize: 10, color: on ? C.accent : C.dim, lineHeight: 1.1, textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', width: '100%', whiteSpace: 'nowrap' }}>
+                    {m.id === real ? `${m.nom} ★` : m.nom}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

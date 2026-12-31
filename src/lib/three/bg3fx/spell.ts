@@ -11,7 +11,7 @@
  * Es fa servir només per a les màgies de `GAME_FX_TYPES`; la resta continua amb vfx.ts.
  */
 import * as THREE from 'three';
-import { freeFxTexture, fxTextureLoaded, loadFxSpells, texKey, type FxSpell, type FxSpellEffect, type FxSpellKeys, type FxTex } from './data';
+import { freeFxTexture, fxTextureLoaded, loadFxSpells, poseFrames, texKey, type FxSpell, type FxSpellEffect, type FxSpellKeys, type FxTex } from './data';
 import { loadEffect, playLoaded, type FxInstance, type FxLoaded, type FxPlayOpts } from './player';
 
 /** Màgies que ja van amb el reproductor del joc. */
@@ -553,10 +553,17 @@ function playSummon(scene: THREE.Object3D, efectes: FxSpellEffect[], fx: Map<str
     out.push(playLoaded(scene, L, { k, delay: d, at: bonePt(bone), forward: dir, maxLife: ml, body: () => proxy }));
   }
   out.push(playLoaded(scene, B, { k, delay: Math.max(t0, hideUntil), at, orient, maxLife: life + t0 }));
+  // la criatura es mou (v7.57): el clip d'aparèixer un cop i el d'estar quieta en bucle, cuits a la malla (`poseFrames`)
+  const clips = S.fotogrames;
   let t = 0;
   out.push({
     update: (dt: number) => {
       t += dt;
+      if (geo && clips && t >= t0) {
+        const ap = clips.aparicio, qu = clips.quiet, u = t - t0;
+        if (ap && u < ap.s) poseFrames(geo, ap, u, false);
+        else if (qu) poseFrames(geo, qu, u - (ap?.s ?? 0), true);
+      }
       if (proxy) {
         const p = at();
         proxy.visible = t >= t0 && !!p;

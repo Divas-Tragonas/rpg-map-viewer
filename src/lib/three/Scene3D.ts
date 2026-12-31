@@ -177,12 +177,29 @@ interface Entry {
   input: TokenInput | null;
   /** Quan arriba l'última màgia que ha llançat (s, rellotge de `performance.now`). */
   lands: number;
+  /** Alçada extra del model sobre la base (m, `FLY_SAME_HEIGHT`): voladors petits a l'alçada dels grans. */
+  lift: number;
   /** Pantalla de jugador: l'últim `face3d` del DM que s'ha aplicat (undefined = cap encara) i si era quiet. */
   faced?: number;
   resting?: boolean;
 }
 
 const _head = new THREE.Vector3();
+
+/**
+ * Voladors que volen a la mateixa alçada siguin de la mida que siguin (v7.57): esquelet → centre del cos en vol (m, a
+ * la mida natural del model, mesurat al clip idle), dalt del vol (m, per al clic i el nom) i la mida de referència. El
+ * ratpenat (Tiny, ×0,5) volava a 0,42 m i el ratpenat gegant (Large, ×2) a 1,68 m: el petit es puja fins a l'alçada del
+ * gran. Estirat o mort baixa a terra.
+ */
+const FLY_SAME_HEIGHT: Record<string, { hover: number; top: number; size: string }> = {
+  BAT: { hover: 0.84, top: 1.3, size: 'Large' },
+};
+/** Alçada del cos d'un token per al clic, el nom i la vida: la del model (o la del vol) i el que l'hem pujat. */
+const bodyH = (e: Entry): number => {
+  const fly = e.tok.inst ? FLY_SAME_HEIGHT[e.tok.inst.model.rig] : undefined;
+  return Math.max(e.heightM, fly?.top ?? 0) * e.scale + e.lift;
+};
 
 
 /** Alçada d'un token respecte dels 1,8 m d'un humà. */
@@ -455,7 +472,7 @@ export class Scene3D {
     const e = this.entries.get(key);
     if (!e?.input) return null;
     const rM = e.input.R / this.frame.pxPerMetre;
-    const h = Math.max(rM * 1.2, e.heightM * e.scale);
+    const h = Math.max(rM * 1.2, bodyH(e));
     const p = { x: e.input.x, y: e.input.y };
     return { ...p, y3: this.groundYAtMap(p) + h * 0.5 };
   }
@@ -496,7 +513,7 @@ export class Scene3D {
     for (const e of groundOnly ? [] : this.entries.values()) {
       if (!e.input || e.input.alpha < 0.05 || !e.tok.root.visible) continue;
       const rM = e.input.R / this.frame.pxPerMetre;
-      const h = Math.max(rM * 1.2, e.heightM * e.scale);
+      const h = Math.max(rM * 1.2, bodyH(e));
       const p = e.tok.root.position;
       // `precise` (clic per agafar un token, v7.44): la càpsula, una mica més ampla perquè no deixi
       // fora braços ni armes, només tria candidats; el que mana és el raig contra la malla del model
@@ -557,7 +574,7 @@ export class Scene3D {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(cx / W * 2 - 1, -(cy / H) * 2 + 1), this.camera);
     const rM = e.input.R / this.frame.pxPerMetre;
-    const h = Math.max(rM * 1.2, e.heightM * e.scale);
+    const h = Math.max(rM * 1.2, bodyH(e));
     const b = e.tok.root.position, o = ray.ray.origin, d = ray.ray.direction;
     const c = rayAxis([o.x, o.y - b.y, o.z], [d.x, d.y, d.z], { x: b.x, z: b.z }, h);
     return c.dist <= rM * 1.5 && c.u > 0.05 ? b.y + c.u : null;
@@ -608,7 +625,7 @@ export class Scene3D {
     // el nom i la vida van amb el llop.
     const p = e.loco ? worldToMap(this.frame, e.loco) : { x: e.input.x, y: e.input.y };
     const s = this.project(p);
-    const head = this.project(p, Math.max(0.3, e.heightM * e.scale));
+    const head = this.project(p, Math.max(0.3, bodyH(e)));
     return { x: s.x, y: s.y, r: e.input.R * this.scaleAt(p), headY: head.y };
   }
 
@@ -824,7 +841,7 @@ export class Scene3D {
       const t = e.input;
       if (!t || t.alpha < 0.2 || !e.tok.root.visible) continue;
       const lying = t.defeated || (t.hp !== null && t.hp <= 0) || t.conditions.includes('unconscious') || t.conditions.includes('prone');
-      const h = Math.max(0.6, e.heightM * e.scale), p = e.tok.root.position;
+      const h = Math.max(0.6, bodyH(e)), p = e.tok.root.position;
       bodies.push({ key: t.key, x: p.x, z: p.z, h: lying ? Math.min(h, 0.5) : h });
     }
     const cell = f.gridSize > 0 ? f.gridSize : 48;
@@ -855,7 +872,7 @@ export class Scene3D {
       tok.root.add(halo.mesh);
       const fx = new StatusFx3D();
       this.scene.add(tok.root, fx.group);
-      e = { tok, halo, fx, modelId: null, loadingId: null, loco: null, route: null, heightM: 1.8, scale: 1, miniSrc: null, input: null, lands: -Infinity };
+      e = { tok, halo, fx, modelId: null, loadingId: null, loco: null, route: null, heightM: 1.8, scale: 1, miniSrc: null, input: null, lands: -Infinity, lift: 0 };
       this.entries.set(t.key, e);
     }
     return e;
@@ -1055,6 +1072,15 @@ export class Scene3D {
       e.tok.intent = e.loco.intent;
       e.tok.root.position.set(e.loco.x, this.groundY(e.loco.x, e.loco.z), e.loco.z);
       if (e.tok.inst) e.tok.inst.root.scale.setScalar(e.scale);
+      // voladors petits a l'alçada dels grans (`FLY_SAME_HEIGHT`); estirat o mort, a terra (llisca, no salta)
+      {
+        const fly = model ? FLY_SAME_HEIGHT[model.rig] : undefined;
+        const lying = t.defeated || (t.hp !== null && t.hp <= 0) || t.conditions.includes('unconscious') || t.conditions.includes('prone');
+        const want = fly && model && !lying ? Math.max(0, fly.hover * (modelScaleFor(model.mida, (model.escala || 1) * (t.scale || 1), fly.size) - e.scale)) : 0;
+        e.lift += (want - e.lift) * Math.min(1, dt * 3);
+        if (Math.abs(want - e.lift) < 0.002) e.lift = want;
+        if (e.tok.inst) e.tok.inst.root.position.y = e.lift;
+      }
       const mini = e.tok.mini;
       if (mini) {
         const p = e.tok.root.position, cp = this.camera.position;
@@ -1125,7 +1151,7 @@ export class Scene3D {
     e.tok.mini?.setTint(tint, t.defeated);
     if (!show && !e.fx.group.visible) return;
     const feet = e.tok.root.position;
-    const h = e.heightM * e.scale;
+    const h = bodyH(e);
     if (e.tok.inst) e.tok.mouthWorld(_head); else _head.set(feet.x, feet.y + h, feet.z);
     const a: Anchors = { head: _head, feet, h, r: rM };
     e.fx.update(show ? t.conditions : [], a, tt, Math.min(1, t.alpha));
@@ -1197,14 +1223,14 @@ export class Scene3D {
       casterObj: by.obj, targetObj: () => victim?.tok.root ?? null, rig: by.rig, targetK: victim ? bodyK(victim) : 1,
       near: sp?.to && (() => this.chestAt(sp.to!, by.k)),
     }, left, by.k, count, area ? surfaceOf(area) : { radius: this.areaRadius(sp) });
-    // El dibuix 2D es queda a les àrees que segueixen al mapa sense superfície al joc (Son) i a la Mà de mag, que encara no té la mà
-    // (al joc és una criatura invocada).
-    const mine = (ok: boolean) => { if (sp) this.spells3d.set(sp.id, ok && type !== 'mage_hand' && (!sp.keep || hasSurface(type))); };
+    // El dibuix 2D es queda a les àrees que segueixen al mapa sense superfície al joc (Son). La Mà de mag ja és la criatura
+    // invocada del joc, animada (v7.57): fora la mà 2D.
+    const mine = (ok: boolean) => { if (sp) this.spells3d.set(sp.id, ok && (!sp.keep || hasSurface(type))); };
     const t0 = performance.now();
     const land = (s: number) => { if (sp) this.landing.set(sp.id, performance.now() + s * 1000); return s; };
     const arrive = cast(lead);
     if (arrive !== null) { mine(true); return land(arrive) + 0.1; }
-    if (sp) this.spells3d.set(sp.id, type !== 'mage_hand');
+    if (sp) this.spells3d.set(sp.id, true);
     this.warm(type);
     void preloadGameSpell(type).then(ok => {
       if (this.dead) return;

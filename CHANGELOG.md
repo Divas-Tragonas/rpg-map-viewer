@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.58 — App 3D: canviar de forma, ratpenat petit més amunt i Mà de mag que es mou
+- El Vyerith i qualsevol que canviï de forma (Doppelgänger…) té «Canviar de forma» al menú del token (Fitxa i dades): tries un model 3D com tries la figureta a l'app Píxel, i el veuen el DM i els jugadors. «Forma real» el torna al seu
+- El ratpenat petit vola a la mateixa alçada que el gran (abans anava arran de terra)
+- La Mà de mag es mou: surt amb l'animació d'aparèixer del joc i després es queda surant amb la seva animació d'estar quieta. Fora la mà 2D que es pintava a sota
+
 ### v7.57 — App 3D: pell més natural als humanoides
 - Menys llum que travessa la pell (SSS): orelles i nas ja no queden tan taronja
 - Fora les taques de to que hi afegíem: semblaven una malaltia i no quadraven a la unió del cap amb el cos. Queden les pigues i un parell de lunars, més suaus
