@@ -3,6 +3,14 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.62 — App 3D: personatges Oryx amb models propis i Sildar amb la cara del Gale
+- Joglar amb armadura de bard; Monjo 1 diferent del Monk (monjo de la caputxa vermella); nigromant amb l'armadura de Myrkul en negre; sacerdot d'Ilmater
+- Els tres presoners són diferents: un home gran esparracat, el de les cel·les de Cazador i un amb la roba estripada
+- Templer amb armadura de paladí de Devoció (ja no és igual que el Paladin); valquíria b pèl-roja i amb cota d'escates
+- El senyor vampir és en Cazador; el Warden és la Guardiana de la presó de Moonrise Towers de BG3
+- Sildar té la cara d'en Gale amb els cabells i la barba blancs
+- Pipeline: les expressions dels caps de companys (shape keys) es treuen en importar: sortien amb la boca oberta
+
 ### v7.61 — App 3D: cabells que no travessen caputxes, capa del sectari sencera i goblins amb colors
 - El vilatà i la Lady A ja no treuen el cabell per la caputxa o la toca: es fa com al joc, amb el cabell retallat que porta cada casc o barret per a cada tipus de cabell
 - La capa del sectari ja no té forats: les peces de roba de dues capes perdien triangles en passar-les a Blender

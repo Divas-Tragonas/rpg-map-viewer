@@ -20,7 +20,14 @@ def imp(path):
         bpy.ops.wm.collada_import(filepath=path)
     else:
         bpy.ops.import_scene.gltf(filepath=path, bone_heuristic='BLENDER', guess_original_bind_pose=False)
-    return [o for o in bpy.data.objects if o not in before]
+    new = [o for o in bpy.data.objects if o not in before]
+    for o in new:
+        if o.type == 'MESH' and o.data.shape_keys:
+            # caps de companys (Gale, Withers): l'app no fa servir les expressions i el glTF les exportava
+            # totes amb pes 1 (en Sildar sortia amb la boca oberta). Es queda la forma de base, i així el
+            # cap també es pot delmar i subdividir com els altres.
+            o.shape_key_clear()
+    return new
 
 
 skel_objs = imp(cfg['skeleton'])
