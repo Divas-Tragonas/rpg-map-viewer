@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.70 — Banc del 3D: apuntar abans de llançar
+- `--aim <ms>`: el banc apunta cada màgia aquesta estona abans de llançar-la, com el DM (el 3D la prepara mentre s'apunta). Sense apuntar, la primera Bola de foc encallava la imatge 1,5 s a l'RTX 3060
+
 ### v7.69 — App 3D: els esclats de les màgies ja no surten tallats
 - Desaparèixer: l'esclat blanc sortia com un mig disc al costat de la mà. Ara és una bola sencera que tapa el cos, com al joc
 - Altres màgies amb resplendors tallats en recte pel terra: la mateixa correcció

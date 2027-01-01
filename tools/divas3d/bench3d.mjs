@@ -2,7 +2,7 @@
 //   node bench3d.mjs --label base-dev [--base http://localhost:3001] [--player] [--seconds 20]
 //                    [--walkers 4] [--no-orbit] [--trace] [--video] [--shot] [--n 10]
 //                    [--qs 'shadow=0&ovk=4'] (interruptors de perf.ts) [--profile dm|player] [--tab] [--stacked]
-//                    [--spells [--spell-every 2500]] (els quiets es llancen màgies del joc, v7.68)
+//                    [--spells [--spell-every 2500] [--aim 1500]] (els quiets es llancen màgies del joc, apuntant-les abans --aim ms)
 // Obre el DM a /?bench=1, carrega la demo, hi posa N llops i executa `__bench3d.run()` (bucle REAL de
 // l'app: ritme, camins, LERP, capa 2D, sincronització). Amb --player obre també /player en una altra
 // finestra del mateix navegador (BroadcastChannel) i en mesura el bucle. Escriu
@@ -87,7 +87,7 @@ void firstKey;
 if (has('--trace')) await browser.startTracing(dm, { path: path.join(out, 'trace.json'), screenshots: false, categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'blink', 'gpu', 'viz', 'benchmark'] });
 // Tauleta simulada: CPU n vegades més lenta (--cpu 4), només durant la mesura.
 if (opt('--cpu', null)) { const c = await ctx.newCDPSession(dm); await c.send('Emulation.setCPUThrottlingRate', { rate: Number(opt('--cpu')) }); }
-const runP = dm.evaluate(o => window.__bench3d.run(o), { walkers, orbit: !has('--no-orbit'), seconds, spells: has('--spells'), spellEvery: Number(opt('--spell-every', 2500)) });
+const runP = dm.evaluate(o => window.__bench3d.run(o), { walkers, orbit: !has('--no-orbit'), seconds, spells: has('--spells'), spellEvery: Number(opt('--spell-every', 2500)), aim: Number(opt('--aim', 0)) });
 // Seqüència de fotogrames tal com els compon Chrome (screencast, fins a 60/s): --frames <s>.
 // Es desen a frames/ amb el temps de cada un (frames.json) per muntar-ne una tira.
 let shots = null;

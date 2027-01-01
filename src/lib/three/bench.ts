@@ -9,7 +9,8 @@
  * (camí com el del sistema de torns, amb 1 s quiets a cada cantonada: arrencar i aturar-se), la
  * resta es queden quiets. `orbit`: la càmera fa una volta lenta.
  * `spells` (v7.68): cada `spellEvery` ms un dels quiets llança una màgia a un altre, per ordre de
- * `BENCH_SPELLS` (les del joc, les més pesades primer), com si ho fes el DM: mesura el 3D amb màgies.
+ * `BENCH_SPELLS` (les del joc, les més pesades primer), com si ho fes el DM: mesura el 3D amb màgies. `aim` (ms):
+ * abans de llançar-la, l'apunta aquesta estona, com el DM (el 3D la prepara mentre s'apunta).
  */
 import type { DMRefs } from '@/hooks/useDMRefs';
 import { perf3d, perfReport } from './perf';
@@ -22,7 +23,7 @@ const BENCH_SPELLS = ['fireball', 'lightning', 'cloud', 'thunder', 'ray_of_frost
 
 interface BenchState {
   walkers: Walker[]; orbit: boolean; until: number; lastT: number; pause: number;
-  spells: { every: number; next: number; i: number; casters: string[]; cast: { t: number; type: string }[] } | null;
+  spells: { every: number; aim: number; next: number; i: number; casters: string[]; cast: { t: number; type: string }[]; aiming: number } | null;
   resolve: ((r: Record<string, unknown>) => void) | null;
 }
 
@@ -44,17 +45,29 @@ function moveTo(key: string, to: { x: number; y: number }): void {
   host!.broadcast();
 }
 
-function castSpell(type: string, from: string, to: string): void {
+function spellPts(from: string, to: string): { x: number; y: number }[] | null {
   const R = host!.R, a = R.rPos.current[from], b = R.rPos.current[to];
-  if (!a || !b) return;
+  if (!a || !b) return null;
   const rad = (k: string) => R.rTokenSizeOverride.current[k] ?? 22;
-  const sp = { id: `bench_${performance.now().toFixed(0)}`, type: type as import('@/types').Spell['type'],
-    points: [{ x: a.x + rad(from), y: a.y + rad(from) }, { x: b.x + rad(to), y: b.y + rad(to) }], startTime: performance.now() };
+  return [{ x: a.x + rad(from), y: a.y + rad(from) }, { x: b.x + rad(to), y: b.y + rad(to) }];
+}
+
+/** Apuntar com el DM (`spellPreview`): el 3D la prepara mentre dura, aquí i a la pantalla de jugador. */
+function aimSpell(type: string, from: string, to: string): void {
+  const p = spellPts(from, to); if (!p) return;
+  host!.R.rSpellPreview.current = { mode: 'line', start: p[0], end: p[1], spellType: type };
+}
+
+function castSpell(type: string, from: string, to: string): void {
+  const R = host!.R, pts = spellPts(from, to);
+  R.rSpellPreview.current = null;
+  if (!pts) return;
+  const sp = { id: `bench_${performance.now().toFixed(0)}`, type: type as import('@/types').Spell['type'], points: pts, startTime: performance.now() };
   R.rActiveSpells.current = [...R.rActiveSpells.current.filter(s => performance.now() - s.startTime < 15000), sp];
   R.bcRef.current?.postMessage({ type: 'SPELL', spell: { ...sp, startTime: 0 } });
 }
 
-function run(o: { walkers?: number; orbit?: boolean; seconds?: number; pause?: number; cells?: number; spells?: boolean; spellEvery?: number } = {}): Promise<Record<string, unknown>> {
+function run(o: { walkers?: number; orbit?: boolean; seconds?: number; pause?: number; cells?: number; spells?: boolean; spellEvery?: number; aim?: number } = {}): Promise<Record<string, unknown>> {
   if (!host) return Promise.resolve({ error: 'sense DM' });
   const R = host.R;
   const keys = R.rLibEnemies.current.map(e => `lib_${e.id}`);
@@ -85,7 +98,7 @@ function run(o: { walkers?: number; orbit?: boolean; seconds?: number; pause?: n
   const now = performance.now();
   const still = keys.slice(nw);
   st = { walkers, orbit: o.orbit ?? true, until: now + 1500 + (o.seconds ?? 20) * 1000, lastT: now, pause: o.pause ?? 1000, resolve: null,
-    spells: o.spells && still.length >= 2 ? { every: o.spellEvery ?? 2500, next: now + 2000, i: 0, casters: still, cast: [] } : null };
+    spells: o.spells && still.length >= 2 ? { every: o.spellEvery ?? 2500, aim: o.aim ?? 0, next: now + 2000, i: 0, casters: still, cast: [], aiming: 0 } : null };
   // 1,5 s perquè els models carreguin i es col·loquin; després es comença a mesurar.
   for (const w of walkers) w.restUntil = now + 1500;
   setTimeout(() => perf3d.start(walkers[0]?.key ?? keys[0]), 1500);
@@ -107,8 +120,13 @@ export function benchStep(now: number): void {
     moveTo(w.key, w.pts[w.leg]);
   }
   const sp = st.spells;
+  if (sp && sp.aim > 0 && !sp.aiming && now >= sp.next - sp.aim) {
+    const n = sp.casters.length;
+    sp.aiming = 1; aimSpell(BENCH_SPELLS[sp.i % BENCH_SPELLS.length], sp.casters[sp.i % n], sp.casters[(sp.i + 1 + Math.floor(n / 2)) % n]);
+  }
   if (sp && now >= sp.next) {
     const type = BENCH_SPELLS[sp.i % BENCH_SPELLS.length], n = sp.casters.length;
+    sp.aiming = 0;
     castSpell(type, sp.casters[sp.i % n], sp.casters[(sp.i + 1 + Math.floor(n / 2)) % n]);
     sp.cast.push({ t: perf3d.frames.length ? now - perf3d.frames[0].t : 0, type });
     sp.i++; sp.next = now + sp.every;
