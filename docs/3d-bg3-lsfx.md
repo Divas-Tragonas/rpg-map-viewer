@@ -510,9 +510,11 @@ Proves: `?fxlight=<k>` (força de les llums), `?fxexp=<k>` (FX_TONE), `?fxonly=<
 22. **Ona de tro: la cortina de fum** (v7.67): `Root_Textkey` comp. Model «Wave_Retiming» és una cortina de 5,8 × 2,5 m que
     passa de darrere de qui llança (+2,5 m) a 3,2 m al davant (el davant és −Z). Al vídeo no es veu fins a 4 fotogrames després
     de la dessaturació que fa el mateix efecte, quan ja és lluny i lila [V]; les dades no ho diuen (`SEEN_AFTER` a `player.ts`).
-23. **`Local Origin` Z dels quadres de cara a la càmera** (v7.69): positiu = cap a la càmera. La bola de la Invisibilitat
-    (`Invisibility_Impact_BodyFX`, 0,8 × 3,2 m) tapa el cos al vídeo del joc [V]. Al revés quedava darrere i per sota del terra, que
-    la tallava en una ratlla recta (mig disc al costat de la mà).
+23. **`Local Origin` Z dels quadres de cara a la càmera** (v7.69 i v7.71): metres cap a la càmera (positiu) o cap enrere. La bola
+    de la Invisibilitat (`Invisibility_Impact_BodyFX`, 0,8) tapa el cos al vídeo del joc [V el sentit]. Abans anava enrere, el
+    terra la tallava i en sortia mig disc. No són fraccions de la mida, com la X i la Y: els «Sundog» de Guiding Bolt (Z 2, mides
+    de 9 a 29 m) anirien a parar darrere de la càmera [I fort]. 14 peces de 7 màgies en porten: vanish, radiant_bolt,
+    thaumaturgy (positives), magic_beam, shield, eye_ray i dread (negatives: resplendor darrere del cos).
 
 ### 7.4 Superfícies (v6.98)
 - `superficie` porta la forma, el creixement i les velocitats d'aparèixer i desaparèixer (`FadeInSpeed`, `FadeOutSpeed`); el
