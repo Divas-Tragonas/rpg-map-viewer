@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.73 — App 3D: la primera màgia, encara més fina
+- Els gràfics que es preparen abans ara s'acaben del tot (la targeta gràfica encara hi dedicava uns 27 ms per peça el primer cop que es pintaven, i amb els personatges i el mapa sumaven mig segon a la primera màgia)
+
 ### v7.72 — App 3D: la primera màgia ja no encalla la imatge
 - La primera vegada que sortia cada màgia, la imatge es quedava quieta una estona (la Bola de foc, fins a 1,5 s a l'RTX 3060): la targeta gràfica acabava de preparar-ne els gràfics just quan es pintaven. Ara es preparen abans sense aturar res, i la màgia espera que estiguin a punt (com a molt 1,5 s) en lloc de congelar la pantalla
 - Els gràfics de l'escena per als efectes es preparen en obrir-la, no quan s'apunta la primera màgia

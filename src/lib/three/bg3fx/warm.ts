@@ -94,7 +94,26 @@ export class FxWarmer {
     if (!(p instanceof Promise)) return;
     this.busy.set(tag, (this.busy.get(tag) ?? 0) + 1);
     const end = () => this.busy.set(tag, (this.busy.get(tag) ?? 1) - 1);
-    p.then(end, end);
+    p.then(r => { if (Array.isArray(r)) this.firstUse(tag, r as THREE.Material[]); end(); }, end);
+  }
+
+  /**
+   * Primer ús de cada programa ja enllaçat (v7.73). Amb ANGLE/D3D11 el primer `getUniforms` (three hi demana el registre
+   * del compilador i les posicions dels uniforms) encara costava ~27 ms per programa encara que ja estigués enllaçat: 14
+   * programes de l'escena = 0,4 s de parada al primer fotograma amb efectes. Es fa aquí, un per feina.
+   */
+  private touched = new WeakSet<object>();
+  private firstUse(tag: string, mats: THREE.Material[]): void {
+    if (this.dead) return;
+    for (const m of mats) {
+      const progs = (this.renderer.properties.get(m) as { programs?: Map<string, { getUniforms(): unknown; getAttributes(): unknown }> }).programs;
+      for (const p of progs?.values() ?? []) {
+        if (this.touched.has(p)) continue;
+        this.touched.add(p);
+        this.jobs.push({ tag, run: () => { p.getUniforms(); p.getAttributes(); } });
+      }
+    }
+    this.run();
   }
 
   private run(): void {

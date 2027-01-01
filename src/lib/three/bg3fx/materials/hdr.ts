@@ -608,7 +608,7 @@ export class FxHdr {
    * al llenç (sense tonemapping ni sRGB). three fa un programa per a cada combinació de target i llums: han de ser els
    * mateixos que a l'hora de pintar.
    */
-  compile(renderer: THREE.WebGLRenderer, o: THREE.Object3D, scene: THREE.Scene, camera: THREE.Camera): Promise<unknown> {
+  compile(renderer: THREE.WebGLRenderer, o: THREE.Object3D, scene: THREE.Scene, camera: THREE.Camera): Promise<THREE.Material[]> {
     const rt = renderer.getRenderTarget(), mask = camera.layers.mask, fx = isFx(o);
     const done: Promise<unknown>[] = [];
     if (fx) camera.layers.set(FX_LAYER);
@@ -626,11 +626,11 @@ export class FxHdr {
       camera.layers.mask = mask;
       renderer.setRenderTarget(rt);
     }
-    return Promise.all(done);
+    return Promise.all(done).then(() => materialsOf(o));
   }
 
   /** El mateix per a les passades de pantalla sencera (llums, resplendor, composició), i reserva el target de l'escena. */
-  compilePasses(renderer: THREE.WebGLRenderer): Promise<unknown> {
+  compilePasses(renderer: THREE.WebGLRenderer): Promise<THREE.Material[]> {
     const rt = renderer.getRenderTarget(), done: Promise<unknown>[] = [];
     renderer.initRenderTarget(this.sceneTarget(renderer));
     try {
@@ -642,7 +642,8 @@ export class FxHdr {
     } finally {
       renderer.setRenderTarget(rt);
     }
-    return Promise.all(done);
+    const mats: THREE.Material[] = [this.relightMat, this.downMat, this.upMat, this.compose, this.postMat];
+    return Promise.all(done).then(() => mats);
   }
 
   /**
@@ -687,4 +688,14 @@ function isFx(o: THREE.Object3D): boolean {
   const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
   if (!m) return false;
   return Array.isArray(m) ? m.some(x => x.userData.bg3fx) : !!m.userData?.bg3fx;
+}
+
+/** Materials d'un objecte i dels seus fills (per acabar-ne de preparar els programes, `FxWarmer`). */
+function materialsOf(o: THREE.Object3D): THREE.Material[] {
+  const out = new Set<THREE.Material>();
+  o.traverse(x => {
+    const m = (x as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+    if (m) for (const y of Array.isArray(m) ? m : [m]) out.add(y);
+  });
+  return [...out];
 }
