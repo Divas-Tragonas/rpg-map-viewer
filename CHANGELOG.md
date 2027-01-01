@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.67 — App 3D: la Invisibilitat ja no fa pampallugues
+- Desaparèixer: el contorn blanc del token s'apagava i s'encenia 10 cops per segon. Ara es queda fix mentre dura, com al joc
+- Ona de tro: fora el llençol blanc que tapava qui la llança al primer instant; la cortina de fum surt quan ja és al davant, com al joc
+- Resplendors de colors: sortien massa foscos i blaus; ara van amb el color del joc
+
 ### v7.66 — App 3D: les màgies, més a prop del joc
 - Color: les partícules sortien massa fosques i saturades. Ara els seus colors van com al joc (raig de gel, projectil màgic, raig necròtic, curar ferides…)
 - Domini («Hold»): el cos queda platejat amb el contorn lila clar, com al joc. Una capa en tapava una altra i n'hi havia una d'antiga que substituïa la bona

@@ -398,13 +398,15 @@ GLSL. Llegenda: **[V]** llegit al shader compilat (`.bshd` → asm DX11) o a les
 Mesurat sobre els 15 vídeos propis de bg3.wiki, fotograma a fotograma contra els de l'app (mateix índex), passant els
 píxels a l'entrada del tonemapping (invers sRGB + invers ACES de Hill). [V] = mesurat o llegit a l'asm; [I] = suposat.
 
-1. **Els colors dels components són de pantalla** [V]: el joc interpola el gradient i després el passa a lineal, x^2,2,
-   només rgb. Els hi passàvem com a lineals: tot sortia rentat. `curves.ts` `grad()`; `gradRaw()` dona el de l'editor. Els
-   vectors dels materials NO: els shaders ja els reben tal com són [V asm].
-   **Excepció, els ParticleSystem (v7.66)**: `System.Appearance.Color` i `Particle.Appearance.Color` van tal com són al fitxer
-   (`gradRaw`). [V] a cure_wounds, components 4 i 8 (System): G/B 0,55–0,60 al vídeo i 0,54–0,57 aquí. [I] per a Particle: triat
-   comparant les quatre combinacions en 10 màgies amb vídeo (distància Lab mitjana: tot lineal 23,9; només System 21,7; només
-   Particle 20,1; tots dos 18,6). Light, PostProcess i Billboard continuen en lineal.
+1. **Color dels components** (`curves.ts`): n'hi ha de dues menes.
+   - **Light i PostProcess** [V]: són de pantalla; el joc interpola el gradient i després el passa a lineal, x^2,2, només rgb
+     (`grad()`). Les llums de fireball, burning_hands i cloud i el «Darken» de ray_of_frost només quadren així.
+   - **Tot el que es pinta amb un material** (ParticleSystem, Billboard, Model, Decal, Ribbon, Overlay): van tal com són al
+     fitxer (`gradRaw()`). [V] ParticleSystem (v7.66), a cure_wounds: G/B 0,55–0,60 al vídeo i 0,54–0,57 aquí. [V] Billboard
+     (v7.67): el resplendor (0,353 0,455 1) de vanish fa G/B 0,43–0,50 i R/B 0,40 al vídeo (amb x^2,2 seria 0,18), i el
+     #3c205a de cure_wounds, 0,25–0,31 (amb x^2,2, 0,10). [I] la resta, perquè hi arriben pel mateix camí. Fins a la v7.66 els
+     Billboard anaven en lineal i els resplendors de colors sortien massa foscos i blaus.
+   Els vectors dels materials no es toquen: els shaders ja els reben tal com són [V asm].
 2. **L'emissiu és el que entra a l'ACES** [V]: `FX_TONE` = 0,6 (three divideix per 0,6), no 1,4. L'escena de proves s'ha
    d'exposar com la del joc de dia (`__m3dLum().logMean` ≈ 0,104: llums i fons × 0,452 a `view=magia*`).
 3. **Llums dels efectes** (component Light) [V mesurat a fire_bolt, ray_of_frost, cure_wounds i lightning]: una paret
@@ -500,6 +502,14 @@ Proves: `?fxlight=<k>` (força de les llums), `?fxexp=<k>` (FX_TONE), `?fxonly=<
     Paralyzed (20) tapava el contorn (21). La capa de Hold és la de `capes2.ts` (asm); un esborrany de `capes3.ts` la substituïa.
 20. **Boira de Thunderwave** [V asm; v7.66]: 2·es·B²·SmokeColor_Front (hi teníem B un sol cop). Al joc la làmina a penes es veu, com
     un rastre lila baix a ~3 m i 0,17 s: per comparar-la cal gravar amb la diana a 3 m (`dist=3`).
+21. **Efectes que s'aguanten amb un bucle curt** (v7.67): un bucle de ≤ 0,2 s no és un batec, és la manera del joc de deixar
+    l'efecte encès fins que l'aturen. A `VFX_Status_Invisible_Overlay_01` (bucle 0,25–0,35 s) la corba de sortida de l'alfa hi
+    cau a dins (0,48 → 0,04): llegida tal com és, el contorn feia pampallugues a 10 Hz; al vídeo del joc és fix i ple [V]. Mentre
+    l'efecte s'aguanta (`isHeld`), les capes del cos no baixen de l'alfa i la brillantor que ja han tingut. Els bucles llargs
+    (≥ 0,25 s) sí que bateguen i es toquen tal com són.
+22. **Ona de tro: la cortina de fum** (v7.67): `Root_Textkey` comp. Model «Wave_Retiming» és una cortina de 5,8 × 2,5 m que
+    passa de darrere de qui llança (+2,5 m) a 3,2 m al davant (el davant és −Z). Al vídeo no es veu fins a 4 fotogrames després
+    de la dessaturació que fa el mateix efecte, quan ja és lluny i lila [V]; les dades no ho diuen (`SEEN_AFTER` a `player.ts`).
 
 ### 7.4 Superfícies (v6.98)
 - `superficie` porta la forma, el creixement i les velocitats d'aparèixer i desaparèixer (`FadeInSpeed`, `FadeOutSpeed`); el

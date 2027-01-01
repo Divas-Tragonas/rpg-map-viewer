@@ -76,6 +76,21 @@ export function phaseTime(fases: { d: number; n: number }[], w: number, release 
   return line + (w - clock);
 }
 
+/**
+ * Segons que triga a veure's un material des que comença el component. Al vídeo del joc, l'Ona de tro dessatura l'escena i
+ * treu l'anella al fotograma 46 i la cortina de fum no surt fins al 50, ja a uns 4 m i lila [V mesurat]; les dades la
+ * fan començar alhora i, en aquests quatre fotogrames, és un llençol blanc (brillantor 10) damunt de qui llança. El motiu
+ * no és a les dades [I: el joc encara carregava la malla]: és l'únic cas i no se n'ha de fer una regla.
+ */
+const SEEN_AFTER: Record<string, number> = { VFX_Static_Thunderwave_01: 4 / 30 };
+
+/** Bucles de fins a 0,2 s: no són un batec, són la manera del joc d'aguantar l'efecte fins que el deixen anar. */
+const HOLD_LOOP = 0.2;
+/** L'efecte s'aguanta (té un bucle curt i encara no l'han deixat anar): les seves capes no s'esvaeixen (vegeu `Overlay.update`). */
+export function isHeld(fases: { d: number; n: number }[], w: number, release: number): boolean {
+  return w < release && fases.some(f => f.n === -1 && f.d <= HOLD_LOOP);
+}
+
 type SurfaceEff = Pick<FxEffect, 'durada' | 'superficie'>;
 /** `FadeInSpeed` i `FadeOutSpeed` de la plantilla. Sense els camps, 3: al vídeo de Grease el toll surt en un terç de segon [V mesurat]. */
 function fadeSpeed(eff: SurfaceEff, k: 'FadeInSpeed' | 'FadeOutSpeed'): number { const x = Number(eff.superficie?.[k]); return x > 0 ? x : 3; }
@@ -650,12 +665,12 @@ class Drawn {
     // propietats amb dues corbes (mínim/màxim): l'aleatori de la partícula
     const num = (v: FxValue | undefined, t = 0, def = 0) => numR(v, t, def, R0);
     // color, alfa, brillantor
-    // ParticleSystem: System i Particle Color hi van tal com són al fitxer; Billboard i la resta, en lineal (vegeu curves.ts)
-    const gp = ps ? gradRaw : grad;
-    gp(p[P + 'Color'], lt, _c);
-    if (ps && bool(p['Particle.Appearance.Use Random Color']) && p['Particle.Appearance.Color']) gp(p['Particle.Appearance.Color'], R0, _c);
+    // els colors de tot el que es pinta amb un material hi van tal com són al fitxer (vegeu curves.ts)
+    gradRaw(p[P + 'Color'], lt, _c);
+    if (ps && bool(p['Particle.Appearance.Use Random Color']) && p['Particle.Appearance.Color']) gradRaw(p['Particle.Appearance.Color'], R0, _c);
     if (ps) { gradRaw(p[S + 'Color'], u, _c2); for (let k = 0; k < 4; k++) _c[k] *= _c2[k]; }
-    const alpha = _c[3] * num(p[P + 'Alpha'], lt, 1) * (this.c.superficie ? this.fx.surfaceFade(T) : 1);
+    const unseen = T - this.c.t0 < (SEEN_AFTER[this.c.mat ?? ''] ?? 0) - 1e-3;
+    const alpha = unseen ? 0 : _c[3] * num(p[P + 'Alpha'], lt, 1) * (this.c.superficie ? this.fx.surfaceFade(T) : 1);
     const br = num(p[P + 'Brightness'], lt, 1) * (ps ? num(p[S + 'Brightness'], u, 1) : 1) * FX_EXPOSURE.value;
     iColor.set([_c[0] * br, _c[1] * br, _c[2] * br, alpha], i * 4);
     // mida
@@ -1375,7 +1390,7 @@ class Ribbon {
         let uu = tc === 2 ? lt : (n - 1 - i) / Math.max(1, n - 1);
         if (inv) uu = 1 - uu;
         uv[v * 2] = uu; uv[v * 2 + 1] = s2;
-        grad(p['Color.Color'], lt, _c);
+        gradRaw(p['Color.Color'], lt, _c);
         const br = num(p['Color.Brightness'], lt, 1);
         col.set([_c[0] * br, _c[1] * br, _c[2] * br, num(p['Color.Alpha'], lt, 1)], v * 4);
         misc.set([lt, q.r, 0, 0], v * 4);
@@ -1411,19 +1426,31 @@ class Overlay {
    *  2 = armes i objectes (28)]: es posa el material de l'efecte a la malla mateixa i es torna l'original en acabar */
   private replaced = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   private replace: boolean;
+  /** el màxim d'alfa i de brillantor a què ha arribat la capa mentre l'efecte s'aguanta */
+  private peakA = 0;
+  private peakB = 0;
   constructor(private c: FxComp, private mat: FxMaterial | undefined, private body: (() => THREE.Object3D | null) | undefined) {
     this.replace = num(c.props['Overlay Type'], 0, 0) === 1;
   }
-  update(T: number, clock: number) {
+  /**
+   * `held`: l'efecte s'aguanta amb un bucle curt. La corba de sortida del component pot caure dins del bucle
+   * (VFX_Status_Invisible_Overlay_01: 0,48 → 0,04 cada 0,1 s) i, llegida tal com és, el contorn fa pampallugues 10 cops per
+   * segon; al vídeo del joc és fix i ple [V mesurat]. Mentre s'aguanta, la capa no baixa del que ja ha arribat a tenir.
+   */
+  update(T: number, clock: number, held = false) {
     const c = this.c;
     const on = T >= c.t0 && T <= c.t1;
-    if (!on) { if (this.clones.length || this.replaced.size) this.dispose(); return; }
+    if (!on) {
+      this.peakA = this.peakB = 0;
+      if (this.clones.length || this.replaced.size) this.dispose();
+      return;
+    }
     if (!this.clones.length && !this.replaced.size) this.attach();
     if (!this.fms.size) return;
     const u = (T - c.t0) / Math.max(1e-3, c.t1 - c.t0);
-    grad(c.props['Dynamic Parameters.Color'], u, _c);
-    const a = num(c.props['Dynamic Parameters.Alpha'], u, 1);
-    const br = num(c.props['Dynamic Parameters.Brightness'], u, 1);
+    gradRaw(c.props['Dynamic Parameters.Color'], u, _c);
+    let a = num(c.props['Dynamic Parameters.Alpha'], u, 1), br = num(c.props['Dynamic Parameters.Brightness'], u, 1);
+    if (held) { a = this.peakA = Math.max(this.peakA, a); br = this.peakB = Math.max(this.peakB, br); }
     // Dynamic Value (4 corbes) × Modifier X..W → vDyn [V .lsfx]: el Fresnel de les capes en depèn (sense, capa plana)
     const dv = num4(c.props['Dynamic Parameters.Dynamic Value'], u, 0, 0.5);
     const dyn = ['X', 'Y', 'Z', 'W'].map((e, i) => dv[i] * num(c.props[`Dynamic Parameters.Modifier ${e}`], u, 1));
@@ -1618,7 +1645,8 @@ export class FxInstance {
     let alive = false;
     for (const d of this.drawn) alive = d.update(T, step, this.frame, this.forces) || alive;
     for (const l of this.lights) l.update(this.ending ? Infinity : T, w, this.frame);
-    for (const ov of this.overlays) ov.update(this.ending ? Infinity : T, this.epoch + w);
+    const held = !this.ending && isHeld(this.eff.fases, w, this.releaseAt);
+    for (const ov of this.overlays) ov.update(this.ending ? Infinity : T, this.epoch + w, held);
     for (const pp of this.posts) pp.update(this.ending ? Infinity : T, this.frame);
     for (const sh of this.shakes) sh.update(this.ending ? Infinity : T, step, this.frame);
     for (const r of this.ribbons) alive = r.update(this.ending ? Infinity : T, this.frame, fxCamera(this.scene)) || alive;

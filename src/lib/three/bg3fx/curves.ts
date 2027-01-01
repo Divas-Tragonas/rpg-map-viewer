@@ -76,13 +76,13 @@ export function numMax(v: FxValue | undefined, def = 0): number {
 }
 
 /**
- * Els colors dels components (gradients i colors fixos dels .lsfx) són de pantalla: el joc els passa a lineal, x^2,2,
- * un cop interpolats i abans de multiplicar-los per la brillantor. L'alfa no es toca [V mesurat als vídeos del joc: el
- * color de les llums de fireball, burning_hands i cloud, el multiplicador de «Darken Environment» de ray_of_frost i el
- * resplendor #3c205a de cure_wounds només quadren així, docs/3d-bg3-lsfx.md §7.2]. Els vectors dels MATERIALS no hi
- * passen: els shaders ja els reben tal com són [V asm].
- * Excepció: els ParticleSystem (System i Particle Color) hi van sense passar a lineal, `gradRaw` [V cure_wounds: G/B 0,55–0,60
- * al vídeo, 0,54–0,57 aquí; i la distància mitjana de color a 10 màgies baixa, §7.2 punt 1].
+ * Colors dels components (gradients i colors fixos dels .lsfx). N'hi ha de dues menes:
+ * - Light i PostProcess («Darken Environment»): són de pantalla i el joc els passa a lineal, x^2,2, un cop interpolats i
+ *   abans de multiplicar-los per la brillantor (`grad`) [V: les llums de fireball, burning_hands i cloud i el multiplicador
+ *   de ray_of_frost només quadren així].
+ * - Tot el que es pinta amb un material (ParticleSystem, Billboard, Model, Decal, Ribbon, Overlay): van al shader tal com
+ *   són (`gradRaw`) [V ParticleSystem: cure_wounds; V Billboard: vanish i cure_wounds; I la resta; §7.2 punt 1].
+ * L'alfa no es toca. Els vectors dels MATERIALS tampoc: els shaders ja els reben tal com són [V asm].
  */
 export const FX_COLOR_GAMMA = 2.2;
 export function fxColorToLinear(v: number): number {
