@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.72 — App 3D: la primera màgia ja no encalla la imatge
+- La primera vegada que sortia cada màgia, la imatge es quedava quieta una estona (la Bola de foc, fins a 1,5 s a l'RTX 3060): la targeta gràfica acabava de preparar-ne els gràfics just quan es pintaven. Ara es preparen abans sense aturar res, i la màgia espera que estiguin a punt (com a molt 1,5 s) en lloc de congelar la pantalla
+- Els gràfics de l'escena per als efectes es preparen en obrir-la, no quan s'apunta la primera màgia
+
 ### v7.71 — App 3D: resplendors al seu lloc
 - Projectil guia, taumatúrgia, raig màgic, escut, raig ull i por: els resplendors queden a la distància del joc, just davant o just darrere del cos
 

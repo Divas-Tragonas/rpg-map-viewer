@@ -208,6 +208,9 @@ const bodyK = (e: Entry) => Math.min(2.5, Math.max(0.5, ((e.tok.inst?.model.alca
 /** Distància (m) de la càmera fins on es simula la roba dels models (v6.78). */
 const CLOTH_DIST = 25;
 
+/** El que s'espera, com a molt, que una màgia estigui enllaçada abans de sortir (`FxWarmer.whenReady`). */
+const WARM_WAIT_MS = 1500;
+
 export class Scene3D {
   readonly canvas: HTMLCanvasElement;
   readonly overlay: HTMLCanvasElement;
@@ -984,6 +987,7 @@ export class Scene3D {
       spells: (f.spells ?? []).map(s => ({ id: s.id, x: s.x / ppm, z: s.y / ppm, long: s.long })),
     };
     // efectes del joc (bg3fx): la màgia que s'apunta es prepara abans que surti
+    this.primeFx(now);
     const soon = (f.soon ?? []).join();
     if (soon !== this.soon) { this.soon = soon; for (const type of f.soon ?? []) this.warm(type); }
     const cues = frameCues(this.prevCue, cueNow);
@@ -1235,11 +1239,15 @@ export class Scene3D {
     const mine = (ok: boolean) => { if (sp) this.spells3d.set(sp.id, ok && (!sp.keep || hasSurface(type))); };
     const t0 = performance.now();
     const land = (s: number) => { if (sp) this.landing.set(sp.id, performance.now() + s * 1000); return s; };
-    const arrive = cast(lead);
+    // Carregada però amb els programes encara per enllaçar: esperar-los (com a molt 1,5 s) en lloc d'encallar la imatge
+    // al primer fotograma (v7.72).
+    const warmed = !GAME_FX_TYPES.has(type) || !!this.warmer?.ready(type);
+    const arrive = warmed ? cast(lead) : null;
     if (arrive !== null) { mine(true); return land(arrive) + 0.1; }
     if (sp) this.spells3d.set(sp.id, true);
     this.warm(type);
-    void preloadGameSpell(type).then(ok => {
+    void preloadGameSpell(type).then(async ok => {
+      if (ok && !this.dead && this.warmer) await this.warmer.whenReady(type, WARM_WAIT_MS);
       if (this.dead) return;
       const left = Math.max(0.1, lead - (performance.now() - t0) / 1000);
       const late = ok ? cast(left) : null;
@@ -1337,6 +1345,15 @@ export class Scene3D {
     if (look.shape === 'ray') { this.vfx.ray(hand, to, look, lead, k); return Math.max(d, lead + 0.12); }
     const arrive = this.vfx.bolt(hand, to, look, lead, k);
     return Math.max(d, arrive);
+  }
+
+  /** Passades i materials de l'escena a punt per als efectes, abans de la primera màgia (cada 2 s, barat si no hi ha res nou). */
+  private primeAt = 0;
+  private primeFx(now: number): void {
+    if (now - this.primeAt < 2000 || !this.entries.size) return;
+    this.primeAt = now;
+    this.warmer ??= new FxWarmer(this.renderer, this.fxHdr, this.scene, this.camera);
+    this.warmer.primeScene();
   }
 
   /** que una màgia estigui a punt abans de sortir */

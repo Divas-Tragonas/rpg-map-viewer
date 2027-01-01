@@ -5,6 +5,11 @@
  *
  * Aquí es fa abans (mentre el DM apunta), a trossos i en les estones mortes entre fotogrames. Les peces de cada màgia es
  * queden amagades: mentre existeixen, three no llença els programes entre un llançament i el següent.
+ *
+ * v7.72 (banc del 3D, RTX 3060): `renderer.compile` només encarrega la feina; l'espera de debò es pagava al primer fotograma
+ * que pintava la peça (`onFirstUse`: 665 ms la primera Bola de foc, 337 ms l'explosió). Ara es compila amb `compileAsync`,
+ * es porta el compte del que falta per a cada màgia (`ready`, `whenReady`) i les passades i els materials de l'escena es
+ * preparen en obrir-la (`primeScene`), no en apuntar.
  */
 import * as THREE from 'three';
 import { fxTexture } from './data';
@@ -16,7 +21,9 @@ import { preloadGameSpell, readySpell } from './spell';
 const SLICE = 10;
 
 export class FxWarmer {
-  private jobs: (() => void)[] = [];
+  private jobs: { tag: string; run: () => unknown }[] = [];
+  /** compilacions encarregades que el controlador encara no ha acabat, per etiqueta (el tipus de màgia o `scene`) */
+  private busy = new Map<string, number>();
   /** peces amagades de cada màgia; `of`: la càrrega que preparen (una màgia oblidada i tornada a carregar es prepara de nou) */
   private kept = new Map<string, { of: unknown; list: FxInstance[] }>();
   private seen = new WeakSet<THREE.Material>();
@@ -37,12 +44,12 @@ export class FxWarmer {
       if (!this.kept.has(type)) {
         const list: FxInstance[] = [];
         this.kept.set(type, { of: R, list });
-        for (const L of R.fx.values()) this.jobs.push(() => {
+        for (const L of R.fx.values()) this.jobs.push({ tag: type, run: () => {
           const f = playLoaded(this.holder, L, { k: 1, at: () => null, body });
           list.push(f);
-          for (const o of f.prepare()) this.jobs.push(() => this.hdr.compile(this.renderer, o, this.scene, this.camera));
-        });
-        for (const t of R.tex) this.jobs.push(() => this.renderer.initTexture(fxTexture(t)));
+          for (const o of f.prepare()) this.jobs.push({ tag: type, run: () => this.hdr.compile(this.renderer, o, this.scene, this.camera) });
+        } });
+        for (const t of R.tex) this.jobs.push({ tag: type, run: () => this.renderer.initTexture(fxTexture(t)) });
       }
       this.run();
     });
@@ -50,14 +57,44 @@ export class FxWarmer {
 
   /** les passades de pantalla i els materials de l'escena que encara no tenen el programa per pintar-se en HDR */
   private sceneJobs(): void {
-    if (!this.passes) { this.passes = true; this.jobs.push(() => this.hdr.compilePasses(this.renderer)); }
+    if (!this.passes) { this.passes = true; this.jobs.push({ tag: 'scene', run: () => this.hdr.compilePasses(this.renderer) }); }
     this.scene.traverse(o => {
       const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
       const list = m ? (Array.isArray(m) ? m : [m]) : [];
       if (!list.length || list.some(x => x.userData.bg3fx) || list.every(x => this.seen.has(x))) return;
       for (const x of list) this.seen.add(x);
-      this.jobs.push(() => this.hdr.compile(this.renderer, o, this.scene, this.camera));
+      this.jobs.push({ tag: 'scene', run: () => this.hdr.compile(this.renderer, o, this.scene, this.camera) });
     });
+  }
+
+  /** Passades i materials de l'escena (els personatges nous també): abans que ningú llanci res. Barat si no hi ha res de nou. */
+  primeScene(): void {
+    if (this.dead) return;
+    this.sceneJobs();
+    this.run();
+  }
+
+  /** La màgia ja es pot pintar sense encallar la imatge (carregada, preparada i enllaçada, i l'escena també). */
+  ready(type: string): boolean {
+    if (!this.kept.has(type) || readySpell(type) !== this.kept.get(type)!.of) return false;
+    const open = (t: string) => (this.busy.get(t) ?? 0) > 0 || this.jobs.some(j => j.tag === t);
+    return !open(type) && !open('scene');
+  }
+
+  /** Espera `ready(type)`, com a molt `maxMs` (després, que surti igualment). */
+  whenReady(type: string, maxMs: number): Promise<void> {
+    const t0 = performance.now();
+    return new Promise(res => {
+      const look = () => (this.dead || this.ready(type) || performance.now() - t0 > maxMs ? res() : setTimeout(look, 30));
+      look();
+    });
+  }
+
+  private track(tag: string, p: unknown): void {
+    if (!(p instanceof Promise)) return;
+    this.busy.set(tag, (this.busy.get(tag) ?? 0) + 1);
+    const end = () => this.busy.set(tag, (this.busy.get(tag) ?? 1) - 1);
+    p.then(end, end);
   }
 
   private run(): void {
@@ -67,7 +104,8 @@ export class FxWarmer {
       this.running = false;
       const t0 = performance.now();
       while (!this.dead && this.jobs.length && (left() > 3 || performance.now() - t0 < 1)) {
-        try { this.jobs.shift()!(); } catch (e) { console.warn('[bg3fx] preparar', e); }
+        const j = this.jobs.shift()!;
+        try { this.track(j.tag, j.run()); } catch (e) { console.warn('[bg3fx] preparar', e); }
       }
       if (!this.dead) this.run();
     };

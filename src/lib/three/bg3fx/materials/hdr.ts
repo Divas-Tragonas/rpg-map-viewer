@@ -608,36 +608,41 @@ export class FxHdr {
    * al llenç (sense tonemapping ni sRGB). three fa un programa per a cada combinació de target i llums: han de ser els
    * mateixos que a l'hora de pintar.
    */
-  compile(renderer: THREE.WebGLRenderer, o: THREE.Object3D, scene: THREE.Scene, camera: THREE.Camera): void {
+  compile(renderer: THREE.WebGLRenderer, o: THREE.Object3D, scene: THREE.Scene, camera: THREE.Camera): Promise<unknown> {
     const rt = renderer.getRenderTarget(), mask = camera.layers.mask, fx = isFx(o);
+    const done: Promise<unknown>[] = [];
     if (fx) camera.layers.set(FX_LAYER);
     try {
+      // `compileAsync` (v7.72): la mateixa feina que `compile`, i avisa quan el controlador ha acabat d'enllaçar (amb
+      // KHR_parallel_shader_compile, sense esperar). Fins llavors, el primer fotograma que el pinti s'encallaria.
       renderer.setRenderTarget(this.fxRT);
-      renderer.compile(o, camera, scene);
+      done.push(renderer.compileAsync(o, camera, scene));
       // les peces que es pinten amb l'escena (`FX_IN_SCENE`) encara hi són quan ja no queda cap efecte: directe al llenç
       if (!fx && ((o as THREE.Mesh).material as THREE.Material | undefined)?.userData?.bg3fx === false) {
         renderer.setRenderTarget(null);
-        renderer.compile(o, camera, scene);
+        done.push(renderer.compileAsync(o, camera, scene));
       }
     } finally {
       camera.layers.mask = mask;
       renderer.setRenderTarget(rt);
     }
+    return Promise.all(done);
   }
 
   /** El mateix per a les passades de pantalla sencera (llums, resplendor, composició), i reserva el target de l'escena. */
-  compilePasses(renderer: THREE.WebGLRenderer): void {
-    const rt = renderer.getRenderTarget();
+  compilePasses(renderer: THREE.WebGLRenderer): Promise<unknown> {
+    const rt = renderer.getRenderTarget(), done: Promise<unknown>[] = [];
     renderer.initRenderTarget(this.sceneTarget(renderer));
     try {
       for (const [m, target] of [[this.relightMat, this.fxRT], [this.downMat, this.fxRT], [this.upMat, this.fxRT], [this.compose, null], [this.compose, this.fxRT], [this.postMat, null]] as const) {
         this.quad.material = m;
         renderer.setRenderTarget(target);
-        renderer.compile(this.quad, this.ortho);
+        done.push(renderer.compileAsync(this.quad, this.ortho));
       }
     } finally {
       renderer.setRenderTarget(rt);
     }
+    return Promise.all(done);
   }
 
   /**
