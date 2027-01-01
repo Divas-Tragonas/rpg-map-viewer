@@ -820,7 +820,9 @@ class Drawn {
       rot = (this.rot0[i * 2] + num(p[P + 'Rotation'], lt, 0) + (this.rot0[i * 2 + 1] + num(p[P + 'Rotation Speed'], lt, 0)) * 360 * age) * DEG;
     } else if (this.kind === 'bb' && !bbFixed) rot = vec3At(p['Behavior.Orientation'], u)[0] * DEG;
     // «Local Origin» (3 corbes, fraccions de la mida, vida de la partícula): el pivot. La Y dels quadres la fa el
-    // vertex shader (iMisc.w); la X i la Z, i les tres de les malles, aquí [I fort, §1.4]
+    // vertex shader (iMisc.w); la X i la Z, i les tres de les malles, aquí [I fort, §1.4]. Als quadres de cara a la càmera la Z
+    // positiva els hi ACOSTA (la Z del quadre mira endins): la bola de vanish (0,8 × 3,2 m) tapa el cos al vídeo del joc [V];
+    // al revés quedava 2,6 m darrere i el terra la tallava en recte
     const lo = ps ? num3(p['Particle.Appearance.Local Origin'], lt, 0, R0) : [0, 0, 0];
     if (ps && (lo[0] || lo[2] || (this.geoMesh && lo[1]))) {
       const ox = -lo[0] * sx * k, oy = this.geoMesh ? -lo[1] * sy * k : 0, oz = -lo[2] * sz * k;
@@ -829,8 +831,8 @@ class Drawn {
       if (mode === 1 && q) wp.add(off.applyQuaternion(q));
       else if (cam) {
         const e = cam.matrixWorld.elements;
-        if (mode === 0) wp.add(new THREE.Vector3(e[0], e[1], e[2]).multiplyScalar(off.x)).add(new THREE.Vector3(e[4], e[5], e[6]).multiplyScalar(off.y)).add(new THREE.Vector3(e[8], e[9], e[10]).multiplyScalar(off.z));
-        else if (side) wp.addScaledVector(side, ox).add(new THREE.Vector3(e[8], e[9], e[10]).multiplyScalar(oz));
+        if (mode === 0) wp.add(new THREE.Vector3(e[0], e[1], e[2]).multiplyScalar(off.x)).add(new THREE.Vector3(e[4], e[5], e[6]).multiplyScalar(off.y)).add(new THREE.Vector3(e[8], e[9], e[10]).multiplyScalar(-off.z));
+        else if (side) wp.addScaledVector(side, ox).add(new THREE.Vector3(e[8], e[9], e[10]).multiplyScalar(-oz));
       }
     }
     iPos.set([wp.x, wp.y, wp.z, rot], i * 4);

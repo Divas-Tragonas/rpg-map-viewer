@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.69 — App 3D: els esclats de les màgies ja no surten tallats
+- Desaparèixer: l'esclat blanc sortia com un mig disc al costat de la mà. Ara és una bola sencera que tapa el cos, com al joc
+- Altres màgies amb resplendors tallats en recte pel terra: la mateixa correcció
+
 ### v7.68 — L'app gasta menys: decorat a demanda i menys repintat
 - Les dues imatges grosses de peces de decorat (3,3 MB, uns 90 MB de memòria) només es carreguen quan hi ha un mapa de caselles o s'obre la paleta. Amb un mapa d'imatge, en Clàssica o en 3D, ja no es baixen
 - Cada fotograma es pintava dues vegades la pantalla sencera només per als noms dels tokens: ara només el tros on hi ha noms. El dibuix a ploma buit tampoc es torna a pintar. Amb la demo quieta, el DM pinta un 70 % menys de píxels i la pantalla dels jugadors un 80 % menys
