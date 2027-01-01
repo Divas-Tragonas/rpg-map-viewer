@@ -26,6 +26,8 @@ import { lum, sceneLight, setFxLitLights, setFxSceneLight } from './light';
 
 /** capa dels objectes d'efecte (només la passada d'efectes la mira) */
 export const FX_LAYER = 29;
+/** Capa del dibuix de prova de `FxHdr.warmDraw` (només mentre dura). */
+const WARM_LAYER = 30;
 /** 1 = els materials escriuen HDR lineal al target d'efectes; 0 = pintat directe al llenç (tonemapping per fragment) */
 export const FX_HDR: THREE.IUniform<number> = { value: 0 };
 /** profunditat de l'escena (DepthTexture) per a la passada d'efectes; null fora de la passada */
@@ -629,6 +631,48 @@ export class FxHdr {
     return Promise.all(done).then(() => materialsOf(o));
   }
 
+  /**
+   * Un dibuix de debò de l'objecte (v7.74), a un target de 4×4 amb el format del de la seva passada (escena: HalfFloat, MSAA i
+   * profunditat, com `sceneRT`; efecte: com `fxRT`). Amb ANGLE/D3D11, el programa enllaçat encara no és l'executable final: es
+   * genera al primer dibuix (~27 ms de GPU per programa; 14 programes = 0,4 s de parada a la primera màgia). Amb els llums de
+   * l'escena (la mateixa clau de programa), sense ombres i sense culling, i tot tornat com era.
+   */
+  warmDraw(renderer: THREE.WebGLRenderer, o: THREE.Object3D, scene: THREE.Scene, camera: THREE.Camera, holder?: THREE.Object3D): void {
+    const fx = isFx(o);
+    const target = fx ? (this.warmFx ??= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: true, stencilBuffer: false }))
+      : (this.warmScene ??= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.samples, depthBuffer: true, stencilBuffer: false, depthTexture: new THREE.DepthTexture(4, 4), resolveDepthBuffer: true }));
+    const saved: [THREE.Object3D, number, boolean, boolean][] = [];
+    o.traverse(x => { saved.push([x, x.layers.mask, x.frustumCulled, x.visible]); x.layers.set(WARM_LAYER); x.frustumCulled = false; x.visible = true; });
+    const lights: [THREE.Object3D, number][] = [];
+    scene.traverse(x => { if ((x as THREE.Light).isLight) { lights.push([x, x.layers.mask]); x.layers.enable(WARM_LAYER); } });
+    const rt = renderer.getRenderTarget(), mask = camera.layers.mask, bg = scene.background, sh = renderer.shadowMap.autoUpdate;
+    const lone = !!holder && !holder.parent;
+    if (lone) scene.add(holder!);
+    // visibles pels pares: un fill d'un grup amagat no es pinta
+    const hidden: THREE.Object3D[] = [];
+    for (let p = o.parent; p && p !== scene; p = p.parent) if (!p.visible) { hidden.push(p); p.visible = true; }
+    try {
+      scene.background = null;
+      renderer.shadowMap.autoUpdate = false;
+      camera.layers.set(WARM_LAYER);
+      if (fx) FX_HDR.value = 1;
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+    } finally {
+      FX_HDR.value = 0;
+      for (const p of hidden) p.visible = false;
+      if (lone) scene.remove(holder!);
+      for (const [x, m, fc, v] of saved) { x.layers.mask = m; x.frustumCulled = fc; x.visible = v; }
+      for (const [x, m] of lights) x.layers.mask = m;
+      camera.layers.mask = mask;
+      scene.background = bg;
+      renderer.shadowMap.autoUpdate = sh;
+      renderer.setRenderTarget(rt);
+    }
+  }
+  private warmFx: THREE.WebGLRenderTarget | null = null;
+  private warmScene: THREE.WebGLRenderTarget | null = null;
+
   /** El mateix per a les passades de pantalla sencera (llums, resplendor, composició), i reserva el target de l'escena. */
   compilePasses(renderer: THREE.WebGLRenderer): Promise<THREE.Material[]> {
     const rt = renderer.getRenderTarget(), done: Promise<unknown>[] = [];
@@ -669,6 +713,9 @@ export class FxHdr {
     for (const o of this.tagged) o.layers.mask = (o.userData.bg3fxLayers as number | undefined) ?? 1;
     this.tagged.clear();
     this.fxRT.dispose();
+    this.warmFx?.dispose();
+    this.warmScene?.depthTexture?.dispose();
+    this.warmScene?.dispose();
     this.sceneRT?.depthTexture?.dispose();
     this.sceneRT?.dispose();
     this.litRT?.dispose();

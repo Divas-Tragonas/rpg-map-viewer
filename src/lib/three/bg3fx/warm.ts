@@ -9,7 +9,7 @@
  * v7.72 (banc del 3D, RTX 3060): `renderer.compile` només encarrega la feina; l'espera de debò es pagava al primer fotograma
  * que pintava la peça (`onFirstUse`: 665 ms la primera Bola de foc, 337 ms l'explosió). Ara es compila amb `compileAsync`,
  * es porta el compte del que falta per a cada màgia (`ready`, `whenReady`) i les passades i els materials de l'escena es
- * preparen en obrir-la (`primeScene`), no en apuntar.
+ * preparen en obrir-la (`primeScene`), no en apuntar. v7.74: i, un cop enllaçat, un dibuix de prova de cada peça.
  */
 import * as THREE from 'three';
 import { fxTexture } from './data';
@@ -47,7 +47,7 @@ export class FxWarmer {
         for (const L of R.fx.values()) this.jobs.push({ tag: type, run: () => {
           const f = playLoaded(this.holder, L, { k: 1, at: () => null, body });
           list.push(f);
-          for (const o of f.prepare()) this.jobs.push({ tag: type, run: () => this.hdr.compile(this.renderer, o, this.scene, this.camera) });
+          for (const o of f.prepare()) this.jobs.push({ tag: type, run: () => this.compileAndDraw(type, o) });
         } });
         for (const t of R.tex) this.jobs.push({ tag: type, run: () => this.renderer.initTexture(fxTexture(t)) });
       }
@@ -63,7 +63,7 @@ export class FxWarmer {
       const list = m ? (Array.isArray(m) ? m : [m]) : [];
       if (!list.length || list.some(x => x.userData.bg3fx) || list.every(x => this.seen.has(x))) return;
       for (const x of list) this.seen.add(x);
-      this.jobs.push({ tag: 'scene', run: () => this.hdr.compile(this.renderer, o, this.scene, this.camera) });
+      this.jobs.push({ tag: 'scene', run: () => this.compileAndDraw('scene', o) });
     });
   }
 
@@ -94,26 +94,22 @@ export class FxWarmer {
     if (!(p instanceof Promise)) return;
     this.busy.set(tag, (this.busy.get(tag) ?? 0) + 1);
     const end = () => this.busy.set(tag, (this.busy.get(tag) ?? 1) - 1);
-    p.then(r => { if (Array.isArray(r)) this.firstUse(tag, r as THREE.Material[]); end(); }, end);
+    p.then(end, end);
   }
 
   /**
-   * Primer ús de cada programa ja enllaçat (v7.73). Amb ANGLE/D3D11 el primer `getUniforms` (three hi demana el registre
-   * del compilador i les posicions dels uniforms) encara costava ~27 ms per programa encara que ja estigués enllaçat: 14
-   * programes de l'escena = 0,4 s de parada al primer fotograma amb efectes. Es fa aquí, un per feina.
+   * Compila sense esperar (`compileAsync`) i, quan el controlador ha enllaçat, un dibuix de debò a un target petit
+   * (`FxHdr.warmDraw`, v7.74): amb ANGLE/D3D11 l'executable final del programa encara es feia al primer dibuix (~27 ms de
+   * GPU per programa), i la primera màgia s'encallava igualment. Tot dins del compte de la màgia (`ready`).
    */
-  private touched = new WeakSet<object>();
-  private firstUse(tag: string, mats: THREE.Material[]): void {
-    if (this.dead) return;
-    for (const m of mats) {
-      const progs = (this.renderer.properties.get(m) as { programs?: Map<string, { getUniforms(): unknown; getAttributes(): unknown }> }).programs;
-      for (const p of progs?.values() ?? []) {
-        if (this.touched.has(p)) continue;
-        this.touched.add(p);
-        this.jobs.push({ tag, run: () => { p.getUniforms(); p.getAttributes(); } });
-      }
-    }
-    this.run();
+  private compileAndDraw(tag: string, o: THREE.Object3D): Promise<void> {
+    return this.hdr.compile(this.renderer, o, this.scene, this.camera).then(() => {
+      if (this.dead) return;
+      let inHolder = false;
+      for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === this.holder) { inHolder = true; break; }
+      this.jobs.push({ tag, run: () => this.hdr.warmDraw(this.renderer, o, this.scene, this.camera, inHolder ? this.holder : undefined) });
+      this.run();
+    });
   }
 
   private run(): void {
