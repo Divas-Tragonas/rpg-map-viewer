@@ -3,6 +3,9 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.75 — App 3D: preparar les màgies sense fer tremolar la imatge
+- Els dibuixos de prova de la v7.74 es fan d'un en un i espaiats (com a molt un cada 0,2 s), i només dels personatges i el mapa: seguits, mentre s'apuntava una màgia, la imatge anava a salts
+
 ### v7.74 — App 3D: els gràfics de les màgies, provats abans
 - Cada peça que es prepara es dibuixa un cop d'amagat, en petit, abans que surti la màgia: la targeta gràfica acabava la feina en aquell primer dibuix de debò, i la primera màgia encara feia una parada d'uns 0,4 s
 

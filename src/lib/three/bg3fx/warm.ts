@@ -9,7 +9,8 @@
  * v7.72 (banc del 3D, RTX 3060): `renderer.compile` només encarrega la feina; l'espera de debò es pagava al primer fotograma
  * que pintava la peça (`onFirstUse`: 665 ms la primera Bola de foc, 337 ms l'explosió). Ara es compila amb `compileAsync`,
  * es porta el compte del que falta per a cada màgia (`ready`, `whenReady`) i les passades i els materials de l'escena es
- * preparen en obrir-la (`primeScene`), no en apuntar. v7.74: i, un cop enllaçat, un dibuix de prova de cada peça.
+ * preparen en obrir-la (`primeScene`), no en apuntar. v7.74–v7.75: i, un cop enllaçat, un dibuix de prova de cada peça de
+ * l'escena, espaiats.
  */
 import * as THREE from 'three';
 import { fxTexture } from './data';
@@ -19,9 +20,17 @@ import { preloadGameSpell, readySpell } from './spell';
 
 /** ms de feina seguida quan no hi ha cap estona morta: poc més de mig fotograma */
 const SLICE = 10;
+/**
+ * ms entre dos dibuixos de prova (v7.75). Cada un encalla el fil 25–60 ms (l'espera és de la GPU, no cap en cap estona morta:
+ * el bucle demana un fotograma a cada refresc). Seguits, mentre s'apuntava, la imatge anava a salts; així és un fotograma
+ * de tant en tant. I només els de l'escena (personatges, mapa: 0,37 s dels 0,45 de la parada); els de les peces de la
+ * màgia (0,07 s) es deixen per al llançament.
+ */
+const BIG_GAP = 200;
 
 export class FxWarmer {
-  private jobs: { tag: string; run: () => unknown }[] = [];
+  /** `big`: feina que encalla el fil ~25–60 ms (el dibuix de prova): com a molt una cada `BIG_GAP` ms */
+  private jobs: { tag: string; run: () => unknown; big?: boolean }[] = [];
   /** compilacions encarregades que el controlador encara no ha acabat, per etiqueta (el tipus de màgia o `scene`) */
   private busy = new Map<string, number>();
   /** peces amagades de cada màgia; `of`: la càrrega que preparen (una màgia oblidada i tornada a carregar es prepara de nou) */
@@ -104,26 +113,37 @@ export class FxWarmer {
    */
   private compileAndDraw(tag: string, o: THREE.Object3D): Promise<void> {
     return this.hdr.compile(this.renderer, o, this.scene, this.camera).then(() => {
-      if (this.dead) return;
+      if (this.dead || tag !== 'scene') return;
       let inHolder = false;
       for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === this.holder) { inHolder = true; break; }
-      this.jobs.push({ tag, run: () => this.hdr.warmDraw(this.renderer, o, this.scene, this.camera, inHolder ? this.holder : undefined) });
+      // fora del compte de la màgia (`ready`): no la fa esperar; si no hi ha hagut estona morta, surt com abans de la v7.74
+      this.jobs.push({ tag: 'draw', big: true, run: () => this.hdr.warmDraw(this.renderer, o, this.scene, this.camera, inHolder ? this.holder : undefined) });
       this.run();
     });
   }
 
+  private lastBig = 0;
   private run(): void {
     if (this.running || !this.jobs.length) return;
     this.running = true;
     const work = (left: () => number) => {
       this.running = false;
       const t0 = performance.now();
-      while (!this.dead && this.jobs.length && (left() > 3 || performance.now() - t0 < 1)) {
-        const j = this.jobs.shift()!;
+      while (!this.dead && (left() > 3 || performance.now() - t0 < 1)) {
+        // primer la feina curta; un dibuix de prova, com a molt un cada BIG_GAP ms
+        let i = this.jobs.findIndex(j => !j.big);
+        if (i < 0) { i = performance.now() - this.lastBig >= BIG_GAP ? this.jobs.findIndex(j => j.big) : -1; if (i < 0) break; }
+        const j = this.jobs.splice(i, 1)[0];
+        if (j.big) this.lastBig = performance.now();
         try { this.track(j.tag, j.run()); } catch (e) { console.warn('[bg3fx] preparar', e); }
+        if (j.big) break;
       }
       if (!this.dead) this.run();
     };
+    if (this.jobs.every(j => j.big)) {
+      setTimeout(() => { const t0 = performance.now(); work(() => SLICE - (performance.now() - t0)); }, Math.max(16, BIG_GAP - (performance.now() - this.lastBig)));
+      return;
+    }
     if (typeof requestIdleCallback === 'function') requestIdleCallback(d => {
       const t0 = performance.now();
       work(() => d.didTimeout ? SLICE - (performance.now() - t0) : d.timeRemaining());
