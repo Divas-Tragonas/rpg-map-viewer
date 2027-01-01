@@ -13,7 +13,7 @@ import { TILE } from '@/lib/tilemap/model';
 import { drawObject, drawWithoutProps, type LiveProps, type TileLive } from '@/lib/tilemap/render';
 import { anchorCenter, objectBox, quarter } from '@/lib/tilemap/objects';
 import { propOf } from '@/lib/tilemap/props';
-import { sheet } from '@/lib/sprites/pack';
+import { sheet, tilesReady } from '@/lib/sprites/pack';
 import { CELL_M } from './coords';
 import { artOf, meshGrid, propModel, trim, type Art } from './propShapes';
 import { placeProps, type PlaceIn } from './propPlace';
@@ -126,7 +126,7 @@ export class Props3D {
 
   /** Null si el mapa no té objectes amb volum (partides obertes amb una versió anterior) o no hi ha els fulls. */
   static build(live: TileLive, walls: Walls3D): Props3D | null {
-    return live.relief?.props && live.solid && sheet('terrain') ? new Props3D(live, live.relief.props, walls) : null;
+    return live.relief?.props && live.solid && tilesReady() ? new Props3D(live, live.relief.props, walls) : null;
   }
 
   private constructor(readonly live: TileLive, props: LiveProps, walls: Walls3D) {
@@ -191,7 +191,7 @@ const MAX_PIXELS = 16.7e6;
  */
 export function patchedGround(bmp: ImageBitmap, live: TileLive): HTMLCanvasElement | null {
   const p = live.relief?.props, s = live.solid;
-  if (!p || !s || !sheet('terrain')) return null;
+  if (!p || !s || !tilesReady()) return null;
   const k = Math.min(1, Math.sqrt(MAX_PIXELS / (bmp.width * bmp.height)));
   const cv = document.createElement('canvas'); cv.width = Math.floor(bmp.width * k); cv.height = Math.floor(bmp.height * k);
   const g = cv.getContext('2d');

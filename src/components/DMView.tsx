@@ -10,6 +10,7 @@ import { SpellEffectPopup, type SpellGuide, type SpellTarget } from '@/component
 import { spellTargets, SPELL_EFFECTS } from '@/lib/rules/spell-effects';
 import { powerDef, powerName, REST_SPENT, spentKey, type MonsterPower } from '@/lib/monster-powers';
 import { spellImpactS } from '@/lib/render/spells';
+import { inkCanvas } from '@/lib/render/drawing';
 import { tickTurnStart, onDamaged, type TimedEffect } from '@/lib/rules/timed-effects';
 import { weaponHint } from '@/lib/three/attackFx';
 import { gridOf } from '@/lib/rules/cells';
@@ -804,9 +805,7 @@ export function DMView() {
 
   // ── Draw canvas init ───────────────────────────────────────────────
   useEffect(() => {
-    const oc = document.createElement('canvas');
-    oc.width = 1920; oc.height = 1080;
-    R.drawCanvasRef.current = oc;
+    R.drawCanvasRef.current = inkCanvas(1920, 1080);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Sync state → refs ─────────────────────────────────────────────────────

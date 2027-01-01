@@ -1,6 +1,23 @@
 import type { StrokeData } from '@/types';
 import type { FrameContext } from './types';
 
+/**
+ * Llenç del dibuix a ploma (v7.68): mentre ningú no n'ha demanat mai el context, és buit i no cal
+ * fondre'l damunt del mapa a cada fotograma (ho feia sempre, a mida de mapa). Qualsevol escriptura
+ * passa per `getContext`, així que n'hi ha prou de marcar-ho allà; no es desmarca mai (prudent).
+ */
+const _inked = new WeakSet<HTMLCanvasElement>(), _tracked = new WeakSet<HTMLCanvasElement>();
+export function inkCanvas(w: number, h: number): HTMLCanvasElement {
+  const oc = document.createElement('canvas');
+  oc.width = w; oc.height = h;
+  _tracked.add(oc);
+  const get = oc.getContext.bind(oc) as HTMLCanvasElement['getContext'];
+  oc.getContext = ((...a: Parameters<HTMLCanvasElement['getContext']>) => { _inked.add(oc); return get(...a); }) as HTMLCanvasElement['getContext'];
+  return oc;
+}
+/** El llenç del dibuix pot tenir alguna cosa pintada. */
+export const hasInk = (oc: HTMLCanvasElement | null): oc is HTMLCanvasElement => !!oc && (!_tracked.has(oc) || _inked.has(oc));
+
 export function replayStroke(ctx2: CanvasRenderingContext2D, stroke: StrokeData): void {
   const pts = stroke.points;
   if (!pts || pts.length < 2) return;

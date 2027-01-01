@@ -5,6 +5,7 @@ import type { Wall, Room, Door, LightSource } from '@/types';
 import { TILE, cellOf, emptyTileMap, cloneTileMap, fitTileMap, type TileMap, type TileFit } from '@/lib/tilemap/model';
 import { applyBrush, rectCells, lineCells, isRectBrush, type TileBrush, type Cell } from '@/lib/tilemap/editor';
 import { bakeTileMap, repaintCells, tileLiveOf } from '@/lib/tilemap/render';
+import { ensureTiles, tilesReady } from '@/lib/sprites/pack';
 import { tileWalls, tileDoors, tileLights, tileRoomFaces, extendRoomFace, hidePatches, pruneNoRoom, usefulManualWalls } from '@/lib/tilemap/geometry';
 import { getBBox } from '@/lib/geometry';
 import { parseTmx } from '@/lib/tilemap/tmx';
@@ -114,6 +115,7 @@ export function useTileMap(R: DMRefs, D: Deps) {
 
   /** Cuina el mapa sencer i el posa de fons (la primera vegada, com un mapa nou). */
   const bakeAll = useCallback(async (first: boolean) => {
+    if (!tilesReady()) await ensureTiles();   // els fulls de decorat es carreguen a demanda (v7.68)
     const m = R.rTileMap.current; if (!m) return;
     const cv = bakeTileMap(m); if (!cv) return;
     R.rTileCanvas.current = cv;
@@ -139,6 +141,9 @@ export function useTileMap(R: DMRefs, D: Deps) {
   useEffect(() => {
     R.rTileRegen.current = regenGeometry;
     R.rTileRestore.current = (opts) => {
+      // Sense els fulls de peces (es carreguen a demanda, v7.68) el cuinat sortiria sense decorat:
+      // s'espera i es torna a cridar amb el mapa que hi hagi llavors.
+      if (R.rTileMap.current && !tilesReady() && !opts?.waited) { void ensureTiles().then(() => R.rTileRestore.current?.({ ...opts, waited: true })); return; }
       const m = R.rTileMap.current;
       R.rTileSel.current = null;   // els índexs dels objectes ja no valen
       R.rTileDrag.current = null;  // ni el traç o el moviment en curs (un «Moure» del menú a mitges)

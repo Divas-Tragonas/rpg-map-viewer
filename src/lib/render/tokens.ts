@@ -271,9 +271,9 @@ function nameBase(cy: number, r: number, fig: boolean, sc: number): number {
  */
 const NAME_ROWS = 3, NAME_SHIFT = 0.45, NAME_COVER = 6, NAME_STICK = 0.5;
 let _nameSlot = new Map<string, number>();
-export function renderNameTags(ctx: CanvasRenderingContext2D, fc: FrameContext): void {
+export function renderNameTags(ctx: CanvasRenderingContext2D, fc: FrameContext): Box | null {
   const tags = fc.nameTags;
-  if (!tags?.length) { _nameSlot.clear(); return; }
+  if (!tags?.length) { _nameSlot.clear(); return null; }
   const u = nameUnit(fc), pad = 2 * u;
   const dark = (fc.rRooms?.current ?? []).filter(r => r.dark && !r.revealed && r.points.length >= 3);
   ctx.save();
@@ -331,6 +331,14 @@ export function renderNameTags(ctx: CanvasRenderingContext2D, fc: FrameContext):
   // Si s'han de tocar, els jugadors queden a sobre.
   for (let k = items.length - 1; k >= 0; k--) drawNameTag(ctx, items[k].t, u, items[k].x, items[k].top);
   ctx.restore();
+  // Rectangle que tapen (amb marge: la barra de vida fa l'amplada del token i les salvacions 56 px).
+  let out: Box | null = null;
+  for (const it of items) {
+    const hw = Math.max(it.w / 2, it.t.r, 28 * u) + 6 * u;
+    const b = { l: it.x - hw, r: it.x + hw, t: it.top - 4 * u, b: it.top + it.h + 6 * u };
+    out = out ? { l: Math.min(out.l, b.l), r: Math.max(out.r, b.r), t: Math.min(out.t, b.t), b: Math.max(out.b, b.b) } : b;
+  }
+  return out;
 }
 
 
@@ -767,6 +775,14 @@ function layerFor(name: string, ctx: CanvasRenderingContext2D): CanvasRenderingC
 export function blitLayer(ctx: CanvasRenderingContext2D, layer: HTMLCanvasElement) {
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.drawImage(layer, 0, 0); ctx.restore();
 }
+/** `b` (coordenades de `m`) en px enters del llenç, retallat a (W, H); null si no en queda res. */
+function devRect(m: DOMMatrix, b: Box, W: number, H: number): { x: number; y: number; w: number; h: number } | null {
+  const xs = [m.a * b.l + m.c * b.t + m.e, m.a * b.r + m.c * b.t + m.e, m.a * b.l + m.c * b.b + m.e, m.a * b.r + m.c * b.b + m.e];
+  const ys = [m.b * b.l + m.d * b.t + m.f, m.b * b.r + m.d * b.t + m.f, m.b * b.l + m.d * b.b + m.f, m.b * b.r + m.d * b.b + m.f];
+  const x0 = Math.max(0, Math.floor(Math.min(...xs)) - 2), y0 = Math.max(0, Math.floor(Math.min(...ys)) - 2);
+  const x1 = Math.min(W, Math.ceil(Math.max(...xs)) + 2), y1 = Math.min(H, Math.ceil(Math.max(...ys)) + 2);
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
 /** Quant perden els noms i la vida allà on passen per sobre d'una figureta (0 = gens, 1 = del tot). */
 const NAME_FADE = 0.7;
 
@@ -789,14 +805,21 @@ export function renderTokenScene(ctx: CanvasRenderingContext2D, fc: FrameContext
   opts.between?.();
   const nl = layerFor('names', ctx);
   if (!nl) { renderNameTags(ctx, fc); return { tokens: tl?.canvas ?? null, names: null }; }
-  renderNameTags(nl, fc);
-  if (mask) {
-    nl.save(); nl.setTransform(1, 0, 0, 1, 0, 0);
-    nl.globalCompositeOperation = 'destination-out'; nl.globalAlpha = NAME_FADE;
-    nl.drawImage(mask.canvas, 0, 0);
-    nl.restore();
+  const box = renderNameTags(nl, fc);
+  // Només el tros de pantalla on hi ha noms (v7.68): abans la capa de noms i la màscara es fonien
+  // a pantalla sencera a cada fotograma, encara que els noms n'ocupessin una llenca.
+  const rc = box && devRect(nl.getTransform(), box, nl.canvas.width, nl.canvas.height);
+  if (rc) {
+    if (mask) {
+      nl.save(); nl.setTransform(1, 0, 0, 1, 0, 0);
+      nl.globalCompositeOperation = 'destination-out'; nl.globalAlpha = NAME_FADE;
+      nl.drawImage(mask.canvas, rc.x, rc.y, rc.w, rc.h, rc.x, rc.y, rc.w, rc.h);
+      nl.restore();
+    }
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+    ctx.drawImage(nl.canvas, rc.x, rc.y, rc.w, rc.h, rc.x, rc.y, rc.w, rc.h);
+    ctx.restore();
   }
-  blitLayer(ctx, nl.canvas);
   return { tokens: tl?.canvas ?? null, names: nl.canvas };
 }
 

@@ -23,7 +23,7 @@ import * as THREE from 'three';
 import { Walls3D, type Body, type DoorView } from './walls3d';
 import { Props3D, patchedGround } from './props3d';
 import type { TileLive } from '@/lib/tilemap/render';
-import { sheet } from '@/lib/sprites/pack';
+import { sheet, tilesReady } from '@/lib/sprites/pack';
 import { wake } from '@/lib/render/wake';
 import { CAM_CLEAR_M, VFOV_DEG, PITCH_MIN, PITCH_MAX, cameraFromRect, frameForGrid, mapToWorld, worldToMap, modelScaleFor, screenScaleAt, rayHitsToken, rayAxis, type Cam3D, type MapFrame } from './coords';
 import { assetUrl, catalogNow, mapById, modelById, type Catalog, type CatalogMap, type Slot } from './catalog';
@@ -826,7 +826,7 @@ export class Scene3D {
   /** El mapa amb objectes amb volum, si aquest fotograma en pinta. */
   private propsLive(f: FrameInput): TileLive | null {
     const live = this.mapRoot ? null : f.relief?.live;
-    return live?.relief?.props && live.solid && sheet('terrain') ? live : null;
+    return live?.relief?.props && live.solid && tilesReady() ? live : null;
   }
 
   /** Parets i portes amb relleu: es refan en canviar el mapa i es posen al dia a cada fotograma. */

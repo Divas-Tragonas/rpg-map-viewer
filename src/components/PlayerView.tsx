@@ -10,7 +10,7 @@ import {
   renderPaintedZones, renderShapePreview,
 } from '@/lib/render/zones';
 import { renderRooms, clearExploredAt, doorsShown, doorsLight, doorsGrey, itemsHidden, tileStill, tileStillLast, drawTileDarkGround, setDarkvisionMap, fogTileLayer } from '@/lib/render/darkrooms';
-import { advanceStrokeAnim as _advStroke, replayStroke as _replayStroke } from '@/lib/render/drawing';
+import { advanceStrokeAnim as _advStroke, replayStroke as _replayStroke, inkCanvas, hasInk } from '@/lib/render/drawing';
 import { renderSpells, spellShake, followSpellPreview, spellsSettled } from '@/lib/render/spells';
 import { renderTokenScene, renderTokens, renderNameTags, blitLayer, renderDragGhost, renderDestRing, nameScaleFor } from '@/lib/render/tokens';
 import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, loadCatalog3D, cutOf, cue3D, spellIn3D, flatLive, relief3D, setFaces3D } from '@/lib/three/bridge';
@@ -518,8 +518,7 @@ export function PlayerView() {
   const skipBossIntroRef    = useRef(skipBossIntro);
 
   useEffect(() => {
-    const oc = document.createElement('canvas');
-    oc.width = 1; oc.height = 1;
+    const oc = inkCanvas(1, 1);
     drawCanvasRef.current = oc;
     const host = new DialogHost(() => stageRef.current, {
       rPos, rPlayers, rLibEnemies, rTokenSizeOverride, rDefeated, rConditions, rRooms, visualPosRef,
@@ -1200,7 +1199,7 @@ export function PlayerView() {
       renderSpells(ctx, fc, 'ground');
 
       const oc = drawCanvasRef.current;
-      if (oc) { ctx.globalAlpha = 0.92; ctx.drawImage(oc, 0, 0); ctx.globalAlpha = 1; }
+      if (hasInk(oc)) { ctx.globalAlpha = 0.92; ctx.drawImage(oc, 0, 0); ctx.globalAlpha = 1; }
 
       {
         const FADE = 0.35, TOTAL = 3.5;

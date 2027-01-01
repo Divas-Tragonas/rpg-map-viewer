@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import { TILE } from '@/lib/tilemap/model';
 import { drawTile, type TileLive } from '@/lib/tilemap/render';
-import { sheet } from '@/lib/sprites/pack';
+import { sheet, tilesReady } from '@/lib/sprites/pack';
 import { CELL_M } from './coords';
 import { COVER_OFF, COVER_ON, DOOR_H, WALL_H, coverOf, doorVoxels, reliefMap, type CoverBox, type ReliefMap, type Voxels } from './relief';
 
@@ -156,7 +156,7 @@ export class Walls3D {
 
   /** Null si el mapa no té dades de relleu o encara no hi ha els fulls de peces. */
   static build(live: TileLive): Walls3D | null {
-    const map = live.relief && sheet('terrain') ? reliefMap(live) : null;
+    const map = live.relief && tilesReady() ? reliefMap(live) : null;
     return map ? new Walls3D(live, map) : null;
   }
 

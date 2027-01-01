@@ -1,7 +1,7 @@
 'use client';
 import { useEffect } from 'react';
 import { renderPaintedZones, renderShapePreview } from '@/lib/render/zones';
-import { advanceStrokeAnim } from '@/lib/render/drawing';
+import { advanceStrokeAnim, hasInk } from '@/lib/render/drawing';
 import { renderSpells, spellShake } from '@/lib/render/spells';
 import { renderTokenScene, renderTokens, renderNameTags, renderDestRing } from '@/lib/render/tokens';
 import { scene3dFor, hide3D, begin3D, finish3D, sinkCtx, busy3D, project3D, view3d, effectiveCam, faces3D, cutOf, spellIn3D, flatLive, relief3D } from '@/lib/three/bridge';
@@ -232,7 +232,7 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
 
       if (!hasMap) {
         const oc2pre = R.drawCanvasRef.current;
-        if (oc2pre && oc2pre.width > 1) {
+        if (hasInk(oc2pre) && oc2pre.width > 1) {
           ctx.save(); ctx.translate(ox, oy); ctx.scale(sc, sc);
           ctx.globalAlpha = 0.92; ctx.drawImage(oc2pre, 0, 0); ctx.globalAlpha = 1; ctx.restore();
         }
@@ -313,7 +313,7 @@ export function useRafLoop(R: DMRefs, opts: RafLoopOpts) {
       renderSpells(ctx, fc, 'ground');
 
       const oc2 = R.drawCanvasRef.current;
-      if (oc2) { ctx.globalAlpha = 0.92; ctx.drawImage(oc2, 0, 0); ctx.globalAlpha = 1; }
+      if (hasInk(oc2)) { ctx.globalAlpha = 0.92; ctx.drawImage(oc2, 0, 0); ctx.globalAlpha = 1; }
 
       // Highlight alpha animation
       {

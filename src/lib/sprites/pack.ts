@@ -35,7 +35,13 @@ export const SHEET_FILES = {
   dragon: 'uf_bone_dragon/uf_bone_dragon.png',
 } as const;
 export type SheetId = keyof typeof SHEET_FILES;
-const SHEET_IDS = Object.keys(SHEET_FILES) as SheetId[];
+/**
+ * Fulls grossos que només fan falta amb un mapa de caselles o la paleta (els paquets de decorat:
+ * 3,3 MB de baixada i ~90 MB de memòria un cop oberts). No van amb `ensurePack`: es demanen sols el
+ * primer cop que algú els llegeix (`sheet`) o amb `ensureTiles` (v7.68).
+ */
+const LAZY: SheetId[] = ['decor_packs', 'decor_sheets'];
+const SHEET_IDS = (Object.keys(SHEET_FILES) as SheetId[]).filter(id => !LAZY.includes(id));
 /** Sense aquests no té sentit l'estil Píxel (tokens i caselles). La resta són opcionals. */
 const REQUIRED: SheetId[] = ['heroes', 'terrain'];
 
@@ -58,7 +64,37 @@ export function subscribePack(cb: () => void) { listeners.add(cb); return () => 
 export type SheetImage = HTMLImageElement | HTMLCanvasElement;
 /** Full carregat (o `undefined`): lectura O(1) per als render phases. */
 export function sheet(id: SheetId): SheetImage | undefined {
-  return state.sheets[id];
+  const img = state.sheets[id];
+  if (!img && decorState === 'none' && LAZY.includes(id)) void ensureDecor();
+  return img;
+}
+
+let decorState: 'none' | 'loading' | 'done' = 'none';
+let decorStarted: Promise<void> | null = null;
+/** Carrega els fulls de decorat (un sol cop; si falla, es queden sense i la resta funciona igual). */
+export function ensureDecor(): Promise<void> {
+  if (decorStarted) return decorStarted;
+  decorState = 'loading';
+  decorStarted = (async () => {
+    const got: Partial<Record<SheetId, HTMLImageElement>> = {};
+    await Promise.all(LAZY.map(async id => { const img = await loadImg(SPRITES_URL + SHEET_FILES[id]); if (img) got[id] = img; }));
+    decorState = 'done';
+    emit({ ...state, sheets: { ...state.sheets, ...got } });
+  })();
+  return decorStarted;
+}
+
+/**
+ * Ja es poden pintar les caselles de debò (el cuinat del mapa, les parets i els objectes del 3D)?
+ * Cal el terreny i que els fulls de decorat hagin acabat de carregar (o de fallar). Si no, els demana.
+ */
+export function tilesReady(): boolean {
+  if (decorState === 'none') void ensureDecor();
+  return !!state.sheets.terrain && decorState === 'done';
+}
+/** Espera el que demana `tilesReady`. */
+export async function ensureTiles(): Promise<void> {
+  await Promise.all([ensurePack(), ensureDecor()]);
 }
 
 export function packReady() { return state.status === 'ready'; }
@@ -82,9 +118,9 @@ export function ensurePack(): Promise<void> {
       const img = await loadImg(SPRITES_URL + SHEET_FILES[id]);
       if (img) sheets[id] = img;
     }));
-    if (REQUIRED.every(id => sheets[id])) { emit({ status: 'ready', sheets }); return; }
+    if (REQUIRED.every(id => sheets[id])) { emit({ status: 'ready', sheets: { ...state.sheets, ...sheets } }); return; }
     started = null;
-    emit({ status: 'error', sheets: {} });
+    emit({ status: 'error', sheets: Object.fromEntries(LAZY.filter(id => state.sheets[id]).map(id => [id, state.sheets[id]])) });
   })();
   return started;
 }

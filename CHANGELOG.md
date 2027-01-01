@@ -3,6 +3,11 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.68 — L'app gasta menys: decorat a demanda i menys repintat
+- Les dues imatges grosses de peces de decorat (3,3 MB, uns 90 MB de memòria) només es carreguen quan hi ha un mapa de caselles o s'obre la paleta. Amb un mapa d'imatge, en Clàssica o en 3D, ja no es baixen
+- Cada fotograma es pintava dues vegades la pantalla sencera només per als noms dels tokens: ara només el tros on hi ha noms. El dibuix a ploma buit tampoc es torna a pintar. Amb la demo quieta, el DM pinta un 70 % menys de píxels i la pantalla dels jugadors un 80 % menys
+- Banc del 3D: `--spells` hi llança màgies del joc i en mesura el cost
+
 ### v7.67 — App 3D: la Invisibilitat ja no fa pampallugues
 - Desaparèixer: el contorn blanc del token s'apagava i s'encenia 10 cops per segon. Ara es queda fix mentre dura, com al joc
 - Ona de tro: fora el llençol blanc que tapava qui la llança al primer instant; la cortina de fum surt quan ja és al davant, com al joc

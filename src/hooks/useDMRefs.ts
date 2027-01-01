@@ -240,7 +240,7 @@ export function useDMRefs() {
   const rTileFocus     = useRef<TileItem | null>(null);
   // El mapa de caselles ha canviat per fora de l'editor (desfer, carregar partida): cal
   // tornar a cuinar el fons i regenerar parets/portes/llums. L'assigna `useTileMap`.
-  const rTileRestore   = useRef<(opts?: { rebake?: boolean }) => void>(() => {});
+  const rTileRestore   = useRef<(opts?: { rebake?: boolean; waited?: boolean }) => void>(() => {});
   // Torna a fer parets/portes/llums/sales des del mapa de caselles SENSE cuinar el fons (les
   // caselles no han canviat: una paret dibuixada a mà, una sala eliminada). L'assigna `useTileMap`.
   const rTileRegen     = useRef<() => void>(() => {});

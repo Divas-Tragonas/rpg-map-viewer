@@ -8,14 +8,21 @@
  * al centre del mapa: els `walkers` primers fan una volta quadrada de 3 caselles per costat
  * (camí com el del sistema de torns, amb 1 s quiets a cada cantonada: arrencar i aturar-se), la
  * resta es queden quiets. `orbit`: la càmera fa una volta lenta.
+ * `spells` (v7.68): cada `spellEvery` ms un dels quiets llança una màgia a un altre, per ordre de
+ * `BENCH_SPELLS` (les del joc, les més pesades primer), com si ho fes el DM: mesura el 3D amb màgies.
  */
 import type { DMRefs } from '@/hooks/useDMRefs';
 import { perf3d, perfReport } from './perf';
 import { setCam3D, view3d } from './bridge';
 
 interface Walker { key: string; pts: { x: number; y: number }[]; leg: number; restUntil: number }
+/** Màgies del banc (tipus de `GAME_FX_TYPES`, escrits aquí perquè el banc no arrossegui el motor 3D). */
+const BENCH_SPELLS = ['fireball', 'lightning', 'cloud', 'thunder', 'ray_of_frost', 'magic_missile', 'entangle', 'hold',
+  'breath_fire', 'burning_hands', 'grease', 'bless', 'sleep', 'acid_arrow', 'sacred_flame', 'vanish'];
+
 interface BenchState {
   walkers: Walker[]; orbit: boolean; until: number; lastT: number; pause: number;
+  spells: { every: number; next: number; i: number; casters: string[]; cast: { t: number; type: string }[] } | null;
   resolve: ((r: Record<string, unknown>) => void) | null;
 }
 
@@ -37,7 +44,17 @@ function moveTo(key: string, to: { x: number; y: number }): void {
   host!.broadcast();
 }
 
-function run(o: { walkers?: number; orbit?: boolean; seconds?: number; pause?: number; cells?: number } = {}): Promise<Record<string, unknown>> {
+function castSpell(type: string, from: string, to: string): void {
+  const R = host!.R, a = R.rPos.current[from], b = R.rPos.current[to];
+  if (!a || !b) return;
+  const rad = (k: string) => R.rTokenSizeOverride.current[k] ?? 22;
+  const sp = { id: `bench_${performance.now().toFixed(0)}`, type: type as import('@/types').Spell['type'],
+    points: [{ x: a.x + rad(from), y: a.y + rad(from) }, { x: b.x + rad(to), y: b.y + rad(to) }], startTime: performance.now() };
+  R.rActiveSpells.current = [...R.rActiveSpells.current.filter(s => performance.now() - s.startTime < 15000), sp];
+  R.bcRef.current?.postMessage({ type: 'SPELL', spell: { ...sp, startTime: 0 } });
+}
+
+function run(o: { walkers?: number; orbit?: boolean; seconds?: number; pause?: number; cells?: number; spells?: boolean; spellEvery?: number } = {}): Promise<Record<string, unknown>> {
   if (!host) return Promise.resolve({ error: 'sense DM' });
   const R = host.R;
   const keys = R.rLibEnemies.current.map(e => `lib_${e.id}`);
@@ -66,7 +83,9 @@ function run(o: { walkers?: number; orbit?: boolean; seconds?: number; pause?: n
   for (const k of keys) { delete R.rMovePath.current[k]; delete R.visualPosRef.current[k]; }
   host.broadcast();
   const now = performance.now();
-  st = { walkers, orbit: o.orbit ?? true, until: now + 1500 + (o.seconds ?? 20) * 1000, lastT: now, pause: o.pause ?? 1000, resolve: null };
+  const still = keys.slice(nw);
+  st = { walkers, orbit: o.orbit ?? true, until: now + 1500 + (o.seconds ?? 20) * 1000, lastT: now, pause: o.pause ?? 1000, resolve: null,
+    spells: o.spells && still.length >= 2 ? { every: o.spellEvery ?? 2500, next: now + 2000, i: 0, casters: still, cast: [] } : null };
   // 1,5 s perquè els models carreguin i es col·loquin; després es comença a mesurar.
   for (const w of walkers) w.restUntil = now + 1500;
   setTimeout(() => perf3d.start(walkers[0]?.key ?? keys[0]), 1500);
@@ -87,14 +106,34 @@ export function benchStep(now: number): void {
     w.leg = (w.leg + 1) % w.pts.length;
     moveTo(w.key, w.pts[w.leg]);
   }
+  const sp = st.spells;
+  if (sp && now >= sp.next) {
+    const type = BENCH_SPELLS[sp.i % BENCH_SPELLS.length], n = sp.casters.length;
+    castSpell(type, sp.casters[sp.i % n], sp.casters[(sp.i + 1 + Math.floor(n / 2)) % n]);
+    sp.cast.push({ t: perf3d.frames.length ? now - perf3d.frames[0].t : 0, type });
+    sp.i++; sp.next = now + sp.every;
+  }
   if (now > st.until) {
     perf3d.stop();
-    const rep = perfReport();
+    const rep: Record<string, unknown> = { ...perfReport() };
+    if (sp) rep.spells = spellSlices(sp.cast, sp.every);
     console.log('[bench3d]', JSON.stringify(rep));
     const r = st.resolve;
     st = null;
     r?.(rep);
   }
+}
+
+/** Pitjors fotogrames (DM) de cada màgia, des que surt fins a la següent. */
+function spellSlices(cast: { t: number; type: string }[], every: number) {
+  const fr = perf3d.frames, t0 = fr[0]?.t ?? 0;
+  return cast.map(c => {
+    const d = fr.filter(f => f.t - t0 >= c.t && f.t - t0 < c.t + every).map(f => f.tick);
+    const gaps = fr.filter(f => f.t - t0 >= c.t && f.t - t0 < c.t + every).map((f, i, a) => i ? f.t - a[i - 1].t : 0).slice(1);
+    const q = (xs: number[], p: number) => xs.length ? [...xs].sort((x, y) => x - y)[Math.min(xs.length - 1, Math.floor(xs.length * p))] : 0;
+    return { type: c.type, frames: d.length, tickP50: +q(d, 0.5).toFixed(2), tickMax: +Math.max(0, ...d).toFixed(2),
+      gapP95: +q(gaps, 0.95).toFixed(1), gapMax: +Math.max(0, ...gaps).toFixed(1) };
+  });
 }
 
 export function benchInstall(R: DMRefs, broadcast: () => void): () => void {

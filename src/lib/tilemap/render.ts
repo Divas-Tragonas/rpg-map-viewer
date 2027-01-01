@@ -3,7 +3,7 @@
  * que passa a ser el fons) i les parts vives que es pinten cada fotograma (aigua, torxes,
  * portes, que s'obren i es tanquen).
  */
-import { sheet, type SheetId } from '@/lib/sprites/pack';
+import { sheet, tilesReady, type SheetId } from '@/lib/sprites/pack';
 import { blit, drawItem } from '@/lib/sprites/draw';
 import { ITEMS } from '@/lib/sprites/manifest';
 import {
@@ -230,7 +230,7 @@ export function drawObject(ctx: CanvasRenderingContext2D, o: TileObject, which: 
 
 /** Imatge completa del mapa (part estàtica). Retorna null si encara no hi ha el full de terreny. */
 export function bakeTileMap(m: TileMap): HTMLCanvasElement | null {
-  if (!sheet('terrain')) return null;
+  if (!tilesReady()) return null;
   const cv = document.createElement('canvas');
   cv.width = m.cols * TILE; cv.height = m.rows * TILE;
   const ctx = cv.getContext('2d')!;
@@ -819,7 +819,8 @@ export function tileThumb(tile: number | string, size = 32): string | null {
     }
   } else drawTile(ctx, tile, 0, 0, size);
   const url = c.toDataURL();
-  _thumbs.set(key, url);
+  // Amb els fulls de decorat encara carregant, no es desa (la paleta es repinta quan arriben).
+  if (tilesReady()) _thumbs.set(key, url);
   return url;
 }
 
