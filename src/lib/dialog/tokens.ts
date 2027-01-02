@@ -35,14 +35,6 @@ export interface DialogToken {
   hidden: boolean;
 }
 
-/** Tots els tokens de l'escena amb nom: per relacionar-los amb els noms del guió. */
-export function sceneTokens(w: DialogWorld): { key: string; name: string }[] {
-  const out: { key: string; name: string }[] = [];
-  for (const p of w.rPlayers.current) out.push({ key: `pl_${p.id}`, name: p.name });
-  for (const e of w.rLibEnemies.current) out.push({ key: `lib_${e.id}`, name: e.name });
-  return out;
-}
-
 const inDarkRoom = (w: DialogWorld, p: Point) =>
   w.rRooms.current.find(r => r.dark && !r.revealed && pointInPolygon(p.x, p.y, r.points)) ?? null;
 

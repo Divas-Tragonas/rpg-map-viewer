@@ -226,15 +226,3 @@ export const CONDITION_ICONS: Record<string, IconPart[]> = {
   }],
 };
 
-/** Path2D cachejats per id (es construeixen un cop; es reutilitzen a cada frame). */
-const _path2d = new Map<string, { p: Path2D; w?: number; dash?: number[]; bg?: true }[]>();
-
-export function conditionPaths(id: string): { p: Path2D; w?: number; dash?: number[]; bg?: true }[] | null {
-  const cached = _path2d.get(id);
-  if (cached) return cached;
-  const parts = CONDITION_ICONS[id];
-  if (!parts) return null;
-  const built = parts.map(part => ({ p: new Path2D(part.d), w: part.w, dash: part.dash, bg: part.bg }));
-  _path2d.set(id, built);
-  return built;
-}

@@ -1,7 +1,7 @@
 import type { Condition, Element, SpellType } from '@/types';
 
 // Versió de l'aplicació que es mostra a les pantalles de DM i jugador.
-export const APP_VERSION = 'v7.75';
+export const APP_VERSION = 'v7.76';
 
 // Estats oficials de D&D 5e, en l'ordre de la làmina de referència.
 // Cada estat porta el seu **color propi** (abans eren gairebé tots vermells/grisos):
@@ -94,13 +94,7 @@ export function partySprite(name: string, sprite: string | undefined): string | 
 /** Figureta per defecte d'un jugador nou a l'estil Píxel. */
 export const DEFAULT_PLAYER_SPRITE = 'warrior_m';
 
-// `xp`: la de D&D 5e pel seu valor de desafiament (el que es reparteix en acabar el combat).
-/**
- * Plantilles d'enemics de la Biblioteca (genèriques + Castell de la Fumarola + aliats). Viuen a
- * `lib/bestiary.ts`, junt amb el Bestiari Oryx, perquè és un sol catàleg.
- */
-export { ENEMY_TEMPLATES } from '@/lib/bestiary';
-
+// Plantilles d'enemics de la Biblioteca: `ENEMY_TEMPLATES` a `lib/bestiary.ts` (un sol catàleg amb el Bestiari Oryx).
 export { ENEMY_IMAGES } from '@/lib/enemy-images';
 
 /**
@@ -314,7 +308,6 @@ export const FORCED_PATH_SPEED = 3;
  * s'apliquen dany i estats, `spellImpactS`) es multiplica, perquè animació i regles quadrin.
  */
 export const FX_SLOW = 1.15;
-export const TSCALE      = 90;
 /**
  * Tolerància de «tokens apilats», en fracció de la mida de casella (sense graella, del diàmetre del
  * token): dos tokens amb els centres a menys d'això es consideren un munt, i en passar-hi el cursor

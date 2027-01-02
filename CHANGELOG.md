@@ -3,6 +3,10 @@
 Historial de versions de l'RPG Map Viewer (format `vMAJOR.MM`, sempre dos dígits a la part petita).
 La versió actual també surt a la pantalla de benvinguda (`APP_VERSION` a `src/constants/index.ts`).
 
+### v7.76 — Neteja: fora el que no es feia servir
+- Tretes les 5 icones de la plantilla de Next (`public/*.svg`) i `src/app/page.module.css`, que no feia servir cap pàgina
+- Codi mort fora: `sceneTokens` (diàlegs), `conditionPaths` (estats), la icona `User`, un `TSCALE` repetit a `constants` (el bo és a `lib/textures/fields.ts`) i dues reexportacions sense ús (`ENEMY_TEMPLATES` a `constants`, `CinematicTimeline` a `lib/cinematic`)
+
 ### v7.75 — App 3D: preparar les màgies sense fer tremolar la imatge
 - Els dibuixos de prova de la v7.74 es fan d'un en un i espaiats (com a molt un cada 0,2 s), i només dels personatges i el mapa: seguits, mentre s'apuntava una màgia, la imatge anava a salts
 

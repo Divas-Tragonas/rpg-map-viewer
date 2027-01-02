@@ -1,7 +1,7 @@
 import { CONDITIONS_BY_ID } from '@/constants';
 import type { Condition } from '@/types';
 
-export { ICON_BOX, CONDITION_ICONS, conditionPaths } from './icons';
+export { ICON_BOX, CONDITION_ICONS } from './icons';
 export type { IconPart } from './icons';
 
 /**
